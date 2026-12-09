@@ -77,8 +77,9 @@ fn buttons_h(n: f32) -> gpui::Pixels {
 }
 /// How long the pointer must rest, still, on the column before the full sidebar opens over the
 /// content. Moving restarts it and a click cancels it: someone heading for a drive or a tab gets
-/// there and clicks without the sidebar opening under the pointer.
-const PEEK_OPEN: Duration = Duration::from_millis(500);
+/// there and clicks without the sidebar opening under the pointer. A quarter of a second: half a
+/// second felt like waiting for it (#511, #520).
+const PEEK_OPEN: Duration = Duration::from_millis(250);
 /// How long the pointer can be outside the open sidebar before it closes (a slip past its edge
 /// doesn't close it).
 const PEEK_CLOSE: Duration = Duration::from_millis(200);
@@ -194,16 +195,15 @@ impl Workspace {
     }
 
     /// The column takes its new width at once, so the panes beside it are laid out once, in their
-    /// final size, and nothing waits on the motion. Only the full sidebar moves: collapsing, it
-    /// slides back into the column of icons as it fades (drawn over the content, inert, for
-    /// `motion::EXIT`); expanding, it slides out from there (`motion::ease_out_soft` over
-    /// `motion::BASE`, styled in place, so it takes clicks throughout). Expanding the
-    /// sidebar that was already open over the content leaves it where it is. Instant with Windows
-    /// animations off.
+    /// final size, and nothing waits on the motion. Collapsing, the full sidebar goes at once, as
+    /// a command closes what it chose to: sliding its rows over the column of icons and the
+    /// content as it faded left an afterimage of them there (#1046). Only the one open over the
+    /// content fades away (`fade_out_peek`), as a dismissed surface does. Expanding, it slides
+    /// out from the column (`motion::ease_out_soft` over `motion::BASE`, styled in place, so it
+    /// takes clicks throughout); the sidebar that was already open over the content stays where
+    /// it is. Instant with Windows animations off.
     fn slide_sidebar(&mut self, collapsing: bool, peeking: bool, cx: &mut Context<Self>) {
-        if collapsing {
-            self.fade_out_peek(cx);
-        } else if !peeking {
+        if !collapsing && !peeking {
             self.sidebar.update(cx, |s, _| s.expand_cue.fire());
         }
         cx.notify();
@@ -239,11 +239,35 @@ impl Workspace {
             .child(icon(Icon::Sidebar, false))
             // Below the button like Back and Forward beside it, not at the mouse (#246).
             .tooltip_below(format!("{label} (Ctrl+B)"))
+            // Where the layout editor finds it (`layout/marks.rs`).
+            .map(|d| marks::mark(d, Mark::Item(crate::layout::Item::SidebarToggle)))
+            // Hide it (#948), Ctrl+B staying; the navigation group's "Show hidden items" and the
+            // layout editor bring it back.
+            .on_mouse_down(MouseButton::Right, {
+                let ws = ws.clone();
+                move |e: &MouseDownEvent, _: &mut Window, cx: &mut App| {
+                    let _ = ws.update(cx, |this, cx| {
+                        let mut items =
+                            super::arrange::item_rows(crate::layout::Item::SidebarToggle, &[]);
+                        items.extend(super::arrange::area_rows(crate::layout::Area::Nav, cx));
+                        items.push(super::arrange::edit_row());
+                        this.open_sidebar_menu(e.position, items, cx);
+                    });
+                }
+            })
             .on_click(move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
                 let _ = ws.update(cx, |this, cx| {
                     this.toggle_sidebar(&ToggleSidebar, window, cx);
                 });
             })
+    }
+
+    /// Whether the sidebar's button was hidden (#948): it isn't drawn then, but while the layout
+    /// editor is open, faded, so it can be shown again.
+    pub(super) fn sidebar_toggle_hidden(cx: &App) -> bool {
+        SettingsStore::try_global(cx).is_some_and(|s| {
+            crate::layout::is_hidden(crate::layout::Item::SidebarToggle, &s.read(cx).settings)
+        })
     }
 
     /// The pointer entered, moved over or left the column: open the full sidebar over the content
@@ -450,6 +474,22 @@ impl Sidebar {
                 el
             });
         }
+        // The sidebar's button, unless it was hidden (#948); faded while the layout editor is
+        // open, as the hidden buttons beside it are.
+        let toggle_hidden = Workspace::sidebar_toggle_hidden(cx);
+        let toggle = (editing || !toggle_hidden).then(|| {
+            let toggle = Workspace::sidebar_toggle(self.workspace.clone());
+            div()
+                .pr(theme::s_8())
+                .when(toggle_hidden, |d| d.opacity(0.35))
+                .child(toggle)
+        });
+        // Nothing left in the row but the mark (every button hidden or in the panes' bars): it
+        // isn't drawn, so no empty strip stays above the sections (#937). The window is still
+        // moved by the panes' bars.
+        if buttons.is_empty() && toggle.is_none() {
+            return None;
+        }
         Some(
             marks::mark(div(), Mark::SidebarTop)
                 .w(theme::sidebar_full_width())
@@ -468,11 +508,7 @@ impl Sidebar {
                         .flex_1()
                         .min_w_0(),
                 )
-                .child(
-                    div()
-                        .pr(theme::s_8())
-                        .child(Workspace::sidebar_toggle(self.workspace.clone())),
-                ),
+                .children(toggle),
         )
     }
 
@@ -585,6 +621,7 @@ impl Sidebar {
         let home_open = self.props.home_open;
         let settings_open = self.props.settings_open;
         let peek = SettingsStore::global(cx).read(cx).settings.sidebar_peek;
+        let toggle_hidden = Workspace::sidebar_toggle_hidden(cx);
         // The sections in the order arranged, as in the full sidebar (R-10): the tabs part them
         // into the buttons above the tabs and the ones below. Hidden sections (#323) leave the
         // rail as they leave the full sidebar.
@@ -638,15 +675,19 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, menu.clone(), cx);
                 }),
             )
-            // The toggle sits where the title row is.
-            .child(
-                div()
-                    .h(theme::h_bar())
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .child(Workspace::sidebar_toggle(self.workspace.clone())),
-            )
+            // The toggle sits where the title row is; hidden (#948), the row goes with it, and
+            // Ctrl+B or resting the pointer here expands the sidebar.
+            .when(marks::on() || !toggle_hidden, |d| {
+                d.child(
+                    div()
+                        .h(theme::h_bar())
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .when(toggle_hidden, |d| d.opacity(0.35))
+                        .child(Workspace::sidebar_toggle(self.workspace.clone())),
+                )
+            })
             // Back and forward, which the full sidebar has in its title row.
             .children(self.rail_nav(cx))
             .when(runs.sticky_home && !home_hidden, |d| {
@@ -1086,11 +1127,12 @@ impl Sidebar {
     fn rail_nav(&self, cx: &App) -> Option<gpui::Div> {
         use crate::explorer::{GoBack, GoForward};
         // Each where it was put in the sidebar's top row (#707), not where it is in the panes'
-        // bars.
+        // bars, and not when it was hidden (#948).
         let (back_here, forward_here) = SettingsStore::try_global(cx).map_or((true, true), |s| {
             let s = &s.read(cx).settings;
             let at = |item| {
                 crate::layout::nav_item_place(item, s) == crate::settings::NavPlace::SidebarTop
+                    && !crate::layout::is_hidden(item, s)
             };
             (
                 at(crate::layout::Item::Back),

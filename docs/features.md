@@ -56,7 +56,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 ## Arrange the window
 
 - The layout editor, the pen beside Refresh: drag the pane bar's buttons and the sidebar's sections
-  where you want them and hide what you don't use. It works from the keyboard too, and Reset all puts
+  where you want them and hide what you don't use, Back, Forward and the sidebar's button too (with
+  all of them gone, the sidebar's top row goes). It works from the keyboard too, and Reset all puts
   everything back.
 - The sidebar can be made wider by dragging its edge and collapses to a column of icons (Ctrl+B),
   which can open over the content when you rest the pointer on it (off by default). Its sections

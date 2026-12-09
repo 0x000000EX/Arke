@@ -2129,9 +2129,9 @@ fn ctrl_b_collapses_the_sidebar(cx: &mut TestAppContext) {
 }
 
 /// Ctrl+B gives the sidebar's column its new width at once, so the panes are laid out once, at
-/// their new size, and nothing waits on the motion; only the full sidebar moves. Collapsing, it
-/// slides back into the column of icons as an inert ghost that is gone after `motion::EXIT`;
-/// expanding, it slides out from there, already drawn where it takes clicks.
+/// their new size, and nothing waits on the motion. Collapsing, the full sidebar goes at once,
+/// leaving no ghost over the column and the content (#1046); expanding, it slides out from the
+/// column, already drawn where it takes clicks.
 #[gpui::test]
 fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     crate::motion::force_for_test(true);
@@ -2150,15 +2150,8 @@ fn ctrl_b_slides_the_sidebar(cx: &mut TestAppContext) {
     assert_eq!(width(cx), crate::theme::rail_w(), "the new width at once");
     assert!(cx.debug_bounds("sidebar-rail").is_some());
     assert!(
-        cx.debug_bounds("sidebar-leaving").is_some(),
-        "the full sidebar slides away over the content"
-    );
-    cx.executor()
-        .advance_clock(crate::motion::EXIT + Duration::from_millis(60));
-    cx.run_until_parked();
-    assert!(
         cx.debug_bounds("sidebar-leaving").is_none(),
-        "gone after the fade"
+        "gone at once, no ghost over the content"
     );
 
     let before = expanded(cx);
@@ -2301,7 +2294,7 @@ fn the_collapsed_sidebar_opens_while_the_pointer_rests_on_it(cx: &mut TestAppCon
     // Moving over it keeps it from opening: the rest starts over with each move.
     cx.simulate_mouse_move(rail, None, none);
     for step in 1..=4 {
-        cx.executor().advance_clock(Duration::from_millis(300));
+        cx.executor().advance_clock(Duration::from_millis(150));
         let nudge = gpui::point(gpui::px(0.), gpui::px(step as f32));
         cx.simulate_mouse_move(rail + nudge, None, none);
     }
@@ -2584,7 +2577,12 @@ fn open_history_menu(
     if ws.update(cx, |ws, _| ws.menu_labels()).is_none() {
         side_menus::right_click(cx, button);
     }
-    let moves = [t!("layout.to_pane_bar"), t!("layout.to_sidebar")];
+    let moves = [
+        t!("layout.to_pane_bar"),
+        t!("layout.to_sidebar"),
+        t!("layout.hide_item", name = t!("layout.back")),
+        t!("layout.hide_item", name = t!("layout.forward")),
+    ];
     let folders: Vec<String> = ws
         .update(cx, |ws, _| ws.menu_labels())?
         .into_iter()
@@ -2608,8 +2606,12 @@ fn the_history_menu_moves_the_navigation_group(cx: &mut TestAppContext) {
     side_menus::right_click(cx, "forward");
     assert_eq!(
         side_menus::drawn(cx),
-        Some(vec![to_pane.clone()]),
-        "nothing ahead: only the move"
+        Some(vec![
+            to_pane.clone(),
+            "-".to_owned(),
+            t!("layout.hide_item", name = t!("layout.forward")).into_owned()
+        ]),
+        "nothing ahead: only the move and Hide (#948)"
     );
     view.update(cx, |e, cx| e.navigate(p(r"C:\b"), NavKind::New, cx));
     wait_until(cx, &view, "b", loaded(r"C:\b"));
@@ -3284,7 +3286,12 @@ fn a_history_jump_on_the_other_side_of_a_split(cx: &mut TestAppContext) {
     right.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
     cx.run_until_parked();
     assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 1);
-    let moves = [t!("layout.to_pane_bar"), t!("layout.to_sidebar")];
+    let moves = [
+        t!("layout.to_pane_bar"),
+        t!("layout.to_sidebar"),
+        t!("layout.hide_item", name = t!("layout.back")),
+        t!("layout.hide_item", name = t!("layout.forward")),
+    ];
     assert_eq!(
         ws.update(cx, |ws, _| ws.menu_labels()).map(|labels| labels
             .into_iter()

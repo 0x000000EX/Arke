@@ -2049,6 +2049,18 @@ layout.edit:
   ru: "Изменить макет"
   fr: "Modifier la disposition"
   ko: "레이아웃 편집"
+# The button that collapses and expands the sidebar, as the layout's menus name it (#948).
+layout.sidebar_toggle:
+  en: "Sidebar button"
+  zh-TW: "側邊欄按鈕"
+  zh-CN: "侧边栏按钮"
+  de: "Seitenleisten-Schaltfläche"
+  es: "Botón de la barra lateral"
+  pt-BR: "Botão da barra lateral"
+  ja: "サイドバーのボタン"
+  ru: "Кнопка боковой панели"
+  fr: "Bouton de la barre latérale"
+  ko: "사이드바 버튼"
 layout.edit_menu:
   en: "Edit layout…"
   zh-TW: "編輯版面…"

@@ -76,6 +76,10 @@ pub(crate) enum Item {
     Refresh,
     /// The pen that opens the layout editor.
     EditLayout,
+    /// The button that collapses and expands the sidebar, at the right of the sidebar's top row
+    /// (#948): it can be hidden (Ctrl+B still works) but stays where it is, so it is in no
+    /// region's order.
+    SidebarToggle,
     Paste,
     NewFolder,
     /// Copy to and Move to the other side, in split view (one item, as their divider ends them).
@@ -155,9 +159,10 @@ impl Area {
     }
 
     /// The items that can be hidden in it, in their built-in order (the Shelf after the
-    /// favorites).
+    /// favorites, the sidebar's button after the navigation group's).
     fn hideable(self) -> impl Iterator<Item = Item> {
         let with_favorites = (self == Self::Sidebar).then_some(Item::Shelf);
+        let toggle = (self == Self::Nav).then_some(Item::SidebarToggle);
         self.regions()
             .iter()
             .flat_map(|r| r.items().iter().copied())
@@ -167,6 +172,7 @@ impl Area {
                     .flatten();
                 std::iter::once(item).chain(after)
             })
+            .chain(toggle)
             .filter(|item| item.hideable())
     }
 
@@ -191,11 +197,12 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 24] = [
+    pub(crate) const ALL: [Self; 25] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
         Self::EditLayout,
+        Self::SidebarToggle,
         Self::Paste,
         Self::NewFolder,
         Self::Peer,
@@ -225,6 +232,7 @@ impl Item {
             Self::Forward => "forward",
             Self::Refresh => "refresh",
             Self::EditLayout => "edit_layout",
+            Self::SidebarToggle => "sidebar_toggle",
             Self::Paste => "paste",
             Self::NewFolder => "new_folder",
             Self::Peer => "peer",
@@ -251,7 +259,11 @@ impl Item {
     /// The region it is in.
     pub(crate) const fn region(self) -> Region {
         match self {
-            Self::Back | Self::Forward | Self::Refresh | Self::EditLayout => Region::Nav,
+            Self::Back
+            | Self::Forward
+            | Self::Refresh
+            | Self::EditLayout
+            | Self::SidebarToggle => Region::Nav,
             Self::Paste
             | Self::NewFolder
             | Self::Peer
@@ -272,17 +284,19 @@ impl Item {
         }
     }
 
-    /// Whether it can be taken off. Back and Forward stay, as their right click is the only way
-    /// to the history; so do the tabs, which are what is open (moving them on top is the tab
-    /// strip's own button).
+    /// Whether it can be taken off. The tabs stay, as they are what is open (moving them on top
+    /// is the tab strip's own button). Back and Forward can go too (#948): Alt+Left and Alt+Right
+    /// and the mouse's side buttons still go back and forward, and the path bar's ⌄ still lists
+    /// the folders visited last.
     pub(crate) const fn hideable(self) -> bool {
-        !matches!(self, Self::Back | Self::Forward | Self::Tabs)
+        !matches!(self, Self::Tabs)
     }
 
     /// Whether it moves among the others of its region (for the navigation group's buttons,
-    /// among those at its place): all but the Shelf, which moves with the favorites.
+    /// among those at its place): all but the Shelf, which moves with the favorites, and the
+    /// sidebar's button, which stays at the right of the sidebar's top row.
     pub(crate) const fn orderable(self) -> bool {
-        !matches!(self, Self::Shelf)
+        !matches!(self, Self::Shelf | Self::SidebarToggle)
     }
 
     /// Its name in menus and in what screen readers are told.
@@ -292,6 +306,7 @@ impl Item {
             Self::Forward => t!("layout.forward"),
             Self::Refresh => t!("layout.refresh"),
             Self::EditLayout => t!("layout.edit"),
+            Self::SidebarToggle => t!("layout.sidebar_toggle"),
             Self::Paste => t!("ctx.paste"),
             Self::NewFolder => t!("ctx.new_folder"),
             Self::Peer => t!("layout.peer"),
@@ -523,7 +538,7 @@ pub(crate) fn move_nav(
     place: NavPlace,
     before: Option<Item>,
 ) -> bool {
-    if item.region() != Region::Nav || before == Some(item) {
+    if item.region() != Region::Nav || !item.orderable() || before == Some(item) {
         return false;
     }
     let was = (
@@ -1102,8 +1117,29 @@ mod tests {
         );
     }
 
+    /// Back, Forward and the sidebar's button can be hidden (#948), the button with the
+    /// navigation group's, and come back from its "Show hidden items"; the button stays where it
+    /// is.
+    #[test]
+    fn back_and_the_sidebar_button_hide_too() {
+        let mut s = Settings::default();
+        set_hidden(&mut s, Item::Back, true);
+        set_hidden(&mut s, Item::SidebarToggle, true);
+        assert_eq!(s.nav_hidden, ["back", "sidebar_toggle"]);
+        assert_eq!(
+            hidden_items(Area::Nav, &s),
+            [Item::Back, Item::SidebarToggle]
+        );
+        assert_eq!(nav_at(NavPlace::SidebarTop, &s)[0], Item::Forward);
+        assert!(!move_nav(&mut s, Item::SidebarToggle, NavPlace::PaneBar, None));
+        assert!(!nav_order(NavPlace::SidebarTop, &s).contains(&Item::SidebarToggle));
+        set_hidden(&mut s, Item::Back, false);
+        set_hidden(&mut s, Item::SidebarToggle, false);
+        assert!(is_builtin(Area::Nav, &s));
+    }
+
     /// Hiding keeps the sidebar's sections in `hidden_sections` (0.11 reads it), the rest in
-    /// their own lists; Back, Forward and the tabs stay.
+    /// their own lists; the tabs stay.
     #[test]
     fn hidden_items_come_back_from_their_area() {
         let mut s = Settings::default();
@@ -1112,7 +1148,6 @@ mod tests {
         set_hidden(&mut s, Item::Network, true);
         set_hidden(&mut s, Item::Shelf, true);
         set_hidden(&mut s, Item::Refresh, true);
-        set_hidden(&mut s, Item::Back, true);
         set_hidden(&mut s, Item::Tabs, true);
         assert_eq!(s.pane_bar_hidden, ["cut"]);
         assert_eq!(s.nav_hidden, ["refresh"]);

@@ -389,10 +389,13 @@ mod tests {
                 t!("layout.move_up").into_owned()
             ]
         );
-        // Back moves among the buttons beside it, and can't be hidden.
+        // Back moves among the buttons beside it, and can be hidden (#948).
         assert_eq!(
             labels(&item_rows(Item::Back, &[Item::Back, Item::Forward])),
-            [t!("layout.move_right").into_owned()]
+            [
+                t!("layout.move_right").into_owned(),
+                t!("layout.hide_item", name = t!("layout.back")).into_owned()
+            ]
         );
         let Some((_, SidebarAction::Layout(step))) = middle.first() else {
             panic!("a move first: {middle:?}");
