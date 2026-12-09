@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use gpui::{App, BorrowAppContext, Context, EntityId, Global, Task};
 use rust_i18n::t;
 
+use crate::platform::types::TaskbarProgress;
 use crate::shell::{OpOutcome, OpProgress};
 
 /// A running operation gets its bottom-right progress toast only after this long; shorter ones
@@ -537,6 +538,8 @@ pub(crate) struct OpCenter {
     ticking: bool,
     /// Something finished while the list was closed: mark the button (`true` if anything failed)
     unseen: Option<bool>,
+    /// What the windows' taskbar buttons were last told (#895): sent again only when it changes.
+    taskbar: TaskbarProgress,
 }
 
 impl Global for OpCenter {}
@@ -583,13 +586,73 @@ impl OpCenter {
         cx.spawn(async move |cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
-                let more = cx.update(|cx| cx.update_global::<Self, _>(|center, _| center.tick()));
+                let more = cx.update(|cx| {
+                    let more = cx.update_global::<Self, _>(|center, _| center.tick());
+                    Self::show_on_taskbar(cx);
+                    more
+                });
                 if !more {
                     break;
                 }
             }
         })
         .detach();
+    }
+
+    /// What the running jobs add up to on a taskbar button: a share of all their work once Windows
+    /// reports it, a marquee before, yellow while a card waits for the user's answer about
+    /// permission, nothing when none runs. Never 100 while one runs, as the list says.
+    fn taskbar_progress(&self) -> TaskbarProgress {
+        let (mut running, mut waiting) = (false, false);
+        let (mut total, mut done) = (0u64, 0u64);
+        for job in self.jobs.iter().filter(|job| job.running()) {
+            running = true;
+            waiting |= job.asks_admin();
+            let all = job.progress.work_total.load(Ordering::Relaxed);
+            total += all;
+            done += job.progress.work_done.load(Ordering::Relaxed).min(all);
+        }
+        if !running {
+            return TaskbarProgress::Off;
+        }
+        if total == 0 || done == 0 {
+            return if waiting {
+                TaskbarProgress::Paused(0)
+            } else {
+                TaskbarProgress::Indeterminate
+            };
+        }
+        let share = u8::try_from((done.saturating_mul(100) / total).min(99)).unwrap_or(99);
+        if waiting {
+            TaskbarProgress::Paused(share)
+        } else {
+            TaskbarProgress::Percent(share)
+        }
+    }
+
+    /// Shows the jobs' progress on the taskbar buttons of Arke's windows (#895). Called on each
+    /// tick, but a button is told only when what it shows changes (a whole percent at most, so a
+    /// few times a second), and the platform layer makes the call off the UI thread.
+    fn show_on_taskbar(cx: &mut App) {
+        let Some(wanted) = cx.try_global::<Self>().map(Self::taskbar_progress) else {
+            return;
+        };
+        let changed = cx.update_global::<Self, _>(|center, _| {
+            std::mem::replace(&mut center.taskbar, wanted) != wanted
+        });
+        if !changed {
+            return;
+        }
+        for handle in cx
+            .windows()
+            .into_iter()
+            .filter_map(|w| w.downcast::<crate::workspace::Workspace>())
+        {
+            if let Ok(Some(window)) = handle.update(cx, |_, window, _| crate::shell::window_ref(window))
+            {
+                crate::platform::sys::set_taskbar_progress(window, wanted);
+            }
+        }
     }
 
     /// Job done (or canceled, failed). `verb` may be more specific than at start (paste turns out
@@ -1205,6 +1268,46 @@ mod tests {
             job.detail(),
             t!("ops.state_queued_at", place = 2, total = 5)
         );
+    }
+
+    /// The taskbar button adds up the running jobs: a marquee until work is reported, then the
+    /// share done (never 100), yellow while a card asks about permission, nothing when none runs
+    /// (#895).
+    #[test]
+    fn the_taskbar_adds_up_the_running_jobs() {
+        let job = |id: u64, state: JobState| Job {
+            id,
+            verb: "op.copy",
+            subject: None,
+            progress: Arc::new(OpProgress::default()),
+            started: Instant::now(),
+            state,
+            undo: None,
+            redo: None,
+            retry: None,
+            admin: None,
+            failures: None,
+            answers: Vec::new(),
+            was_queued: false,
+            samples: VecDeque::new(),
+        };
+        let mut center = OpCenter::default();
+        assert_eq!(center.taskbar_progress(), TaskbarProgress::Off);
+        center.jobs.push(job(1, JobState::Cancelled));
+        assert_eq!(center.taskbar_progress(), TaskbarProgress::Off, "none runs");
+        center.jobs.push(job(2, JobState::Running));
+        center.jobs.push(job(3, JobState::Running));
+        assert_eq!(center.taskbar_progress(), TaskbarProgress::Indeterminate);
+        let (a, b) = (&center.jobs[1].progress, &center.jobs[2].progress);
+        a.work_total.store(100, Ordering::Relaxed);
+        b.work_total.store(300, Ordering::Relaxed);
+        a.work_done.store(100, Ordering::Relaxed);
+        assert_eq!(center.taskbar_progress(), TaskbarProgress::Percent(25));
+        b.work_done.store(300, Ordering::Relaxed);
+        assert_eq!(center.taskbar_progress(), TaskbarProgress::Percent(99));
+        center.jobs[1].state = JobState::Cancelled;
+        center.jobs[2].state = JobState::Cancelled;
+        assert_eq!(center.taskbar_progress(), TaskbarProgress::Off);
     }
 
     /// The starting tab closed and the background work finished: nobody reports, so the next poll

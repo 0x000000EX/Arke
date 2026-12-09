@@ -186,6 +186,13 @@ pub(crate) fn windows_front_to_back() -> Vec<isize> {
 /// Brings `window` to the foreground: left to the system here.
 pub(crate) fn bring_to_front(_window: WindowRef, _also: Option<u32>) {}
 
+/// Shows file operations' progress on `window`'s taskbar button: there is no such bar here.
+pub(crate) fn set_taskbar_progress(
+    _window: WindowRef,
+    _progress: crate::platform::types::TaskbarProgress,
+) {
+}
+
 /// Moves `window` to `bounds` on a monitor: left where it is here.
 pub(crate) fn move_window(
     _window: WindowRef,
