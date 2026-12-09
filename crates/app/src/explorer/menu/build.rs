@@ -893,6 +893,8 @@ impl Explorer {
                 ));
             }
             entries.push(super::open_with::open_with_submenu(apps));
+            // A file can be a favorite too (#348), a row of the sidebar's list that opens it.
+            entries.push(item(file_pin_label(pinned), None, C::TogglePin));
         }
         entries.push(item(
             lab("shelf", t!("menu.add_to_shelf")),
@@ -1389,6 +1391,16 @@ fn pin_label(pinned: bool) -> Label {
         lab("fav_remove", t!("sidebar.remove_favorite"))
     } else {
         lab("fav_add", t!("sidebar.add_favorite"))
+    }
+}
+
+/// [`pin_label`] for a file (#348): the same words, with letters clear of a file's own rows
+/// (setting a picture as the background, extracting an archive).
+fn file_pin_label(pinned: bool) -> Label {
+    if pinned {
+        lab("fav_file_remove", t!("sidebar.remove_favorite"))
+    } else {
+        lab("fav_file_add", t!("sidebar.add_favorite"))
     }
 }
 

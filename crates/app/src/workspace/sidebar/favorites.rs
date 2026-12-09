@@ -29,12 +29,14 @@ use crate::workspace::{DraggedTab, Workspace};
 
 impl Sidebar {
     /// Pinned list row: draggable, flashes when just added. A folder or tab dragged over its top or
-    /// bottom edge goes in above or below it (`workspace/pindrop.rs`).
+    /// bottom edge goes in above or below it (`workspace/pindrop.rs`). `file`: the favorite is a
+    /// file (#348), which takes no files dropped into it, only folders joining the favorites
+    /// beside it.
     fn pin_list_row(
         &self,
         ix: usize,
         path: &Path,
-        label: String,
+        (label, file): (String, bool),
         row: AnyElement,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -42,9 +44,18 @@ impl Sidebar {
         let dragged = DraggedPin {
             path: path.to_path_buf(),
             label: label.into(),
-            icon: Icon::Folder,
+            icon: if file { Icon::PageLine } else { Icon::Folder },
             from_tile: false,
             look: None,
+        };
+        let drops = if file {
+            Workspace::favorites_gap_place(
+                PinSlot::List(ix),
+                &format!("fav-file-{ix}:{}", path.display()),
+                self.workspace.clone(),
+            )
+        } else {
+            Workspace::favorite_drop_place(path, false, ix, self.workspace.clone())
         };
         // Over this row, or over the "Pinned" heading (first in the list).
         let mark = match (self.pin_target.slot(), self.pin_target.mark()) {
@@ -82,7 +93,7 @@ impl Sidebar {
                 row
             })
             .children(mark)
-            .with_file_drop(Workspace::favorite_drop_place(path, false, ix, self.workspace.clone()), cx)
+            .with_file_drop(drops, cx)
             .on_drag_move(
                 self.on_window(move |this, e: &DragMoveEvent<DraggedTab>, _, cx| {
                     this.pin_hover(PinArea::List, ix, e, cx);
@@ -262,20 +273,30 @@ impl Sidebar {
                 })
                 .collect()
         };
-        for (ix, (path, (label, icon))) in listed.iter().zip(looks).enumerate() {
+        let files: Vec<bool> = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            listed.iter().map(|p| settings.is_favorite_file(p)).collect()
+        };
+        for (ix, ((path, (label, icon)), file)) in listed.iter().zip(looks).zip(files).enumerate()
+        {
             let row_at = pinned_rows.len();
-            self.render_tree(
-                path,
-                label.clone(),
-                None,
-                icon,
-                0,
-                None,
-                current,
-                true,
-                &mut pinned_rows,
-                cx,
-            );
+            if file {
+                // A file (#348): a row of its own, which opens it.
+                pinned_rows.push(self.render_favorite_file(path, label.clone(), cx));
+            } else {
+                self.render_tree(
+                    path,
+                    label.clone(),
+                    None,
+                    icon,
+                    0,
+                    None,
+                    current,
+                    true,
+                    &mut pinned_rows,
+                    cx,
+                );
+            }
             // Shift+Alt with the arrows moves it in the list, as a drag does (#836).
             self.keys.set_pin(
                 &super::tree::tree_key(true, 0, path),
@@ -284,7 +305,7 @@ impl Sidebar {
             );
             // The list row itself (not its expanded children) is draggable: reorder or drop onto tiles.
             let row = pinned_rows.remove(row_at);
-            pinned_rows.insert(row_at, self.pin_list_row(ix, path, label, row, cx));
+            pinned_rows.insert(row_at, self.pin_list_row(ix, path, (label, file), row, cx));
             pinned_keys
                 .extend((0..pinned_rows.len() - row_at).map(|n| PlaceRow::Pinned(path.clone(), n)));
         }

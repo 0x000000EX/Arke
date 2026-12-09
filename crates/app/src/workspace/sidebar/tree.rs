@@ -551,6 +551,106 @@ impl Sidebar {
         }
     }
 
+    /// A favorite that is a file (#348), a row of the list: its type's icon and its name, with
+    /// the room of a chevron left empty so it lines up with the folders, as nothing is under it.
+    /// A click (or Enter) opens it with its program (`Workspace::open_favorite_file`); its menu
+    /// is a file's.
+    pub(super) fn render_favorite_file(
+        &self,
+        path: &Path,
+        label: String,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let key = tree_key(true, 0, path);
+        let renaming = self.favorite_rename_box(path);
+        let ext = path
+            .extension()
+            .map_or_else(String::new, |e| e.to_string_lossy().to_lowercase());
+        let kind = arke_core::filetype::kind_for_extension(&ext);
+        let shared: Rc<Path> = Rc::from(path);
+        let (open, middle, menu_path) = (
+            Rc::clone(&shared),
+            Rc::clone(&shared),
+            Rc::clone(&shared),
+        );
+        let row = div()
+            .id(key.clone())
+            .a11y_lazy(gpui::Role::TreeItem, || label.clone())
+            .debug_selector(|| format!("sidebar {label}"))
+            .aria_level(0)
+            .relative()
+            .h(theme::h_row_side())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_4())
+            .pl(theme::s_4())
+            .pr(theme::s_8())
+            .rounded(theme::r_8())
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::wash()))
+            .child(div().size(theme::s_20()).flex_none())
+            .child(kind_icon(kind, theme::icon()))
+            .child(match renaming {
+                Some(input) => crate::place_names::rename_box(input),
+                None => tree_label(label.clone(), None).into_any_element(),
+            })
+            .on_click(cx.listener(move |_, e: &ClickEvent, _, cx| {
+                // One open per click, however many clicks: a double-click doesn't open it twice.
+                if e.click_count() <= 1 {
+                    cx.emit(SidebarEvent::Open {
+                        path: open.to_path_buf(),
+                        modifiers: e.modifiers(),
+                    });
+                }
+            }))
+            .on_mouse_down(
+                MouseButton::Middle,
+                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                    cx.emit(SidebarEvent::OpenMiddle {
+                        path: middle.to_path_buf(),
+                        modifiers: e.modifiers,
+                    });
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(SidebarEvent::FolderMenu {
+                        path: menu_path.to_path_buf(),
+                        depth: 0,
+                        favorite: true,
+                        position: e.position,
+                    });
+                }),
+            );
+        let at = shared;
+        self.nav_row(
+            row,
+            key,
+            false,
+            move || {
+                let open = Rc::clone(&at);
+                let menu = Rc::clone(&at);
+                NavRow {
+                    depth: 1,
+                    expanded: None,
+                    open: Rc::new(move |this, _, cx| {
+                        this.open_favorite_file(&open, cx);
+                    }),
+                    expand: None,
+                    menu: Some(Rc::new(move |this, cx| this.favorite_menu(&menu, cx))),
+                    // Given its place in the list where the list is drawn (`SidebarKeys::set_pin`).
+                    pin: None,
+                    section: None,
+                }
+            },
+            self.workspace.clone(),
+        )
+        .into_any_element()
+    }
+
     /// Expand chevron: right when collapsed, down when expanded. `cue`: just toggled, so it turns.
     /// `path` is the row's own copy, shared with its other handlers.
     fn tree_chevron(

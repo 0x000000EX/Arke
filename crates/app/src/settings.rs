@@ -903,6 +903,10 @@ pub(crate) struct Settings {
     pub(crate) version: u32,
     /// Pinned folders that do not fit on the tiles: the list under the tiles, in user order.
     pub(crate) pinned: Vec<PathBuf>,
+    /// Favorites that are files (#348, #375), in `pinned` with the folders: their rows open the
+    /// file instead of listing a folder, and they stay in the list, off the tiles. Kept apart so
+    /// the sidebar never asks the disk which favorite is a file.
+    pub(crate) favorite_files: Vec<PathBuf>,
     /// Pinned folders on the tiles (at most [`FAVORITES_MAX`]). `None` means the defaults
     /// (Desktop, Downloads, Documents, Pictures, Music, Videos).
     pub(crate) favorites: Option<Vec<PathBuf>>,
@@ -1293,6 +1297,7 @@ impl Default for Settings {
             insecure_http: Vec::new(),
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
+            favorite_files: Vec::new(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
@@ -1564,6 +1569,10 @@ impl Settings {
     /// Drags a pinned folder to `slot`: reorders within an area, moves across areas.
     /// Dropping a list entry on full tiles swaps it with that tile (the displaced tile takes its list slot).
     pub(crate) fn place_pin(&mut self, path: &Path, slot: PinSlot, places: &[crate::shell::Place]) {
+        // A file stays in the list (#348).
+        if matches!(slot, PinSlot::Tile(_)) && self.is_favorite_file(path) {
+            return;
+        }
         let mut tiles = self.tiles(places);
         let mut list = self.pinned.clone();
         let in_tiles = tiles.iter().position(|p| p == path);
@@ -1608,6 +1617,13 @@ impl Settings {
         slot: PinSlot,
         places: &[crate::shell::Place],
     ) -> PinSlot {
+        // A file stays where it is in the list (#348): a tile is a folder's.
+        if matches!(slot, PinSlot::Tile(_))
+            && self.is_favorite_file(path)
+            && let Some(at) = self.pinned.iter().position(|p| p == path)
+        {
+            return PinSlot::List(at);
+        }
         let mut tiles = self.tiles(places);
         let mut list = self.pinned.clone();
         // Takes the folder out of `items`; `at` counted with it still there.
@@ -1651,6 +1667,7 @@ impl Settings {
             self.favorites = Some(tiles.into_iter().filter(|p| p != path).collect());
         }
         self.pinned.retain(|p| p != path);
+        self.favorite_files.retain(|p| p != path);
         self.favorite_names.remove(&crate::place_names::key(path));
     }
 
@@ -1685,7 +1702,8 @@ impl Settings {
         if tiles.iter().any(|p| p == path) {
             return true;
         }
-        if tiles.len() >= FAVORITES_MAX {
+        // A file has no tile (#348).
+        if tiles.len() >= FAVORITES_MAX || self.is_favorite_file(path) {
             return false;
         }
         self.pinned.retain(|p| p != path);
@@ -1711,9 +1729,46 @@ impl Settings {
             self.pinned = tiles;
             self.favorites = Some(Vec::new());
         } else {
-            let room = FAVORITES_MAX.saturating_sub(tiles.len()).min(self.pinned.len());
-            tiles.extend(self.pinned.drain(..room));
+            // Files stay in the list: a tile is a folder's.
+            let mut room = FAVORITES_MAX.saturating_sub(tiles.len());
+            let files = &self.favorite_files;
+            self.pinned.retain(|p| {
+                if room == 0 || files.contains(p) {
+                    return true;
+                }
+                room -= 1;
+                tiles.push(p.clone());
+                false
+            });
             self.favorites = Some(tiles);
+        }
+    }
+
+    /// Whether the favorite at `path` is a file (#348).
+    pub(crate) fn is_favorite_file(&self, path: &Path) -> bool {
+        self.favorite_files.iter().any(|p| p == path)
+    }
+
+    /// Adds a file to the favorites (#348): at the end of the list, never on the tiles.
+    pub(crate) fn pin_file(&mut self, path: &Path) -> PinPlace {
+        if self.pinned.iter().any(|p| p == path) {
+            return PinPlace::Already;
+        }
+        self.pinned.push(path.to_path_buf());
+        if !self.is_favorite_file(path) {
+            self.favorite_files.push(path.to_path_buf());
+        }
+        PinPlace::AsList
+    }
+
+    /// Adds a file to the favorites or takes it out. Returns where it went, or `None` when it
+    /// was taken out.
+    pub(crate) fn toggle_pin_file(&mut self, path: &Path) -> Option<PinPlace> {
+        if self.pinned.iter().any(|p| p == path) {
+            self.unpin(path, &[]);
+            None
+        } else {
+            Some(self.pin_file(path))
         }
     }
 }
@@ -3000,6 +3055,34 @@ mod tests {
             ..Settings::default()
         };
         assert!(!s.favorites_in_list());
+    }
+
+    /// A file is a favorite of the list (#348): never a tile, whether moved, dragged or the list
+    /// shown as tiles again; unpinned, it is forgotten as a file too.
+    #[test]
+    fn a_favorite_file_stays_in_the_list() {
+        let p = |n: &str| PathBuf::from(format!(r"D:\{n}"));
+        let mut s = Settings {
+            favorites: Some(vec![p("a")]),
+            ..Settings::default()
+        };
+        assert_eq!(s.pin_file(&p("notes.txt")), PinPlace::AsList);
+        assert_eq!(s.pin_file(&p("notes.txt")), PinPlace::Already);
+        assert_eq!(s.pinned, [p("notes.txt")]);
+        assert!(s.is_favorite_file(&p("notes.txt")));
+        assert!(!s.move_to_tiles(&p("notes.txt"), &[]));
+        s.place_pin(&p("notes.txt"), PinSlot::Tile(0), &[]);
+        assert_eq!(
+            s.insert_pin(&p("notes.txt"), PinSlot::Tile(0), &[]),
+            PinSlot::List(0)
+        );
+        assert_eq!(s.favorites, Some(vec![p("a")]));
+        s.set_favorites_in_list(true, &[]);
+        s.set_favorites_in_list(false, &[]);
+        assert_eq!(s.favorites, Some(vec![p("a")]));
+        assert_eq!(s.pinned, [p("notes.txt")]);
+        assert_eq!(s.toggle_pin_file(&p("notes.txt")), None);
+        assert!(s.pinned.is_empty() && s.favorite_files.is_empty());
     }
 
     /// Dragging reorders within an area and moves across areas; onto full tiles a list entry swaps.

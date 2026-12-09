@@ -908,7 +908,7 @@ impl Sidebar {
             .read(cx)
             .settings
             .is_hidden(SidebarSection::Shelf);
-        let (pinned, recycle_pinned): (Vec<(PathBuf, String)>, bool) = {
+        let (pinned, recycle_pinned): (Vec<(PathBuf, String, bool)>, bool) = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             if settings.is_hidden(SidebarSection::Favorites) {
                 (Vec::new(), false)
@@ -923,7 +923,7 @@ impl Sidebar {
                             .get(&crate::place_names::key(path))
                             .cloned()
                             .unwrap_or_else(|| display_name(path));
-                        (path.clone(), label)
+                        (path.clone(), label, settings.is_favorite_file(path))
                     })
                     .collect();
                 (named, settings.recycle_pinned)
@@ -931,7 +931,28 @@ impl Sidebar {
         };
         let current = self.here(cx);
         let mut out = Vec::new();
-        for (ix, (path, label)) in pinned.into_iter().enumerate() {
+        for (ix, (path, label, file)) in pinned.into_iter().enumerate() {
+            if file {
+                // A file (#348): its type's icon; a click opens it (`open_clicked`), and nothing
+                // is dropped into it.
+                let ext = path
+                    .extension()
+                    .map_or_else(String::new, |e| e.to_string_lossy().to_lowercase());
+                let kind = arke_core::filetype::kind_for_extension(&ext);
+                out.push(
+                    rail_button(
+                        ("rail-pin", ix),
+                        kind_icon(kind, theme::icon()),
+                        &label,
+                        false,
+                    )
+                    .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
+                        this.open_clicked(path.clone(), e.modifiers(), window, cx);
+                    }))
+                    .into_any_element(),
+                );
+                continue;
+            }
             let here = current.as_deref() == Some(path.as_path());
             out.push(self.rail_folder(
                 ("rail-pin", ix),

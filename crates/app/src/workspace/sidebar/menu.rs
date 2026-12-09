@@ -292,6 +292,27 @@ pub(in crate::workspace) fn file_menu(path: &Path) -> Vec<SidebarRow> {
     ]
 }
 
+/// The menu of a favorite that is a file (#348): a file's rows, as a recent file's on Home has
+/// them, with the favorite's own (remove, rename) and Copy beside Copy path.
+fn favorite_file_menu(path: &Path) -> Vec<SidebarRow> {
+    let path = path.to_path_buf();
+    vec![
+        row(t!("menu.open"), SidebarAction::OpenFile(path.clone())),
+        row(
+            t!("menu.open_file_location"),
+            SidebarAction::RevealFile(path.clone()),
+        ),
+        row(
+            t!("sidebar.remove_favorite"),
+            SidebarAction::TogglePin(path.clone()),
+        ),
+        row(t!("menu.rename"), SidebarAction::RenameFavorite(path.clone())),
+        row(t!("menu.copy"), SidebarAction::CopyItem(path.clone())),
+        row(t!("menu.copy_path"), SidebarAction::CopyPath(path.clone())),
+        row(t!("menu.properties"), SidebarAction::Properties(path, false)),
+    ]
+}
+
 pub(in crate::workspace) struct SidebarMenu {
     /// Where it was opened; "More options" opens the file list's menu there.
     pub(super) position: Point<Pixels>,
@@ -357,6 +378,9 @@ impl Workspace {
         let places = &view.places;
         let settings = &store.read(cx).settings;
         let favorite = matches!(at, MenuFor::Favorite | MenuFor::HomeFavorite);
+        if favorite && settings.is_favorite_file(path) {
+            return favorite_file_menu(path);
+        }
         // The place itself (a drive, a network place, a favorite), not a folder in its tree.
         let top = !matches!(at, MenuFor::Tree { depth } if depth > 0);
         let mut items = vec![row(

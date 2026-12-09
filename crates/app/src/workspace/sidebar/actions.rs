@@ -54,6 +54,18 @@ impl Workspace {
         }
     }
 
+    /// Opens a file with its program, on a background thread, and remembers it for search: a
+    /// recent file on Home, a favorite file in the sidebar (#348).
+    pub(in crate::workspace) fn open_with_shell(&self, path: PathBuf, cx: &mut Context<Self>) {
+        crate::search_history::SearchHistory::record(&path, false, cx);
+        let shell = Arc::clone(&self.services.shell);
+        crate::explorer::spawn_thread("home-open", move || {
+            if let Err(err) = shell.open(&path, None) {
+                log::info!("cannot open {}: {err}", path.display());
+            }
+        });
+    }
+
     /// Removes a saved remote location, and its saved password unless another saved location
     /// uses the same account.
     fn forget_remote(&self, url: &Path, cx: &mut Context<Self>) {
@@ -126,15 +138,7 @@ impl Workspace {
             SidebarAction::SetSidebarPeek(on) => Self::set_sidebar_peek(on, cx),
             SidebarAction::Layout(layout) => self.run_layout_action(layout, window, cx),
             SidebarAction::ToggleFollow(on) => self.set_follow(!on, cx),
-            SidebarAction::OpenFile(path) => {
-                crate::search_history::SearchHistory::record(&path, false, cx);
-                let shell = Arc::clone(&self.services.shell);
-                crate::explorer::spawn_thread("home-open", move || {
-                    if let Err(err) = shell.open(&path, None) {
-                        log::info!("cannot open {}: {err}", path.display());
-                    }
-                });
-            }
+            SidebarAction::OpenFile(path) => self.open_with_shell(path, cx),
             SidebarAction::RevealFile(path) => {
                 self.run_home_event(&crate::home::HomeEvent::Reveal(path), window, cx);
             }
