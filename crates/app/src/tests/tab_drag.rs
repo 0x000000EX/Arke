@@ -878,7 +878,6 @@ fn files_dropped_on_the_recycle_bin_are_recycled(cx: &mut TestAppContext) {
             recycle: true,
         }
     );
-
 }
 
 /// Esc while a tab is dragged puts the tabs back in the order they had when it started.

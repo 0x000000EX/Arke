@@ -568,11 +568,8 @@ impl Sidebar {
             .map_or_else(String::new, |e| e.to_string_lossy().to_lowercase());
         let kind = arke_core::filetype::kind_for_extension(&ext);
         let shared: Rc<Path> = Rc::from(path);
-        let (open, middle, menu_path) = (
-            Rc::clone(&shared),
-            Rc::clone(&shared),
-            Rc::clone(&shared),
-        );
+        let (open, middle, menu_path) =
+            (Rc::clone(&shared), Rc::clone(&shared), Rc::clone(&shared));
         let row = div()
             .id(key.clone())
             .a11y_lazy(gpui::Role::TreeItem, || label.clone())
@@ -593,7 +590,7 @@ impl Sidebar {
             .child(kind_icon(kind, theme::icon()))
             .child(match renaming {
                 Some(input) => crate::place_names::rename_box(input),
-                None => tree_label(label.clone(), None).into_any_element(),
+                None => tree_label(label, None).into_any_element(),
             })
             .on_click(cx.listener(move |_, e: &ClickEvent, _, cx| {
                 // One open per click, however many clicks: a double-click doesn't open it twice.

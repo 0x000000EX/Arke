@@ -161,8 +161,9 @@ impl SectionRuns {
         let s = &store.read(cx).settings;
         let order = crate::layout::order(crate::layout::Region::Sidebar, s);
         let folders = !super::tree::folder_places(s, places).is_empty();
-        let shown =
-            |item: &Item| !crate::layout::is_hidden(*item, s) && (*item != Item::Folders || folders);
+        let shown = |item: &Item| {
+            !crate::layout::is_hidden(*item, s) && (*item != Item::Folders || folders)
+        };
         let tabs_at = if horizontal {
             None
         } else {
@@ -282,10 +283,8 @@ impl Sidebar {
             starts.push((*section, items.len()));
             let drawn_before = items.len();
             let rule = !items.is_empty() || below_tabs;
-            let under_favorites = matches!(
-                last,
-                Some(Item::Favorites | Item::RecycleBin | Item::Shelf)
-            );
+            let under_favorites =
+                matches!(last, Some(Item::Favorites | Item::RecycleBin | Item::Shelf));
             match section {
                 Item::Home => {
                     if let Some(row) = self.render_home_button(true, cx) {

@@ -115,7 +115,11 @@ mod tests {
         let again = read_all(&roots, &read, Duration::from_millis(200));
         assert_eq!(again, [(PathBuf::from(r"X:\"), (1, 2))]);
         assert_eq!(
-            asked.lock().iter().filter(|r| r.as_path() == Path::new(r"Y:\")).count(),
+            asked
+                .lock()
+                .iter()
+                .filter(|r| r.as_path() == Path::new(r"Y:\"))
+                .count(),
             1,
             "the slow drive is asked once while its read runs"
         );

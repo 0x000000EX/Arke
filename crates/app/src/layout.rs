@@ -266,11 +266,9 @@ impl Item {
     /// The region it is in.
     pub(crate) const fn region(self) -> Region {
         match self {
-            Self::Back
-            | Self::Forward
-            | Self::Refresh
-            | Self::EditLayout
-            | Self::SidebarToggle => Region::Nav,
+            Self::Back | Self::Forward | Self::Refresh | Self::EditLayout | Self::SidebarToggle => {
+                Region::Nav
+            }
             Self::Paste
             | Self::NewFolder
             | Self::Peer
@@ -1079,7 +1077,10 @@ mod tests {
             ),
             Some((0, 2))
         );
-        assert_eq!(keys(&order(Region::Sidebar, &s))[..3], ["home", "shelf", "favorites"]);
+        assert_eq!(
+            keys(&order(Region::Sidebar, &s))[..3],
+            ["home", "shelf", "favorites"]
+        );
         // What screen readers are told.
         assert_eq!(
             moved_text(Item::Network, 2, 5),
@@ -1176,7 +1177,12 @@ mod tests {
             [Item::Back, Item::SidebarToggle]
         );
         assert_eq!(nav_at(NavPlace::SidebarTop, &s)[0], Item::Forward);
-        assert!(!move_nav(&mut s, Item::SidebarToggle, NavPlace::PaneBar, None));
+        assert!(!move_nav(
+            &mut s,
+            Item::SidebarToggle,
+            NavPlace::PaneBar,
+            None
+        ));
         assert!(!nav_order(NavPlace::SidebarTop, &s).contains(&Item::SidebarToggle));
         set_hidden(&mut s, Item::Back, false);
         set_hidden(&mut s, Item::SidebarToggle, false);

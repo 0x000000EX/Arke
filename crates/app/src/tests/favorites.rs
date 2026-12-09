@@ -563,10 +563,7 @@ fn unpinning_the_recycle_bin_says_it_is_on_home(cx: &mut TestAppContext) {
     assert!(current(cx).recycle_pinned);
     side_menus::right_click(cx, "recycle-drop");
     // A section of its own (#1026): hidden as the others are.
-    side_menus::pick(
-        cx,
-        &t!("layout.hide_item", name = t!("recycle.title")),
-    );
+    side_menus::pick(cx, &t!("layout.hide_item", name = t!("recycle.title")));
     assert!(!current(cx).recycle_pinned);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     assert_eq!(

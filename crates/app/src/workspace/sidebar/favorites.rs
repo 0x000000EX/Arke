@@ -220,8 +220,7 @@ impl Sidebar {
             && self.favorite_drag.started_on_tile();
         // Nothing to head (no tile, no row, nothing dragged to the list): no heading, and no
         // placeholder text. "Add to favorites" makes it appear.
-        let heading =
-            !list_hidden && (!favorites.is_empty() || !pinned.is_empty() || tile_dragged);
+        let heading = !list_hidden && (!favorites.is_empty() || !pinned.is_empty() || tile_dragged);
         // Collapsed to its heading: the tiles and the list under it are not drawn.
         let folded = heading && collapsed;
         // The current folder is a favorite on show: its own row or tile is the selected one (#424).
@@ -274,10 +273,12 @@ impl Sidebar {
         };
         let files: Vec<bool> = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
-            listed.iter().map(|p| settings.is_favorite_file(p)).collect()
+            listed
+                .iter()
+                .map(|p| settings.is_favorite_file(p))
+                .collect()
         };
-        for (ix, ((path, (label, icon)), file)) in listed.iter().zip(looks).zip(files).enumerate()
-        {
+        for (ix, ((path, (label, icon)), file)) in listed.iter().zip(looks).zip(files).enumerate() {
             let row_at = pinned_rows.len();
             if file {
                 // A file (#348): a row of its own, which opens it.
@@ -465,7 +466,10 @@ impl Sidebar {
                 SidebarAction::EmptyRecycleBin,
             ),
         ];
-        menu.extend(super::sections::section_menu(SidebarSection::RecycleBin, cx));
+        menu.extend(super::sections::section_menu(
+            SidebarSection::RecycleBin,
+            cx,
+        ));
         let row_menu = menu.clone();
         let row = div()
             .id("open-recycle")

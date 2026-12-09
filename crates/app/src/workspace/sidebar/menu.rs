@@ -55,7 +55,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
-        A::CopyItem(_) => Icon::Copy,
+        A::CopyItem(_) | A::ShelfToHere { is_move: false } => Icon::Copy,
         A::Properties(..) => Icon::Info,
         A::OpenFile(_) => Icon::Open,
         A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
@@ -81,7 +81,6 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenCommandPalette => Icon::Bolt,
         A::TabsToSide => Icon::TabsSide,
         A::ReopenClosedTab | A::RestoreAllRecycled => Icon::Restore,
-        A::ShelfToHere { is_move: false } => Icon::Copy,
         A::ShelfToHere { is_move: true } => Icon::Cut,
         A::WindowMinimize => Icon::WinMin,
         A::WindowMaximize => Icon::WinMax,
@@ -305,10 +304,16 @@ fn favorite_file_menu(path: &Path) -> Vec<SidebarRow> {
             t!("sidebar.remove_favorite"),
             SidebarAction::TogglePin(path.clone()),
         ),
-        row(t!("menu.rename"), SidebarAction::RenameFavorite(path.clone())),
+        row(
+            t!("menu.rename"),
+            SidebarAction::RenameFavorite(path.clone()),
+        ),
         row(t!("menu.copy"), SidebarAction::CopyItem(path.clone())),
         row(t!("menu.copy_path"), SidebarAction::CopyPath(path.clone())),
-        row(t!("menu.properties"), SidebarAction::Properties(path, false)),
+        row(
+            t!("menu.properties"),
+            SidebarAction::Properties(path, false),
+        ),
     ]
 }
 
@@ -629,8 +634,8 @@ impl Workspace {
         // The places taken off the sidebar one by one (#670), named as the sidebar names them,
         // after its sections.
         let hidden_places: Vec<(String, std::path::PathBuf)> = match action {
-            LayoutAction::Hidden(crate::layout::Area::Sidebar) => {
-                SettingsStore::try_global(cx).map_or_else(Vec::new, |s| {
+            LayoutAction::Hidden(crate::layout::Area::Sidebar) => SettingsStore::try_global(cx)
+                .map_or_else(Vec::new, |s| {
                     let settings = &s.read(cx).settings;
                     let places = &self.active_view().read(cx).places;
                     settings
@@ -644,8 +649,7 @@ impl Workspace {
                             (name, path.clone())
                         })
                         .collect()
-                })
-            }
+                }),
             _ => Vec::new(),
         };
         let Some(menu) = self.menu.as_mut() else {
@@ -732,12 +736,7 @@ impl Workspace {
     #[cfg(test)]
     pub(crate) fn menu_checks(&self) -> Option<Vec<bool>> {
         let menu = self.menu.as_ref()?;
-        Some(
-            menu.items
-                .iter()
-                .map(|(_, a)| menu_checked(a))
-                .collect(),
-        )
+        Some(menu.items.iter().map(|(_, a)| menu_checked(a)).collect())
     }
 
     /// The window the open menu is drawn in.

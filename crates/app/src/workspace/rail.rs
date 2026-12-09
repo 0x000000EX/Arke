@@ -616,6 +616,10 @@ impl Sidebar {
     }
 
     /// The collapsed sidebar.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the rail's buttons top to bottom, as on screen"
+    )]
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let horizontal = Workspace::horizontal_tabs(cx);
         let home_open = self.props.home_open;
@@ -1062,8 +1066,9 @@ impl Sidebar {
             let Some(view) = self.props.view.as_ref() else {
                 return Vec::new();
             };
+            let store = SettingsStore::global(cx);
             let places = &view.read(cx).places;
-            let settings = &SettingsStore::global(cx).read(cx).settings;
+            let settings = &store.read(cx).settings;
             super::sidebar::folder_places(settings, places)
                 .into_iter()
                 .map(|p| {

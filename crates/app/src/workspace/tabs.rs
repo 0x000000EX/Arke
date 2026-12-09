@@ -860,7 +860,11 @@ impl Workspace {
     /// A favorite that is a file (#348): opened with its program, as a double-click in the list
     /// opens it, from its row, the column of icons or the keyboard. Returns whether `path` was
     /// one.
-    pub(super) fn open_favorite_file(&self, path: &std::path::Path, cx: &mut Context<Self>) -> bool {
+    pub(super) fn open_favorite_file(
+        &self,
+        path: &std::path::Path,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if !crate::settings::SettingsStore::global(cx)
             .read(cx)
             .settings
