@@ -35,6 +35,9 @@ pub(super) enum LayoutAction {
     Hide(Item),
     /// A row of "Show hidden items": puts it back.
     Show(Item),
+    /// A row of the sidebar's "Show hidden items" for a place taken off it on its own (a drive,
+    /// a folder of This PC, #670): puts it back.
+    ShowPlace(std::path::PathBuf),
     /// "Show hidden items ›": the menu lists the area's hidden items instead.
     Hidden(Area),
     /// The first row of that list: back to the menu it came from.
@@ -63,7 +66,9 @@ impl LayoutAction {
             Self::NavTo(_, NavPlace::SidebarTop) => Icon::Sidebar,
             Self::NavTo(..) => Icon::ArrowRight,
             Self::Edit => Icon::Rename,
-            Self::Move { .. } | Self::Show(_) | Self::Hidden(_) => return None,
+            Self::Move { .. } | Self::Show(_) | Self::ShowPlace(_) | Self::Hidden(_) => {
+                return None;
+            }
         })
     }
 
@@ -75,7 +80,7 @@ impl LayoutAction {
             Self::Hidden(_) | Self::Reset(_) => 2,
             Self::Edit => 3,
             Self::Back => 4,
-            Self::Show(_) => 5,
+            Self::Show(_) | Self::ShowPlace(_) => 5,
         }
     }
 
@@ -157,7 +162,9 @@ pub(super) fn area_rows(area: Area, cx: &App) -> Vec<SidebarRow> {
     };
     let s = &store.read(cx).settings;
     let mut rows = Vec::new();
-    if !layout::hidden_items(area, s).is_empty() {
+    // The sidebar's list has the places taken off one by one too (#670).
+    let places = area == Area::Sidebar && !s.hidden_places.is_empty();
+    if places || !layout::hidden_items(area, s).is_empty() {
         rows.push(row(t!("layout.show_hidden"), LayoutAction::Hidden(area)));
     }
     if !layout::is_builtin(area, s) {
@@ -282,6 +289,11 @@ impl Workspace {
                         cx.notify();
                     });
                 }
+            }
+            LayoutAction::ShowPlace(path) => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.set_place_hidden(&path, false), cx);
+                });
             }
             LayoutAction::Reset(area) => self.reset_area(area, cx),
             LayoutAction::NavTo(item, place) => {

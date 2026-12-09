@@ -712,7 +712,10 @@ pub(crate) fn is_builtin(area: Area, s: &Settings) -> bool {
         }
         Area::PaneBar => s.pane_bar_order.is_empty() && s.pane_bar_hidden.is_empty(),
         Area::Sidebar => {
-            s.sidebar_order.is_empty() && s.hidden_sections.is_empty() && s.recycle_pinned
+            s.sidebar_order.is_empty()
+                && s.hidden_sections.is_empty()
+                && s.hidden_places.is_empty()
+                && s.recycle_pinned
         }
     }
 }
@@ -729,6 +732,8 @@ pub(crate) struct Saved {
     sections: Vec<SidebarSection>,
     /// The sidebar's Recycle Bin is shown (`Settings::recycle_pinned`), a section since 0.13.
     recycle: bool,
+    /// The sidebar's places taken off one by one (`Settings::hidden_places`).
+    places: Vec<std::path::PathBuf>,
 }
 
 impl Saved {
@@ -748,6 +753,7 @@ impl Saved {
                 s.sidebar_order.clone_from(&self.order);
                 s.hidden_sections.clone_from(&self.sections);
                 s.recycle_pinned = self.recycle;
+                s.hidden_places.clone_from(&self.places);
             }
         }
     }
@@ -765,6 +771,7 @@ pub(crate) fn reset(s: &mut Settings, area: Area) -> Saved {
         hidden: Vec::new(),
         sections: Vec::new(),
         recycle: true,
+        places: Vec::new(),
     }
     .restore(s);
     saved
@@ -795,6 +802,11 @@ fn save(s: &Settings, area: Area) -> Saved {
             Vec::new()
         },
         recycle: s.recycle_pinned,
+        places: if area == Area::Sidebar {
+            s.hidden_places.clone()
+        } else {
+            Vec::new()
+        },
     }
 }
 

@@ -723,6 +723,10 @@ impl Sidebar {
     ) {
         self.here_row.set(None);
         for place in places.iter().filter(|p| in_this_pc(p.kind, mapped)) {
+            // Taken off the sidebar on its own (#670).
+            if place_hidden(&place.path, cx) {
+                continue;
+            }
             self.render_device(place, current, items, cx);
         }
         // The tree just opened to the current folder: scroll its row into view if needed.
@@ -801,6 +805,9 @@ impl Sidebar {
             .iter()
             .filter(|p| matches!(p.kind, PlaceKind::Drive { remote: true, .. }))
         {
+            if place_hidden(&place.path, cx) {
+                continue;
+            }
             self.render_device(place, current, out, cx);
         }
         // Named first, with the names borrowed rather than copied on every frame: drawing the rows
@@ -1018,7 +1025,13 @@ pub(in crate::workspace) fn folder_places<'a>(
         .iter()
         .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
         .filter(|p| !favorites.contains(&p.path) && !settings.pinned.contains(&p.path))
+        .filter(|p| !settings.is_place_hidden(&p.path))
         .collect()
+}
+
+/// Whether the place at `path` was taken off the sidebar on its own (#670).
+fn place_hidden(path: &Path, cx: &App) -> bool {
+    SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.is_place_hidden(path))
 }
 
 /// How many places This PC lists.

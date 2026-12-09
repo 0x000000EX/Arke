@@ -272,6 +272,19 @@ sidebar.hide_section:
   ru: "Скрыть"
   fr: "Masquer"
   ko: "숨기기"
+# A drive or a folder of This PC taken off the sidebar on its own (#670); "Show hidden items"
+# brings it back. Home and the path bar still list it.
+sidebar.hide_place:
+  en: Hide from sidebar
+  zh-TW: 從側邊欄隱藏
+  zh-CN: 从侧边栏隐藏
+  de: In der Seitenleiste ausblenden
+  es: Ocultar de la barra lateral
+  pt-BR: Ocultar da barra lateral
+  ja: サイドバーから非表示
+  ru: "Скрыть с боковой панели"
+  fr: "Masquer de la barre latérale"
+  ko: "사이드바에서 숨기기"
 sidebar.pinned_hint:
   en: "Right-click a folder › Add to favorites"
   zh-TW: 在資料夾上按右鍵 →「加入最愛」

@@ -564,6 +564,7 @@ fn network_menus_keep_the_folder_order(cx: &mut TestAppContext) {
             "-",
             "sidebar.add_favorite",
             "menu.rename",
+            "sidebar.hide_place",
             "-",
             "sidebar.disconnect_drive",
             "sidebar.search_network",

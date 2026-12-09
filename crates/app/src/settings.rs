@@ -1003,6 +1003,10 @@ pub(crate) struct Settings {
     /// Sidebar sections hidden from their heading's menu, shown again from the menu of the
     /// sidebar's empty space (#323).
     pub(crate) hidden_sections: Vec<SidebarSection>,
+    /// Places taken off the sidebar one by one from their menu (#670, #688, #855, #947, #376): a
+    /// drive, the user folder, a cloud folder, a WSL distribution, a Windows folder. Shown again
+    /// from "Show hidden items" in the sidebar's menus; Home and the path bar still list them.
+    pub(crate) hidden_places: Vec<PathBuf>,
     /// The sidebar's sections in the order arranged (`layout.rs` keys: `home`, `favorites`,
     /// `this_pc`, `network`, `tabs`), empty for the built-in order. Unknown keys are skipped and a
     /// section it doesn't name keeps its built-in place, as in [`Settings::menu_order`].
@@ -1314,6 +1318,7 @@ impl Default for Settings {
             sidebar_follow: false,
             collapsed_sections: Vec::new(),
             hidden_sections: Vec::new(),
+            hidden_places: Vec::new(),
             sidebar_order: Vec::new(),
             pane_bar_order: Vec::new(),
             pane_bar_hidden: Vec::new(),
@@ -2319,6 +2324,22 @@ impl Settings {
         self.hidden_sections.contains(&section)
     }
 
+    /// Whether the place at `path` (a drive, a folder of This PC) was taken off the sidebar.
+    pub(crate) fn is_place_hidden(&self, path: &Path) -> bool {
+        self.hidden_places
+            .iter()
+            .any(|p| arke_core::path::same(p, path))
+    }
+
+    /// Takes the place at `path` off the sidebar, or puts it back.
+    pub(crate) fn set_place_hidden(&mut self, path: &Path, hidden: bool) {
+        self.hidden_places
+            .retain(|p| !arke_core::path::same(p, path));
+        if hidden {
+            self.hidden_places.push(path.to_path_buf());
+        }
+    }
+
     /// Hides a sidebar section, or shows it again.
     pub(crate) fn set_hidden(&mut self, section: SidebarSection, hidden: bool) {
         if section == SidebarSection::RecycleBin {
@@ -3097,6 +3118,24 @@ mod tests {
         assert_eq!(s.pinned, [p("notes.txt")]);
         assert_eq!(s.toggle_pin_file(&p("notes.txt")), None);
         assert!(s.pinned.is_empty() && s.favorite_files.is_empty());
+    }
+
+    /// A place taken off the sidebar on its own is known in any letter case, once, and comes
+    /// back (#670); the Recycle Bin's section is its pin (#1026).
+    #[test]
+    fn places_and_the_recycle_bin_hide_on_their_own() {
+        let mut s = Settings::default();
+        s.set_place_hidden(Path::new(r"D:\"), true);
+        s.set_place_hidden(Path::new(r"d:\"), true);
+        assert_eq!(s.hidden_places, [PathBuf::from(r"d:\")]);
+        assert!(s.is_place_hidden(Path::new(r"D:\")));
+        s.set_place_hidden(Path::new(r"D:\"), false);
+        assert!(s.hidden_places.is_empty());
+        s.set_hidden(SidebarSection::RecycleBin, true);
+        assert!(!s.recycle_pinned && s.is_hidden(SidebarSection::RecycleBin));
+        assert!(s.hidden_sections.is_empty(), "kept as its pin");
+        s.set_hidden(SidebarSection::RecycleBin, false);
+        assert!(s.recycle_pinned);
     }
 
     /// Dragging reorders within an area and moves across areas; onto full tiles a list entry swaps.

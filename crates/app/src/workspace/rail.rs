@@ -1150,11 +1150,15 @@ impl Sidebar {
         // Named first, with the places and the names borrowed rather than copied on every frame:
         // drawing the buttons needs `cx` to itself.
         let drives: Vec<(PathBuf, String)> = {
-            let names = &SettingsStore::global(cx).read(cx).settings.place_names;
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            let names = &settings.place_names;
             view.read(cx)
                 .places
                 .iter()
-                .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
+                // Not one taken off the sidebar on its own (#670).
+                .filter(|p| {
+                    matches!(p.kind, PlaceKind::Drive { .. }) && !settings.is_place_hidden(&p.path)
+                })
                 .map(|place| {
                     let label = crate::place_names::place_label(names, place);
                     (place.path.clone(), label)

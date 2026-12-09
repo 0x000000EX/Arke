@@ -63,7 +63,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   which can open over the content when you rest the pointer on it (off by default). Its sections
   collapse with a click on their heading, and the folder tree follows the folder you're in. The
   Recycle Bin, the Shelf and the Windows folders that aren't favorites (Desktop, Downloads...) are
-  sections of their own, and network drives show how full they are like local ones.
+  sections of their own, and network drives show how full they are like local ones. Any drive,
+  the user folder, a cloud folder or a WSL distribution can be hidden on its own from its menu.
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
 - A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change. "Invert

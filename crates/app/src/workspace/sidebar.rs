@@ -143,6 +143,10 @@ pub(super) enum SidebarAction {
     RenamePlace(PathBuf),
     /// Give a favorite a name of its own, shown on its tile or row (#259).
     RenameFavorite(PathBuf),
+    /// Take a place (a drive, the user folder, a cloud folder, a WSL distribution, a Windows
+    /// folder) off the sidebar on its own (#670, #688, #855, #947, #376); "Show hidden items" in
+    /// the sidebar's menus puts it back.
+    HidePlace(PathBuf),
     /// Remove from the sidebar Network section.
     ForgetShare(PathBuf),
     /// Remove a saved SFTP/WebDAV location (and its saved password).

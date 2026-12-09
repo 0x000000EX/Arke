@@ -50,6 +50,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::TogglePin(_) | A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
+        A::HidePlace(_) => Icon::EyeOff,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenInExplorer(_) => Icon::Explorer,
@@ -154,6 +155,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::OpenInSplit(_)
         | A::MoreOptions(_)
         | A::MapDrive
+        | A::HidePlace(_)
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
@@ -208,7 +210,8 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::MoveToList(_)
         | A::MoveToTiles(_)
         | A::RenamePlace(_)
-        | A::RenameFavorite(_) => 1,
+        | A::RenameFavorite(_)
+        | A::HidePlace(_) => 1,
         // The Recycle Bin row's own commands, a group of their own between opening and the
         // favorites' rows; a recent file's own row, after its properties (in another menu).
         A::EmptyRecycleBin | A::RestoreAllRecycled | A::RemoveRecent(_) => 13,
@@ -435,6 +438,14 @@ impl Workspace {
                 SidebarAction::RenamePlace(place.clone()),
             ));
         }
+        // A drive or a folder of This PC on its own off the sidebar (#670); Home and the path
+        // bar still list it.
+        if matches!(at, MenuFor::Tree { depth: 0 }) && places.iter().any(|p| p.path == path) {
+            items.push(row(
+                t!("sidebar.hide_place"),
+                SidebarAction::HidePlace(place.clone()),
+            ));
+        }
 
         // A drive's or network place's own rows.
         if top {
@@ -614,6 +625,28 @@ impl Workspace {
                 }),
             _ => Vec::new(),
         };
+        // The places taken off the sidebar one by one (#670), named as the sidebar names them,
+        // after its sections.
+        let hidden_places: Vec<(String, std::path::PathBuf)> = match action {
+            LayoutAction::Hidden(crate::layout::Area::Sidebar) => {
+                SettingsStore::try_global(cx).map_or_else(Vec::new, |s| {
+                    let settings = &s.read(cx).settings;
+                    let places = &self.active_view().read(cx).places;
+                    settings
+                        .hidden_places
+                        .iter()
+                        .map(|path| {
+                            let name = places.iter().find(|p| p.path == *path).map_or_else(
+                                || super::display_name(path),
+                                |p| crate::place_names::place_label(&settings.place_names, p),
+                            );
+                            (name, path.clone())
+                        })
+                        .collect()
+                })
+            }
+            _ => Vec::new(),
+        };
         let Some(menu) = self.menu.as_mut() else {
             return;
         };
@@ -634,6 +667,12 @@ impl Workspace {
                         row(item.name(), SidebarAction::Layout(LayoutAction::Show(item)))
                     }),
                 );
+                rows.extend(hidden_places.into_iter().map(|(name, path)| {
+                    row(
+                        std::borrow::Cow::Owned(name),
+                        SidebarAction::Layout(LayoutAction::ShowPlace(path)),
+                    )
+                }));
                 let parent = std::mem::replace(&mut menu.items, rows);
                 menu.parent = Some((parent, from.unwrap_or(0)));
                 // On the first item, or on the way back when nothing is hidden any more.
