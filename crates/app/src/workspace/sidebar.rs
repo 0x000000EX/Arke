@@ -3,10 +3,11 @@
 //! Tree children are listed on a background thread (`Fs::read_dir`); the UI thread only renders results.
 //! The tree under This PC follows the active pane's folder (#241): the folders down to it expand
 //! by themselves and close again once it moves elsewhere.
-//! Favorites, This PC, Network and Tabs each collapse to their heading (remembered); Home doesn't.
-//! Home, Favorites, the Shelf, This PC and Network can be hidden from their heading's menu (Home's
-//! and the Shelf's from their rows') and
-//! shown again from the menu of the sidebar's empty space (#323). The tiles belong to Favorites,
+//! Favorites, the Windows folders, This PC and Network each collapse to their heading
+//! (remembered); Home doesn't. Every section but the tabs can be hidden from its heading's menu
+//! (Home's, the Recycle Bin's and the Shelf's from their rows'), and shown again from the menu of
+//! the sidebar's empty space (#323). The Recycle Bin, the Shelf and the Windows folders are
+//! sections of their own since 0.13 (#1026, #1028, #1081). The tiles belong to Favorites,
 //! under its heading (#648): hiding Home leaves them, hiding or collapsing Favorites takes them
 //! too (#463). Tiles drag like
 //! app icons on a phone (`workspace/tabdrag.rs`). A favorite (tile or list entry) dragged out of
@@ -58,7 +59,7 @@ pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
 pub(super) use sections::{section_hidden, section_menu};
 pub(super) use tabs::tab_layout_button;
 pub(super) use tiles::TILE_LIFT;
-pub(super) use tree::place_default_name;
+pub(super) use tree::{folder_places, place_default_name};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum SidebarAction {
@@ -162,7 +163,6 @@ pub(super) enum SidebarAction {
     EmptyRecycleBin,
     /// "Restore all" from the same menu, asked first the same way.
     RestoreAllRecycled,
-    SetRecyclePinned(bool),
     /// The collapsed sidebar opens over the content on hover (#122).
     SetSidebarPeek(bool),
     /// "Expand to open folder" in the menu of the sidebar's empty space, checked while the tree
@@ -692,9 +692,10 @@ impl Sidebar {
     }
 
     /// Where the pinned folder `path`'s row slides in from (its offset from where it is laid
-    /// out, down), while it slides; `None` for the Recycle Bin's row.
+    /// out, down), while it slides; `None` for the first row after the favorites (the Recycle
+    /// Bin's, as built).
     pub(crate) fn list_row_slide_from(&self, path: Option<&Path>) -> Option<f32> {
-        let key = path.map_or(PlaceRow::Recycle, |p| PlaceRow::Pinned(p.to_path_buf(), 0));
+        let key = path.map_or(PlaceRow::After(0), |p| PlaceRow::Pinned(p.to_path_buf(), 0));
         self.favorite_drag.rows.sliding_from(&key).map(|(_, dy)| dy)
     }
 
@@ -1005,7 +1006,7 @@ impl Sidebar {
             .children(self.render_brand_row(cx))
             // Above the places while it is the first section (R-10); among them otherwise.
             .children(
-                Self::home_sticky(cx)
+                self.home_sticky(cx)
                     .then(|| self.render_home_button(false, cx))
                     .flatten(),
             )

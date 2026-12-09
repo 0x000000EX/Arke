@@ -856,17 +856,19 @@ sidebar.follow_folder:
   ru: "Раскрывать до открытой папки"
   fr: "Développer jusqu'au dossier ouvert"
   ko: "열려 있는 폴더까지 펼치기"
-sidebar.add_recycle:
-  en: Add Recycle Bin to favorites
-  zh-TW: 將資源回收筒加入最愛
-  zh-CN: 将回收站添加到收藏夹
-  de: Papierkorb zu Favoriten hinzufügen
-  es: Agregar Papelera de reciclaje a favoritos
-  pt-BR: Adicionar a Lixeira aos favoritos
-  ja: ごみ箱をお気に入りに追加
-  ru: "Добавить корзину в избранное"
-  fr: "Ajouter la Corbeille aux favoris"
-  ko: "휴지통을 즐겨찾기에 추가"
+# The section of the Windows folders that aren't favorites: Desktop, Downloads, Documents,
+# Pictures, Music, Videos (#1081).
+sidebar.folders:
+  en: Folders
+  zh-TW: 資料夾
+  zh-CN: 文件夹
+  de: Ordner
+  es: Carpetas
+  pt-BR: Pastas
+  ja: フォルダー
+  ru: "Папки"
+  fr: "Dossiers"
+  ko: "폴더"
 sidebar.remove_favorite:
   en: Remove from favorites
   zh-TW: 從最愛移除

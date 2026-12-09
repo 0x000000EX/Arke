@@ -52,10 +52,10 @@ pub(crate) enum PinSlot {
     List(usize),
 }
 
-/// A sidebar section. Favorites, This PC and Network collapse to their heading; Home (its row)
-/// never collapses, nor do the tabs. Home, Favorites, the Shelf, This PC and Network can be hidden
-/// (#323); the tiles belong to Favorites. The Shelf hides but doesn't collapse here: its own row
-/// opens and closes its items.
+/// A sidebar section. Favorites, the Windows folders, This PC and Network collapse to their
+/// heading; Home and the Recycle Bin (their rows) never collapse, nor do the tabs. Every one but
+/// the tabs can be hidden (#323); the tiles belong to Favorites. The Shelf hides but doesn't
+/// collapse here: its own row opens and closes its items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SidebarSection {
@@ -65,6 +65,12 @@ pub(crate) enum SidebarSection {
     Network,
     /// Added in 0.11; 0.10 skips the name (`known_sections`) and shows the Shelf.
     Shelf,
+    /// The Recycle Bin's row, a section of its own since 0.13 (#1026): hidden while it isn't
+    /// pinned (`Settings::recycle_pinned`), never stored in `hidden_sections`.
+    RecycleBin,
+    /// The Windows folders (Desktop, Downloads, Documents, Pictures, Music, Videos) that aren't
+    /// favorites, a section of their own since 0.13 (#1081). Older versions skip the name.
+    Folders,
 }
 
 /// Reads the collapsed sections, skipping names this version doesn't know (a section added later):
@@ -2304,13 +2310,21 @@ impl Settings {
         }
     }
 
-    /// Whether a sidebar section is hidden (#323).
+    /// Whether a sidebar section is hidden (#323). The Recycle Bin is shown while it is pinned
+    /// (`recycle_pinned`, which Settings and its page's pin button set too).
     pub(crate) fn is_hidden(&self, section: SidebarSection) -> bool {
+        if section == SidebarSection::RecycleBin {
+            return !self.recycle_pinned;
+        }
         self.hidden_sections.contains(&section)
     }
 
     /// Hides a sidebar section, or shows it again.
     pub(crate) fn set_hidden(&mut self, section: SidebarSection, hidden: bool) {
+        if section == SidebarSection::RecycleBin {
+            self.recycle_pinned = !hidden;
+            return;
+        }
         let at = self.hidden_sections.iter().position(|s| *s == section);
         match (hidden, at) {
             (true, None) => self.hidden_sections.push(section),

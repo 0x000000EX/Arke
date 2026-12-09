@@ -9,7 +9,7 @@ use rust_i18n::t;
 
 use super::{Sidebar, SidebarAction, SidebarEvent};
 use crate::explorer::Explorer;
-use crate::settings::{SettingsStore, SidebarSection};
+use crate::settings::SettingsStore;
 use crate::shell::PlaceKind;
 use crate::workspace::Workspace;
 
@@ -121,19 +121,6 @@ impl Workspace {
             }
             SidebarAction::RestoreAllRecycled => {
                 self.ask_recycle_whole(crate::recycle_bin::Job::Restore, window, cx);
-            }
-            SidebarAction::SetRecyclePinned(pinned) => {
-                Self::set_recycle_pinned(pinned, cx);
-                if pinned {
-                    // Back among the favorites: they show, so it does (#308).
-                    Self::show_section(SidebarSection::Favorites, true, cx);
-                } else {
-                    // Off the sidebar it is still a click away, on Home among the drives (#31).
-                    self.active_view().update(cx, |e, cx| {
-                        e.notice.text = Some(t!("sidebar.recycle_on_home").into_owned());
-                        cx.notify();
-                    });
-                }
             }
             SidebarAction::SetSidebarPeek(on) => Self::set_sidebar_peek(on, cx),
             SidebarAction::Layout(layout) => self.run_layout_action(layout, window, cx),

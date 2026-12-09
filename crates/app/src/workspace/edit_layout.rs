@@ -86,7 +86,9 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Split => Icon::Split,
         Item::Home => Icon::KfHome,
         Item::Favorites => Icon::Pin,
+        Item::RecycleBin => Icon::Trash,
         Item::Shelf => Icon::Shelf,
+        Item::Folders => Icon::Folder,
         Item::ThisPc => Icon::Drive,
         Item::Network => Icon::NetDrive,
         Item::Tabs => Icon::TabsSide,
@@ -303,10 +305,6 @@ impl Arrangement {
                 continue;
             }
             sections.push(item);
-            // The Shelf moves with the favorites (R-7).
-            if item == Item::Favorites {
-                sections.push(Item::Shelf);
-            }
         }
         let bar = |region| {
             layout::order(region, s)

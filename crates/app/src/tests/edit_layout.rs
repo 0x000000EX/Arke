@@ -470,7 +470,9 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
         for section in [
             SidebarSection::Home,
             SidebarSection::Favorites,
+            SidebarSection::RecycleBin,
             SidebarSection::Shelf,
+            SidebarSection::Folders,
             SidebarSection::ThisPc,
             SidebarSection::Network,
         ] {

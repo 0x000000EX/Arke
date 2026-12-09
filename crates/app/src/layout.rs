@@ -13,10 +13,12 @@
 //! The pane bar has two segments that are ordered apart (R-3): its actions (the folder's and the
 //! selection's, which take turns) and its view tools. Up, the path bar, View options and "⋯" stay
 //! where they are; the pane bar folds into "⋯" by its own fixed ranks, whatever the order
-//! (`explorer/fold.rs`). Both panes of a split tab share one arrangement. The Shelf moves with the
-//! favorites (R-7). The navigation group's four buttons (Back, Forward, Refresh, the pen) each go
-//! on their own, in any order, to the sidebar's top row or the start of the panes' bars
-//! (`Settings::nav_sidebar_top`, `Settings::nav_pane_bar`, [`move_nav`]).
+//! (`explorer/fold.rs`). Both panes of a split tab share one arrangement. The Recycle Bin, the
+//! Shelf and the Windows folders are sections of their own since 0.13 (#1026, #1028, #1081): an
+//! order stored before puts them after the favorites, where they were. The navigation group's
+//! four buttons (Back, Forward, Refresh, the pen) each go on their own, in any order, to the
+//! sidebar's top row or the start of the panes' bars (`Settings::nav_sidebar_top`,
+//! `Settings::nav_pane_bar`, [`move_nav`]); the sidebar's button beside them only hides (#948).
 //!
 //! The editing itself is here as plain functions on [`Settings`], so the keyboard (Shift+Alt with
 //! the arrows, #836), the right-click menus and the layout editor (`workspace/edit_layout.rs`)
@@ -99,10 +101,15 @@ pub(crate) enum Item {
     Preview,
     Split,
     Home,
-    /// The favorites, with the Shelf under them.
+    /// The favorites: their tiles and their list.
     Favorites,
-    /// Hidden apart from the favorites, but it moves with them (R-7).
+    /// The Recycle Bin's row, under the favorites as built (#1026).
+    RecycleBin,
+    /// The Shelf's row and its items, under the Recycle Bin as built; it moves on its own since
+    /// 0.13 (#1028).
     Shelf,
+    /// The Windows folders that aren't favorites (#1081).
+    Folders,
     ThisPc,
     Network,
     /// The vertical tabs (with the tabs on top, the sidebar has none).
@@ -135,6 +142,9 @@ impl Region {
             Self::Sidebar => &[
                 Item::Home,
                 Item::Favorites,
+                Item::RecycleBin,
+                Item::Shelf,
+                Item::Folders,
                 Item::ThisPc,
                 Item::Network,
                 Item::Tabs,
@@ -158,20 +168,13 @@ impl Area {
         }
     }
 
-    /// The items that can be hidden in it, in their built-in order (the Shelf after the
-    /// favorites, the sidebar's button after the navigation group's).
+    /// The items that can be hidden in it, in their built-in order (the sidebar's button after
+    /// the navigation group's).
     fn hideable(self) -> impl Iterator<Item = Item> {
-        let with_favorites = (self == Self::Sidebar).then_some(Item::Shelf);
         let toggle = (self == Self::Nav).then_some(Item::SidebarToggle);
         self.regions()
             .iter()
             .flat_map(|r| r.items().iter().copied())
-            .flat_map(move |item| {
-                let after = (item == Item::Favorites)
-                    .then_some(with_favorites)
-                    .flatten();
-                std::iter::once(item).chain(after)
-            })
             .chain(toggle)
             .filter(|item| item.hideable())
     }
@@ -197,7 +200,7 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 25] = [
+    pub(crate) const ALL: [Self; 27] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
@@ -219,7 +222,9 @@ impl Item {
         Self::Split,
         Self::Home,
         Self::Favorites,
+        Self::RecycleBin,
         Self::Shelf,
+        Self::Folders,
         Self::ThisPc,
         Self::Network,
         Self::Tabs,
@@ -249,7 +254,9 @@ impl Item {
             Self::Split => "split",
             Self::Home => "home",
             Self::Favorites => "favorites",
+            Self::RecycleBin => "recycle_bin",
             Self::Shelf => "shelf",
+            Self::Folders => "folders",
             Self::ThisPc => "this_pc",
             Self::Network => "network",
             Self::Tabs => "tabs",
@@ -277,7 +284,9 @@ impl Item {
             }
             Self::Home
             | Self::Favorites
+            | Self::RecycleBin
             | Self::Shelf
+            | Self::Folders
             | Self::ThisPc
             | Self::Network
             | Self::Tabs => Region::Sidebar,
@@ -293,10 +302,10 @@ impl Item {
     }
 
     /// Whether it moves among the others of its region (for the navigation group's buttons,
-    /// among those at its place): all but the Shelf, which moves with the favorites, and the
-    /// sidebar's button, which stays at the right of the sidebar's top row.
+    /// among those at its place): all but the sidebar's button, which stays at the right of the
+    /// sidebar's top row.
     pub(crate) const fn orderable(self) -> bool {
-        !matches!(self, Self::Shelf | Self::SidebarToggle)
+        !matches!(self, Self::SidebarToggle)
     }
 
     /// Its name in menus and in what screen readers are told.
@@ -323,7 +332,9 @@ impl Item {
             Self::Split => t!("layout.split"),
             Self::Home => t!("home.title"),
             Self::Favorites => t!("sidebar.favorites"),
+            Self::RecycleBin => t!("recycle.title"),
             Self::Shelf => t!("shelf.title"),
+            Self::Folders => t!("sidebar.folders"),
             Self::ThisPc => t!("sidebar.this_pc"),
             Self::Network => t!("sidebar.network"),
             Self::Tabs => t!("sidebar.tabs"),
@@ -335,7 +346,9 @@ impl Item {
         Some(match self {
             Self::Home => SidebarSection::Home,
             Self::Favorites => SidebarSection::Favorites,
+            Self::RecycleBin => SidebarSection::RecycleBin,
             Self::Shelf => SidebarSection::Shelf,
+            Self::Folders => SidebarSection::Folders,
             Self::ThisPc => SidebarSection::ThisPc,
             Self::Network => SidebarSection::Network,
             _ => return None,
@@ -347,7 +360,9 @@ impl Item {
         match section {
             SidebarSection::Home => Self::Home,
             SidebarSection::Favorites => Self::Favorites,
+            SidebarSection::RecycleBin => Self::RecycleBin,
             SidebarSection::Shelf => Self::Shelf,
+            SidebarSection::Folders => Self::Folders,
             SidebarSection::ThisPc => Self::ThisPc,
             SidebarSection::Network => Self::Network,
         }
@@ -696,7 +711,9 @@ pub(crate) fn is_builtin(area: Area, s: &Settings) -> bool {
             s.nav_hidden.is_empty() && s.nav_sidebar_top.is_empty() && s.nav_pane_bar.is_empty()
         }
         Area::PaneBar => s.pane_bar_order.is_empty() && s.pane_bar_hidden.is_empty(),
-        Area::Sidebar => s.sidebar_order.is_empty() && s.hidden_sections.is_empty(),
+        Area::Sidebar => {
+            s.sidebar_order.is_empty() && s.hidden_sections.is_empty() && s.recycle_pinned
+        }
     }
 }
 
@@ -710,6 +727,8 @@ pub(crate) struct Saved {
     pane: Vec<String>,
     hidden: Vec<String>,
     sections: Vec<SidebarSection>,
+    /// The sidebar's Recycle Bin is shown (`Settings::recycle_pinned`), a section since 0.13.
+    recycle: bool,
 }
 
 impl Saved {
@@ -728,6 +747,7 @@ impl Saved {
             Area::Sidebar => {
                 s.sidebar_order.clone_from(&self.order);
                 s.hidden_sections.clone_from(&self.sections);
+                s.recycle_pinned = self.recycle;
             }
         }
     }
@@ -744,6 +764,7 @@ pub(crate) fn reset(s: &mut Settings, area: Area) -> Saved {
         pane: Vec::new(),
         hidden: Vec::new(),
         sections: Vec::new(),
+        recycle: true,
     }
     .restore(s);
     saved
@@ -773,6 +794,7 @@ fn save(s: &Settings, area: Area) -> Saved {
         } else {
             Vec::new()
         },
+        recycle: s.recycle_pinned,
     }
 }
 
@@ -918,11 +940,21 @@ mod tests {
             ],
             ..Settings::default()
         };
-        // Home, Favorites and This PC weren't named: Home goes first (nothing before it), the
-        // others after the one before them in the built-in order.
+        // Home, Favorites, the Recycle Bin, the Shelf, the Windows folders and This PC weren't
+        // named: Home goes first (nothing before it), the others after the one before them in
+        // the built-in order (as an order stored before 0.13 brings the new sections in).
         assert_eq!(
             keys(&order(Region::Sidebar, &s)),
-            ["home", "favorites", "this_pc", "tabs", "network"]
+            [
+                "home",
+                "favorites",
+                "recycle_bin",
+                "shelf",
+                "folders",
+                "this_pc",
+                "tabs",
+                "network"
+            ]
         );
         // The pane bar's two segments are one stored list, each ordered by its own keys.
         let s = Settings {
@@ -1025,7 +1057,7 @@ mod tests {
             Some((4, 5))
         );
         assert!(s.pane_bar_order.is_empty(), "{:?}", s.pane_bar_order);
-        // The Shelf doesn't move on its own.
+        // The Shelf moves on its own (#1028).
         assert_eq!(
             move_among(
                 &mut s,
@@ -1033,8 +1065,9 @@ mod tests {
                 &[Item::Favorites, Item::Shelf],
                 KeyMove::Earlier
             ),
-            None
+            Some((0, 2))
         );
+        assert_eq!(keys(&order(Region::Sidebar, &s))[..3], ["home", "shelf", "favorites"]);
         // What screen readers are told.
         assert_eq!(
             moved_text(Item::Network, 2, 5),

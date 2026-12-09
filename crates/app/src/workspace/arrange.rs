@@ -274,6 +274,14 @@ impl Workspace {
                     s.update(|st| layout::set_hidden(st, item, hide), cx);
                 });
                 self.tell(item, layout::hidden_text(item, hide), cx);
+                // Off the sidebar the Recycle Bin is still a click away, on Home among the
+                // drives (#31).
+                if hide && item == Item::RecycleBin {
+                    self.active_view().update(cx, |e, cx| {
+                        e.notice.text = Some(t!("sidebar.recycle_on_home").into_owned());
+                        cx.notify();
+                    });
+                }
             }
             LayoutAction::Reset(area) => self.reset_area(area, cx),
             LayoutAction::NavTo(item, place) => {

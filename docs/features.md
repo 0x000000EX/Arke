@@ -61,7 +61,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   everything back.
 - The sidebar can be made wider by dragging its edge and collapses to a column of icons (Ctrl+B),
   which can open over the content when you rest the pointer on it (off by default). Its sections
-  collapse with a click on their heading, and the folder tree follows the folder you're in.
+  collapse with a click on their heading, and the folder tree follows the folder you're in. The
+  Recycle Bin, the Shelf and the Windows folders that aren't favorites (Desktop, Downloads...) are
+  sections of their own, and network drives show how full they are like local ones.
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
 - A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change. "Invert

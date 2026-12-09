@@ -625,35 +625,29 @@ fn favorites_hides_the_tiles_and_the_list_together(cx: &mut TestAppContext) {
     );
 }
 
-/// The Recycle Bin, once removed from the favorites, comes back from the menu of the sidebar's
-/// empty space, the favorites with it when they were hidden (#308).
+/// The Recycle Bin is a section of its own (#1026): hidden from its row's menu, it comes back
+/// from the menu of the sidebar's empty space like the others (#308), whether the favorites are
+/// shown or not, and it stays when the favorites are hidden.
 #[gpui::test]
 fn the_recycle_bin_comes_back_from_the_sidebars_menu(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
-    let add = t!("sidebar.add_recycle").into_owned();
-    let at = bounds(cx, "tab-list-end").center();
-    right_click(cx, at);
-    let rows = menu(&ws, cx).expect("a menu");
-    assert!(!rows.contains(&add), "it is there already: {rows:?}");
-
-    side_menus::right_click(cx, "recycle-drop");
-    pick(&ws, cx, &t!("sidebar.remove_favorite"));
+    let recycle = t!("recycle.title").into_owned();
     change(cx, |st| st.set_hidden(SidebarSection::Favorites, true));
     refresh(cx);
-    let at = bounds(cx, "tab-list-end").center();
-    right_click(cx, at);
-    let rows = menu(&ws, cx).expect("a menu");
-    // Before "Edit layout…", which is last, in a group of its own.
-    assert_eq!(rows[rows.len() - 3], add);
-    assert_eq!(rows[rows.len() - 4], "-", "apart from the sections");
-    assert_eq!(rows.last(), Some(&t!("layout.edit_menu").into_owned()));
-    pick(&ws, cx, &add);
+    assert!(drawn(cx, "recycle-drop"), "it stays without the favorites");
+
+    side_menus::right_click(cx, "recycle-drop");
+    pick(&ws, cx, &hide_label("recycle.title"));
+    assert!(!current(cx).recycle_pinned);
+    assert!(!drawn(cx, "recycle-drop"));
+    show_again(&ws, cx, "tab-list-end", &recycle);
     let settings = current(cx);
     assert!(settings.recycle_pinned);
     assert!(
-        !settings.is_hidden(SidebarSection::Favorites),
-        "the favorites show, with it"
+        settings.is_hidden(SidebarSection::Favorites),
+        "the favorites stay as they were"
     );
+    assert!(drawn(cx, "recycle-drop"));
 }
 
 /// Network hides from its heading's menu and comes back from the sidebar's empty space (#387).
@@ -859,9 +853,9 @@ fn the_shelf_hides_and_comes_back(cx: &mut TestAppContext) {
     right_click(cx, at);
     let rows = labels(cx).expect("the Shelf row has a menu");
     assert!(rows.contains(&hide), "{rows:?}");
-    // It moves with the favorites (R-7): no moves of its own.
+    // A section of its own (#1028): it moves among the others.
     assert!(
-        !rows.contains(&t!("layout.move_up").into_owned()),
+        rows.contains(&t!("layout.move_up").into_owned()),
         "{rows:?}"
     );
     pick(&ws, cx, &hide);

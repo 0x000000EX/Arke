@@ -47,7 +47,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenInNewWindow(_) => Icon::External,
         A::OpenInSplit(_) => Icon::Split,
         A::MoreOptions(_) => Icon::Menu,
-        A::TogglePin(_) | A::SetRecyclePinned(_) | A::TogglePinTab(_) => Icon::Pin,
+        A::TogglePin(_) | A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
@@ -112,7 +112,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::OpenInNewTab(_) | A::OpenRecycleInNewTab => "open_tab",
         // "Add" and "Remove" are one row with two texts, and each has its own letter.
         A::TogglePin(_) if label != t!("sidebar.remove_favorite") => "fav_add",
-        A::TogglePin(_) | A::SetRecyclePinned(false) => "fav_remove",
+        A::TogglePin(_) => "fav_remove",
         A::EmptyRecycleBin => "empty_bin",
         A::RestoreAllRecycled => "restore_all",
         A::MoveToList(_) => "move_list",
@@ -171,8 +171,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::MoreWorkspaces
         | A::OpenCommandPalette
         | A::TabsToSide
-        | A::Layout(_)
-        | A::SetRecyclePinned(true) => return None,
+        | A::Layout(_) => return None,
     })
 }
 
@@ -206,7 +205,6 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::RevealFile(_)
         | A::ShelfReveal(_) => 0,
         A::TogglePin(_)
-        | A::SetRecyclePinned(_)
         | A::MoveToList(_)
         | A::MoveToTiles(_)
         | A::RenamePlace(_)

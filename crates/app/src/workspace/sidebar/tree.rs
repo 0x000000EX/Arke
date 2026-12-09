@@ -736,6 +736,39 @@ impl Sidebar {
         }
     }
 
+    /// The Windows folders (Desktop, Downloads, Documents, Pictures, Music, Videos) that aren't
+    /// favorites (#1081): a section of their own, under a heading that collapses it, each an
+    /// expandable folder as under This PC. Nothing at all while every one of them is a favorite,
+    /// as the default tiles are. `rule`: something is drawn above the heading.
+    pub(super) fn render_folders(
+        &self,
+        places: &[Place],
+        current: Option<&Path>,
+        (collapsed, rule): (bool, bool),
+        out: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        let listed = folder_places(&SettingsStore::global(cx).read(cx).settings, places);
+        if listed.is_empty() {
+            return;
+        }
+        if rule {
+            out.push(section_rule(section_id(SidebarSection::Folders).0));
+        }
+        out.push(
+            self.section_header(SidebarSection::Folders, collapsed, Vec::new(), cx)
+                .into_any_element(),
+        );
+        if collapsed {
+            return;
+        }
+        let start = out.len();
+        for place in listed {
+            self.render_device(place, current, out, cx);
+        }
+        self.drop_in(SidebarSection::Folders, out, start);
+    }
+
     /// Network section: header (with map drive button), network drives, and recently opened shares.
     /// Shares are not contacted until clicked. `rule`: something is drawn above the heading.
     pub(super) fn render_network(
@@ -971,6 +1004,21 @@ const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
                 | PlaceKind::Phone
         ),
     }
+}
+
+/// The Windows folders the Folders section lists (#1081): Desktop, Downloads and the others
+/// (not the user folder, which This PC has), in the order Windows gives them, but those that are
+/// favorites, which the sidebar shows already.
+pub(in crate::workspace) fn folder_places<'a>(
+    settings: &crate::settings::Settings,
+    places: &'a [Place],
+) -> Vec<&'a Place> {
+    let favorites = settings.tiles(places);
+    places
+        .iter()
+        .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
+        .filter(|p| !favorites.contains(&p.path) && !settings.pinned.contains(&p.path))
+        .collect()
 }
 
 /// How many places This PC lists.

@@ -2226,7 +2226,8 @@ fn the_collapsed_sidebar_has_pins_and_drives(cx: &mut TestAppContext) {
     wait_until(cx, &view, "work", loaded(r"C:\work"));
 
     // #323: the hidden sections leave the column too. Home takes its button, Favorites the
-    // tiles, the pinned folders and the Recycle Bin (#463), This PC the drives; the Shelf stays.
+    // tiles and the pinned folders (#463), This PC the drives; the Shelf and the Recycle Bin,
+    // sections of their own (#1026), stay.
     let [_, bin, kept_shelf, letter] = wanted[..] else {
         unreachable!()
     };
@@ -2247,10 +2248,11 @@ fn the_collapsed_sidebar_has_pins_and_drives(cx: &mut TestAppContext) {
     });
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    for gone in [home, tile, pin, bin, letter] {
+    for gone in [home, tile, pin, letter] {
         assert!(cx.debug_bounds(gone).is_none(), "{gone} is hidden");
     }
     assert!(cx.debug_bounds(kept_shelf).is_some(), "the Shelf stays");
+    assert!(cx.debug_bounds(bin).is_some(), "the Recycle Bin stays");
 
     change(cx, |st| {
         st.hidden_sections = vec![crate::settings::SidebarSection::Home];

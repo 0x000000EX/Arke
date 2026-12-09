@@ -625,7 +625,13 @@ impl Sidebar {
         // The sections in the order arranged, as in the full sidebar (R-10): the tabs part them
         // into the buttons above the tabs and the ones below. Hidden sections (#323) leave the
         // rail as they leave the full sidebar.
-        let runs = super::sidebar::SectionRuns::of(horizontal, cx);
+        let places = self
+            .props
+            .view
+            .as_ref()
+            .map(|view| std::sync::Arc::clone(&view.read(cx).places));
+        let runs =
+            super::sidebar::SectionRuns::of(horizontal, places.as_deref().unwrap_or_default(), cx);
         let home_hidden = super::sidebar::section_hidden(SidebarSection::Home, cx);
         let places = self.rail_places(&runs.above, home_open, cx);
         let below = self.rail_places(&runs.below, home_open, cx);
@@ -755,6 +761,22 @@ impl Sidebar {
                         places.push(divider());
                     }
                     places.extend(pins);
+                }
+                // Sections of their own since 0.13 (#1026, #1028), each where it was put.
+                Item::RecycleBin
+                    if !super::sidebar::section_hidden(SidebarSection::RecycleBin, cx) =>
+                {
+                    places.push(self.rail_recycle());
+                }
+                Item::Shelf if !super::sidebar::section_hidden(SidebarSection::Shelf, cx) => {
+                    places.push(self.rail_shelf(cx));
+                }
+                Item::Folders if !super::sidebar::section_hidden(SidebarSection::Folders, cx) => {
+                    let folders = self.rail_folders(cx);
+                    if !folders.is_empty() {
+                        places.push(divider());
+                        places.extend(folders);
+                    }
                 }
                 Item::ThisPc if !super::sidebar::section_hidden(SidebarSection::ThisPc, cx) => {
                     let drives = self.rail_drives(cx);
@@ -939,23 +961,18 @@ impl Sidebar {
             .into_any_element()
     }
 
-    /// The pinned list: pinned folders, then the Recycle Bin (when pinned) and the Shelf. With
-    /// Favorites hidden (#323) only the Shelf stays, as in the full sidebar, unless it is hidden
-    /// too.
+    /// The pinned list: pinned folders and files. None with Favorites hidden (#323), as in the
+    /// full sidebar. The Recycle Bin and the Shelf are sections of their own (#1026).
     fn rail_pins(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         // Named first, with the settings borrowed rather than the names copied on every frame:
         // drawing the buttons needs `cx` to itself.
-        let hidden_shelf = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Shelf);
-        let (pinned, recycle_pinned): (Vec<(PathBuf, String, bool)>, bool) = {
+        let pinned: Vec<(PathBuf, String, bool)> = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             if settings.is_hidden(SidebarSection::Favorites) {
-                (Vec::new(), false)
+                Vec::new()
             } else {
                 // A favorite's own name (#259) shows here too.
-                let named = settings
+                settings
                     .pinned
                     .iter()
                     .map(|path| {
@@ -966,8 +983,7 @@ impl Sidebar {
                             .unwrap_or_else(|| display_name(path));
                         (path.clone(), label, settings.is_favorite_file(path))
                     })
-                    .collect();
-                (named, settings.recycle_pinned)
+                    .collect()
             }
         };
         let current = self.here(cx);
@@ -1004,38 +1020,80 @@ impl Sidebar {
                 cx,
             ));
         }
-        if recycle_pinned {
-            let open = self.props.recycle_open;
-            out.push(
-                rail_button(
-                    "rail-recycle",
-                    icon(Icon::Trash, open),
-                    &t!("recycle.title"),
-                    open,
-                )
-                // Files dropped on it are recycled (Shift: deleted permanently).
-                .drop_target(DropPlace::new(
-                    DropTarget::RecycleBin,
-                    Workspace::tab_target(&self.workspace),
-                ))
-                .on_click(self.on_window(|this, e: &ClickEvent, window, cx| {
-                    if !this.ctrl_clicked_page(super::pages::PageKind::Recycle, e.modifiers(), window, cx) {
-                        this.open_recycle(false, window, cx);
-                    }
-                }))
-                .on_mouse_down(
-                    MouseButton::Middle,
-                    self.on_window(|this, e: &MouseDownEvent, window, cx| {
-                        this.open_page_in_background(super::pages::PageKind::Recycle, e.modifiers.control, window, cx);
-                    }),
-                )
-                .into_any_element(),
-            );
-        }
-        if !hidden_shelf {
-            out.push(self.rail_shelf(cx));
-        }
         out
+    }
+
+    /// The Recycle Bin: opens it (Ctrl or middle click: a new tab); files dropped on it are
+    /// recycled (Shift: deleted permanently).
+    fn rail_recycle(&self) -> AnyElement {
+        let open = self.props.recycle_open;
+        rail_button(
+            "rail-recycle",
+            icon(Icon::Trash, open),
+            &t!("recycle.title"),
+            open,
+        )
+        .drop_target(DropPlace::new(
+            DropTarget::RecycleBin,
+            Workspace::tab_target(&self.workspace),
+        ))
+        .on_click(self.on_window(|this, e: &ClickEvent, window, cx| {
+            if !this.ctrl_clicked_page(super::pages::PageKind::Recycle, e.modifiers(), window, cx) {
+                this.open_recycle(false, window, cx);
+            }
+        }))
+        .on_mouse_down(
+            MouseButton::Middle,
+            self.on_window(|this, e: &MouseDownEvent, window, cx| {
+                this.open_page_in_background(
+                    super::pages::PageKind::Recycle,
+                    e.modifiers.control,
+                    window,
+                    cx,
+                );
+            }),
+        )
+        .into_any_element()
+    }
+
+    /// The Windows folders that aren't favorites (#1081), each a button like a favorite's.
+    fn rail_folders(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let folders: Vec<(PathBuf, String, Icon)> = {
+            let Some(view) = self.props.view.as_ref() else {
+                return Vec::new();
+            };
+            let places = &view.read(cx).places;
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            super::sidebar::folder_places(settings, places)
+                .into_iter()
+                .map(|p| {
+                    (
+                        p.path.clone(),
+                        crate::place_names::place_label(&settings.place_names, p),
+                        super::sidebar::place_icon(p.kind),
+                    )
+                })
+                .collect()
+        };
+        let current = self.here(cx);
+        folders
+            .into_iter()
+            .enumerate()
+            .map(|(ix, (path, label, kf_icon))| {
+                let here = current.as_deref() == Some(path.as_path());
+                let glyph = crate::assets::tinted(
+                    kf_icon,
+                    theme::icon(),
+                    if here {
+                        theme::signal()
+                    } else {
+                        theme::text_muted()
+                    },
+                )
+                .into_any_element();
+                self.rail_folder(("rail-folder", ix), glyph, &label, path, here, cx)
+            })
+            .collect()
     }
 
     /// The Shelf: files dropped on it join the shelf; a click opens the full sidebar with the
@@ -1316,7 +1374,7 @@ impl Sidebar {
             .shadow(theme::elev_float())
             .children(self.render_brand_row(cx))
             .children(
-                Self::home_sticky(cx)
+                self.home_sticky(cx)
                     .then(|| self.render_home_button(false, cx))
                     .flatten(),
             )
