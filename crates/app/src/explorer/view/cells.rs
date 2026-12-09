@@ -32,9 +32,11 @@ fn rename_balloon_w() -> gpui::Pixels {
 /// Display name: with extensions hidden, files show only the stem (folders and dot-names
 /// unchanged).
 /// Name as displayed: the file name only (nested tree rows are named by their relative path),
-/// without the extension unless `show_ext`.
+/// without the extension unless `show_ext`. Shortcuts never show theirs, as in File Explorer
+/// (#889).
 pub(crate) fn shown_name(entry: &Entry, show_ext: bool) -> SharedString {
     let name = arke_core::tree::leaf(&entry.name);
+    let show_ext = show_ext && !arke_core::filetype::never_shows_extension(entry);
     if show_ext || entry.is_dir_like() {
         return SharedString::from(name.to_owned());
     }

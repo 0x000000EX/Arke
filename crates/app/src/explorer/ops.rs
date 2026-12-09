@@ -1930,8 +1930,12 @@ impl Explorer {
             .as_deref()
             .unwrap_or_else(|| arke_core::tree::leaf(&name));
         // With extensions hidden, the box holds only the stem, as in File Explorer, so the
-        // extension can't be edited by mistake; it is put back on commit.
-        let hide = !self.display.show_extensions && !entry.is_dir_like() && entry.shown.is_none();
+        // extension can't be edited by mistake; it is put back on commit. A shortcut's never
+        // shows, so it never is in the box either (#889).
+        let hide = (!self.display.show_extensions
+            || arke_core::filetype::never_shows_extension(&entry))
+            && !entry.is_dir_like()
+            && entry.shown.is_none();
         let (stem, hidden_ext) = if hide {
             arke_core::path::split_hidden_extension(leaf)
         } else {

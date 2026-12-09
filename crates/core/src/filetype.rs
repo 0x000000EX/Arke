@@ -131,6 +131,13 @@ pub fn wants_type_icon(entry: &Entry) -> bool {
         && kind_for_extension(entry.extension()) == FileKind::Other
 }
 
+/// Whether the list never shows this file's extension, whatever "Show file extensions" says:
+/// shortcuts (`.lnk`, `.url`), which Windows marks `NeverShowExt`, so File Explorer shows them
+/// by name alone (#889). Their rename box holds the name alone too.
+pub fn never_shows_extension(entry: &Entry) -> bool {
+    !entry.is_dir_like() && kind_for_extension(entry.extension()) == FileKind::Shortcut
+}
+
 /// Whether a type's registered `DefaultIcon` is the file itself (`%1`, possibly quoted): every
 /// file has its own icon, so the one Windows gives for the extension alone is the blank document
 /// and the icon has to be asked for per file, as for `.ico`.
@@ -408,6 +415,23 @@ mod tests {
 
     fn file(name: &str, size: u64) -> Entry {
         Entry::new(name, EntryKind::File, size, None, 0)
+    }
+
+    /// Shortcuts are shown by name alone, in any case; other files and folders named like one
+    /// aren't (#889).
+    #[test]
+    fn shortcuts_never_show_their_extension() {
+        assert!(never_shows_extension(&file("Steam.lnk", 1)));
+        assert!(never_shows_extension(&file("Docs.URL", 1)));
+        assert!(!never_shows_extension(&file("notes.txt", 1)));
+        assert!(!never_shows_extension(&file("lnk", 1)));
+        assert!(!never_shows_extension(&Entry::new(
+            "links.lnk",
+            EntryKind::Dir,
+            0,
+            None,
+            0x10
+        )));
     }
 
     /// Camera raw files are pictures, thumbnailed from the preview they carry (#333); the photo

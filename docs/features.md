@@ -11,6 +11,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Details, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In Details,
   folders can expand in place, and you can sort by several columns, reorder columns and show link
   targets or picture dimensions. Items can be grouped, and a click on a group's header collapses it.
+- Shortcuts (`.lnk`, `.url`) are shown by their name alone, even with file extensions shown, as in
+  File Explorer.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
 - Each folder remembers its view and sort.
