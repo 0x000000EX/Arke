@@ -1706,6 +1706,17 @@ access.open_split:
   ru: "Р"
   fr: "D"
   ko: "S"
+access.hide_place:
+  en: "H"
+  zh-TW: "H"
+  zh-CN: "H"
+  de: "N"
+  es: "U"
+  pt-BR: "U"
+  ja: "H"
+  ru: "Б"
+  fr: "A"
+  ko: "H"
 access.link:
   en: "G"
   zh-TW: "G"

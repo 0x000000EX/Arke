@@ -2352,9 +2352,14 @@ mod tests {
         );
         assert_eq!(s.pane_bar_hidden, ["cut"]);
         assert_eq!(land(&mut s, Target::Tray, Item::Cut, all), None, "already");
-        assert_eq!(land(&mut s, Target::Tray, Item::Back, all), None);
+        // Back and Forward can be hidden too (#1046); the tabs can't.
+        assert_eq!(
+            land(&mut s, Target::Tray, Item::Back, all),
+            Some(layout::hidden_text(Item::Back, true))
+        );
+        assert!(!s.nav_hidden.is_empty());
+        s.nav_hidden.clear();
         assert_eq!(land(&mut s, Target::Tray, Item::Tabs, all), None);
-        assert!(s.nav_hidden.is_empty());
         // Refresh goes alone; let go anywhere on the pane bar, it goes there.
         assert!(land(&mut s, Target::Item(Item::Sort), Item::Refresh, all).is_some());
         assert_eq!(layout::nav_order(NavPlace::PaneBar, &s), [Item::Refresh]);
@@ -2398,10 +2403,10 @@ mod tests {
         assert!(place_strip(&mut s, TabStripPlace::TitleBar).is_some());
         assert_eq!(s.tab_strip_place, TabStripPlace::TitleBar);
         assert_eq!(place_strip(&mut s, TabStripPlace::TitleBar), None);
-        for item in [Item::Back, Item::Forward, Item::Tabs] {
-            assert!(!takes(Target::Tray, item), "{item:?}");
+        assert!(!takes(Target::Tray, Item::Tabs));
+        for item in [Item::Back, Item::Forward, Item::EditLayout] {
+            assert!(takes(Target::Tray, item), "{item:?}");
         }
-        assert!(takes(Target::Tray, Item::EditLayout));
     }
 
     /// Shift+Alt moves an item among the ones beside it; a button of the navigation group past

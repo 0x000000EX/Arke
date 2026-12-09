@@ -750,7 +750,11 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) {
         let listed = folder_places(&SettingsStore::global(cx).read(cx).settings, places);
-        if listed.is_empty() {
+        let drawn = !listed.is_empty();
+        if cx.try_global::<FoldersDrawn>().map(|f| f.0) != Some(drawn) {
+            cx.set_global(FoldersDrawn(drawn));
+        }
+        if !drawn {
             return;
         }
         if rule {
@@ -1009,6 +1013,12 @@ const fn in_this_pc(kind: PlaceKind, mapped: bool) -> bool {
         ),
     }
 }
+
+/// Whether the Folders section has anything to list, as last drawn: one with nothing isn't drawn,
+/// so moving another section doesn't count it (`arrange::sidebar_shown`).
+pub(in crate::workspace) struct FoldersDrawn(pub(in crate::workspace) bool);
+
+impl gpui::Global for FoldersDrawn {}
 
 /// The Windows folders the Folders section lists (#1081): Desktop, Downloads and the others
 /// (not the user folder, which This PC has), in the order Windows gives them, but those that are

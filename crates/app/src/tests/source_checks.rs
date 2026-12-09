@@ -1178,6 +1178,10 @@ fn shared_state_is_listed() {
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
     (
+        "workspace/sidebar/tree.rs FoldersDrawn",
+        "set while drawing the sidebar and read by its menus and Shift+Alt moves, never drawn from",
+    ),
+    (
         "finish_first.rs Waiting",
         "a quit waiting for file operations; nothing draws from it",
     ),

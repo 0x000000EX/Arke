@@ -151,8 +151,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::OpenInNewWindow(_) => "new_window",
         A::OpenInSplit(_) => "open_split",
         A::MoreOptions(_) => "more",
+        A::HidePlace(_) => "hide_place",
         A::MapDrive
-        | A::HidePlace(_)
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)

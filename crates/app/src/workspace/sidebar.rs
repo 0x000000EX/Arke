@@ -59,7 +59,7 @@ pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
 pub(super) use sections::{section_hidden, section_menu};
 pub(super) use tabs::tab_layout_button;
 pub(super) use tiles::TILE_LIFT;
-pub(super) use tree::{folder_places, place_default_name};
+pub(super) use tree::{FoldersDrawn, folder_places, place_default_name};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum SidebarAction {
