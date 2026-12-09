@@ -79,6 +79,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   first. Restore works as usual, and anything Arke can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
   milliseconds each, still two to six times faster than Windows.
+- Ctrl+drag in the same folder makes a copy beside the files ("name - Copy"), as in File Explorer.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
 - Pasting a picture or text makes a new file of it.
