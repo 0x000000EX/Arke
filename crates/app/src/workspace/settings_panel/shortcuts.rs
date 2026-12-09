@@ -1,5 +1,6 @@
 //! Settings > Keyboard shortcuts: every command with its keys. Click a key to record a new one,
-//! Esc cancels, Backspace clears. A key another command has is shown with a choice to swap the two.
+//! Esc cancels, and Backspace is a key like any other (#881 #891); a row's "×" takes its keys away.
+//! A key another command has is shown with a choice to swap the two.
 //! A command whose keys were changed has the "modified" bar and "↺" every changed setting has.
 //!
 //! Only changes are stored (`Settings::shortcuts`); `commands.rs` rebinds the keys when they
@@ -87,23 +88,15 @@ impl SettingsPanel {
         cx.notify();
     }
 
-    /// A key pressed while recording: Esc gives up, Backspace clears, a key that cannot be a shortcut is ignored,
-    /// one that is free is taken, one that another command has waits for a choice.
+    /// A key pressed while recording: Esc gives up, a key that cannot be a shortcut is ignored,
+    /// one that is free is taken, one that another command has waits for a choice. Backspace is a
+    /// key like the others (#881 #891); the "×" on a row takes its keys away.
     fn shortcut_pressed(&mut self, key: &Keystroke, cx: &mut Context<Self>) {
         let Some(recording) = self.shortcuts.recording.as_mut() else {
             return;
         };
         if key.key == "escape" && !key.modifiers.modified() {
             self.stop_recording(cx);
-            return;
-        }
-        // A lone Backspace takes the command's key away, like Windows' own hotkey boxes (#604).
-        if key.key == "backspace" && !key.modifiers.modified() {
-            let id = recording.id;
-            self.stop_recording(cx);
-            SettingsStore::global(cx).update(cx, |store, cx| {
-                store.update(|s| commands::clear(&mut s.shortcuts, id), cx);
-            });
             return;
         }
         if !commands::find(recording.id).is_some_and(|c| commands::assignable_to(c, key)) {
@@ -386,6 +379,30 @@ fn command_row(
             .focus(|s| s.opacity(1.))
     });
 
+    // The "×" takes the keys away, now that Backspace is a key to record (#881 #891): shown the
+    // same way, with the pointer or the keyboard on the row.
+    let clear = (!keys.is_empty() && mine.is_none()).then(|| {
+        let label = t!("shortcuts.clear", name = command.label()).into_owned();
+        crate::components::IconButton::new(("shortcut-clear", ix), Icon::Close, label.clone())
+            .size(crate::components::IconButtonSize::Small)
+            .quiet()
+            .key_stop()
+            .selector(format!("shortcut-clear-{id}"))
+            .tooltip(crate::workspace::tooltip(label))
+            .on_click(move |event: &ClickEvent, window, cx| {
+                SettingsStore::global(cx).update(cx, |store, cx| {
+                    store.update(|s| commands::clear(&mut s.shortcuts, id), cx);
+                });
+                if event.is_keyboard() {
+                    crate::keynav::next(window, cx);
+                }
+            })
+            .into_div()
+            .opacity(0.)
+            .group_hover(group.clone(), |s| s.opacity(1.))
+            .focus(|s| s.opacity(1.))
+    });
+
     div()
         .relative()
         .group(group)
@@ -425,6 +442,7 @@ fn command_row(
         )
         .children(choices)
         .children(reset)
+        .children(clear)
         .child(key_button)
         .into_any_element()
 }
