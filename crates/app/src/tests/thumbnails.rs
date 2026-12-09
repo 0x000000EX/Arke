@@ -1042,6 +1042,45 @@ fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
     assert!(!cached(r"C:\album324\Tune\b.png"));
 }
 
+/// #1001: a folder of videos shows their frames on its icon, made by Windows like the grid's; a
+/// video Windows has no frame for is passed over for the next one.
+#[gpui::test]
+fn folders_of_videos_show_their_frames(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\videos1001", vec![picture_folder("Clips", 1)]);
+    fs.insert_dir(
+        r"C:\videos1001\Clips",
+        vec![
+            file("alpha.mkv", 100),
+            file("broken.mp4", 100),
+            file("clip.mov", 100),
+            file("notes.txt", 10),
+        ],
+    );
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\videos1001");
+    wait_until(cx, &view, "load", loaded(r"C:\videos1001"));
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let expected = vec![(
+        PathBuf::from(r"C:\videos1001\Clips"),
+        MediaKind::FolderPictures,
+    )];
+    draw_until(cx, "the folder's frames", |cx| {
+        view.update(cx, |v, cx| v.media.read(cx).loaded()) == expected
+    });
+    let asked = shell.video_thumbs.lock().clone();
+    assert_eq!(
+        asked,
+        [
+            PathBuf::from(r"C:\videos1001\Clips\alpha.mkv"),
+            PathBuf::from(r"C:\videos1001\Clips\broken.mp4"),
+            PathBuf::from(r"C:\videos1001\Clips\clip.mov"),
+        ],
+        "by name, until two frames are made"
+    );
+    assert!(cx.debug_bounds("folder-pictures").is_some());
+}
+
 /// Nothing is read for a folder's icon with "Show thumbnails" off, nor below medium icons.
 #[gpui::test]
 fn folder_pictures_follow_the_thumbnail_setting_and_the_icon_size(cx: &mut TestAppContext) {

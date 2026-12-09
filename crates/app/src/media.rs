@@ -251,6 +251,12 @@ const DEVICE_PX: u32 = 384;
 /// Largest side a folder's custom icon is asked at: an `.ico`'s largest frame.
 const FOLDER_ICON_MAX: u32 = 256;
 
+/// The layout of the prints on a folder's icon ([`arke_core::folder_pictures`]), part of the key
+/// its picture is kept under in the thumbnail cache: raised when the layout changes, so a picture
+/// kept on disk by an older version isn't shown. 0 was #324's smaller prints; 1 the bigger ones
+/// that videos may show in (#1001).
+const FOLDER_PICTURES_LAYOUT: u64 = 1;
+
 fn icon_is_per_file(ext: &str) -> bool {
     let mut state = PER_FILE_ICONS.lock();
     if let Some(&known) = state.known.get(ext) {
@@ -557,7 +563,13 @@ impl MediaKey {
         ThumbKey {
             path: self.path.clone(),
             modified: self.modified,
-            size: self.size,
+            // A folder's pictures are kept by the layout of their prints too, so a new one
+            // doesn't show a picture kept on disk in the old one.
+            size: if self.kind == MediaKind::FolderPictures {
+                FOLDER_PICTURES_LAYOUT
+            } else {
+                self.size
+            },
             px: self.px,
         }
     }
@@ -685,11 +697,17 @@ fn folder_look(
 }
 
 /// The pictures on the icon of the folder `dir`, at `px`: one read of its listing, then the
-/// thumbnails of its first pictures (those the grid made for the same size are taken from the
-/// cache, the others made and kept for it), laid out by [`arke_core::folder_pictures::compose`].
+/// thumbnails of its first pictures, or of its videos (#1001; a frame Windows makes in the
+/// thumbnail host, as for the grid). Those the grid made for the same size are taken from the
+/// cache, the others made and kept for it; laid out by [`arke_core::folder_pictures::compose`].
 /// `None` when it holds no picture. Reads the disk: background thread. Nothing is ever written
 /// but the thumbnail cache.
-fn folder_pictures(fs: &dyn arke_core::Fs, dir: &Path, px: u32) -> Option<Thumbnail> {
+fn folder_pictures(
+    fs: &dyn arke_core::Fs,
+    shell: &dyn crate::shell::Shell,
+    dir: &Path,
+    px: u32,
+) -> Option<Thumbnail> {
     #[cfg(test)]
     FOLDER_PICTURE_READS.lock().push(dir.to_path_buf());
     let listing = fs.read_dir(dir).ok()?;
@@ -706,6 +724,11 @@ fn folder_pictures(fs: &dyn arke_core::Fs, dir: &Path, px: u32) -> Option<Thumbn
             px,
         };
         let photo = thumb_cache().load(&key, || {
+            if arke_core::folder_pictures::is_video(&entry) {
+                // None when the host can't be asked or Windows has no frame: the next one is
+                // taken instead.
+                return shell.video_thumbnail(&path, px.max(1)).ok().flatten();
+            }
             fs.read(&path, MAX_THUMBNAIL_SOURCE)
                 .ok()
                 .and_then(|bytes| decode_thumbnail(&bytes, px.max(1)).ok())
@@ -1118,6 +1141,7 @@ impl MediaStore {
         };
         let folder_pictures = {
             let fs = Arc::clone(&services.fs);
+            let shell = Arc::clone(&services.shell);
             let tx = tx.clone();
             // Two at a time, and only the folders on screen and a page around them: the queue
             // forgets the rest when a view scrolls on, so a folder of thousands of subfolders is
@@ -1125,7 +1149,7 @@ impl MediaStore {
             // and keeps the plain folder icon, which is what it shows until then.
             Loader::new("folder-pictures", 2, move |key: &MediaKey| {
                 let thumb = thumb_cache().load(&key.thumb_key(), || {
-                    folder_pictures(fs.as_ref(), &key.path, key.px)
+                    folder_pictures(fs.as_ref(), shell.as_ref(), &key.path, key.px)
                 });
                 if thumb.is_none() {
                     remember_no_preview(key);

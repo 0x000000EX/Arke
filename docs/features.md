@@ -62,6 +62,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   with the camera and exposure, without any raw codec installed.
 - Text in a preview can be selected and copied.
 - Videos show a frame, PDFs their first page and EPUB books their cover as their thumbnail.
+- In the icons view a folder shows the pictures it holds on its icon, or frames of its videos (on
+  local drives).
 - Quick Look zooms text, documents and PDF pages (Ctrl+wheel), and Space can go to another preview
   program, such as QuickLook, instead.
 
