@@ -180,6 +180,9 @@ pub(super) enum SidebarAction {
     /// Takes a recent file off Windows' recent list and off Home at once (#696).
     RemoveRecent(PathBuf),
     CopyPath(PathBuf),
+    /// Puts the folder itself on the clipboard, to be pasted as a copy of it, beside "Copy path"
+    /// (D#774: only the path was offered, and pasting it made a text file).
+    CopyItem(PathBuf),
     /// Properties of a folder (`true`: no need to ask the disk) or a file.
     Properties(PathBuf, bool),
     /// A drive (or any folder): Windows Terminal there, File Explorer there.

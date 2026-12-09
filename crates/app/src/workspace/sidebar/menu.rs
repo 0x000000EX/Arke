@@ -54,6 +54,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
+        A::CopyItem(_) => Icon::Copy,
         A::Properties(..) => Icon::Info,
         A::OpenFile(_) => Icon::Open,
         A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
@@ -126,6 +127,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::OpenTerminal(_) => "terminal",
         A::OpenInExplorer(_) => "open_explorer",
         A::CopyPath(_) => "copy_path",
+        A::CopyItem(_) => "copy",
         A::Properties(..) => "props",
         A::OpenFile(_) => "open",
         A::RevealFile(_) => "file_location",
@@ -221,6 +223,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::MapDrive => 2,
         A::OpenTerminal(_)
         | A::OpenInExplorer(_)
+        | A::CopyItem(_)
         | A::CopyPath(_)
         | A::Properties(..)
         | A::MoreOptions(_) => 3,
@@ -478,6 +481,11 @@ impl Workspace {
                 t!("menu.open_in_explorer"),
                 SidebarAction::OpenInExplorer(place.clone()),
             ));
+        }
+        // The folder itself, to paste a copy of it (D#774). Not a whole drive or share, which
+        // File Explorer doesn't offer to copy either, nor a server, which has no folder to copy.
+        if !remote && !server && path.parent().is_some() {
+            items.push(row(t!("menu.copy"), SidebarAction::CopyItem(place.clone())));
         }
         items.push(row(
             t!("menu.copy_path"),

@@ -1095,10 +1095,11 @@ fn drawn_rows(keys: &[&str]) -> Vec<String> {
 }
 
 /// The folder actions after the favorites' rows, the same for every folder on this PC.
-const FOLDER_TAIL: [&str; 5] = [
+const FOLDER_TAIL: [&str; 6] = [
     "-",
     "menu.open_terminal",
     "menu.open_in_explorer",
+    "menu.copy",
     "menu.copy_path",
     "menu.properties",
 ];

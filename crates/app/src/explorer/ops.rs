@@ -1268,6 +1268,35 @@ impl Explorer {
         cx.notify();
     }
 
+    /// Puts `paths` on the clipboard to be copied, as Ctrl+C does for the selection: "Copy" in a
+    /// sidebar folder's menu (D#774). Copied items in the folder shown flash once.
+    pub(crate) fn put_paths_on_clipboard(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let Some(parent) = paths.first().and_then(|p| p.parent()).map(PathBuf::from) else {
+            return;
+        };
+        let names: HashSet<Arc<str>> = paths
+            .iter()
+            .filter(|p| p.parent() == Some(parent.as_path()))
+            .filter_map(|p| p.file_name())
+            .map(|n| Arc::from(n.to_string_lossy().as_ref()))
+            .collect();
+        let count = paths.len();
+        let files = ClipboardFiles { paths, cut: false };
+        let shell = Arc::clone(&self.services.shell);
+        let tx = self.events_tx.clone();
+        spawn_thread("clipboard", move || {
+            let result = shell.set_clipboard_files(&files);
+            let _ = tx.send(AppEvent::ClipboardSet {
+                result,
+                cut: false,
+                count,
+                parent,
+                names,
+            });
+        });
+        cx.notify();
+    }
+
     pub(super) fn handle_clipboard_set(
         &mut self,
         result: Result<u32, crate::shell::ShellError>,

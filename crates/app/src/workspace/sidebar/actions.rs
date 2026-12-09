@@ -147,6 +147,10 @@ impl Workspace {
                     let _ = shell.set_clipboard_text(&path.display().to_string());
                 });
             }
+            SidebarAction::CopyItem(path) => {
+                self.active_view()
+                    .update(cx, |e, cx| e.put_paths_on_clipboard(vec![path], cx));
+            }
             SidebarAction::Properties(path, folder) => {
                 self.active_view()
                     .update(cx, |e, cx| e.open_properties(vec![(path, folder)], cx));
