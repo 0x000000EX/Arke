@@ -1541,6 +1541,7 @@ impl Explorer {
             .on_action(cx.listener(Self::extend_first))
             .on_action(cx.listener(Self::extend_last))
             .on_action(cx.listener(Self::select_all))
+            .on_action(cx.listener(Self::invert_selection))
             .on_action(cx.listener(Self::toggle_cursor))
             .on_action(cx.listener(Self::space_preview_action))
             .on_action(cx.listener(Self::escape))

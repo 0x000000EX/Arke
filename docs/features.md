@@ -45,7 +45,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   collapse with a click on their heading, and the folder tree follows the folder you're in.
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
-- A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change.
+- A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change. "Invert
+  selection" is one of them, without a key until you give it one.
 
 ## Preview
 

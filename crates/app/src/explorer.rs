@@ -159,6 +159,8 @@ actions!(
         ExtendFirst,
         ExtendLast,
         SelectAll,
+        /// Selects what isn't selected and deselects what is (no key by default, #879).
+        InvertSelection,
         ToggleCursor,
         /// Space: Quick Look (or the external preview program), a command like the others so its
         /// key can be changed or cleared.
