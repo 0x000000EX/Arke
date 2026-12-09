@@ -148,7 +148,7 @@ impl Explorer {
             C::ViewPhotos => self.view_photos(&crate::explorer::ViewPhotos, window, cx),
             C::SortBy(column) => self.pick_sort_column(column, cx),
             C::SortDirection(ascending) => self.pick_sort_direction(ascending, cx),
-            C::CopyPath => self.copy_paths(&targets),
+            C::CopyPath => self.copy_paths(&targets, cx),
             C::CopyRelativePath => self.copy_relative_paths(&targets),
             C::CopyAddress => self.copy_address(&targets),
             C::EditAddress => self.start_edit_path(window, cx),
@@ -349,15 +349,18 @@ impl Explorer {
         self.open_files(files, cx);
     }
 
-    pub(in crate::explorer) fn copy_paths(&self, targets: &[(PathBuf, bool)]) {
-        // Same as Explorer's "Copy as path": each path quoted, one per line.
+    /// "Copy path": one path per line, written as Settings › Context menu says (#408 #391): in
+    /// quotes, as Explorer's "Copy as path" does, unless it was changed.
+    pub(in crate::explorer) fn copy_paths(&self, targets: &[(PathBuf, bool)], cx: &gpui::App) {
+        let style = SettingsStore::try_global(cx)
+            .map_or_default(|s| s.read(cx).settings.copy_path_style);
         let text = if targets.is_empty() {
             self.current_path()
-                .map_or_default(|p| format!("\"{}\"", p.display()))
+                .map_or_default(|p| style.format(&p.display().to_string()))
         } else {
             targets
                 .iter()
-                .map(|(p, _)| format!("\"{}\"", p.display()))
+                .map(|(p, _)| style.format(&p.display().to_string()))
                 .collect::<Vec<_>>()
                 .join("\r\n")
         };
@@ -434,7 +437,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         let targets = self.menu_targets();
-        self.copy_paths(&targets);
+        self.copy_paths(&targets, cx);
         cx.notify();
     }
 

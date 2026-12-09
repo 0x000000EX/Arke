@@ -1147,6 +1147,17 @@ pub(super) static ROWS: &[Row] = &[
     .when(|p| !p.s.menu_hidden.iter().any(|k| k == "more_options"))
     .holds(on_off!(expand_more_options)),
     Row::new(
+        (P::ContextMenu, G::Menu, 7),
+        "copy-path-style",
+        "settings.copy_path_style",
+        context_menu::copy_path_style,
+    )
+    .words(&["copy as path", "quotes", "slash", "backslash"])
+    .holds(plain!(copy_path_style, |s| label_of(
+        &context_menu::copy_path_options(),
+        &s.copy_path_style
+    ))),
+    Row::new(
         (P::ContextMenu, G::Menu, 10),
         "context-menu",
         "settings.context_menu",

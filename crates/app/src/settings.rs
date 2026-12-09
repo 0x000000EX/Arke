@@ -338,6 +338,30 @@ pub(crate) enum DarkShade {
     Gray,
 }
 
+/// How "Copy path" writes a path to the clipboard (#408 #391).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CopyPathStyle {
+    /// `"C:\a\b"`: in quotes, as File Explorer's "Copy as path" writes it.
+    #[default]
+    Quoted,
+    /// `C:\a\b`: as it is, without quotes.
+    Plain,
+    /// `C:/a/b`: without quotes, with forward slashes.
+    Slash,
+}
+
+impl CopyPathStyle {
+    /// `path` as this style writes it.
+    pub(crate) fn format(self, path: &str) -> String {
+        match self {
+            Self::Quoted => format!("\"{path}\""),
+            Self::Plain => path.to_owned(),
+            Self::Slash => path.replace('\\', "/"),
+        }
+    }
+}
+
 /// Window background material. Mica, Mica Alt and Acrylic need Windows 11; everything else is
 /// solid.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1111,6 +1135,8 @@ pub(crate) struct Settings {
     /// The Windows and other programs' items of the context menu are shown in the main menu,
     /// under a line, instead of inside "More options".
     pub(crate) expand_more_options: bool,
+    /// How "Copy path" writes paths: in quotes, as they are, or with forward slashes (#408 #391).
+    pub(crate) copy_path_style: CopyPathStyle,
     /// How many rows those items had when last read, by kind of target (`file`, `folder`,
     /// `background`): the main menu keeps that many empty rows for them while they are read, so
     /// it doesn't jump when they arrive.
@@ -1298,6 +1324,7 @@ impl Default for Settings {
             menu_pin_seen: std::collections::BTreeMap::new(),
             pin_hint_seen: false,
             expand_more_options: false,
+            copy_path_style: CopyPathStyle::default(),
             more_options_rows: std::collections::BTreeMap::new(),
             mft_list: std::collections::BTreeMap::new(),
             shortcuts: std::collections::BTreeMap::new(),
@@ -2447,6 +2474,22 @@ mod tests {
             .insert("Tools / 01_one".into(), "-".into());
         let again = parse_settings(&serde_json::to_vec(&back).unwrap(), path).unwrap();
         assert_eq!(again.menu_pin_owners["Tools / 01_one"], "-", "only once");
+    }
+
+    /// "Copy path" keeps its quotes unless the setting says otherwise (#408 #391).
+    #[test]
+    fn copy_path_styles_write_paths_as_named() {
+        assert_eq!(CopyPathStyle::Quoted.format(r"C:\a b\c"), r#""C:\a b\c""#);
+        assert_eq!(CopyPathStyle::Plain.format(r"C:\a b\c"), r"C:\a b\c");
+        assert_eq!(CopyPathStyle::Slash.format(r"C:\a b\c"), "C:/a b/c");
+        let old = parse_settings(b"{}", Path::new("settings.json")).unwrap();
+        assert_eq!(old.copy_path_style, CopyPathStyle::Quoted);
+        let slash = parse_settings(
+            br#"{"copy_path_style": "slash"}"#,
+            Path::new("settings.json"),
+        )
+        .unwrap();
+        assert_eq!(slash.copy_path_style, CopyPathStyle::Slash);
     }
 
     /// Settings from before 0.5 get the new near-black dark theme; the gray one is a choice.

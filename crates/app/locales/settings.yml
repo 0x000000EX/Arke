@@ -3349,6 +3349,61 @@ settings.expand_more_options_desc:
   ru: "Элементы Windows и других программ идут под чертой в главном меню и добавляются по мере чтения"
   fr: "Les éléments de Windows et des autres programmes passent sous une ligne dans le menu principal, ajoutés au fur et à mesure de leur lecture"
   ko: "Windows 및 다른 프로그램의 항목을 읽는 대로 주 메뉴의 구분선 아래에 추가합니다"
+settings.copy_path_style:
+  en: Copy path as
+  zh-TW: 複製路徑的格式
+  zh-CN: 复制路径的格式
+  de: Pfad kopieren als
+  es: Copiar la ruta como
+  pt-BR: Copiar caminho como
+  ja: パスのコピー形式
+  ru: "Формат копируемого пути"
+  fr: "Copier le chemin sous la forme"
+  ko: "경로 복사 형식"
+settings.copy_path_style_desc:
+  en: How Copy path, and Ctrl+Shift+C, write a path to the clipboard
+  zh-TW: 「複製路徑」與 Ctrl+Shift+C 寫進剪貼簿的路徑格式
+  zh-CN: “复制路径”与 Ctrl+Shift+C 写入剪贴板的路径格式
+  de: Wie Pfad kopieren und Strg+Umschalt+C einen Pfad in die Zwischenablage schreiben
+  es: Cómo escriben una ruta en el portapapeles Copiar ruta y Ctrl+Mayús+C
+  pt-BR: Como Copiar caminho e Ctrl+Shift+C gravam um caminho na área de transferência
+  ja: 「パスのコピー」と Ctrl+Shift+C がクリップボードに書き込むパスの形式
+  ru: "Как «Копировать путь» и Ctrl+Shift+C записывают путь в буфер обмена"
+  fr: "La forme sous laquelle Copier le chemin et Ctrl+Maj+C écrivent un chemin dans le presse-papiers"
+  ko: "'경로 복사'와 Ctrl+Shift+C가 클립보드에 경로를 쓰는 형식"
+settings.copy_path_quoted:
+  en: In quotes (C:\a\b)
+  zh-TW: 加引號（C:\a\b）
+  zh-CN: 加引号（C:\a\b）
+  de: In Anführungszeichen (C:\a\b)
+  es: Entre comillas (C:\a\b)
+  pt-BR: Entre aspas (C:\a\b)
+  ja: 引用符付き（C:\a\b）
+  ru: "В кавычках (C:\a\b)"
+  fr: "Entre guillemets (C:\a\b)"
+  ko: "따옴표 포함 (C:\a\b)"
+settings.copy_path_plain:
+  en: Plain (C:\a\b)
+  zh-TW: 不加引號（C:\a\b）
+  zh-CN: 不加引号（C:\a\b）
+  de: Ohne Anführungszeichen (C:\a\b)
+  es: Sin comillas (C:\a\b)
+  pt-BR: Sem aspas (C:\a\b)
+  ja: 引用符なし（C:\a\b）
+  ru: "Без кавычек (C:\a\b)"
+  fr: "Sans guillemets (C:\a\b)"
+  ko: "따옴표 없음 (C:\a\b)"
+settings.copy_path_slash:
+  en: With / (C:/a/b)
+  zh-TW: 使用 /（C:/a/b）
+  zh-CN: 使用 /（C:/a/b）
+  de: Mit / (C:/a/b)
+  es: Con / (C:/a/b)
+  pt-BR: Com / (C:/a/b)
+  ja: / を使用（C:/a/b）
+  ru: "С / (C:/a/b)"
+  fr: "Avec / (C:/a/b)"
+  ko: "/ 사용 (C:/a/b)"
 # ─── Start menu (Settings > Startup, first-run card)
 settings.start_menu:
   en: "Show Arke in the Start menu"
