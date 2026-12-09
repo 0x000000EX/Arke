@@ -46,8 +46,8 @@ pub(crate) use arke_platform::windows::{
     webdav_transport, windows_front_to_back, windows_version,
 };
 pub(crate) use arke_platform::windows::{
-    app_id, bitlocker, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe, fast_copy,
-    fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
+    app_id, bitlocker, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe,
+    fast_copy, fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
     menu_parts, net, open_together, open_with, openinfolder, optical, packaged, pdf, picker,
     process, program_drop, quick_access, recycle, redirection_guard, registry, shell_drop,
     shell_new, shell_notify, takeover, taskbar_progress, text, to_explorer, tray, viewsite,
@@ -683,6 +683,10 @@ impl Shell for WinShell {
         quick_access::read_pins()
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the sidebar's places listed top to bottom"
+    )]
     fn load_places(&self) -> Vec<Place> {
         debug_assert!(
             !arke_core::fs::is_ui_thread(),

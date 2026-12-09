@@ -376,8 +376,8 @@ impl Explorer {
     /// "Copy path": one path per line, written as Settings › Context menu says (#408 #391): in
     /// quotes, as Explorer's "Copy as path" does, unless it was changed.
     pub(in crate::explorer) fn copy_paths(&self, targets: &[(PathBuf, bool)], cx: &gpui::App) {
-        let style = SettingsStore::try_global(cx)
-            .map_or_default(|s| s.read(cx).settings.copy_path_style);
+        let style =
+            SettingsStore::try_global(cx).map_or_default(|s| s.read(cx).settings.copy_path_style);
         let text = if targets.is_empty() {
             self.current_path()
                 .map_or_default(|p| style.format(&p.display().to_string()))

@@ -263,7 +263,12 @@ fn folder_with_dirs(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTe
 fn the_sort_flyout_groups_by_another_column(cx: &mut TestAppContext) {
     let (view, cx) = folder_with_dirs(cx);
     click(cx, "sort-options");
-    for id in ["group-off", "group-by-sort", "group-by-type", "folders-own-group"] {
+    for id in [
+        "group-off",
+        "group-by-sort",
+        "group-by-type",
+        "folders-own-group",
+    ] {
         assert_drawn(cx, id);
     }
     click(cx, "group-by-type");
@@ -279,14 +284,12 @@ fn the_sort_flyout_groups_by_another_column(cx: &mut TestAppContext) {
         "the sort stays"
     );
     let headers = view.update(cx, |v, _| {
-        v.groups()
-            .map(|g| {
-                g.rows
-                    .iter()
-                    .filter(|r| matches!(r, crate::explorer::groups::Row::Header { .. }))
-                    .count()
-            })
-            .unwrap_or_default()
+        v.groups().map_or_default(|g| {
+            g.rows
+                .iter()
+                .filter(|r| matches!(r, crate::explorer::groups::Row::Header { .. }))
+                .count()
+        })
     });
     assert_eq!(headers, 3, "folder, JPEG and text groups");
     let remembered = cx.update(|_, cx| {
@@ -343,11 +346,17 @@ fn folder_order_is_picked_per_folder(cx: &mut TestAppContext) {
     // A new default reaches other folders, not this one.
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.folders = crate::settings::FolderOrder::AlwaysFirst, cx);
+            s.update(
+                |st| st.folders = crate::settings::FolderOrder::AlwaysFirst,
+                cx,
+            );
         });
     });
     cx.run_until_parked();
-    assert!(view.update(cx, |v, _| v.sort.mixed), "this folder keeps its own");
+    assert!(
+        view.update(cx, |v, _| v.sort.mixed),
+        "this folder keeps its own"
+    );
     view.update(cx, |v, cx| {
         v.navigate(PathBuf::from(r"C:\other"), NavKind::New, cx);
     });

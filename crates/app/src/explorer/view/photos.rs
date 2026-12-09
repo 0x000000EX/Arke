@@ -455,8 +455,7 @@ impl Explorer {
             } else {
                 MediaKey::unread(&dir, entry, thumbnails)
             };
-            MediaKey::styled(key, entry, style)
-                .map(|k| k.with_icon_px(icon_px))
+            MediaKey::styled(key, entry, style).map(|k| k.with_icon_px(icon_px))
         };
         let key = |ix: usize| key_of(entries.get(ix)?, ix);
         let keys: Vec<Option<MediaKey>> = shown.iter().map(|&ix| key(ix)).collect();

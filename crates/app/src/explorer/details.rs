@@ -171,7 +171,9 @@ impl Explorer {
                 crate::prefs::size_width(),
             ]
         } else if self.view_mode == ViewMode::Details {
-            self.detail_columns().map(|col| self.col_width(col)).collect()
+            self.detail_columns()
+                .map(|col| self.col_width(col))
+                .collect()
         } else {
             return None;
         };
@@ -705,12 +707,10 @@ impl Explorer {
                     &super::view::cells::hit_location(base.as_deref(), hit),
                     theme::fs_12(),
                 ),
-                Col::Size if !entry.is_dir_like() => {
-                    text_w(
-                        &arke_core::format::format_size_column(entry.size),
-                        theme::fs_14(),
-                    )
-                }
+                Col::Size if !entry.is_dir_like() => text_w(
+                    &arke_core::format::format_size_column(entry.size),
+                    theme::fs_14(),
+                ),
                 _ => px(0.),
             });
         }

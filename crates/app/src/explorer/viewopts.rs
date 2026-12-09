@@ -620,16 +620,18 @@ fn toggle_row(
                 })),
         )
         .children(shortcut.map(crate::components::Keycap::new))
-        .child(div().flex_none().child(match switch {
-            // The folder's own (#478), not a setting.
-            ViewSwitch::GroupRows => crate::components::Switch::new(id, on)
-                .claim(claim)
-                .on_toggle(move |_, _, cx| {
-                    let _ = this.update(cx, |this, cx| this.flip_view_switch(switch, cx));
-                })
-                .into_any_element(),
-            _ => crate::workspace::flyout_switch(id, on, move |s| switch.flip(s), claim),
-        }))
+        .child(
+            div().flex_none().child(match switch {
+                // The folder's own (#478), not a setting.
+                ViewSwitch::GroupRows => crate::components::Switch::new(id, on)
+                    .claim(claim)
+                    .on_toggle(move |_, _, cx| {
+                        let _ = this.update(cx, |this, cx| this.flip_view_switch(switch, cx));
+                    })
+                    .into_any_element(),
+                _ => crate::workspace::flyout_switch(id, on, move |s| switch.flip(s), claim),
+            }),
+        )
         .when(a11y, |d| d.child(crate::a11y::end_label_scope()))
         .into_any_element()
 }

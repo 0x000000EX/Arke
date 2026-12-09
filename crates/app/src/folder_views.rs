@@ -459,7 +459,12 @@ impl FolderViews {
                         .collect(),
                     group: s.view.picked.group.map(StoredGroup::from_grouping),
                     folders: s.view.picked.folders,
-                    columns: s.view.picked.columns.as_ref().map(StoredColumns::from_columns),
+                    columns: s
+                        .view
+                        .picked
+                        .columns
+                        .as_ref()
+                        .map(StoredColumns::from_columns),
                 })
                 .collect(),
         }
@@ -1008,7 +1013,11 @@ mod tests {
         assert!(!deep.own);
         assert_eq!(deep.view, middle, "the nearest remembered folder's view");
         assert_eq!(deep.picked.group, Some(grouped_by(Some(SortColumn::Type))));
-        assert_eq!(deep.picked.folders, Some(FolderOrder::Mixed), "from further up");
+        assert_eq!(
+            deep.picked.folders,
+            Some(FolderOrder::Mixed),
+            "from further up"
+        );
         assert_eq!(deep.picked.columns, None, "nobody set them");
 
         let own = views.resolve(Path::new(r"C:\a\b")).unwrap();
@@ -1061,7 +1070,10 @@ mod tests {
             "columns": {"shown": ["size", "nonsense"], "widths": {"size": 90}}}]}"#;
         let mut views = FolderViews::from_folders(parse(odd, Path::new("x")).unwrap(), 9);
         let view = views.get(Path::new(r"C:\o")).unwrap();
-        assert_eq!(view.picked.group, None, "an unknown column drops the grouping");
+        assert_eq!(
+            view.picked.group, None,
+            "an unknown column drops the grouping"
+        );
         assert_eq!(view.picked.folders, None);
         let columns = view.picked.columns.unwrap();
         assert!(columns.shown(Col::Size) && !columns.shown(Col::Type));

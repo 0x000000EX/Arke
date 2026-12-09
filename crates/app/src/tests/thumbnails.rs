@@ -1272,7 +1272,9 @@ fn type_icons_wear_their_apps_badge_or_follow_windows(cx: &mut TestAppContext) {
     });
     draw_until(cx, "Windows' icons asked for", |_| {
         let asked = shell.type_icons.lock();
-        ["txt", "zip"].iter().all(|ext| asked.iter().any(|a| a == ext))
+        ["txt", "zip"]
+            .iter()
+            .all(|ext| asked.iter().any(|a| a == ext))
     });
     draw_frames(cx, 2);
     assert!(

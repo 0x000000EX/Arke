@@ -472,10 +472,12 @@ fn the_search_panel_shows_the_scope_keys(cx: &mut TestAppContext) {
     cx.dispatch_action(FocusFilter);
     cx.simulate_keystrokes("alt-down");
     cx.run_until_parked();
-    let group = cx.debug_bounds("scope-group").expect("the scopes are drawn");
+    let group = cx
+        .debug_bounds("scope-group")
+        .expect("the scopes are drawn");
     let keys = cx.debug_bounds("scope-keys").expect("their keys are drawn");
     assert!(keys.top() >= group.bottom(), "under the segments");
-    assert!(keys.size.width > px(0.), "{keys:?}");
+    assert!(keys.size.width > gpui::px(0.), "{keys:?}");
 }
 
 /// Ctrl+K goes straight to whole-computer search from anywhere, the cursor in the search box and

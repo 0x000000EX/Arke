@@ -683,7 +683,15 @@ fn every_group_collapses_and_expands_at_once(cx: &mut TestAppContext) {
             v.groups().map_or(0, |g| {
                 g.rows
                     .iter()
-                    .filter(|r| matches!(r, Row::Header { collapsed: true, .. }))
+                    .filter(|r| {
+                        matches!(
+                            r,
+                            Row::Header {
+                                collapsed: true,
+                                ..
+                            }
+                        )
+                    })
                     .count()
             })
         })

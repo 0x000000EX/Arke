@@ -513,6 +513,10 @@ impl Workspace {
     /// Workspaces button and the tab layout button; or (`in_title`) just the tabs, for the title
     /// row that has the rest (`title_bar.rs`), where they shrink further before the "All tabs"
     /// list takes over from the scroll buttons.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the strip's parts left to right, as on screen"
+    )]
     pub(super) fn render_tab_strip(
         &self,
         in_title: bool,

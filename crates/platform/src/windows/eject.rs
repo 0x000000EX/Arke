@@ -429,7 +429,7 @@ pub fn eject_with_shell_verb(root: std::path::PathBuf) -> Result<(), PlatformErr
 /// closed.
 pub fn run_shell_verb(root: std::path::PathBuf, verb: String) -> Result<(), PlatformError> {
     // The verb goes to the shell as an ANSI string; a NUL in it can't be one.
-    let verb = std::ffi::CString::new(verb).map_err(|_| PlatformError::Unsupported)?;
+    let verb = std::ffi::CString::new(verb).map_err(|_nul| PlatformError::Unsupported)?;
     let (done, result) = flume::bounded(1);
     std::thread::Builder::new()
         .name("shell-verb".into())

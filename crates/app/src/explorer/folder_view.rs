@@ -230,10 +230,7 @@ impl Explorer {
         if self.columns_move(target) {
             // The columns keep the tab's view, sort and grouping; what the target picked for
             // itself is still what recording it keeps.
-            self.folder_view.own = resolved
-                .filter(|r| r.own)
-                .map(|r| r.view.picked)
-                .unwrap_or_default();
+            self.folder_view.own = resolved.filter(|r| r.own).map_or_default(|r| r.view.picked);
             self.folder_view.media_check = false;
             return;
         }
@@ -254,7 +251,7 @@ impl Explorer {
         resolved: Option<Resolved>,
     ) -> (SortSpec, ViewMode, IconSize) {
         let own_view = resolved.is_some_and(|r| r.own);
-        let picked = resolved.map(|r| r.picked).unwrap_or_default();
+        let picked = resolved.map_or_default(|r| r.picked);
         let downloads = !own_view && self.is_downloads(target);
         let (sort, view, icons) = match resolved {
             Some(r) if !downloads => (
@@ -274,7 +271,7 @@ impl Explorer {
         state.media = false;
         state.media_check = !own_view && view == ViewMode::Details;
         state.picked = picked;
-        state.own = resolved.filter(|r| r.own).map(|r| r.view.picked).unwrap_or_default();
+        state.own = resolved.filter(|r| r.own).map_or_default(|r| r.view.picked);
         (sort, view, icons)
     }
 

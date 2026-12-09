@@ -776,7 +776,9 @@ impl Explorer {
 
     /// Some section of the list shown is open.
     pub(crate) fn any_group_expanded(&self) -> bool {
-        self.section_labels().iter().any(|(_, collapsed)| !collapsed)
+        self.section_labels()
+            .iter()
+            .any(|(_, collapsed)| !collapsed)
     }
 
     /// Some section of the list shown is collapsed.

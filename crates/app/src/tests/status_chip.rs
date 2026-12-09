@@ -133,10 +133,16 @@ fn one_selected_item_adds_its_dates(cx: &mut TestAppContext) {
     // No dates known: nothing after the size.
     select(cx, &view, &["plain.txt"]);
     let text = row_text(cx).unwrap_or_default();
-    assert!(!text.contains("Modified") && !text.contains("Created"), "{text}");
+    assert!(
+        !text.contains("Modified") && !text.contains("Created"),
+        "{text}"
+    );
     select(cx, &view, &["dated.txt", "plain.txt"]);
     let text = row_text(cx).unwrap_or_default();
-    assert!(!text.contains("Modified") && !text.contains("Created"), "{text}");
+    assert!(
+        !text.contains("Modified") && !text.contains("Created"),
+        "{text}"
+    );
 }
 
 /// With files selected: their count and size after the item count; with nothing selected again,

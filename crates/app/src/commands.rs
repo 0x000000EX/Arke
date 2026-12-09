@@ -58,7 +58,6 @@ pub(crate) struct Command {
     /// Default keys, the first one is shown.
     keys: &'static [&'static str],
     /// Keys bound only in the list, left as they are when `keys` change.
-    #[cfg_attr(not(test), expect(dead_code, reason = "only the list test reads it"))]
     also: &'static [&'static str],
     /// Changes files (paste, delete, new folder, undo...): never run through the integration API
     /// (`api.rs`), which only lists and runs the others. Mark new commands that change files too.
@@ -607,7 +606,9 @@ fn shadowed_also(binding: &KeyBinding, overrides: &Overrides) -> bool {
     };
     let chord = key.unparse(OS);
     COMMANDS.iter().any(|c| {
-        c.also.iter().any(|a| canonical(a).as_deref() == Some(chord.as_str()))
+        c.also
+            .iter()
+            .any(|a| canonical(a).as_deref() == Some(chord.as_str()))
             && binding.action().partial_eq(&*c.action())
             && holder(&chord, c.id, overrides).is_some()
     })

@@ -2172,8 +2172,7 @@ impl RecycleBin {
                 } else {
                     MediaKey::type_icon(&entry)
                 };
-                MediaKey::styled(key, &entry, style)
-                    .map(|key| key.with_icon_px(icon_px))
+                MediaKey::styled(key, &entry, style).map(|key| key.with_icon_px(icon_px))
             })
             .collect();
         let view = cx.entity_id();

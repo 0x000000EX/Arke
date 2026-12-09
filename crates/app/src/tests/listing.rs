@@ -643,7 +643,11 @@ fn a_locked_drive_page_has_unlock(cx: &mut TestAppContext) {
     shell.locked_drives.lock().push(PathBuf::from(r"E:\"));
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"E:\");
     wait_until(cx, &view, "unlock offered", |v| {
-        v.failed.is_some() && matches!(v.error_action, Some(crate::explorer::ErrorAction::Unlock(_)))
+        v.failed.is_some()
+            && matches!(
+                v.error_action,
+                Some(crate::explorer::ErrorAction::Unlock(_))
+            )
     });
     // The drive can be listed once the dialog is done.
     fs.insert_many(r"E:\", 2);

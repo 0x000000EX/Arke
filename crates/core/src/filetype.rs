@@ -656,8 +656,7 @@ mod tests {
             "too few"
         );
         assert!(!mostly_media(&named(&[
-            "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "u.txt", "w.txt", "x.txt", "y.txt",
-            "z/"
+            "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "u.txt", "w.txt", "x.txt", "y.txt", "z/"
         ])));
         assert!(!mostly_media(&named(&[
             "a.mp3", "b.mp3", "c.mp3", "d.mp3", "e.mp3", "f.pdf"

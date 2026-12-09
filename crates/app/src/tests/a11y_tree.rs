@@ -1752,11 +1752,7 @@ fn the_sort_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
     );
     cx.simulate_keystrokes("end");
     // The grouping column's last row (#995).
-    assert_eq!(
-        choice(cx).1,
-        t!("menu.folders_own_group"),
-        "End: the last"
-    );
+    assert_eq!(choice(cx).1, t!("menu.folders_own_group"), "End: the last");
     cx.simulate_keystrokes("escape");
     assert!(
         !view.update(cx, |v, _| v.sort_options.is_open()),

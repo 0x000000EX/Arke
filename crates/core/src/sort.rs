@@ -135,10 +135,9 @@ impl GroupKey {
             SortColumn::Type | SortColumn::Dimensions => type_cmp(a, b, types),
             SortColumn::Extension => a.extension().cmp(b.extension()),
             SortColumn::Attributes => a.attribute_letters().cmp(b.attribute_letters()),
-            SortColumn::Name
-            | SortColumn::Size
-            | SortColumn::Modified
-            | SortColumn::Created => ranks.0.cmp(&ranks.1),
+            SortColumn::Name | SortColumn::Size | SortColumn::Modified | SortColumn::Created => {
+                ranks.0.cmp(&ranks.1)
+            }
         };
         if self.ascending { ord } else { ord.reverse() }
     }
@@ -1345,6 +1344,7 @@ mod tests {
     /// the items within each. Folders are a group of their own, where the folder block goes; by a
     /// date they go into the group of their date (#286), unless they form their own (#995).
     #[test]
+    #[expect(clippy::too_many_lines, reason = "one table of cases")]
     fn groups_by_another_column() {
         use std::time::{Duration, UNIX_EPOCH};
         let days = DayBuckets {
@@ -1388,7 +1388,14 @@ mod tests {
         };
         assert_eq!(
             order(sized),
-            ["m-dir", "z-dir", "a-big.txt", "b-big.txt", "a-tiny.txt", "c-tiny.txt"]
+            [
+                "m-dir",
+                "z-dir",
+                "a-big.txt",
+                "b-big.txt",
+                "a-tiny.txt",
+                "c-tiny.txt"
+            ]
         );
         // Newest group first; the folders go into theirs and lead it (A to Z, before files).
         let dated = SortSpec {
@@ -1397,7 +1404,14 @@ mod tests {
         };
         assert_eq!(
             order(dated),
-            ["z-dir", "a-big.txt", "a-tiny.txt", "m-dir", "b-big.txt", "c-tiny.txt"]
+            [
+                "z-dir",
+                "a-big.txt",
+                "a-tiny.txt",
+                "m-dir",
+                "b-big.txt",
+                "c-tiny.txt"
+            ]
         );
         // Folders as their own group (#995).
         let own = SortSpec {
@@ -1409,7 +1423,14 @@ mod tests {
         };
         assert_eq!(
             order(own),
-            ["m-dir", "z-dir", "a-big.txt", "a-tiny.txt", "b-big.txt", "c-tiny.txt"]
+            [
+                "m-dir",
+                "z-dir",
+                "a-big.txt",
+                "a-tiny.txt",
+                "b-big.txt",
+                "c-tiny.txt"
+            ]
         );
         // Mixed with files, the folders still make one group, first.
         let mixed = SortSpec {

@@ -619,8 +619,7 @@ impl Explorer {
                 } else {
                     MediaKey::unread(&dir, e, thumb_px.is_some())
                 };
-                MediaKey::styled(key, e, style)
-                    .map(|k| k.with_icon_px(icon_px))
+                MediaKey::styled(key, e, style).map(|k| k.with_icon_px(icon_px))
             })
         };
         let keys: Vec<Option<MediaKey>> = range.clone().map(key).collect();

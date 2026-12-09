@@ -711,7 +711,10 @@ impl HomePage {
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         let shell = Arc::clone(&self.shell);
         // Hidden in Settings (#710 #1021): the list isn't read either.
-        let wanted = SettingsStore::global(cx).read(cx).settings.home_recent_files;
+        let wanted = SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .home_recent_files;
         let (tx, rx) = flume::bounded::<(bool, Vec<RecentFile>)>(1);
         spawn_thread("home-recent", move || {
             // Off in Windows: the list isn't even read.
@@ -1754,8 +1757,11 @@ impl Render for HomePage {
         }
         self.spots.borrow_mut().clear();
         // The recent files, unless Windows' own list is off or Settings hides them (#710 #1021).
-        let show_recent =
-            self.show_recent && SettingsStore::global(cx).read(cx).settings.home_recent_files;
+        let show_recent = self.show_recent
+            && SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .home_recent_files;
         // Favorites hidden in the sidebar (#323) are hidden here too (#539); collapsed is not.
         let favorites_hidden = SettingsStore::global(cx)
             .read(cx)

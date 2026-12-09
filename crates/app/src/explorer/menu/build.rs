@@ -273,6 +273,10 @@ impl Explorer {
 
     /// The menu for the selected items (or the folder background), with its Windows menu and
     /// pinned commands' sources asked for.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the menu's steps in order: rows, the Windows menu's slot, its prefetch"
+    )]
     fn make_context_menu(
         &mut self,
         position: Point<Pixels>,
@@ -545,13 +549,9 @@ impl Explorer {
         ]);
         // Where folders go, for this folder (#309).
         let order = self.folder_order();
-        children.extend(
-            crate::explorer::sortopts::folder_orders()
-                .into_iter()
-                .map(|(value, label)| {
-                    checked_item(label, None, C::FolderOrder(value), order == value)
-                }),
-        );
+        children.extend(crate::explorer::sortopts::folder_orders().into_iter().map(
+            |(value, label)| checked_item(label, None, C::FolderOrder(value), order == value),
+        ));
         children.extend([MenuEntry::Separator, self.group_submenu()]);
         let label = t!("settings.sort_by");
         let access = own_access("sort_by", &label, None);

@@ -45,7 +45,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
     Some(match action {
         A::OpenInNewTab(_) | A::OpenRecycleInNewTab | A::SwitchToTab(_) => Icon::TabOpen,
         A::OpenInNewWindow(_) => Icon::External,
-        A::OpenInSplit(_) => Icon::Split,
+        A::OpenInSplit(_) | A::Unsplit(_) => Icon::Split,
         A::MoreOptions(_) => Icon::Menu,
         A::TogglePin(_) | A::SetRecyclePinned(_) | A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
@@ -79,7 +79,6 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenCommandPalette => Icon::Bolt,
         A::TabsToSide => Icon::TabsSide,
         A::ReopenClosedTab | A::RestoreAllRecycled => Icon::Restore,
-        A::Unsplit(_) => Icon::Split,
         A::ShelfToHere { is_move: false } => Icon::Copy,
         A::ShelfToHere { is_move: true } => Icon::Cut,
         A::WindowMinimize => Icon::WinMin,
@@ -496,7 +495,10 @@ impl Workspace {
                 .iter()
                 .any(|p| p.path == path && matches!(p.kind, PlaceKind::Drive { .. }))
         {
-            items.push(row(t!("menu.more_options"), SidebarAction::MoreOptions(place)));
+            items.push(row(
+                t!("menu.more_options"),
+                SidebarAction::MoreOptions(place),
+            ));
         }
         items
     }

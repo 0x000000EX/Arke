@@ -656,7 +656,10 @@ fn a_shortcut_hides_its_extension_even_when_extensions_are_shown(cx: &mut TestAp
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = extension_setup(cx, &shell, true, vec![file("Steam.lnk", 1)]);
     view.update(cx, |v, _| {
-        let entry = v.view().and_then(|e| e.first().cloned()).expect("the shortcut");
+        let entry = v
+            .view()
+            .and_then(|e| e.first().cloned())
+            .expect("the shortcut");
         assert_eq!(v.shown_name_of(&entry).as_ref(), "Steam");
     });
     cx.simulate_keystrokes("home f2");

@@ -648,7 +648,8 @@ impl OpCenter {
             .into_iter()
             .filter_map(|w| w.downcast::<crate::workspace::Workspace>())
         {
-            if let Ok(Some(window)) = handle.update(cx, |_, window, _| crate::shell::window_ref(window))
+            if let Ok(Some(window)) =
+                handle.update(cx, |_, window, _| crate::shell::window_ref(window))
             {
                 crate::platform::sys::set_taskbar_progress(window, wanted);
             }

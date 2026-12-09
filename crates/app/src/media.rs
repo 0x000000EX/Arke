@@ -1736,8 +1736,7 @@ mod icon_style_tests {
             MediaKey::styled(details.clone(), &docx, IconStyle::Arke),
             None
         );
-        let windows = MediaKey::styled(details, &docx, IconStyle::Windows)
-            .expect("Windows' icon");
+        let windows = MediaKey::styled(details, &docx, IconStyle::Windows).expect("Windows' icon");
         assert_eq!(windows.kind, MediaKind::SystemIcon);
         assert_eq!(windows.path, PathBuf::from("*.docx"));
 

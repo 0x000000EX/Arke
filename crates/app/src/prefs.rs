@@ -307,13 +307,15 @@ impl FolderColumns {
     /// Sizes `col` (`None`: back to its default), within its range.
     pub(crate) fn set_width(&mut self, col: Col, width: Option<Pixels>) {
         self.widths[col as usize] = width.map_or(0, |w| {
-            f32::from(col.clamp(w)).round().clamp(1., f32::from(u16::MAX)) as u16
+            f32::from(col.clamp(w))
+                .round()
+                .clamp(1., f32::from(u16::MAX)) as u16
         });
     }
 
     /// For the folder views file: the keys of the columns shown, the order's keys, and the
     /// widths given by key.
-    pub(crate) fn to_keys(&self) -> (Vec<String>, Vec<String>, Vec<(String, u16)>) {
+    pub(crate) fn to_keys(self) -> (Vec<String>, Vec<String>, Vec<(String, u16)>) {
         let shown = Col::MOVABLE
             .into_iter()
             .filter(|col| self.shown(*col))
@@ -329,11 +331,7 @@ impl FolderColumns {
 
     /// Back from [`Self::to_keys`]'s form. Unknown keys are ignored; a column the list doesn't
     /// name is hidden, and the order takes the columns it lacks as [`parse_order`] does.
-    pub(crate) fn from_keys(
-        shown: &[String],
-        order: &[String],
-        widths: &[(String, u16)],
-    ) -> Self {
+    pub(crate) fn from_keys(shown: &[String], order: &[String], widths: &[(String, u16)]) -> Self {
         let mut out = Self {
             shown: [false; Col::ALL.len()],
             order: parse_order(order),
