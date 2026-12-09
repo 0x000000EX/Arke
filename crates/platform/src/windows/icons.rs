@@ -194,7 +194,7 @@ pub fn default_app_icon(ext: &str, px: u32) -> Option<Thumbnail> {
 fn split_icon_reference(reference: &str) -> (&str, i32) {
     let reference = reference.trim();
     let (file, index) = match reference.rsplit_once(',') {
-        Some((file, index)) => match index.trim().parse() {
+        Some((file, index)) => match index.trim().parse::<i32>() {
             Ok(index) => (file, index),
             Err(_) => (reference, 0),
         },
