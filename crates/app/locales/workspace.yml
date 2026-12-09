@@ -1630,6 +1630,28 @@ cmd.toggle_extensions:
   ru: "Показать или скрыть расширения имён файлов"
   fr: "Afficher ou masquer les extensions de noms de fichiers"
   ko: "파일 확장명 표시 또는 숨기기"
+cmd.collapse_all_groups:
+  en: Collapse all groups
+  zh-TW: 摺疊所有分組
+  zh-CN: 折叠所有分组
+  de: Alle Gruppen reduzieren
+  es: Contraer todos los grupos
+  pt-BR: Recolher todos os grupos
+  ja: すべてのグループを折りたたむ
+  ru: "Свернуть все группы"
+  fr: "Réduire tous les groupes"
+  ko: "모든 그룹 접기"
+cmd.expand_all_groups:
+  en: Expand all groups
+  zh-TW: 展開所有分組
+  zh-CN: 展开所有分组
+  de: Alle Gruppen erweitern
+  es: Expandir todos los grupos
+  pt-BR: Expandir todos os grupos
+  ja: すべてのグループを展開
+  ru: "Развернуть все группы"
+  fr: "Développer tous les groupes"
+  ko: "모든 그룹 펼치기"
 cmd.toggle_preview_details:
   en: Show or hide the preview's details
   zh-TW: 顯示或隱藏預覽的詳細資料
