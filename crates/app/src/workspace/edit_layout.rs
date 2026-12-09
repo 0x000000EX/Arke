@@ -28,8 +28,8 @@
 //!   or a row of the sidebar) follows the pointer where it was taken, its place stays empty
 //!   with a line where it lands, and the others slide out of the way (the sidebar's rows too).
 //! - Hidden items keep their place, faded with a badge: a click shows one again. Dragged to the
-//!   red bin at the dock's end an item is hidden; one that can't be (Back, Forward, the tabs)
-//!   isn't taken, the bin fading and saying so.
+//!   red bin at the dock's end an item is hidden; one that can't be (the tabs) isn't taken, the
+//!   bin fading and saying so. The sidebar's button only hides: it stays where it is (#948).
 //! - The dock lies under the window's content (which it pushes up, so it covers nothing):
 //!   "Edit layout" with a one-line hint (the tip, the first time; under the pointer, what the
 //!   item is), Reset all, Cancel and Done; the preview, where the tab strip goes with the tabs on
@@ -71,6 +71,7 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Forward => Icon::ArrowRight,
         Item::Refresh => Icon::Refresh,
         Item::EditLayout | Item::Rename => Icon::Rename,
+        Item::SidebarToggle => Icon::Sidebar,
         Item::Paste => Icon::Paste,
         Item::NewFolder => Icon::FolderPlus,
         Item::Peer | Item::Copy => Icon::Copy,
@@ -85,7 +86,9 @@ pub(in crate::workspace) const fn item_icon(item: Item) -> Icon {
         Item::Split => Icon::Split,
         Item::Home => Icon::KfHome,
         Item::Favorites => Icon::Pin,
+        Item::RecycleBin => Icon::Trash,
         Item::Shelf => Icon::Shelf,
+        Item::Folders => Icon::Folder,
         Item::ThisPc => Icon::Drive,
         Item::Network => Icon::NetDrive,
         Item::Tabs => Icon::TabsSide,
@@ -302,10 +305,6 @@ impl Arrangement {
                 continue;
             }
             sections.push(item);
-            // The Shelf moves with the favorites (R-7).
-            if item == Item::Favorites {
-                sections.push(Item::Shelf);
-            }
         }
         let bar = |region| {
             layout::order(region, s)
@@ -337,6 +336,9 @@ impl Arrangement {
     fn stops(&self) -> Vec<Stop> {
         let mut stops: Vec<Stop> = self.nav_top.iter().map(|i| Stop::Piece(*i)).collect();
         stops.extend(self.sections.iter().map(|i| Stop::Piece(*i)));
+        // The sidebar's button (#948), which only hides: after the sections, so they keep
+        // their places after the navigation group's.
+        stops.push(Stop::Piece(Item::SidebarToggle));
         stops.extend(self.nav_pane.iter().map(|i| Stop::Piece(*i)));
         stops.extend(
             self.actions
@@ -358,7 +360,11 @@ impl Arrangement {
     /// The items the window draws itself, which the editor puts its handles over: the
     /// navigation group's and the sidebar's sections (the pane bar's are the editor's own).
     fn window_pieces(&self) -> impl Iterator<Item = Item> + '_ {
-        self.nav_top.iter().chain(&self.sections).copied()
+        self.nav_top
+            .iter()
+            .chain(&self.sections)
+            .copied()
+            .chain(std::iter::once(Item::SidebarToggle))
     }
 }
 
@@ -446,8 +452,7 @@ fn shift(s: &mut Settings, item: Item, to: KeyMove, scene: Scene) -> Option<Stri
     }
 }
 
-/// Whether `item` can be hidden: not Back and Forward (their right click is the only way to the
-/// history) nor the tabs (what is open).
+/// Whether `item` can be hidden: not the tabs (what is open).
 const fn hideable(item: Item) -> bool {
     item.hideable()
 }
@@ -478,7 +483,8 @@ fn on_pane_bar(target: Target) -> bool {
 
 /// Whether `target` takes `item`: what a drag over it lights up for.
 fn takes(target: Target, item: Item) -> bool {
-    let nav = item.region() == Region::Nav;
+    // The sidebar's button stays where it is: only the bin takes it.
+    let nav = item.region() == Region::Nav && item.orderable();
     if nav && on_pane_bar(target) {
         return true;
     }
@@ -495,7 +501,7 @@ fn takes(target: Target, item: Item) -> bool {
 /// region is where the drag left it. What screen readers are told, or `None` when nothing
 /// changed.
 fn land(s: &mut Settings, target: Target, item: Item, scene: Scene) -> Option<String> {
-    let nav = item.region() == Region::Nav;
+    let nav = item.region() == Region::Nav && item.orderable();
     if nav && on_pane_bar(target) {
         return place_nav(s, item, NavPlace::PaneBar, None);
     }

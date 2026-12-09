@@ -34,10 +34,12 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   pane has its own row with Up, its path and its view buttons, so each side keeps its own filter.
 - Drag a tab out to give it a window of its own, or drop files on a tab to copy or move them into
   its folder.
-- Favorites at the top of the sidebar and on Home, as tiles and a list: add a folder or a tab from
-  its menu, or drag it there. Drag them to reorder or out to remove them, and rename them without
-  renaming the folder. Folders pinned to Quick Access in File Explorer show up too. Their menus (and
-  the drives' and places') open a folder in a tab, a window or a split pane.
+- Favorites at the top of the sidebar and on Home, as tiles and a list, or all as a list ("Show
+  all as list" on the Favorites heading): add a folder or a tab from its menu, or drag it there,
+  and a file from its menu (a row of the list that opens it).
+  Drag them to reorder or out to remove them, and rename them without renaming the folder.
+  Folders pinned to Quick Access in File Explorer show up in the list too. Their menus (and the
+  drives' and places') open a folder in a tab, a window or a split pane.
 - A Home page with your favorites, recent files, drives and network locations, each with its own
   right-click menu (drives get eject, Format, Disk Cleanup and Properties).
 - Spring-loaded folders, and a shelf for collecting files from different folders.
@@ -54,11 +56,15 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 ## Arrange the window
 
 - The layout editor, the pen beside Refresh: drag the pane bar's buttons and the sidebar's sections
-  where you want them and hide what you don't use. It works from the keyboard too, and Reset all puts
+  where you want them and hide what you don't use, Back, Forward and the sidebar's button too (with
+  all of them gone, the sidebar's top row goes). It works from the keyboard too, and Reset all puts
   everything back.
 - The sidebar can be made wider by dragging its edge and collapses to a column of icons (Ctrl+B),
   which can open over the content when you rest the pointer on it (off by default). Its sections
-  collapse with a click on their heading, and the folder tree follows the folder you're in.
+  collapse with a click on their heading, and the folder tree follows the folder you're in. The
+  Recycle Bin, the Shelf and the Windows folders that aren't favorites (Desktop, Downloads...) are
+  sections of their own, and network drives show how full they are like local ones. Any drive,
+  the user folder, a cloud folder or a WSL distribution can be hidden on its own from its menu.
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
 - A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change. "Invert

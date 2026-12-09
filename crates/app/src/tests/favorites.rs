@@ -562,7 +562,11 @@ fn unpinning_the_recycle_bin_says_it_is_on_home(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     assert!(current(cx).recycle_pinned);
     side_menus::right_click(cx, "recycle-drop");
-    side_menus::pick(cx, &t!("sidebar.remove_favorite"));
+    // A section of its own (#1026): hidden as the others are.
+    side_menus::pick(
+        cx,
+        &t!("layout.hide_item", name = t!("recycle.title")),
+    );
     assert!(!current(cx).recycle_pinned);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     assert_eq!(
@@ -1095,10 +1099,11 @@ fn drawn_rows(keys: &[&str]) -> Vec<String> {
 }
 
 /// The folder actions after the favorites' rows, the same for every folder on this PC.
-const FOLDER_TAIL: [&str; 5] = [
+const FOLDER_TAIL: [&str; 6] = [
     "-",
     "menu.open_terminal",
     "menu.open_in_explorer",
+    "menu.copy",
     "menu.copy_path",
     "menu.properties",
 ];

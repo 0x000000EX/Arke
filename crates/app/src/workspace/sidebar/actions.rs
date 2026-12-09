@@ -9,7 +9,7 @@ use rust_i18n::t;
 
 use super::{Sidebar, SidebarAction, SidebarEvent};
 use crate::explorer::Explorer;
-use crate::settings::{SettingsStore, SidebarSection};
+use crate::settings::SettingsStore;
 use crate::shell::PlaceKind;
 use crate::workspace::Workspace;
 
@@ -52,6 +52,18 @@ impl Workspace {
                 self.open_sidebar_menu(*position, menu, cx);
             }
         }
+    }
+
+    /// Opens a file with its program, on a background thread, and remembers it for search: a
+    /// recent file on Home, a favorite file in the sidebar (#348).
+    pub(in crate::workspace) fn open_with_shell(&self, path: PathBuf, cx: &mut Context<Self>) {
+        crate::search_history::SearchHistory::record(&path, false, cx);
+        let shell = Arc::clone(&self.services.shell);
+        crate::explorer::spawn_thread("home-open", move || {
+            if let Err(err) = shell.open(&path, None) {
+                log::info!("cannot open {}: {err}", path.display());
+            }
+        });
     }
 
     /// Removes a saved remote location, and its saved password unless another saved location
@@ -110,31 +122,10 @@ impl Workspace {
             SidebarAction::RestoreAllRecycled => {
                 self.ask_recycle_whole(crate::recycle_bin::Job::Restore, window, cx);
             }
-            SidebarAction::SetRecyclePinned(pinned) => {
-                Self::set_recycle_pinned(pinned, cx);
-                if pinned {
-                    // Back among the favorites: they show, so it does (#308).
-                    Self::show_section(SidebarSection::Favorites, true, cx);
-                } else {
-                    // Off the sidebar it is still a click away, on Home among the drives (#31).
-                    self.active_view().update(cx, |e, cx| {
-                        e.notice.text = Some(t!("sidebar.recycle_on_home").into_owned());
-                        cx.notify();
-                    });
-                }
-            }
             SidebarAction::SetSidebarPeek(on) => Self::set_sidebar_peek(on, cx),
             SidebarAction::Layout(layout) => self.run_layout_action(layout, window, cx),
             SidebarAction::ToggleFollow(on) => self.set_follow(!on, cx),
-            SidebarAction::OpenFile(path) => {
-                crate::search_history::SearchHistory::record(&path, false, cx);
-                let shell = Arc::clone(&self.services.shell);
-                crate::explorer::spawn_thread("home-open", move || {
-                    if let Err(err) = shell.open(&path, None) {
-                        log::info!("cannot open {}: {err}", path.display());
-                    }
-                });
-            }
+            SidebarAction::OpenFile(path) => self.open_with_shell(path, cx),
             SidebarAction::RevealFile(path) => {
                 self.run_home_event(&crate::home::HomeEvent::Reveal(path), window, cx);
             }
@@ -146,6 +137,10 @@ impl Workspace {
                 crate::explorer::spawn_thread("copy-path", move || {
                     let _ = shell.set_clipboard_text(&path.display().to_string());
                 });
+            }
+            SidebarAction::CopyItem(path) => {
+                self.active_view()
+                    .update(cx, |e, cx| e.put_paths_on_clipboard(vec![path], cx));
             }
             SidebarAction::Properties(path, folder) => {
                 self.active_view()
@@ -198,7 +193,9 @@ impl Workspace {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| went = st.toggle_pin(&path, &places), cx);
                 });
-                if went == Some(crate::settings::PinPlace::List) {
+                if went == Some(crate::settings::PinPlace::AsList) {
+                    crate::workspace::flash_pin(path);
+                } else if went == Some(crate::settings::PinPlace::List) {
                     crate::workspace::flash_pin(path);
                     self.active_view().update(cx, |e, cx| {
                         e.notice.text = Some(t!("sidebar.pinned_to_list").into_owned());
@@ -210,6 +207,12 @@ impl Workspace {
                 let places = Arc::clone(&self.active_view().read(cx).places);
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| st.move_to_list(&path, &places), cx);
+                });
+            }
+            SidebarAction::FavoritesAsList(on) => {
+                let places = Arc::clone(&self.active_view().read(cx).places);
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.set_favorites_in_list(!on, &places), cx);
                 });
             }
             SidebarAction::MoveToTiles(path) => {
@@ -297,6 +300,11 @@ impl Workspace {
             }
             SidebarAction::RenamePlace(path) => self.start_place_rename(&path, window, cx),
             SidebarAction::RenameFavorite(path) => self.start_favorite_rename(&path, window, cx),
+            SidebarAction::HidePlace(path) => {
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.set_place_hidden(&path, true), cx);
+                });
+            }
             SidebarAction::ForgetShare(share) => {
                 SettingsStore::global(cx).update(cx, |s, cx| {
                     s.update(|st| st.forget_share(&share), cx);

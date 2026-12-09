@@ -338,8 +338,8 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
 }
 
 /// Dragged to the bin, a button or a section is hidden: the window stops drawing it, but in
-/// the editor it keeps its place, faded; a click there shows it again. Back, Forward and the
-/// tabs can't be hidden: let go on the bin, they stay and it says why. Done keeps what is still
+/// the editor it keeps its place, faded; a click there shows it again. The tabs can't be hidden:
+/// let go on the bin, they stay and it says why. Back can (#948). Done keeps what is still
 /// hidden, and once closed the faded places are gone.
 #[gpui::test]
 fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
@@ -355,12 +355,20 @@ fn the_bin_hides_and_a_click_shows(cx: &mut TestAppContext) {
     assert!(drawn(cx, "hidden-section-network"), "faded where it was");
     assert!(over(cx, "layout-piece-network", "hidden-section-network"));
 
-    let refused = t!("layout.cant_hide", name = t!("layout.back")).into_owned();
-    let at = hold(cx, "layout-piece-back", "layout-tray");
+    let refused = t!("layout.cant_hide", name = t!("sidebar.tabs")).into_owned();
+    let at = hold(cx, "layout-piece-tabs", "layout-tray");
     cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
     settle(cx);
-    assert!(current(cx).nav_hidden.is_empty(), "Back stays");
+    assert_eq!(
+        current(cx).hidden_sections,
+        [SidebarSection::Network],
+        "the tabs stay"
+    );
     assert!(told(cx, &refused));
+    drag(cx, "layout-piece-back", "layout-tray");
+    assert_eq!(current(cx).nav_hidden, ["back"]);
+    click(cx, "layout-piece-back");
+    assert!(current(cx).nav_hidden.is_empty());
 
     click(cx, "layout-piece-sort");
     assert!(current(cx).pane_bar_hidden.is_empty());
@@ -462,7 +470,9 @@ fn an_empty_sidebar_goes_and_comes_back_to_edit(cx: &mut TestAppContext) {
         for section in [
             SidebarSection::Home,
             SidebarSection::Favorites,
+            SidebarSection::RecycleBin,
             SidebarSection::Shelf,
+            SidebarSection::Folders,
             SidebarSection::ThisPc,
             SidebarSection::Network,
         ] {

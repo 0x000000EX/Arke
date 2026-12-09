@@ -737,6 +737,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("external.rs NEXT", "id counter for list files; never drawn"),
     (
+        "net_space.rs SLOW",
+        "network drives whose free-space read is still running, so it isn't started twice; \
+         never drawn (the spaces reach the sidebar through the pane's events)",
+    ),
+    (
         "layout/marks.rs MARKS",
         "where the layout editor's items were drawn, set only while it is open; a change \
          redraws the window it is open in",

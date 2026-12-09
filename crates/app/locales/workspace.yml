@@ -272,6 +272,19 @@ sidebar.hide_section:
   ru: "Скрыть"
   fr: "Masquer"
   ko: "숨기기"
+# A drive or a folder of This PC taken off the sidebar on its own (#670); "Show hidden items"
+# brings it back. Home and the path bar still list it.
+sidebar.hide_place:
+  en: Hide from sidebar
+  zh-TW: 從側邊欄隱藏
+  zh-CN: 从侧边栏隐藏
+  de: In der Seitenleiste ausblenden
+  es: Ocultar de la barra lateral
+  pt-BR: Ocultar da barra lateral
+  ja: サイドバーから非表示
+  ru: "Скрыть с боковой панели"
+  fr: "Masquer de la barre latérale"
+  ko: "사이드바에서 숨기기"
 sidebar.pinned_hint:
   en: "Right-click a folder › Add to favorites"
   zh-TW: 在資料夾上按右鍵 →「加入最愛」
@@ -316,6 +329,17 @@ sidebar.move_to_tiles:
   ru: "Переместить в плитки"
   fr: "Déplacer vers les vignettes"
   ko: "타일로 이동"
+sidebar.show_all_as_list:
+  en: Show all as list
+  zh-TW: 全部用清單顯示
+  zh-CN: 全部以列表显示
+  de: Alle als Liste anzeigen
+  es: Mostrar todo como lista
+  pt-BR: Mostrar tudo como lista
+  ja: すべて一覧で表示
+  ru: "Показывать всё списком"
+  fr: "Tout afficher en liste"
+  ko: "모두 목록으로 표시"
 sidebar.pinned_to_list:
   en: "Tiles are full; added to the list below"
   zh-TW: "方塊已滿，已加入下方清單"
@@ -845,17 +869,19 @@ sidebar.follow_folder:
   ru: "Раскрывать до открытой папки"
   fr: "Développer jusqu'au dossier ouvert"
   ko: "열려 있는 폴더까지 펼치기"
-sidebar.add_recycle:
-  en: Add Recycle Bin to favorites
-  zh-TW: 將資源回收筒加入最愛
-  zh-CN: 将回收站添加到收藏夹
-  de: Papierkorb zu Favoriten hinzufügen
-  es: Agregar Papelera de reciclaje a favoritos
-  pt-BR: Adicionar a Lixeira aos favoritos
-  ja: ごみ箱をお気に入りに追加
-  ru: "Добавить корзину в избранное"
-  fr: "Ajouter la Corbeille aux favoris"
-  ko: "휴지통을 즐겨찾기에 추가"
+# The section of the Windows folders that aren't favorites: Desktop, Downloads, Documents,
+# Pictures, Music, Videos (#1081).
+sidebar.folders:
+  en: Folders
+  zh-TW: 資料夾
+  zh-CN: 文件夹
+  de: Ordner
+  es: Carpetas
+  pt-BR: Pastas
+  ja: フォルダー
+  ru: "Папки"
+  fr: "Dossiers"
+  ko: "폴더"
 sidebar.remove_favorite:
   en: Remove from favorites
   zh-TW: 從最愛移除
@@ -2038,6 +2064,18 @@ layout.edit:
   ru: "Изменить макет"
   fr: "Modifier la disposition"
   ko: "레이아웃 편집"
+# The button that collapses and expands the sidebar, as the layout's menus name it (#948).
+layout.sidebar_toggle:
+  en: "Sidebar button"
+  zh-TW: "側邊欄按鈕"
+  zh-CN: "侧边栏按钮"
+  de: "Seitenleisten-Schaltfläche"
+  es: "Botón de la barra lateral"
+  pt-BR: "Botão da barra lateral"
+  ja: "サイドバーのボタン"
+  ru: "Кнопка боковой панели"
+  fr: "Bouton de la barre latérale"
+  ko: "사이드바 버튼"
 layout.edit_menu:
   en: "Edit layout…"
   zh-TW: "編輯版面…"

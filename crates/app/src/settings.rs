@@ -38,6 +38,9 @@ pub(crate) enum PinPlace {
     Tiles,
     /// Tiles were full, so it went to the list below.
     List,
+    /// Every favorite is shown as a list (`Settings::favorites_in_list`), so it joined the list
+    /// too, as the user chose: nothing to tell.
+    AsList,
     /// Already pinned; nothing changed.
     Already,
 }
@@ -49,10 +52,10 @@ pub(crate) enum PinSlot {
     List(usize),
 }
 
-/// A sidebar section. Favorites, This PC and Network collapse to their heading; Home (its row)
-/// never collapses, nor do the tabs. Home, Favorites, the Shelf, This PC and Network can be hidden
-/// (#323); the tiles belong to Favorites. The Shelf hides but doesn't collapse here: its own row
-/// opens and closes its items.
+/// A sidebar section. Favorites, the Windows folders, This PC and Network collapse to their
+/// heading; Home and the Recycle Bin (their rows) never collapse, nor do the tabs. Every one but
+/// the tabs can be hidden (#323); the tiles belong to Favorites. The Shelf hides but doesn't
+/// collapse here: its own row opens and closes its items.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SidebarSection {
@@ -62,6 +65,12 @@ pub(crate) enum SidebarSection {
     Network,
     /// Added in 0.11; 0.10 skips the name (`known_sections`) and shows the Shelf.
     Shelf,
+    /// The Recycle Bin's row, a section of its own since 0.13 (#1026): hidden while it isn't
+    /// pinned (`Settings::recycle_pinned`), never stored in `hidden_sections`.
+    RecycleBin,
+    /// The Windows folders (Desktop, Downloads, Documents, Pictures, Music, Videos) that aren't
+    /// favorites, a section of their own since 0.13 (#1081). Older versions skip the name.
+    Folders,
 }
 
 /// Reads the collapsed sections, skipping names this version doesn't know (a section added later):
@@ -900,6 +909,10 @@ pub(crate) struct Settings {
     pub(crate) version: u32,
     /// Pinned folders that do not fit on the tiles: the list under the tiles, in user order.
     pub(crate) pinned: Vec<PathBuf>,
+    /// Favorites that are files (#348, #375), in `pinned` with the folders: their rows open the
+    /// file instead of listing a folder, and they stay in the list, off the tiles. Kept apart so
+    /// the sidebar never asks the disk which favorite is a file.
+    pub(crate) favorite_files: Vec<PathBuf>,
     /// Pinned folders on the tiles (at most [`FAVORITES_MAX`]). `None` means the defaults
     /// (Desktop, Downloads, Documents, Pictures, Music, Videos).
     pub(crate) favorites: Option<Vec<PathBuf>>,
@@ -990,6 +1003,10 @@ pub(crate) struct Settings {
     /// Sidebar sections hidden from their heading's menu, shown again from the menu of the
     /// sidebar's empty space (#323).
     pub(crate) hidden_sections: Vec<SidebarSection>,
+    /// Places taken off the sidebar one by one from their menu (#670, #688, #855, #947, #376): a
+    /// drive, the user folder, a cloud folder, a WSL distribution, a Windows folder. Shown again
+    /// from "Show hidden items" in the sidebar's menus; Home and the path bar still list them.
+    pub(crate) hidden_places: Vec<PathBuf>,
     /// The sidebar's sections in the order arranged (`layout.rs` keys: `home`, `favorites`,
     /// `this_pc`, `network`, `tabs`), empty for the built-in order. Unknown keys are skipped and a
     /// section it doesn't name keeps its built-in place, as in [`Settings::menu_order`].
@@ -1290,6 +1307,7 @@ impl Default for Settings {
             insecure_http: Vec::new(),
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
+            favorite_files: Vec::new(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
@@ -1300,6 +1318,7 @@ impl Default for Settings {
             sidebar_follow: false,
             collapsed_sections: Vec::new(),
             hidden_sections: Vec::new(),
+            hidden_places: Vec::new(),
             sidebar_order: Vec::new(),
             pane_bar_order: Vec::new(),
             pane_bar_hidden: Vec::new(),
@@ -1537,9 +1556,15 @@ impl Settings {
     }
 
     /// Pins to the tiles if there is room, otherwise to the list. Already pinned folders stay put. Returns where it went.
+    /// With every favorite shown as a list ([`Self::favorites_in_list`]) it joins the list, which
+    /// stays the way the user chose.
     pub(crate) fn pin(&mut self, path: &Path, places: &[crate::shell::Place]) -> PinPlace {
         if self.is_pinned(path, places) {
             return PinPlace::Already;
+        }
+        if self.favorites_in_list() {
+            self.pinned.push(path.to_path_buf());
+            return PinPlace::AsList;
         }
         let mut tiles = self.tiles(places);
         if tiles.len() < FAVORITES_MAX {
@@ -1555,6 +1580,10 @@ impl Settings {
     /// Drags a pinned folder to `slot`: reorders within an area, moves across areas.
     /// Dropping a list entry on full tiles swaps it with that tile (the displaced tile takes its list slot).
     pub(crate) fn place_pin(&mut self, path: &Path, slot: PinSlot, places: &[crate::shell::Place]) {
+        // A file stays in the list (#348).
+        if matches!(slot, PinSlot::Tile(_)) && self.is_favorite_file(path) {
+            return;
+        }
         let mut tiles = self.tiles(places);
         let mut list = self.pinned.clone();
         let in_tiles = tiles.iter().position(|p| p == path);
@@ -1599,6 +1628,13 @@ impl Settings {
         slot: PinSlot,
         places: &[crate::shell::Place],
     ) -> PinSlot {
+        // A file stays where it is in the list (#348): a tile is a folder's.
+        if matches!(slot, PinSlot::Tile(_))
+            && self.is_favorite_file(path)
+            && let Some(at) = self.pinned.iter().position(|p| p == path)
+        {
+            return PinSlot::List(at);
+        }
         let mut tiles = self.tiles(places);
         let mut list = self.pinned.clone();
         // Takes the folder out of `items`; `at` counted with it still there.
@@ -1642,6 +1678,7 @@ impl Settings {
             self.favorites = Some(tiles.into_iter().filter(|p| p != path).collect());
         }
         self.pinned.retain(|p| p != path);
+        self.favorite_files.retain(|p| p != path);
         self.favorite_names.remove(&crate::place_names::key(path));
     }
 
@@ -1676,13 +1713,74 @@ impl Settings {
         if tiles.iter().any(|p| p == path) {
             return true;
         }
-        if tiles.len() >= FAVORITES_MAX {
+        // A file has no tile (#348).
+        if tiles.len() >= FAVORITES_MAX || self.is_favorite_file(path) {
             return false;
         }
         self.pinned.retain(|p| p != path);
         tiles.push(path.to_path_buf());
         self.favorites = Some(tiles);
         true
+    }
+
+    /// Every favorite is a row of the list, none a tile: "Show all as list" in the Favorites
+    /// heading's menu (#924, #522), the compact look that was there all along but hard to find.
+    /// The default tiles (`favorites` unset) are tiles, whatever places they are made of.
+    pub(crate) fn favorites_in_list(&self) -> bool {
+        !self.pinned.is_empty() && self.favorites.as_ref().is_some_and(Vec::is_empty)
+    }
+
+    /// "Show all as list": the tiles go to the top of the list, in their order; picked again, the
+    /// first of the list go back to the tiles, as many as they hold. Names and order are kept.
+    pub(crate) fn set_favorites_in_list(&mut self, list: bool, places: &[crate::shell::Place]) {
+        let mut tiles = self.tiles(places);
+        if list {
+            tiles.retain(|p| !self.pinned.contains(p));
+            tiles.append(&mut self.pinned);
+            self.pinned = tiles;
+            self.favorites = Some(Vec::new());
+        } else {
+            // Files stay in the list: a tile is a folder's.
+            let mut room = FAVORITES_MAX.saturating_sub(tiles.len());
+            let files = &self.favorite_files;
+            self.pinned.retain(|p| {
+                if room == 0 || files.contains(p) {
+                    return true;
+                }
+                room -= 1;
+                tiles.push(p.clone());
+                false
+            });
+            self.favorites = Some(tiles);
+        }
+    }
+
+    /// Whether the favorite at `path` is a file (#348).
+    pub(crate) fn is_favorite_file(&self, path: &Path) -> bool {
+        self.favorite_files.iter().any(|p| p == path)
+    }
+
+    /// Adds a file to the favorites (#348): at the end of the list, never on the tiles.
+    pub(crate) fn pin_file(&mut self, path: &Path) -> PinPlace {
+        if self.pinned.iter().any(|p| p == path) {
+            return PinPlace::Already;
+        }
+        self.pinned.push(path.to_path_buf());
+        if !self.is_favorite_file(path) {
+            self.favorite_files.push(path.to_path_buf());
+        }
+        PinPlace::AsList
+    }
+
+    /// Adds a file to the favorites or takes it out. Returns where it went, or `None` when it
+    /// was taken out.
+    pub(crate) fn toggle_pin_file(&mut self, path: &Path) -> Option<PinPlace> {
+        if self.pinned.iter().any(|p| p == path) {
+            self.unpin(path, &[]);
+            None
+        } else {
+            Some(self.pin_file(path))
+        }
     }
 }
 
@@ -2217,13 +2315,37 @@ impl Settings {
         }
     }
 
-    /// Whether a sidebar section is hidden (#323).
+    /// Whether a sidebar section is hidden (#323). The Recycle Bin is shown while it is pinned
+    /// (`recycle_pinned`, which Settings and its page's pin button set too).
     pub(crate) fn is_hidden(&self, section: SidebarSection) -> bool {
+        if section == SidebarSection::RecycleBin {
+            return !self.recycle_pinned;
+        }
         self.hidden_sections.contains(&section)
+    }
+
+    /// Whether the place at `path` (a drive, a folder of This PC) was taken off the sidebar.
+    pub(crate) fn is_place_hidden(&self, path: &Path) -> bool {
+        self.hidden_places
+            .iter()
+            .any(|p| arke_core::path::same(p, path))
+    }
+
+    /// Takes the place at `path` off the sidebar, or puts it back.
+    pub(crate) fn set_place_hidden(&mut self, path: &Path, hidden: bool) {
+        self.hidden_places
+            .retain(|p| !arke_core::path::same(p, path));
+        if hidden {
+            self.hidden_places.push(path.to_path_buf());
+        }
     }
 
     /// Hides a sidebar section, or shows it again.
     pub(crate) fn set_hidden(&mut self, section: SidebarSection, hidden: bool) {
+        if section == SidebarSection::RecycleBin {
+            self.recycle_pinned = !hidden;
+            return;
+        }
         let at = self.hidden_sections.iter().position(|s| *s == section);
         match (hidden, at) {
             (true, None) => self.hidden_sections.push(section),
@@ -2938,6 +3060,82 @@ mod tests {
         assert!(!s.is_pinned(Path::new(r"C:\home\Desktop"), &places));
         // Removed from the tiles: p100 and Desktop (p3 was in the list at that point).
         assert_eq!(s.tiles(&places).len(), FAVORITES_MAX - 2);
+    }
+
+    /// "Show all as list" puts the tiles at the top of the list in their order; a pin then joins
+    /// the list instead of making a tile; picked again, the first of the list go back to the
+    /// tiles (#924).
+    #[test]
+    fn favorites_can_all_be_shown_as_a_list() {
+        let p = |n: usize| PathBuf::from(format!(r"D:\p{n}"));
+        let mut s = Settings {
+            favorites: Some(vec![p(1), p(2)]),
+            pinned: vec![p(3)],
+            ..Settings::default()
+        };
+        assert!(!s.favorites_in_list());
+        s.set_favorites_in_list(true, &[]);
+        assert_eq!(s.pinned, [p(1), p(2), p(3)]);
+        assert_eq!(s.favorites, Some(Vec::new()));
+        assert!(s.favorites_in_list());
+        assert_eq!(s.pin(&p(4), &[]), PinPlace::AsList);
+        assert_eq!(s.pinned, [p(1), p(2), p(3), p(4)]);
+        s.set_favorites_in_list(false, &[]);
+        assert_eq!(s.favorites, Some(vec![p(1), p(2), p(3), p(4)]));
+        assert!(s.pinned.is_empty());
+        assert!(!s.favorites_in_list());
+        // The default tiles are tiles, whatever places they come from.
+        let s = Settings {
+            pinned: vec![p(1)],
+            ..Settings::default()
+        };
+        assert!(!s.favorites_in_list());
+    }
+
+    /// A file is a favorite of the list (#348): never a tile, whether moved, dragged or the list
+    /// shown as tiles again; unpinned, it is forgotten as a file too.
+    #[test]
+    fn a_favorite_file_stays_in_the_list() {
+        let p = |n: &str| PathBuf::from(format!(r"D:\{n}"));
+        let mut s = Settings {
+            favorites: Some(vec![p("a")]),
+            ..Settings::default()
+        };
+        assert_eq!(s.pin_file(&p("notes.txt")), PinPlace::AsList);
+        assert_eq!(s.pin_file(&p("notes.txt")), PinPlace::Already);
+        assert_eq!(s.pinned, [p("notes.txt")]);
+        assert!(s.is_favorite_file(&p("notes.txt")));
+        assert!(!s.move_to_tiles(&p("notes.txt"), &[]));
+        s.place_pin(&p("notes.txt"), PinSlot::Tile(0), &[]);
+        assert_eq!(
+            s.insert_pin(&p("notes.txt"), PinSlot::Tile(0), &[]),
+            PinSlot::List(0)
+        );
+        assert_eq!(s.favorites, Some(vec![p("a")]));
+        s.set_favorites_in_list(true, &[]);
+        s.set_favorites_in_list(false, &[]);
+        assert_eq!(s.favorites, Some(vec![p("a")]));
+        assert_eq!(s.pinned, [p("notes.txt")]);
+        assert_eq!(s.toggle_pin_file(&p("notes.txt")), None);
+        assert!(s.pinned.is_empty() && s.favorite_files.is_empty());
+    }
+
+    /// A place taken off the sidebar on its own is known in any letter case, once, and comes
+    /// back (#670); the Recycle Bin's section is its pin (#1026).
+    #[test]
+    fn places_and_the_recycle_bin_hide_on_their_own() {
+        let mut s = Settings::default();
+        s.set_place_hidden(Path::new(r"D:\"), true);
+        s.set_place_hidden(Path::new(r"d:\"), true);
+        assert_eq!(s.hidden_places, [PathBuf::from(r"d:\")]);
+        assert!(s.is_place_hidden(Path::new(r"D:\")));
+        s.set_place_hidden(Path::new(r"D:\"), false);
+        assert!(s.hidden_places.is_empty());
+        s.set_hidden(SidebarSection::RecycleBin, true);
+        assert!(!s.recycle_pinned && s.is_hidden(SidebarSection::RecycleBin));
+        assert!(s.hidden_sections.is_empty(), "kept as its pin");
+        s.set_hidden(SidebarSection::RecycleBin, false);
+        assert!(s.recycle_pinned);
     }
 
     /// Dragging reorders within an area and moves across areas; onto full tiles a list entry swaps.

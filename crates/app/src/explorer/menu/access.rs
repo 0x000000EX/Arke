@@ -226,7 +226,8 @@ mod access_tests {
 
     /// No key for these: every letter of their words was taken by something they share a menu
     /// with.
-    const NO_KEY: [(&str, &str); 6] = [
+    const NO_KEY: [(&str, &str); 7] = [
+        ("fr", "fav_file_remove"),
         ("es", "copy_rel"),
         ("es", "link"),
         ("es", "keep"),
@@ -255,8 +256,13 @@ mod access_tests {
         ),
         (
             "file_archive",
-            "open compress move_new choose_app shelf copy_path reveal props more cut copy rename \
-         delete extract_to extract_here copy_rel link keep free",
+            "open compress move_new choose_app fav_file_add shelf copy_path reveal props more cut \
+         copy rename delete extract_to extract_here copy_rel link keep free",
+        ),
+        (
+            "file_archive_rm",
+            "open compress move_new choose_app fav_file_remove shelf copy_path reveal props more \
+         cut copy rename delete extract_to extract_here copy_rel link keep free",
         ),
         (
             "files_archives",
@@ -265,18 +271,23 @@ mod access_tests {
         ),
         (
             "file_image",
-            "open compress move_new choose_app shelf copy_path reveal props more cut copy rename \
-         delete set_bg copy_rel link keep free",
+            "open compress move_new choose_app fav_file_add shelf copy_path reveal props more cut \
+         copy rename delete set_bg copy_rel link keep free",
+        ),
+        (
+            "file_image_rm",
+            "open compress move_new choose_app fav_file_remove shelf copy_path reveal props more \
+         cut copy rename delete set_bg copy_rel link keep free",
         ),
         (
             "file_json",
-            "open compress move_new choose_app shelf copy_path reveal props more cut copy rename \
-         delete import copy_rel link keep free",
+            "open compress move_new choose_app fav_file_add shelf copy_path reveal props more cut \
+         copy rename delete import copy_rel link keep free",
         ),
         (
             "file_lnk",
-            "open compress move_new choose_app shelf copy_path reveal props more cut copy rename \
-         delete file_location copy_rel link keep free",
+            "open compress move_new choose_app fav_file_add shelf copy_path reveal props more cut \
+         copy rename delete file_location copy_rel link keep free",
         ),
         (
             "background",
@@ -315,7 +326,8 @@ mod access_tests {
             "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
          props more undo_op",
         ),
-        // The sidebar's, Home's and the tab strip's menus (#795).
+        // The sidebar's, Home's and the tab strip's menus (#795). A drive or network place has its
+        // own rows; a folder in it has "Copy" instead (D#774).
         (
             "side_folder",
             "open_tab fav_add move_list move_tiles rename disconnect eject format cleanup \
@@ -325,6 +337,16 @@ mod access_tests {
             "side_folder_rm",
             "open_tab fav_remove move_list move_tiles rename disconnect eject format cleanup \
          search_net forget secure terminal open_explorer copy_path props",
+        ),
+        (
+            "side_subfolder",
+            "open_tab fav_add move_list move_tiles rename terminal open_explorer copy_item \
+         copy_path props",
+        ),
+        (
+            "side_subfolder_rm",
+            "open_tab fav_remove move_list move_tiles rename terminal open_explorer copy_item \
+         copy_path props",
         ),
         ("side_file", "open file_location copy_path props"),
         (
@@ -352,6 +374,7 @@ mod access_tests {
          new_text=menu.new_text_file new_file_in=menu.new_file_in \
          new_folder_in=menu.new_folder_in search_folder=menu.search_in_folder \
          fav_add=sidebar.add_favorite fav_remove=sidebar.remove_favorite \
+         fav_file_add=sidebar.add_favorite fav_file_remove=sidebar.remove_favorite \
          terminal=menu.open_terminal extract_to=menu.extract_to extract_each=menu.extract_each \
          extract_here=menu.extract_here set_bg=menu.set_background \
          import=menu.import_settings compress=menu.compress move_new=menu.move_to_new_folder \
@@ -361,6 +384,7 @@ mod access_tests {
          shelf=menu.add_to_shelf copy_path=menu.copy_path copy_rel=menu.copy_relative_path \
          reveal=menu.reveal_in_explorer props=menu.properties more=menu.more_options \
          keep=menu.keep_on_device free=menu.free_up_space cut=menu.cut copy=menu.copy \
+         copy_item=menu.copy \
          rename=menu.rename delete=menu.delete paste=menu.paste undo=menu.undo \
          undo_op=menu.undo_op redo_op=menu.redo_op refresh=menu.refresh \
          open_explorer=menu.open_in_explorer view=menu.view view_details=menu.view_details \
@@ -459,7 +483,12 @@ mod access_tests {
 
     /// Letters taken from File Explorer that its own words have and ours don't: "Pin to Quick
     /// access" is Q there, and so is our "Add to favorites" (#702), shown as `(Q)` after the text.
-    const AFTER_THE_TEXT: [(&str, &str); 2] = [("en", "fav_add"), ("en", "fav_remove")];
+    const AFTER_THE_TEXT: [(&str, &str); 4] = [
+        ("en", "fav_add"),
+        ("en", "fav_remove"),
+        ("en", "fav_file_add"),
+        ("en", "fav_file_remove"),
+    ];
 
     /// A letter that is not in its label would fall back to `(K)` after the text, which is right
     /// but not what our own languages are meant to do: every Western letter is in its word.

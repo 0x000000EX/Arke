@@ -47,13 +47,15 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenInNewWindow(_) => Icon::External,
         A::OpenInSplit(_) | A::Unsplit(_) => Icon::Split,
         A::MoreOptions(_) => Icon::Menu,
-        A::TogglePin(_) | A::SetRecyclePinned(_) | A::TogglePinTab(_) => Icon::Pin,
+        A::TogglePin(_) | A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
+        A::HidePlace(_) => Icon::EyeOff,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
         A::OpenTerminal(_) => Icon::Terminal,
         A::OpenInExplorer(_) => Icon::Explorer,
         A::CopyPath(_) => Icon::CopyPath,
+        A::CopyItem(_) => Icon::Copy,
         A::Properties(..) => Icon::Info,
         A::OpenFile(_) => Icon::Open,
         A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
@@ -87,11 +89,12 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::WindowClose => Icon::WinClose,
         A::OpenSettings => Icon::Settings,
         A::SetSidebarPeek(_) => Icon::Sidebar,
-        A::ToggleFollow(true) => Icon::Check,
+        A::ToggleFollow(true) | A::FavoritesAsList(true) => Icon::Check,
         A::Layout(action) => return action.glyph(),
         // The saved workspaces under "Save tabs as workspace…" are a list of names, set in under
         // its icon.
         A::ToggleFollow(false)
+        | A::FavoritesAsList(false)
         | A::CloseOtherTabs(_)
         | A::CloseAllTabs
         | A::CloseTabsAfter(_)
@@ -109,7 +112,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::OpenInNewTab(_) | A::OpenRecycleInNewTab => "open_tab",
         // "Add" and "Remove" are one row with two texts, and each has its own letter.
         A::TogglePin(_) if label != t!("sidebar.remove_favorite") => "fav_add",
-        A::TogglePin(_) | A::SetRecyclePinned(false) => "fav_remove",
+        A::TogglePin(_) => "fav_remove",
         A::EmptyRecycleBin => "empty_bin",
         A::RestoreAllRecycled => "restore_all",
         A::MoveToList(_) => "move_list",
@@ -125,6 +128,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::OpenTerminal(_) => "terminal",
         A::OpenInExplorer(_) => "open_explorer",
         A::CopyPath(_) => "copy_path",
+        A::CopyItem(_) => "copy_item",
         A::Properties(..) => "props",
         A::OpenFile(_) => "open",
         A::RevealFile(_) => "file_location",
@@ -149,9 +153,11 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::OpenInSplit(_) => "open_split",
         A::MoreOptions(_) => "more",
         A::MapDrive
+        | A::HidePlace(_)
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
+        | A::FavoritesAsList(_)
         | A::ShelfToHere { .. }
         | A::ShelfClear
         | A::ShelfRemove(_)
@@ -165,8 +171,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::MoreWorkspaces
         | A::OpenCommandPalette
         | A::TabsToSide
-        | A::Layout(_)
-        | A::SetRecyclePinned(true) => return None,
+        | A::Layout(_) => return None,
     })
 }
 
@@ -200,11 +205,11 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::RevealFile(_)
         | A::ShelfReveal(_) => 0,
         A::TogglePin(_)
-        | A::SetRecyclePinned(_)
         | A::MoveToList(_)
         | A::MoveToTiles(_)
         | A::RenamePlace(_)
-        | A::RenameFavorite(_) => 1,
+        | A::RenameFavorite(_)
+        | A::HidePlace(_) => 1,
         // The Recycle Bin row's own commands, a group of their own between opening and the
         // favorites' rows; a recent file's own row, after its properties (in another menu).
         A::EmptyRecycleBin | A::RestoreAllRecycled | A::RemoveRecent(_) => 13,
@@ -219,6 +224,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::MapDrive => 2,
         A::OpenTerminal(_)
         | A::OpenInExplorer(_)
+        | A::CopyItem(_)
         | A::CopyPath(_)
         | A::Properties(..)
         | A::MoreOptions(_) => 3,
@@ -237,6 +243,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
         A::SetSidebarPeek(_) => 12,
         A::ToggleFollow(_) => 14,
+        A::FavoritesAsList(_) => 15,
         // The "All tabs" list: the tabs, then what the title row had no room for.
         A::SwitchToTab(_) => 16,
         A::NewTab | A::OpenWorkspaces => 17,
@@ -246,6 +253,14 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::SaveWorkspace | A::OpenWorkspace { .. } | A::MoreWorkspaces => 19,
         A::Layout(action) => 20 + action.group(),
     }
+}
+
+/// Whether a row shows a check: a setting the row turns off, which is on.
+const fn menu_checked(action: &SidebarAction) -> bool {
+    matches!(
+        action,
+        SidebarAction::ToggleFollow(true) | SidebarAction::FavoritesAsList(true)
+    )
 }
 
 /// Whether `path` is the drive Windows runs from (`%SystemDrive%`).
@@ -273,6 +288,27 @@ pub(in crate::workspace) fn file_menu(path: &Path) -> Vec<SidebarRow> {
             SidebarAction::Properties(path.clone(), false),
         ),
         row(t!("menu.remove_recent"), SidebarAction::RemoveRecent(path)),
+    ]
+}
+
+/// The menu of a favorite that is a file (#348): a file's rows, as a recent file's on Home has
+/// them, with the favorite's own (remove, rename) and Copy beside Copy path.
+fn favorite_file_menu(path: &Path) -> Vec<SidebarRow> {
+    let path = path.to_path_buf();
+    vec![
+        row(t!("menu.open"), SidebarAction::OpenFile(path.clone())),
+        row(
+            t!("menu.open_file_location"),
+            SidebarAction::RevealFile(path.clone()),
+        ),
+        row(
+            t!("sidebar.remove_favorite"),
+            SidebarAction::TogglePin(path.clone()),
+        ),
+        row(t!("menu.rename"), SidebarAction::RenameFavorite(path.clone())),
+        row(t!("menu.copy"), SidebarAction::CopyItem(path.clone())),
+        row(t!("menu.copy_path"), SidebarAction::CopyPath(path.clone())),
+        row(t!("menu.properties"), SidebarAction::Properties(path, false)),
     ]
 }
 
@@ -341,6 +377,9 @@ impl Workspace {
         let places = &view.places;
         let settings = &store.read(cx).settings;
         let favorite = matches!(at, MenuFor::Favorite | MenuFor::HomeFavorite);
+        if favorite && settings.is_favorite_file(path) {
+            return favorite_file_menu(path);
+        }
         // The place itself (a drive, a network place, a favorite), not a folder in its tree.
         let top = !matches!(at, MenuFor::Tree { depth } if depth > 0);
         let mut items = vec![row(
@@ -395,6 +434,14 @@ impl Workspace {
             items.push(row(
                 t!("menu.rename"),
                 SidebarAction::RenamePlace(place.clone()),
+            ));
+        }
+        // A drive or a folder of This PC on its own off the sidebar (#670); Home and the path
+        // bar still list it.
+        if matches!(at, MenuFor::Tree { depth: 0 }) && places.iter().any(|p| p.path == path) {
+            items.push(row(
+                t!("sidebar.hide_place"),
+                SidebarAction::HidePlace(place.clone()),
             ));
         }
 
@@ -476,6 +523,11 @@ impl Workspace {
                 t!("menu.open_in_explorer"),
                 SidebarAction::OpenInExplorer(place.clone()),
             ));
+        }
+        // The folder itself, to paste a copy of it (D#774). Not a whole drive or share, which
+        // File Explorer doesn't offer to copy either, nor a server, which has no folder to copy.
+        if !remote && !server && path.parent().is_some() {
+            items.push(row(t!("menu.copy"), SidebarAction::CopyItem(place.clone())));
         }
         items.push(row(
             t!("menu.copy_path"),
@@ -574,6 +626,28 @@ impl Workspace {
                 }),
             _ => Vec::new(),
         };
+        // The places taken off the sidebar one by one (#670), named as the sidebar names them,
+        // after its sections.
+        let hidden_places: Vec<(String, std::path::PathBuf)> = match action {
+            LayoutAction::Hidden(crate::layout::Area::Sidebar) => {
+                SettingsStore::try_global(cx).map_or_else(Vec::new, |s| {
+                    let settings = &s.read(cx).settings;
+                    let places = &self.active_view().read(cx).places;
+                    settings
+                        .hidden_places
+                        .iter()
+                        .map(|path| {
+                            let name = places.iter().find(|p| p.path == *path).map_or_else(
+                                || super::display_name(path),
+                                |p| crate::place_names::place_label(&settings.place_names, p),
+                            );
+                            (name, path.clone())
+                        })
+                        .collect()
+                })
+            }
+            _ => Vec::new(),
+        };
         let Some(menu) = self.menu.as_mut() else {
             return;
         };
@@ -594,6 +668,12 @@ impl Workspace {
                         row(item.name(), SidebarAction::Layout(LayoutAction::Show(item)))
                     }),
                 );
+                rows.extend(hidden_places.into_iter().map(|(name, path)| {
+                    row(
+                        std::borrow::Cow::Owned(name),
+                        SidebarAction::Layout(LayoutAction::ShowPlace(path)),
+                    )
+                }));
                 let parent = std::mem::replace(&mut menu.items, rows);
                 menu.parent = Some((parent, from.unwrap_or(0)));
                 // On the first item, or on the way back when nothing is hidden any more.
@@ -655,7 +735,7 @@ impl Workspace {
         Some(
             menu.items
                 .iter()
-                .map(|(_, a)| matches!(a, SidebarAction::ToggleFollow(true)))
+                .map(|(_, a)| menu_checked(a))
                 .collect(),
         )
     }
@@ -829,7 +909,7 @@ impl Workspace {
             .iter()
             .enumerate()
             .map(|(ix, (label, action))| {
-                let checked = matches!(action, SidebarAction::ToggleFollow(true));
+                let checked = menu_checked(action);
                 div()
                     .id(("sidebar-menu-a11y", ix))
                     .a11y_menu_item(
@@ -1019,8 +1099,9 @@ impl Workspace {
             let detail = menu_detail(&action);
             let shortcut = self.menu_shortcut(&action, cx);
             let enabled = self.menu_row_enabled(&action);
-            // "Expand to open folder" in the menu of the sidebar's empty space has its check.
-            let checked = matches!(action, SidebarAction::ToggleFollow(true));
+            // "Expand to open folder" in the menu of the sidebar's empty space has its check, and
+            // "Show all as list" in the Favorites heading's.
+            let checked = menu_checked(&action);
             // A history folder is drawn as a folder; the other rows get their command's icon.
             let glyph = if folder { None } else { menu_glyph(&action) };
             let mark = div()
