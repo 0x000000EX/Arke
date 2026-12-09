@@ -1,5 +1,6 @@
 //! System icons (for `.exe`, `.lnk`, `.ico` only), icons from icon files and program resources
-//! (folders' custom icons), and local-disk detection.
+//! (folders' custom icons, the default apps' icons on Arke's type icons), and local-disk
+//! detection.
 //!
 //! Icons come from `IShellItemImageFactory::GetImage(SIIGBF_ICONONLY)`, which skips
 //! thumbnail providers (third-party shell extensions). An STA is initialized on the
@@ -7,7 +8,7 @@
 
 use std::path::{Component, Path, Prefix};
 
-use arke_core::thumbs::Thumbnail;
+use arke_core::thumbs::{Thumbnail, decode_thumbnail};
 use windows::Win32::Foundation::SIZE;
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, GetDC, GetDIBits, GetDeviceCaps,
@@ -156,6 +157,78 @@ pub fn resource_icon(path: &Path, index: i32, px: u32) -> Option<Thumbnail> {
     // SAFETY: as above.
     let mask = unsafe { Owned::new(parts.hbmMask) };
     icon_pixels(*color, *mask)
+}
+
+/// Largest picture file a packaged app's icon is read from: its logos are a few kilobytes.
+const APP_LOGO_MAX: u64 = 1024 * 1024;
+
+/// The icon of the app that opens files of type `ext` (lowercase, no dot) by default, about `px`
+/// pixels wide, for the badge on Arke's own type icons (#280). Windows' associations name it
+/// (`ASSOCSTR_APPICONREFERENCE`, as Default apps shows the app): a program's icon is read from
+/// its file as data, as [`resource_icon`] does, and a packaged app's from the logo its package
+/// names (`@{…}`). Nothing of the app runs and no file of the type is read. `None` when no app is
+/// associated or its icon can't be read. Background thread.
+pub fn default_app_icon(ext: &str, px: u32) -> Option<Thumbnail> {
+    use windows::Win32::UI::Shell::ASSOCSTR_APPICONREFERENCE;
+    let _com = Com::init().ok()?;
+    let reference = association_string(ext, ASSOCSTR_APPICONREFERENCE)?;
+    if reference.starts_with('@') {
+        let logo = crate::windows::text::resolve_indirect(&reference);
+        if logo.is_empty() {
+            return None;
+        }
+        let logo = Path::new(&logo);
+        if std::fs::metadata(logo).ok()?.len() > APP_LOGO_MAX {
+            return None;
+        }
+        let bytes = std::fs::read(logo).ok()?;
+        return decode_thumbnail(&bytes, px.max(16)).ok();
+    }
+    let (file, index) = split_icon_reference(&reference);
+    let file = crate::windows::shell_new::expand(file);
+    resource_icon(Path::new(&file), index, px)
+}
+
+/// `"C:\app\app.exe",-101` as its file (unquoted) and index; a reference without an index is
+/// the file's first icon.
+fn split_icon_reference(reference: &str) -> (&str, i32) {
+    let reference = reference.trim();
+    let (file, index) = match reference.rsplit_once(',') {
+        Some((file, index)) => match index.trim().parse() {
+            Ok(index) => (file, index),
+            Err(_) => (reference, 0),
+        },
+        None => (reference, 0),
+    };
+    (file.trim().trim_matches('"'), index)
+}
+
+/// What Windows' association for type `ext` (no dot) says (`what`) about the app that opens it
+/// by default. Reads the registry; nothing is written.
+fn association_string(ext: &str, what: windows::Win32::UI::Shell::ASSOCSTR) -> Option<String> {
+    use windows::Win32::UI::Shell::{ASSOCF_NONE, AssocQueryStringW};
+    use windows::core::PWSTR;
+    let assoc = wide(format!(".{ext}"));
+    let mut buffer = [0u16; 1024];
+    let mut len = 1024u32;
+    // SAFETY: `assoc` is NUL-terminated; the buffer holds `len` characters.
+    let asked = unsafe {
+        AssocQueryStringW(
+            ASSOCF_NONE,
+            what,
+            PCWSTR(assoc.as_ptr()),
+            PCWSTR::null(),
+            Some(PWSTR(buffer.as_mut_ptr())),
+            &raw mut len,
+        )
+    };
+    if asked.is_err() {
+        return None;
+    }
+    // `len` counts the terminating NUL.
+    let end = (len as usize).saturating_sub(1).min(buffer.len());
+    let text = String::from_utf16_lossy(&buffer[..end]);
+    (!text.trim().is_empty()).then_some(text)
 }
 
 /// Windows' thumbnail of a file (for videos: a frame), fitted within `size`. `None` if Windows
@@ -544,5 +617,28 @@ mod tests {
             .filter(|p| p[3] == 255)
             .count();
         assert_eq!(visible, 20);
+    }
+
+    /// An app's icon reference is a file, quoted or not, and an index that may be a resource id;
+    /// a comma in a folder's name isn't taken for one (#280).
+    #[test]
+    fn icon_references_are_split_into_file_and_index() {
+        use super::split_icon_reference;
+        assert_eq!(
+            split_icon_reference(r#""C:\Program Files\App\app.exe",-101"#),
+            (r"C:\Program Files\App\app.exe", -101)
+        );
+        assert_eq!(
+            split_icon_reference(r"%SystemRoot%\system32\notepad.exe,0"),
+            (r"%SystemRoot%\system32\notepad.exe", 0)
+        );
+        assert_eq!(
+            split_icon_reference(r"C:\Tools\app.exe"),
+            (r"C:\Tools\app.exe", 0)
+        );
+        assert_eq!(
+            split_icon_reference(r"C:\a,b\app.exe"),
+            (r"C:\a,b\app.exe", 0)
+        );
     }
 }

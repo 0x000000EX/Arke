@@ -1193,3 +1193,51 @@ fn a_changed_folder_gets_its_picture(cx: &mut TestAppContext) {
     });
     assert_eq!(picture_reads("C:\\change324").len(), 2, "read again once");
 }
+
+/// #280: Arke's own type icons wear the icon of their default app in a corner, asked once per
+/// type (never for a type Windows' icon stands for, which shows the app already). With Windows'
+/// icon style (#500) files take Windows' icon for their type instead, without a badge.
+#[gpui::test]
+fn type_icons_wear_their_apps_badge_or_follow_windows(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\notes280",
+        vec![
+            file("a.txt", 10),
+            file("b.txt", 10),
+            file("c.zip", 10),
+            file("plan.dwg", 10),
+        ],
+    );
+    let shell = Arc::new(FakeShell::default());
+    shell.app_icon_types.lock().push("txt".to_owned());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\notes280");
+    wait_until(cx, &view, "load", loaded(r"C:\notes280"));
+    let badge = (PathBuf::from("*.txt"), MediaKind::AppBadge);
+    draw_until(cx, "the text files' badge", |cx| {
+        loaded_media(&view, cx).contains(&badge)
+    });
+    draw_frames(cx, 2);
+    assert!(
+        cx.debug_bounds("app-badge").is_some(),
+        "drawn on the text files' icons"
+    );
+    let mut asked = shell.app_icons.lock().clone();
+    asked.sort();
+    assert_eq!(asked, ["txt", "zip"], "once per type; not for the drawing");
+
+    let windows = crate::settings::IconStyle::Windows;
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.icon_style = windows, cx));
+    });
+    draw_until(cx, "Windows' icons asked for", |_| {
+        let asked = shell.type_icons.lock();
+        ["txt", "zip"].iter().all(|ext| asked.iter().any(|a| a == ext))
+    });
+    draw_frames(cx, 2);
+    assert!(
+        cx.debug_bounds("app-badge").is_none(),
+        "no badge on Windows' icons"
+    );
+}

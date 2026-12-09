@@ -612,6 +612,19 @@ pub(crate) enum NavScope {
     WithinTab,
 }
 
+/// Whose icons files get when no thumbnail stands for them (#500, #908, #869).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum IconStyle {
+    /// Arke's own type icons, with the default app's icon in a corner (#280); types Arke has no
+    /// icon for take Windows'.
+    #[default]
+    Arke,
+    /// Windows' icon for every file type, as File Explorer shows them (`media.rs`). Folders keep
+    /// Arke's, which show their pictures and Windows' own folders.
+    Windows,
+}
+
 /// Default sort column.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -973,6 +986,8 @@ pub(crate) struct Settings {
     pub(crate) show_thumbnails: bool,
     /// Thumbnails on network locations too. Reads images from the server, off by default.
     pub(crate) network_thumbnails: bool,
+    /// Arke's file icons or Windows' (#500).
+    pub(crate) icon_style: IconStyle,
     /// Default sort for new tabs; changes also apply to tabs that have not picked their own sort.
     pub(crate) sort_by: SortBy,
     pub(crate) sort_descending: bool,
@@ -1244,6 +1259,7 @@ impl Default for Settings {
             show_extensions: true,
             show_thumbnails: true,
             network_thumbnails: false,
+            icon_style: IconStyle::Arke,
             sort_by: SortBy::default(),
             sort_descending: false,
             folders: FolderOrder::default(),

@@ -28,7 +28,7 @@ use super::accept_drops_into;
 use super::cells::{
     KnownHere, NamePress, cloud_badge, copy_flash, date_cell, entry_visual, folder_with_pictures,
     hit_location, kind_icon, listed_visual, lists_shares, location_box, name_cell, names_in,
-    rename_box_h, row_wash, size_cell, video_badge,
+    rename_box_h, row_wash, size_cell, video_badge, with_app_badge,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -487,6 +487,7 @@ impl Explorer {
         let cut = self.cut_flags(&visible, cx);
         let flash = self.copy_flash_flags(&visible, cx);
         let images = self.media_for(&entries, range.clone(), false, cx);
+        let badges = self.badges_for(&entries, range.clone(), &images, theme::icon(), cx);
         let known = self.known_folders(self.current_path(), &entries, range.clone(), cx);
         let renaming = self
             .renaming
@@ -535,14 +536,18 @@ impl Explorer {
                             .child(self.tree_lead(
                                 ix,
                                 entry,
-                                listed_visual(
-                                    shares,
-                                    entry,
-                                    known.get(k).copied().flatten(),
-                                    image,
+                                with_app_badge(
+                                    listed_visual(
+                                        shares,
+                                        entry,
+                                        known.get(k).copied().flatten(),
+                                        image,
+                                        theme::icon(),
+                                        theme::icon(),
+                                        self.measured.ui_scale,
+                                    ),
+                                    badges.get(k).cloned().flatten(),
                                     theme::icon(),
-                                    theme::icon(),
-                                    self.measured.ui_scale,
                                 ),
                                 cx,
                             ))
@@ -603,17 +608,19 @@ impl Explorer {
             }),
             self.measured.ui_scale,
         );
+        let style = self.display.icon_style;
         let key = |ix: usize| {
             entries.get(ix).and_then(|e| {
-                if allowed {
+                let key = if allowed {
                     folder_px
                         .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
                         .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
                         .or_else(|| MediaKey::sized(&dir, e, thumb_px))
                 } else {
                     MediaKey::unread(&dir, e, thumb_px.is_some())
-                }
-                .map(|k| k.with_icon_px(icon_px))
+                };
+                MediaKey::styled(key, e, style)
+                    .map(|k| k.with_icon_px(icon_px))
             })
         };
         let keys: Vec<Option<MediaKey>> = range.clone().map(key).collect();
@@ -633,6 +640,53 @@ impl Explorer {
         // A thumbnail decoded for another icon size stands in until this size's arrives.
         keys.iter()
             .map(|k| k.as_ref().and_then(|k| media.get_or_nearby(k)))
+            .collect()
+    }
+
+    /// The default app's icon each item in `range` wears on Arke's own type icon (#280), once
+    /// loaded: only with Arke's icon style, and only for items drawn with that icon (`images`,
+    /// what [`Self::media_for`] gave for the same range, has no picture for them), `icon` wide.
+    /// One badge per type and size is asked of the media cache, from Windows' associations alone,
+    /// so network shares get them too.
+    pub(crate) fn badges_for(
+        &mut self,
+        entries: &[Entry],
+        range: Range<usize>,
+        images: &[Option<Arc<RenderImage>>],
+        icon: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<RenderImage>>> {
+        if self.display.icon_style != crate::settings::IconStyle::Arke {
+            return Vec::new();
+        }
+        let Some(side) = super::cells::app_badge_side(icon) else {
+            return Vec::new();
+        };
+        let px = crate::media::icon_source_px(f32::from(side), self.measured.ui_scale);
+        let keys: Vec<Option<MediaKey>> = range
+            .enumerate()
+            .map(|(k, ix)| {
+                if images.get(k).is_some_and(Option::is_some) {
+                    return None;
+                }
+                entries.get(ix).and_then(|e| MediaKey::app_badge(e, px))
+            })
+            .collect();
+        // Most items on screen share a few types: each is asked once.
+        let mut wanted: Vec<MediaKey> = Vec::new();
+        for key in keys.iter().flatten() {
+            if !wanted.contains(key) {
+                wanted.push(key.clone());
+            }
+        }
+        if wanted.is_empty() {
+            return Vec::new();
+        }
+        let view = cx.entity_id();
+        self.media.update(cx, |m, cx| m.want(view, wanted, cx));
+        let media = self.media.read(cx);
+        keys.iter()
+            .map(|k| k.as_ref().and_then(|k| media.get(k)))
             .collect()
     }
 
@@ -785,6 +839,8 @@ impl Explorer {
         let cut = self.cut_flags(&names, cx);
         let flash = self.copy_flash_flags(&names, cx);
         let images = self.media_for(&entries, start..end, true, cx);
+        let tile = self.tile();
+        let app_badges = self.badges_for(&entries, start..end, &images, tile.icon, cx);
         let known_folders = self.known_folders(self.current_path(), &entries, start..end, cx);
         let cursor = self.cursor;
         let shares = lists_shares(self.current_path());
@@ -793,7 +849,6 @@ impl Explorer {
             .renaming
             .as_ref()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
-        let tile = self.tile();
         let left = self.measured.grid_left;
         rows.into_iter()
             .map(|row| {
@@ -865,14 +920,18 @@ impl Explorer {
                                         {
                                             folder_with_pictures(pictures, tile.icon)
                                         }
-                                        image => listed_visual(
-                                            shares,
-                                            entry,
-                                            known,
-                                            image,
-                                            tile.image,
+                                        image => with_app_badge(
+                                            listed_visual(
+                                                shares,
+                                                entry,
+                                                known,
+                                                image,
+                                                tile.image,
+                                                tile.icon,
+                                                self.measured.ui_scale,
+                                            ),
+                                            app_badges.get(k).cloned().flatten(),
                                             tile.icon,
-                                            self.measured.ui_scale,
                                         ),
                                     })
                                     .children(play),

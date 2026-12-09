@@ -1087,6 +1087,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         None
     }
 
+    /// The icon of the app that opens files of type `ext` (lowercase, no dot) by default, about
+    /// `px` physical pixels wide, for the badge on Arke's own type icons (#280); `None` when no
+    /// app is associated or its icon can't be read. Reads no file of that type. Background thread.
+    fn app_icon(&self, _ext: &str, _px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        None
+    }
+
     /// Windows' thumbnail of a video (a frame), fitted within `max_side`, made in a separate
     /// process. Background thread; may take seconds. `Ok(None)`: the file has none. `Err`: none
     /// could be asked for (the process can't start), which says nothing about the file.

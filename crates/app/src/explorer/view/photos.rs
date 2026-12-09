@@ -446,6 +446,7 @@ impl Explorer {
         let thumbnails = self.display.show_thumbnails;
         let scale = self.measured.ui_scale;
         let icon_px = crate::media::icon_source_px(f32::from(tile_icon(laid.wall.col_w)), scale);
+        let style = self.display.icon_style;
         let key_of = |entry: &Entry, ix: usize| -> Option<MediaKey> {
             let cell = laid.wall.cells.get(ix)?;
             let px = thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
@@ -454,7 +455,8 @@ impl Explorer {
             } else {
                 MediaKey::unread(&dir, entry, thumbnails)
             };
-            key.map(|k| k.with_icon_px(icon_px))
+            MediaKey::styled(key, entry, style)
+                .map(|k| k.with_icon_px(icon_px))
         };
         let key = |ix: usize| key_of(entries.get(ix)?, ix);
         let keys: Vec<Option<MediaKey>> = shown.iter().map(|&ix| key(ix)).collect();
