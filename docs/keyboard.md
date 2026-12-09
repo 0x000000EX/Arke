@@ -118,8 +118,8 @@ On the photo wall, Up and Down move within a column of pictures, Left and Right 
 and next item in the folder's order, Page Up and Page Down a screen within the column, and
 Ctrl+mouse wheel changes the pictures' size.
 
-Columns view and "Expand folders in the list" have no key by default; use the command palette or
-assign a key in Settings.
+Columns view, "Expand folders in the list", "Collapse all groups" and "Expand all groups" have no
+key by default; use the command palette or assign a key in Settings.
 
 ## Sidebar
 
