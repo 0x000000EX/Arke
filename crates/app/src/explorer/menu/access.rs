@@ -315,7 +315,8 @@ mod access_tests {
             "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_remove \
          props more undo_op",
         ),
-        // The sidebar's, Home's and the tab strip's menus (#795).
+        // The sidebar's, Home's and the tab strip's menus (#795). A drive or network place has its
+        // own rows; a folder in it has "Copy" instead (D#774).
         (
             "side_folder",
             "open_tab fav_add move_list move_tiles rename disconnect eject format cleanup \
@@ -325,6 +326,16 @@ mod access_tests {
             "side_folder_rm",
             "open_tab fav_remove move_list move_tiles rename disconnect eject format cleanup \
          search_net forget secure terminal open_explorer copy_path props",
+        ),
+        (
+            "side_subfolder",
+            "open_tab fav_add move_list move_tiles rename terminal open_explorer copy_item \
+         copy_path props",
+        ),
+        (
+            "side_subfolder_rm",
+            "open_tab fav_remove move_list move_tiles rename terminal open_explorer copy_item \
+         copy_path props",
         ),
         ("side_file", "open file_location copy_path props"),
         (
@@ -361,6 +372,7 @@ mod access_tests {
          shelf=menu.add_to_shelf copy_path=menu.copy_path copy_rel=menu.copy_relative_path \
          reveal=menu.reveal_in_explorer props=menu.properties more=menu.more_options \
          keep=menu.keep_on_device free=menu.free_up_space cut=menu.cut copy=menu.copy \
+         copy_item=menu.copy \
          rename=menu.rename delete=menu.delete paste=menu.paste undo=menu.undo \
          undo_op=menu.undo_op redo_op=menu.redo_op refresh=menu.refresh \
          open_explorer=menu.open_in_explorer view=menu.view view_details=menu.view_details \

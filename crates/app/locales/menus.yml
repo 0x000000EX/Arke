@@ -1825,6 +1825,19 @@ access.copy:
   ru: "К"
   fr: "C"
   ko: "C"
+# "Copy" in a sidebar folder's menu (D#774): a row there, apart from the list's Copy button, so
+# its letter is clear of the rows it shows with ("Move to the tiles" is K in German).
+access.copy_item:
+  en: "C"
+  zh-TW: "C"
+  zh-CN: "C"
+  de: "O"
+  es: "O"
+  pt-BR: "I"
+  ja: "C"
+  ru: "К"
+  fr: "C"
+  ko: "C"
 access.select_all:
   en: "A"
   zh-TW: "A"
