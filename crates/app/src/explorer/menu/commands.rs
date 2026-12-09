@@ -148,6 +148,12 @@ impl Explorer {
             C::ViewPhotos => self.view_photos(&crate::explorer::ViewPhotos, window, cx),
             C::SortBy(column) => self.pick_sort_column(column, cx),
             C::SortDirection(ascending) => self.pick_sort_direction(ascending, cx),
+            C::FolderOrder(order) => self.pick_folder_order(order, cx),
+            C::GroupOff => self.pick_group_off(cx),
+            C::GroupBy(by) => self.pick_group_by(by, cx),
+            C::FoldersOwnGroup => self.toggle_folders_own_group(cx),
+            C::CollapseAllGroups => self.collapse_all_groups(cx),
+            C::ExpandAllGroups => self.expand_all_groups(cx),
             C::CopyPath => self.copy_paths(&targets),
             C::CopyRelativePath => self.copy_relative_paths(&targets),
             C::CopyAddress => self.copy_address(&targets),
@@ -270,22 +276,36 @@ impl Explorer {
                     });
                 }
             }
+            // The folder's own columns while it remembers its view (#1020); otherwise the
+            // app-wide ones, the same switches as Settings.
             C::ToggleColumn(col) => {
-                SettingsStore::global(cx).update(cx, |store, cx| {
-                    store.update(
-                        |st| {
-                            if let Some(on) = col.setting(st) {
-                                *on = !*on;
-                            }
-                        },
-                        cx,
-                    );
-                });
+                if let Some(columns) = self.own_columns_mut() {
+                    columns.set_shown(col, !columns.shown(col));
+                    self.remember_columns(cx);
+                    cx.notify();
+                } else {
+                    SettingsStore::global(cx).update(cx, |store, cx| {
+                        store.update(
+                            |st| {
+                                if let Some(on) = col.setting(st) {
+                                    *on = !*on;
+                                }
+                            },
+                            cx,
+                        );
+                    });
+                }
             }
             C::ResetColumnOrder => {
-                SettingsStore::global(cx).update(cx, |store, cx| {
-                    store.update(|st| st.column_order.clear(), cx);
-                });
+                if let Some(columns) = self.own_columns_mut() {
+                    columns.set_order(crate::prefs::Col::MOVABLE);
+                    self.remember_columns(cx);
+                    cx.notify();
+                } else {
+                    SettingsStore::global(cx).update(cx, |store, cx| {
+                        store.update(|st| st.column_order.clear(), cx);
+                    });
+                }
             }
             C::ImportSettings => {
                 if let Some((path, false)) = targets.first().cloned() {

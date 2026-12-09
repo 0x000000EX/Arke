@@ -189,6 +189,18 @@ pub(crate) enum MenuCommand {
     SortBy(arke_core::SortColumn),
     /// Background menu "Sort by": ascending (`true`) or descending.
     SortDirection(bool),
+    /// "Sort by": where folders go in this folder (#309).
+    FolderOrder(crate::settings::FolderOrder),
+    /// "Group by": not grouped.
+    GroupOff,
+    /// "Group by": grouped by this column, or by the sort's (`None`, #402).
+    GroupBy(Option<arke_core::SortColumn>),
+    /// "Group by": folders as a group of their own, on or off (#995).
+    FoldersOwnGroup,
+    /// A group's header: collapse every group (#489).
+    CollapseAllGroups,
+    /// A group's header: expand every group (#489).
+    ExpandAllGroups,
     RevealInExplorer,
     MoreOptions,
     /// Pin or unpin (the current folder if nothing is selected). Goes to the tiles if one is free,

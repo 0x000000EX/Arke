@@ -242,6 +242,115 @@ impl Col {
     }
 }
 
+/// The Details columns one folder has of its own (#732, #1020): which are shown, in what order
+/// and how wide. With "Remember view for each folder" on, changing the columns in a folder gives
+/// it these, started from the app-wide ones; a folder without them shows the app-wide ones, which
+/// stay the defaults Settings changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FolderColumns {
+    /// Switched on, by `Col as usize` (Name always is).
+    shown: [bool; Col::ALL.len()],
+    /// The columns after Name, left to right.
+    order: [Col; Col::MOVABLE.len()],
+    /// Widths the user gave, by `Col as usize`, in px (0: the column's default).
+    widths: [u16; Col::ALL.len()],
+}
+
+impl FolderColumns {
+    /// The app-wide columns as they are now: where a folder's own start.
+    pub(crate) fn current() -> Self {
+        Self {
+            shown: Col::ALL.map(Col::shown),
+            order: order(),
+            widths: Col::ALL.map(|col| stored_width(col).unwrap_or(0)),
+        }
+    }
+
+    /// Whether `col` is switched on. Name always is; Location only exists in search results.
+    pub(crate) const fn shown(&self, col: Col) -> bool {
+        match col {
+            Col::Name => true,
+            Col::Location => false,
+            _ => self.shown[col as usize],
+        }
+    }
+
+    /// Switches `col` on or off (Name and Location stay as they are).
+    pub(crate) const fn set_shown(&mut self, col: Col, on: bool) {
+        if !matches!(col, Col::Name | Col::Location) {
+            self.shown[col as usize] = on;
+        }
+    }
+
+    /// The columns after Name, left to right (shown or not).
+    pub(crate) const fn order(&self) -> [Col; Col::MOVABLE.len()] {
+        self.order
+    }
+
+    pub(crate) const fn set_order(&mut self, order: [Col; Col::MOVABLE.len()]) {
+        self.order = order;
+    }
+
+    /// The width the user gave `col` here (`None`: its default).
+    pub(crate) fn user_width(&self, col: Col) -> Option<Pixels> {
+        match self.widths[col as usize] {
+            0 => None,
+            w => Some(px(f32::from(w))),
+        }
+    }
+
+    /// `col`'s width here: the one the user gave it, or its default.
+    pub(crate) fn width(&self, col: Col) -> Pixels {
+        self.user_width(col).unwrap_or_else(|| col.default_width())
+    }
+
+    /// Sizes `col` (`None`: back to its default), within its range.
+    pub(crate) fn set_width(&mut self, col: Col, width: Option<Pixels>) {
+        self.widths[col as usize] = width.map_or(0, |w| {
+            f32::from(col.clamp(w)).round().clamp(1., f32::from(u16::MAX)) as u16
+        });
+    }
+
+    /// For the folder views file: the keys of the columns shown, the order's keys, and the
+    /// widths given by key.
+    pub(crate) fn to_keys(&self) -> (Vec<String>, Vec<String>, Vec<(String, u16)>) {
+        let shown = Col::MOVABLE
+            .into_iter()
+            .filter(|col| self.shown(*col))
+            .map(|col| col.key().to_owned())
+            .collect();
+        let widths = Col::ALL
+            .into_iter()
+            .filter(|col| self.widths[*col as usize] != 0)
+            .map(|col| (col.key().to_owned(), self.widths[col as usize]))
+            .collect();
+        (shown, order_keys(&self.order), widths)
+    }
+
+    /// Back from [`Self::to_keys`]'s form. Unknown keys are ignored; a column the list doesn't
+    /// name is hidden, and the order takes the columns it lacks as [`parse_order`] does.
+    pub(crate) fn from_keys(
+        shown: &[String],
+        order: &[String],
+        widths: &[(String, u16)],
+    ) -> Self {
+        let mut out = Self {
+            shown: [false; Col::ALL.len()],
+            order: parse_order(order),
+            widths: [0; Col::ALL.len()],
+        };
+        for col in shown.iter().filter_map(|k| Col::from_key(k)) {
+            out.set_shown(col, true);
+        }
+        for (key, width) in widths {
+            if let Some(col) = Col::from_key(key) {
+                out.set_width(col, (*width != 0).then(|| px(f32::from(*width))));
+            }
+        }
+        out
+    }
+}
+
 /// Column width (dragged value or default; Name's real default depends on the pane, see
 /// [`user_width`]).
 pub(crate) fn width(col: Col) -> Pixels {

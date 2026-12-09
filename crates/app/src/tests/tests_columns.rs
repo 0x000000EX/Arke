@@ -131,6 +131,12 @@ fn shift_click_adds_sort_keys(cx: &mut TestAppContext) {
     assert_eq!(view.update(cx, |v, _| v.sort.key_count()), 1);
 }
 
+/// Without folder views remembered, the columns are app-wide: what the tests below change is
+/// saved in settings (with them, the folder's own, see `tests/folder_views.rs`).
+fn app_wide_columns(cx: &mut VisualTestContext) {
+    change_settings(cx, |st| st.remember_folder_views = false);
+}
+
 /// Dragging a header onto another moves it there, saved in settings.
 #[gpui::test]
 fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
@@ -138,6 +144,7 @@ fn dragging_a_header_reorders_columns(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\r", vec![file("a.txt", 1)]);
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\r");
     wait_until(cx, &view, "load", loaded(r"C:\r"));
+    app_wide_columns(cx);
     apply_prefs(cx);
     assert_eq!(
         header_read(cx),
@@ -185,6 +192,7 @@ fn header_menu_toggles_columns(cx: &mut TestAppContext) {
     );
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\h");
     wait_until(cx, &view, "load", loaded(r"C:\h"));
+    app_wide_columns(cx);
     apply_prefs(cx);
     cx.update(|window, cx| {
         view.update(cx, |v, cx| {
@@ -267,6 +275,7 @@ fn a_right_edge_divider_sizes_its_own_column(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\w");
     wait_until(cx, &view, "load", loaded(r"C:\w"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
+    app_wide_columns(cx);
     apply_prefs(cx);
     let before = columns(&view, cx);
     let size = |cols: &[(Col, Pixels, Pixels)]| cols.iter().find(|c| c.0 == Col::Size).copied();
@@ -316,6 +325,7 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\f");
     wait_until(cx, &view, "load", loaded(r"C:\f"));
     cx.simulate_resize(gpui::size(px(1600.), px(800.)));
+    app_wide_columns(cx);
     apply_prefs(cx);
     let double_click = |view: &Entity<Explorer>, cx: &mut VisualTestContext, col: Col| {
         let (x, y) = divider_x(view, cx, col);
@@ -390,6 +400,7 @@ fn columns_fit_beside_the_preview_pane(cx: &mut TestAppContext) {
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(r"C:\p"));
     change_settings(cx, |st| {
+        st.remember_folder_views = false;
         st.preview_pane = true;
         st.preview_width = Some(336);
         st.show_created = true;
@@ -621,6 +632,7 @@ fn widening_a_column_past_the_pane_scrolls_the_columns(cx: &mut TestAppContext) 
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\h");
     cx.simulate_resize(gpui::size(px(900.), px(600.)));
     wait_until(cx, &view, "load", loaded(r"C:\h"));
+    app_wide_columns(cx);
     apply_prefs(cx);
     let scroll_max =
         |cx: &mut VisualTestContext| view.update(cx, |v, _| v.list_scroll_max_for_test().x);

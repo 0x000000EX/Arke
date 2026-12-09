@@ -313,6 +313,19 @@ pub(crate) static COMMANDS: &[Command] = &[
         [],
         crate::explorer::TogglePreviewDetails
     ),
+    // No key by default (#489): a group header's menu does the same.
+    command!(
+        "collapse_all_groups",
+        EXPLORER,
+        [],
+        crate::explorer::CollapseAllGroups
+    ),
+    command!(
+        "expand_all_groups",
+        EXPLORER,
+        [],
+        crate::explorer::ExpandAllGroups
+    ),
     command!(
         "copy_as_path",
         EXPLORER,

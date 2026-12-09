@@ -513,7 +513,18 @@ impl Explorer {
                 C::SortDirection(false),
                 !sort.ascending,
             ),
+            MenuEntry::Separator,
         ]);
+        // Where folders go, for this folder (#309).
+        let order = self.folder_order();
+        children.extend(
+            crate::explorer::sortopts::folder_orders()
+                .into_iter()
+                .map(|(value, label)| {
+                    checked_item(label, None, C::FolderOrder(value), order == value)
+                }),
+        );
+        children.extend([MenuEntry::Separator, self.group_submenu()]);
         let label = t!("settings.sort_by");
         let access = own_access("sort_by", &label, None);
         MenuEntry::Submenu {
@@ -526,6 +537,56 @@ impl Explorer {
             shell: false,
             lazy: None,
             // No entry of its own in Settings › Context menu: it goes with View.
+            key: None,
+            pin: None,
+        }
+    }
+
+    /// "Group by" (#402), under "Sort by" and on a group's header: not grouped, by the sort's
+    /// column, or by another; and folders as a group of their own (#995). For this folder.
+    fn group_submenu(&self) -> MenuEntry {
+        use MenuCommand as C;
+        let grouping = self.group_choice();
+        let mut children = vec![
+            checked_item(t!("menu.group_none"), None, C::GroupOff, !grouping.on),
+            checked_item(
+                t!("menu.group_same_as_sort"),
+                None,
+                C::GroupBy(None),
+                grouping.on && grouping.by.is_none(),
+            ),
+            MenuEntry::Separator,
+        ];
+        children.extend(
+            crate::explorer::sortopts::SORT_COLUMNS
+                .into_iter()
+                .map(|column| {
+                    checked_item(
+                        crate::explorer::sortopts::column_label(column),
+                        None,
+                        C::GroupBy(Some(column)),
+                        grouping.on && grouping.by == Some(column),
+                    )
+                }),
+        );
+        children.extend([
+            MenuEntry::Separator,
+            checked_item(
+                t!("menu.folders_own_group"),
+                None,
+                C::FoldersOwnGroup,
+                grouping.folders_own,
+            ),
+        ]);
+        MenuEntry::Submenu {
+            label: t!("menu.group_by").into(),
+            access: None,
+            enabled: true,
+            icon: None,
+            glyph: None,
+            children,
+            shell: false,
+            lazy: None,
             key: None,
             pin: None,
         }
@@ -952,7 +1013,7 @@ impl Explorer {
     }
 
     /// Right-click on the Details header: every optional column with a check mark when shown (the
-    /// same switches as Settings), and putting the order back.
+    /// folder's own columns, or the same switches as Settings), and putting the order back.
     pub(crate) fn open_header_menu(
         &mut self,
         position: Point<Pixels>,
@@ -965,18 +1026,50 @@ impl Explorer {
             .filter(|col| Col::MOVABLE.contains(col))
             .map(|col| {
                 MenuEntry::Item(MenuItem {
-                    checked: col.shown(),
+                    checked: self.col_shown(col),
                     ..action(col.label(), MenuCommand::ToggleColumn(col), true)
                 })
             })
             .collect();
         entries.push(MenuEntry::Separator);
         entries.push(item_if(
-            crate::prefs::order() != Col::MOVABLE,
+            self.col_order() != Col::MOVABLE,
             lab("reset_cols", t!("menu.reset_column_order")),
             None,
             MenuCommand::ResetColumnOrder,
         ));
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        self.release_shell_menu();
+        let menu = ContextMenu::new(position, entries, focus, Vec::new());
+        self.show_menu(menu, window, cx);
+    }
+
+    /// Right-click on a group's header: collapse or expand every group at once (#489), and what
+    /// the list is grouped by.
+    pub(crate) fn open_group_menu(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use MenuCommand as C;
+        let entries = vec![
+            item_if(
+                self.any_group_expanded(),
+                t!("menu.collapse_all_groups"),
+                None,
+                C::CollapseAllGroups,
+            ),
+            item_if(
+                self.any_group_collapsed(),
+                t!("menu.expand_all_groups"),
+                None,
+                C::ExpandAllGroups,
+            ),
+            MenuEntry::Separator,
+            self.group_submenu(),
+        ];
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
@@ -1089,6 +1182,10 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             | C::ViewPhotos
             | C::SortBy(_)
             | C::SortDirection(_)
+            | C::FolderOrder(_)
+            | C::GroupOff
+            | C::GroupBy(_)
+            | C::FoldersOwnGroup
             | C::Refresh => Some("view"),
             C::KeepOnDevice | C::FreeUpSpace => Some("cloud"),
             C::AddToShelf => Some("shelf"),

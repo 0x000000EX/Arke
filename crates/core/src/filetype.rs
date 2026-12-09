@@ -65,11 +65,12 @@ pub fn file_kind(entry: &Entry) -> FileKind {
 
 /// Whether a folder holding `entries` is mostly pictures and videos (#916), as File Explorer
 /// decides a folder is a Pictures or Videos folder: more than half of its items, and at least
-/// three. Decided from a listing already in hand, never by reading the folder again; a big one is
-/// judged by an even sample of a few thousand items.
+/// five (in a folder of a few items one way or the other says little, and a view that changes
+/// for them surprises more than it helps). Decided from a listing already in hand, never by
+/// reading the folder again; a big one is judged by an even sample of a few thousand items.
 pub fn mostly_media(entries: &[Entry]) -> bool {
     const SAMPLE: usize = 4096;
-    const MIN: usize = 3;
+    const MIN: usize = 5;
     if entries.len() < MIN {
         return false;
     }
@@ -602,7 +603,7 @@ mod tests {
         assert!(!can_pdf_thumbnail(&dir));
     }
 
-    /// #916: more than half pictures and videos, and at least three of them; folders count as
+    /// #916: more than half pictures and videos, and at least five of them; folders count as
     /// items that aren't.
     #[test]
     fn mostly_media_folders() {
@@ -618,12 +619,25 @@ mod tests {
                 })
                 .collect()
         };
-        assert!(mostly_media(&named(&["a.JPG", "b.heic", "c.mp4", "notes.txt"])));
-        assert!(!mostly_media(&named(&["a.jpg", "b.jpg"])), "too few");
-        assert!(!mostly_media(&named(&[
-            "a.jpg", "b.jpg", "c.jpg", "x.txt", "y.txt", "z/"
+        assert!(mostly_media(&named(&[
+            "a.JPG",
+            "b.heic",
+            "c.mp4",
+            "d.png",
+            "e.MOV",
+            "notes.txt"
         ])));
-        assert!(!mostly_media(&named(&["a.mp3", "b.mp3", "c.mp3", "d.pdf"])));
+        assert!(
+            !mostly_media(&named(&["a.jpg", "b.jpg", "c.jpg", "d.jpg"])),
+            "too few"
+        );
+        assert!(!mostly_media(&named(&[
+            "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "u.txt", "w.txt", "x.txt", "y.txt",
+            "z/"
+        ])));
+        assert!(!mostly_media(&named(&[
+            "a.mp3", "b.mp3", "c.mp3", "d.mp3", "e.mp3", "f.pdf"
+        ])));
         assert!(!mostly_media(&[]));
         // A big folder is sampled evenly, not by its first items.
         let mut big: Vec<Entry> = (0..20_000).map(|i| file(&format!("{i}.png"), 1)).collect();

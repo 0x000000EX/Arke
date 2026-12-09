@@ -189,6 +189,11 @@ actions!(
         /// Folds the preview pane's details away or brings them back, as the button over them
         /// does (no key by default, #180).
         TogglePreviewDetails,
+        /// Collapses every group of the list, as a group header's menu does (no key by default,
+        /// #489).
+        CollapseAllGroups,
+        /// Expands every group of the list (no key by default, #489).
+        ExpandAllGroups,
         /// Ctrl+Shift+C: quoted paths of the selection, one per line, or the current folder if
         /// nothing is selected.
         CopyAsPath,
@@ -1098,7 +1103,8 @@ pub(crate) struct DisplayPrefs {
     pub(crate) show_checkboxes: bool,
     /// The status row at the paper's bottom, with the item count (settings, #528).
     pub(crate) status_chip: bool,
-    /// Group details view by sort column (settings).
+    /// Group items (settings): the grouping of folders that never picked their own
+    /// ([`Explorer::group_choice`]).
     pub(crate) group_rows: bool,
     /// Show thumbnails in the grid (settings).
     pub(crate) show_thumbnails: bool,
@@ -1491,7 +1497,7 @@ impl Explorer {
         // New default sort/view: with per-folder memory on, folders without a remembered view
         // show the defaults and remembered ones keep theirs. With it off, tabs still on the old
         // defaults follow and tabs changed by hand keep theirs.
-        // Folder placement always follows the setting.
+        // Folder placement follows the setting unless the folder (or the tab) picked its own.
         let policy = self.folder_view_settings(settings.remember_folder_views);
         let defaults = (
             settings.default_sort(),
@@ -1501,7 +1507,7 @@ impl Explorer {
         if let Some((old_sort, old_view, old_icons)) = self.folder_view.new_defaults(defaults) {
             use folder_view::DefaultsPolicy;
             let follow_sort = match policy {
-                DefaultsPolicy::Follow => true,
+                DefaultsPolicy::Follow | DefaultsPolicy::KeepView => true,
                 DefaultsPolicy::FollowUnchanged => self.sort.same_order(&old_sort),
                 DefaultsPolicy::Keep | DefaultsPolicy::KeepSort => false,
             };
@@ -1512,11 +1518,16 @@ impl Explorer {
                     self.view_mode == old_view
                         && (old_view != ViewMode::Icons || self.icons.size == old_icons)
                 }
-                DefaultsPolicy::Keep => false,
+                DefaultsPolicy::Keep | DefaultsPolicy::KeepView => false,
             };
             let mut sort = if follow_sort { defaults.0 } else { self.sort };
-            sort.mixed = defaults.0.mixed;
-            sort.always_first = defaults.0.always_first;
+            if self.folder_view.folders_follow_setting() {
+                sort.mixed = defaults.0.mixed;
+                sort.always_first = defaults.0.always_first;
+            } else {
+                sort.mixed = self.sort.mixed;
+                sort.always_first = self.sort.always_first;
+            }
             if sort != self.sort {
                 self.apply_sort(sort, cx);
             }
