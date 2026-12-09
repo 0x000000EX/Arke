@@ -439,6 +439,22 @@ fn the_collapsed_sidebar_uses_the_name(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("rail Backup (Z:)").is_some());
 }
 
+/// A drive's menu ends with "More options", which opens the file list's menu for the drive, with
+/// Windows' items in it (#1056).
+#[gpui::test]
+fn a_drives_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    open_drive_c(cx);
+    let more = t!("menu.more_options").to_string();
+    let drive = row_menu(cx, "Local Disk (C:)");
+    assert_eq!(drive.last(), Some(&more), "{drive:?}");
+    side_menus::pick(cx, &more);
+    cx.run_until_parked();
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    let labels = menu_labels(&view, cx).expect("the file list's menu opened");
+    assert!(labels.contains(&t!("menu.open").to_string()), "{labels:?}");
+}
+
 /// A local drive's menu has the drive things (copy path, Terminal, File Explorer, Format, Disk
 /// Cleanup, Properties); the drive Windows runs from can't be formatted; a folder has the folder
 /// things too, but none of a drive's own.
@@ -556,6 +572,7 @@ fn network_menus_keep_the_folder_order(cx: &mut TestAppContext) {
             "menu.open_in_explorer",
             "menu.copy_path",
             "menu.properties",
+            "menu.more_options",
         ])
     );
     assert_eq!(

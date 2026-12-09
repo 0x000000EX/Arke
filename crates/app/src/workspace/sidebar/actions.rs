@@ -90,8 +90,15 @@ impl Workspace {
             self.open_menu_level(layout, cx);
             return;
         }
+        let menu_at = self.menu.as_ref().map(|m| m.position);
         self.menu = None;
         match action {
+            SidebarAction::MoreOptions(path) => {
+                // Where the menu it came from was, as its keys' menu opens in the same place.
+                let at = menu_at.unwrap_or_default();
+                self.active_view()
+                    .update(cx, |e, cx| e.open_drive_menu(path, at, window, cx));
+            }
             SidebarAction::ShelfToHere { .. }
             | SidebarAction::ShelfClear
             | SidebarAction::ShelfRemove(_)

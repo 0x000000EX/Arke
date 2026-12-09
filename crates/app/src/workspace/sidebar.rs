@@ -65,6 +65,9 @@ pub(super) enum SidebarAction {
     OpenInNewTab(PathBuf),
     /// A folder in a window of its own (#940).
     OpenInNewWindow(PathBuf),
+    /// A drive's Windows menu, for the tools Windows adds to it (#1056): the file list's menu for
+    /// the drive, with those items in it, where this menu was.
+    MoreOptions(PathBuf),
     /// A folder in the other side of the active tab, which is split first if it isn't (#1024).
     OpenInSplit(PathBuf),
     TogglePin(PathBuf),

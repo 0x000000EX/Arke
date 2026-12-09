@@ -46,6 +46,7 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::OpenInNewTab(_) | A::OpenRecycleInNewTab | A::SwitchToTab(_) => Icon::TabOpen,
         A::OpenInNewWindow(_) => Icon::External,
         A::OpenInSplit(_) => Icon::Split,
+        A::MoreOptions(_) => Icon::Menu,
         A::TogglePin(_) | A::SetRecyclePinned(_) | A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
@@ -148,6 +149,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         // Like the file list's menu, which gives these two no letter either.
         A::OpenInNewWindow(_)
         | A::OpenInSplit(_)
+        | A::MoreOptions(_)
         | A::MapDrive
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
@@ -217,7 +219,11 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::ForgetRemote(_)
         | A::RequireSecure(_)
         | A::MapDrive => 2,
-        A::OpenTerminal(_) | A::OpenInExplorer(_) | A::CopyPath(_) | A::Properties(..) => 3,
+        A::OpenTerminal(_)
+        | A::OpenInExplorer(_)
+        | A::CopyPath(_)
+        | A::Properties(..)
+        | A::MoreOptions(_) => 3,
         A::TogglePinTab(_) | A::RenameTab(_) | A::DuplicateTab(_) => 4,
         A::CloseTab(_)
         | A::CloseOtherTabs(_)
@@ -273,7 +279,8 @@ pub(in crate::workspace) fn file_menu(path: &Path) -> Vec<SidebarRow> {
 }
 
 pub(in crate::workspace) struct SidebarMenu {
-    position: Point<Pixels>,
+    /// Where it was opened; "More options" opens the file list's menu there.
+    pub(super) position: Point<Pixels>,
     items: Vec<(SharedString, SidebarAction)>,
     /// The tabs when it opened: rows name tabs by index, so a tab opened or closed meanwhile
     /// would make them act on the wrong one; the menu closes instead.
@@ -479,8 +486,17 @@ impl Workspace {
         if !remote && !server {
             items.push(row(
                 t!("menu.properties"),
-                SidebarAction::Properties(place, true),
+                SidebarAction::Properties(place.clone(), true),
             ));
+        }
+        // A local drive's Windows menu, after the rows above, as the file list's menu ends with
+        // it (#1056).
+        if top
+            && places
+                .iter()
+                .any(|p| p.path == path && matches!(p.kind, PlaceKind::Drive { .. }))
+        {
+            items.push(row(t!("menu.more_options"), SidebarAction::MoreOptions(place)));
         }
         items
     }
