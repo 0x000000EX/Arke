@@ -67,7 +67,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - As you type, in this folder, its subfolders or the whole computer, with fuzzy matching and filters
   for type, size and date ([search syntax](search.md)).
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
-- Files and folders you open often come first in whole-computer results.
+- Files and folders you open often come first in whole-computer results. What Arke remembers (what
+  you open, the folders you visit, the commands you run) has a switch each in Settings, and Home's
+  recent files can be hidden.
 
 ## Files
 

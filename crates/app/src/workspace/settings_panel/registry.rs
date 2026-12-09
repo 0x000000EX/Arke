@@ -294,12 +294,13 @@ pub(super) static GROUPS: &[GroupDef] = &[
     )
     .note("settings.search_network_desc")
     .needs(global_search_on),
+    // Not behind "Search this PC": the history is kept, and can be turned off, whether or not
+    // the whole-PC search is on (#977).
     GroupDef::boxed(
         GroupId::Ranking,
         PageId::Search,
         Some("settings.search_ranking"),
-    )
-    .needs(global_search_on),
+    ),
     GroupDef::bare(GroupId::Menu, PageId::ContextMenu),
     GroupDef::bare(GroupId::Keys, PageId::Shortcuts),
     GroupDef::bare(GroupId::IntegrationNote, PageId::Integration),
@@ -1009,6 +1010,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&["recycle bin", "favorites"])
     .holds(on_off!(recycle_pinned)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 50),
+        "home-recent-files",
+        "settings.home_recent_files",
+        tabs_sidebar::home_recent_files,
+    )
+    .words(&["home", "recent", "history", "privacy"])
+    .holds(on_off!(home_recent_files)),
     // File operations.
     Row::new(
         (P::FileOps, G::Copy, 10),
@@ -1135,6 +1144,25 @@ pub(super) static ROWS: &[Row] = &[
         search_page::history,
     )
     .holds(on_off!(search_history)),
+    // The other kinds of history Arke keeps, each with a switch of its own (#977).
+    Row::new(
+        (P::Search, G::Ranking, 20),
+        "remember-folders",
+        "settings.remember_folders",
+        search_page::remember_folders,
+    )
+    .sub()
+    .words(&["history", "recent", "privacy"])
+    .holds(on_off!(remember_folders)),
+    Row::new(
+        (P::Search, G::Ranking, 30),
+        "remember-commands",
+        "settings.remember_commands",
+        search_page::remember_commands,
+    )
+    .sub()
+    .words(&["history", "recent", "palette", "privacy"])
+    .holds(on_off!(remember_commands)),
     // Context menu and keyboard shortcuts: the user's own lists.
     Row::new(
         (P::ContextMenu, G::Menu, 5),
