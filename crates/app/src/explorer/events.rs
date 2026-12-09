@@ -17,16 +17,40 @@ use super::{
     AppEvent, DeltaMerge, ErrorAction, Explorer, ExplorerEvent, FailedNav, PendingNav, StartClock,
     cloud, short_path, spawn_thread,
 };
-use crate::shell::Place;
+use crate::shell::{Place, PlaceKind};
 
 impl Explorer {
     #[expect(clippy::too_many_lines, reason = "one short arm per background event")]
     pub(super) fn handle_event(&mut self, event: AppEvent, cx: &mut Context<Self>) {
         match event {
-            AppEvent::Places(places) => {
+            AppEvent::Places(mut places) => {
                 // The first places of a window: Quick Access pins from File Explorer (#45).
                 crate::quick_access::refresh(&self.services.shell, places.clone(), cx);
+                // The list never asks a network drive how full it is: the space read before stays
+                // until it is read again, so the bar doesn't blink out on every reload (#939).
+                for place in &mut places {
+                    if !matches!(
+                        place.kind,
+                        PlaceKind::Drive {
+                            remote: true,
+                            space: None
+                        }
+                    ) {
+                        continue;
+                    }
+                    let known = self.places.iter().find_map(|old| match old.kind {
+                        PlaceKind::Drive {
+                            remote: true,
+                            space: Some(known),
+                        } if old.path == place.path => Some(known),
+                        _ => None,
+                    });
+                    if let PlaceKind::Drive { space, .. } = &mut place.kind {
+                        *space = known;
+                    }
+                }
                 self.places = places.into();
+                self.refresh_network_space();
                 self.folder_view_on_places(cx);
                 cx.notify();
             }

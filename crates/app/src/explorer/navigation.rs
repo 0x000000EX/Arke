@@ -436,10 +436,10 @@ impl Explorer {
     }
 
     /// Refreshes sidebar disk capacity (after delete or copy, on returning to Arke, after emptying
-    /// the
-    /// recycle bin). Only drives with capacity bars (local fixed and removable); never network
-    /// drives.
+    /// the recycle bin): the local drives with capacity bars (fixed and removable), and the
+    /// network drives on threads of their own with a time limit (`net_space.rs`).
     pub(crate) fn refresh_disk_space(&self) {
+        self.refresh_network_space();
         let roots: Vec<PathBuf> = self
             .places
             .iter()
@@ -461,6 +461,31 @@ impl Explorer {
         let tx = self.events_tx.clone();
         spawn_thread("disk-space", move || {
             let _ = tx.send(AppEvent::DiskSpace(shell.disk_spaces(&roots)));
+        });
+    }
+
+    /// Reads the network drives' free space for their usage bars (#939, #863), on a background
+    /// thread that waits at most [`crate::net_space::WAIT`] for them: a server that doesn't
+    /// answer leaves its drive without a bar and holds up nothing else.
+    pub(crate) fn refresh_network_space(&self) {
+        let roots = crate::net_space::network_drives(&self.places);
+        if roots.is_empty() {
+            return;
+        }
+        let shell = Arc::clone(&self.services.shell);
+        let read: crate::net_space::ReadSpace = Arc::new(move |root: &std::path::Path| {
+            shell
+                .disk_spaces(std::slice::from_ref(&root.to_path_buf()))
+                .into_iter()
+                .next()
+                .map(|(_, space)| space)
+        });
+        let tx = self.events_tx.clone();
+        spawn_thread("net-space-wait", move || {
+            let spaces = crate::net_space::read_all(&roots, &read, crate::net_space::WAIT);
+            if !spaces.is_empty() {
+                let _ = tx.send(AppEvent::DiskSpace(spaces));
+            }
         });
     }
 
