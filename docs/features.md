@@ -25,6 +25,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   (which ones, their order and widths). A folder you never set takes them from the nearest folder
   above it that you did. Folders that are mostly pictures and videos open in Icons unless you
   picked another view there.
+- Dates follow Windows' regional format, and the Size column can show every size in KB, like
+  File Explorer.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
   new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it.
@@ -34,7 +36,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   its folder.
 - Favorites at the top of the sidebar and on Home, as tiles and a list: add a folder or a tab from
   its menu, or drag it there. Drag them to reorder or out to remove them, and rename them without
-  renaming the folder. Folders pinned to Quick Access in File Explorer show up too.
+  renaming the folder. Folders pinned to Quick Access in File Explorer show up too. Their menus (and
+  the drives' and places') open a folder in a tab, a window or a split pane.
 - A Home page with your favorites, recent files, drives and network locations, each with its own
   right-click menu (drives get eject, Format, Disk Cleanup and Properties).
 - Spring-loaded folders, and a shelf for collecting files from different folders.
@@ -106,6 +109,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
 - Phones and other devices connected by USB show under This PC: browse them, open files and copy them
   to the PC (read-only for now, so nothing on the device changes).
+- A BitLocker drive that is locked has an Unlock button where its contents would be, which shows
+  Windows' own dialog and opens the drive once it is unlocked.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
   and RAR, compress to zip. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
   libarchive built into it; 23H2 and later reads them all).

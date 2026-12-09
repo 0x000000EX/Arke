@@ -52,6 +52,17 @@ impl Explorer {
                     cx.notify();
                 }
             }
+            AppEvent::DriveLocked(path) => self.drive_is_locked(&path, cx),
+            AppEvent::DriveUnlocked(path) => {
+                // Only while this is still what failed: not after another folder was opened.
+                let waiting = self.failed.as_ref().is_some_and(|f| f.path == path)
+                    || self.error_action == Some(ErrorAction::Unlock(path.clone()));
+                if waiting {
+                    self.error = None;
+                    self.error_action = None;
+                    self.navigate(path, NavKind::New, cx);
+                }
+            }
             AppEvent::OpenFailed { path, error } => {
                 let name = path.file_name().unwrap_or(path.as_os_str());
                 self.error = Some(
@@ -498,7 +509,36 @@ impl Explorer {
         // Server unreachable: reopen automatically when it comes back (e.g. VPN connects).
         if offline {
             self.schedule_auto_retry(path, cx);
+        } else if kind == FailKind::Other && arke_core::path::parent(&path).is_none() {
+            self.ask_if_locked(path);
         }
+        cx.notify();
+    }
+
+    /// A drive that failed to open may be a BitLocker drive that is locked (#623): asked in the
+    /// background, and answered with [`AppEvent::DriveLocked`].
+    fn ask_if_locked(&self, root: PathBuf) {
+        let shell = Arc::clone(&self.services.shell);
+        let tx = self.events_tx.clone();
+        spawn_thread("drive-locked", move || {
+            if shell.is_drive_locked(&root) {
+                let _ = tx.send(AppEvent::DriveLocked(root));
+            }
+        });
+    }
+
+    /// `path` is a locked BitLocker drive: the page (or the message) that says it couldn't be
+    /// opened has Unlock, which shows Windows' own dialog.
+    fn drive_is_locked(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let name = short_path(path);
+        if let Some(failed) = self.failed.as_mut().filter(|f| f.path == path) {
+            failed.reason = t!("error.drive_locked").into_owned();
+        } else if self.error.as_ref().is_some_and(|e| e.contains(&name)) {
+            self.error = Some(t!("error.drive_locked_named", name = name).into_owned());
+        } else {
+            return;
+        }
+        self.error_action = Some(ErrorAction::Unlock(path.to_path_buf()));
         cx.notify();
     }
 

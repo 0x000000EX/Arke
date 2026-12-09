@@ -807,6 +807,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn expand_env(&self, input: &str) -> String;
     /// Local time for display. Pure.
     fn format_time(&self, time: SystemTime) -> String;
+    /// Local time with the long date, for the details of one item (the preview pane, Properties).
+    /// Pure.
+    fn format_time_long(&self, time: SystemTime) -> String {
+        self.format_time(time)
+    }
     /// Short time for list columns: time only for today and yesterday, month and day this year, full date otherwise. Pure.
     fn format_time_short(&self, time: SystemTime) -> String {
         self.format_time(time)
@@ -1363,6 +1368,19 @@ pub(crate) trait Shell: Send + Sync + 'static {
     }
     /// Windows' Disk Cleanup for the drive at `root`. Background thread.
     fn disk_cleanup(&self, root: &Path) -> Result<(), ShellError> {
+        let _ = root;
+        Err(ShellError::Unsupported)
+    }
+    /// Whether the drive at `root` is a BitLocker drive that is locked: its contents can't be
+    /// listed until it is unlocked (#623). A few shell calls; background thread.
+    fn is_drive_locked(&self, root: &Path) -> bool {
+        let _ = root;
+        false
+    }
+    /// Windows' own unlock dialog for the locked drive at `root` (the shell's `unlock-bde` verb).
+    /// Returns once the drive can be listed (`true`) or Arke gave up waiting for it (`false`: the
+    /// dialog was closed, or is still open). Background thread.
+    fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
         let _ = root;
         Err(ShellError::Unsupported)
     }

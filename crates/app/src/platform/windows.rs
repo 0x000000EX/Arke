@@ -46,7 +46,7 @@ pub(crate) use arke_platform::windows::{
     webdav_transport, windows_front_to_back, windows_version,
 };
 pub(crate) use arke_platform::windows::{
-    app_id, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe, fast_copy,
+    app_id, bitlocker, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe, fast_copy,
     fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
     menu_parts, net, open_together, open_with, openinfolder, optical, packaged, pdf, picker,
     process, program_drop, quick_access, recycle, redirection_guard, registry, shell_drop,
@@ -732,6 +732,7 @@ impl Shell for WinShell {
         let mask = listed_drives();
         // Removable drives left out for having no disk, logged when that set changes.
         let mut hidden = 0u32;
+        let mut discs = Vec::new();
         for i in 0..26u8 {
             if mask & (1 << i) == 0 {
                 continue;
@@ -782,12 +783,19 @@ impl Shell for WinShell {
                 SpaceRead::Skip => None,
             }
             .or(removable_space);
-            places.push(Place {
+            let place = Place {
                 label: format!("{label} ({letter}:)"),
                 path: PathBuf::from(root),
                 kind: PlaceKind::Drive { remote, space },
-            });
+            };
+            // Optical drives after the others, whatever their letters (#1100).
+            if drive_type == DRIVE_CDROM {
+                discs.push(place);
+            } else {
+                places.push(place);
+            }
         }
+        places.extend(discs);
         log_hidden_drives(hidden);
         places.extend(network_shortcuts());
         places.extend(wsl_distros().into_iter().map(wsl_place));
@@ -979,20 +987,27 @@ impl Shell for WinShell {
     }
 
     fn format_time(&self, time: SystemTime) -> String {
-        format_local_time(time).unwrap_or_default()
+        format_local_time(time, false).unwrap_or_default()
+    }
+
+    fn format_time_long(&self, time: SystemTime) -> String {
+        format_local_time(time, true).unwrap_or_default()
     }
 
     fn format_time_short(&self, time: SystemTime) -> String {
         let (Some(then), Some(now)) = (local_time(time), local_time(SystemTime::now())) else {
             return String::new();
         };
-        let clock = format!("{:02}:{:02}", then.wHour, then.wMinute);
+        let clock = regional_time(&then)
+            .unwrap_or_else(|| format!("{:02}:{:02}", then.wHour, then.wMinute));
         let (m, d) = (then.wMonth.to_string(), then.wDay.to_string());
         match day_number(&now) - day_number(&then) {
             0 => t!("time.today", time = clock).into_owned(),
             1 => t!("time.yesterday", time = clock).into_owned(),
             _ if then.wYear == now.wYear => t!("time.this_year", month = m, day = d).into_owned(),
-            _ => t!("time.date", year = then.wYear, month = m, day = d).into_owned(),
+            _ => regional_date(&then, false).unwrap_or_else(|| {
+                t!("time.date", year = then.wYear, month = m, day = d).into_owned()
+            }),
         }
     }
 
@@ -1623,6 +1638,41 @@ impl Shell for WinShell {
             .spawn()
             .map(drop)
             .map_err(|e| ShellError::Host(e.to_string()))
+    }
+
+    fn is_drive_locked(&self, root: &Path) -> bool {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "is_drive_locked must not run on the UI thread"
+        );
+        bitlocker::is_locked(root)
+    }
+
+    fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
+        use std::time::{Duration, Instant};
+        /// How long Arke waits for the unlock dialog's work to show, and how often it looks.
+        const WAIT: Duration = Duration::from_secs(180);
+        const EVERY: Duration = Duration::from_millis(1500);
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "unlock_drive must not run on the UI thread"
+        );
+        // The verb is run in the menu host, which the drive's own menu code is kept in.
+        match crate::shell_host::run_drive_verb(root, bitlocker::UNLOCK_VERB) {
+            None => return Err(ShellError::HostGone),
+            Some(Err(reason)) => return Err(ShellError::Host(reason)),
+            Some(Ok(())) => {}
+        }
+        // The dialog is Windows' own and stays open after the verb is started: the drive is
+        // looked at until it lists, as it does once unlocked.
+        let deadline = Instant::now() + WAIT;
+        while Instant::now() < deadline {
+            std::thread::sleep(EVERY);
+            if std::fs::read_dir(root).is_ok() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {
@@ -2276,12 +2326,74 @@ fn utc_offset(now: SystemTime) -> Option<i64> {
     Some(minutes * 60)
 }
 
-fn format_local_time(time: SystemTime) -> Option<String> {
+/// Date and time in the user's regional format (#467, #897, #1073): Windows' short date (the long
+/// one when `long`) and its short time pattern, which carries the seconds if the user added them
+/// to it. Falls back to `2023-11-14 22:13` if the system can't format it.
+fn format_local_time(time: SystemTime, long: bool) -> Option<String> {
     let local = local_time(time)?;
-    Some(format!(
+    let date = regional_date(&local, long);
+    let clock = regional_time(&local);
+    Some(match (date, clock) {
+        (Some(date), Some(clock)) => format!("{date} {clock}"),
+        _ => iso_time(&local),
+    })
+}
+
+/// The fixed form used when the regional format can't be read.
+fn iso_time(local: &SYSTEMTIME) -> String {
+    format!(
         "{:04}-{:02}-{:02} {:02}:{:02}",
         local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute
-    ))
+    )
+}
+
+/// `local`'s date as Windows writes it for the user's region: the short date, or the long one.
+fn regional_date(local: &SYSTEMTIME, long: bool) -> Option<String> {
+    use windows::Win32::Globalization::{DATE_LONGDATE, DATE_SHORTDATE, GetDateFormatEx};
+    let mut buf = [0u16; 128];
+    let flags = if long { DATE_LONGDATE } else { DATE_SHORTDATE };
+    // SAFETY: a null locale name is the user's locale; `local` and `buf` outlive the call, and no
+    // format or calendar string is given. Pure formatting from cached locale data.
+    let n = unsafe {
+        GetDateFormatEx(
+            PCWSTR::null(),
+            flags,
+            Some(std::ptr::from_ref(local)),
+            PCWSTR::null(),
+            Some(&mut buf),
+            PCWSTR::null(),
+        )
+    };
+    let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
+    Some(String::from_utf16_lossy(&buf[..n - 1]))
+}
+
+/// `local`'s time of day in the user's short time pattern (with seconds when that pattern has
+/// them, as set in Windows' regional settings).
+fn regional_time(local: &SYSTEMTIME) -> Option<String> {
+    use windows::Win32::Globalization::{
+        GetLocaleInfoEx, GetTimeFormatEx, LOCALE_SSHORTTIME, TIME_FORMAT_FLAGS,
+    };
+    let mut pattern = [0u16; 80];
+    // SAFETY: a null locale name is the user's locale; `pattern` is a valid out buffer.
+    let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SSHORTTIME, Some(&mut pattern)) };
+    // The pattern comes back NUL-terminated, as GetTimeFormatEx wants it.
+    if n <= 1 {
+        return None;
+    }
+    let mut buf = [0u16; 64];
+    // SAFETY: as above; `pattern` is NUL-terminated and `local` and `buf` outlive the call.
+    let n = unsafe {
+        GetTimeFormatEx(
+            PCWSTR::null(),
+            TIME_FORMAT_FLAGS(0),
+            Some(std::ptr::from_ref(local)),
+            PCWSTR(pattern.as_ptr()),
+            Some(&mut buf),
+        )
+    };
+    let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
+    Some(String::from_utf16_lossy(&buf[..n - 1]))
 }
 
 /// Day number of a local date (proleptic Gregorian, since 1970-01-01; only used for differences).
@@ -2669,7 +2781,40 @@ mod tests {
     fn formats_time() {
         let t = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let s = WinShell.format_time(t);
-        assert!(s.starts_with("2023-11-1"), "{s}");
+        // The regional format varies (order, separators, 12 or 24 hours), but it always has the
+        // year and a time of day.
+        assert!(s.contains("2023") || s.contains("23"), "{s}");
+        assert!(s.contains(' '), "{s}");
+        assert!(!WinShell.format_time_long(t).is_empty());
+    }
+
+    /// Whatever drives this PC has, the optical ones are listed after all the others (#1100).
+    #[test]
+    fn optical_drives_come_after_the_other_drives() {
+        let shell = WinShell;
+        let optical: Vec<bool> = shell
+            .load_places()
+            .iter()
+            .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
+            .map(|p| shell.is_optical(&p.path))
+            .collect();
+        assert!(
+            optical.is_sorted(),
+            "an optical drive is listed before another drive: {optical:?}"
+        );
+    }
+
+    #[test]
+    fn iso_time_is_the_fixed_fallback() {
+        let local = SYSTEMTIME {
+            wYear: 2023,
+            wMonth: 11,
+            wDay: 4,
+            wHour: 9,
+            wMinute: 5,
+            ..Default::default()
+        };
+        assert_eq!(iso_time(&local), "2023-11-04 09:05");
     }
 
     #[test]

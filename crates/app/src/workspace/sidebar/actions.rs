@@ -90,8 +90,15 @@ impl Workspace {
             self.open_menu_level(layout, cx);
             return;
         }
+        let menu_at = self.menu.as_ref().map(|m| m.position);
         self.menu = None;
         match action {
+            SidebarAction::MoreOptions(path) => {
+                // Where the menu it came from was, as its keys' menu opens in the same place.
+                let at = menu_at.unwrap_or_default();
+                self.active_view()
+                    .update(cx, |e, cx| e.open_drive_menu(path, at, window, cx));
+            }
             SidebarAction::ShelfToHere { .. }
             | SidebarAction::ShelfClear
             | SidebarAction::ShelfRemove(_)
@@ -178,6 +185,12 @@ impl Workspace {
             SidebarAction::OpenInNewTab(path) => {
                 let at = self.tabs.len();
                 self.open_folder_tab(path, at, true, window, cx);
+            }
+            SidebarAction::OpenInNewWindow(path) => crate::instance::open_new_window(Some(path)),
+            SidebarAction::OpenInSplit(path) => {
+                let tab_ix = self.active;
+                let from_pane = self.tabs[tab_ix].active_pane;
+                self.open_in_split(tab_ix, from_pane, path, window, cx);
             }
             SidebarAction::TogglePin(path) => {
                 let places = Arc::clone(&self.active_view().read(cx).places);

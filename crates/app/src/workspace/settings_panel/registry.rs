@@ -923,6 +923,14 @@ pub(super) static ROWS: &[Row] = &[
         &s.decimal_sizes
     ))),
     Row::new(
+        (P::Browsing, G::Details, 35),
+        "kb-sizes",
+        "settings.kb_sizes",
+        sorting::kb_sizes,
+    )
+    .words(&["kb", "kilobytes", "explorer"])
+    .holds(on_off!(kb_sizes)),
+    Row::new(
         (P::Browsing, G::Details, 40),
         "group-rows",
         "settings.group_rows",

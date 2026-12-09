@@ -1181,6 +1181,9 @@ impl Shell for RemoteShell {
     fn format_time(&self, time: SystemTime) -> String {
         self.inner.format_time(time)
     }
+    fn format_time_long(&self, time: SystemTime) -> String {
+        self.inner.format_time_long(time)
+    }
     fn format_time_short(&self, time: SystemTime) -> String {
         self.inner.format_time_short(time)
     }
@@ -1656,6 +1659,15 @@ impl Shell for RemoteShell {
     }
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {
         self.inner.eject_drive(root)
+    }
+    fn is_drive_locked(&self, root: &Path) -> bool {
+        remote(root).is_none() && self.inner.is_drive_locked(root)
+    }
+    fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
+        if remote(root).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.unlock_drive(root)
     }
     fn format_drive(&self, root: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
         if remote(root).is_some() {

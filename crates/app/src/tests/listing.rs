@@ -633,6 +633,28 @@ fn missing_start_folder_shows_error_state(cx: &mut TestAppContext) {
     assert!(view.update(cx, |v, _| v.failed.is_none()));
 }
 
+/// A drive that can't be listed because BitLocker has it locked gets Unlock on its error page in
+/// place of Retry; it asks Windows' own dialog, and the drive opens once it can be listed (#623).
+#[gpui::test]
+fn a_locked_drive_page_has_unlock(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\home", 1);
+    let shell = Arc::new(FakeShell::default());
+    shell.locked_drives.lock().push(PathBuf::from(r"E:\"));
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"E:\");
+    wait_until(cx, &view, "unlock offered", |v| {
+        v.failed.is_some() && matches!(v.error_action, Some(crate::explorer::ErrorAction::Unlock(_)))
+    });
+    // The drive can be listed once the dialog is done.
+    fs.insert_many(r"E:\", 2);
+    cx.update(|window, cx| view.update(cx, |v, cx| v.run_error_action(window, cx)));
+    wait_until(cx, &view, "the drive opens", loaded(r"E:\"));
+    assert_eq!(*shell.unlocks_asked.lock(), [PathBuf::from(r"E:\")]);
+    view.update(cx, |v, _| {
+        assert!(v.failed.is_none() && v.error_action.is_none());
+    });
+}
+
 /// Double-clicking empty space goes up a level when the setting is on.
 #[gpui::test]
 fn double_click_on_empty_space_goes_up_when_enabled(cx: &mut TestAppContext) {

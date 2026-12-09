@@ -137,6 +137,9 @@ impl Explorer {
     }
 
     pub(in crate::explorer) fn menu_targets(&self) -> Vec<(PathBuf, bool)> {
+        if let Some(drive) = &self.context_menu.drive_menu {
+            return drive.clone();
+        }
         if self.search.mode {
             return self.selected_hit_items();
         }
@@ -159,6 +162,22 @@ impl Explorer {
     ) {
         let extended = window.modifiers().shift;
         self.open_context_menu_with(position, extended, window, cx);
+    }
+
+    /// The file list's menu for `drive`, with the Windows menu's items in it, at `position`: what
+    /// "Show more options" in the sidebar's and Home's menu for a drive opens (#1056), for the
+    /// tools Windows adds to a drive's menu. The selection stays as it was.
+    pub(crate) fn open_drive_menu(
+        &mut self,
+        drive: PathBuf,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.cancel_early_menu();
+        self.context_menu.drive_menu = Some(vec![(drive, true)]);
+        self.open_context_menu_with(position, false, window, cx);
+        self.context_menu.drive_menu = None;
     }
 
     fn open_context_menu_with(
@@ -355,10 +374,13 @@ impl Explorer {
         // The items of "More options" in the main menu, asked for as the menu opens whatever the
         // prefetch setting says: there is no submenu to open them from. Empty rows hold their
         // place until they are read.
-        let expand = menu.shell_slot.is_some() && {
-            let settings = &SettingsStore::global(cx).read(cx).settings;
-            settings.expand_more_options
-        };
+        // A drive's menu from the sidebar or Home has them there too: "Show more options" was
+        // already picked.
+        let expand = menu.shell_slot.is_some()
+            && (self.context_menu.drive_menu.is_some() || {
+                let settings = &SettingsStore::global(cx).read(cx).settings;
+                settings.expand_more_options
+            });
         if expand {
             let settings = &SettingsStore::global(cx).read(cx).settings;
             let rows = settings
@@ -813,6 +835,11 @@ impl Explorer {
                 C::OpenInNewWindow,
             ));
             entries.push(item(t!("menu.open_in_split"), None, C::OpenInSplit));
+        }
+        // Into this folder, when the clipboard has something to paste (a format check only). It
+        // has no key of its own on the right: Ctrl+V pastes into the folder shown (#1087).
+        if new_in && self.can_paste_here() {
+            entries.push(item(t!("menu.paste"), None, C::Paste));
         }
         // Apps the user added, single selection only: a folder's as rows of their own, a file's
         // in its "Open with" submenu (#821).

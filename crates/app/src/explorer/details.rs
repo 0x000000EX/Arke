@@ -706,7 +706,10 @@ impl Explorer {
                     theme::fs_12(),
                 ),
                 Col::Size if !entry.is_dir_like() => {
-                    text_w(&arke_core::format::format_size(entry.size), theme::fs_14())
+                    text_w(
+                        &arke_core::format::format_size_column(entry.size),
+                        theme::fs_14(),
+                    )
                 }
                 _ => px(0.),
             });

@@ -734,10 +734,10 @@ impl PreviewPane {
             ));
         }
         if let Some(t) = preview.entry.created {
-            rows.push((t!("col.created").to_string(), shell.format_time(t)));
+            rows.push((t!("col.created").to_string(), shell.format_time_long(t)));
         }
         if let Some(t) = preview.entry.modified {
-            rows.push((t!("col.modified").to_string(), shell.format_time(t)));
+            rows.push((t!("col.modified").to_string(), shell.format_time_long(t)));
         }
         if let PreviewBody::Pdf(view) = &preview.body {
             rows.push((

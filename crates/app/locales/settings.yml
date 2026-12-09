@@ -2292,6 +2292,28 @@ settings.size_units_decimal:
   ru: "1 КБ = 1000 байт"
   fr: "1 Ko = 1000 octets"
   ko: "1 KB = 1000바이트"
+settings.kb_sizes:
+  en: "Always show sizes in KB"
+  zh-TW: "大小一律以 KB 顯示"
+  zh-CN: "大小一律以 KB 显示"
+  de: Größen immer in KB anzeigen
+  es: Mostrar siempre los tamaños en KB
+  pt-BR: Sempre mostrar tamanhos em KB
+  ja: サイズを常に KB で表示
+  ru: "Всегда показывать размеры в КБ"
+  fr: "Toujours afficher les tailles en Ko"
+  ko: "크기를 항상 KB로 표시"
+settings.kb_sizes_desc:
+  en: "In the Size column, like File Explorer"
+  zh-TW: "在大小欄，同檔案總管"
+  zh-CN: "在大小列，与文件资源管理器相同"
+  de: In der Spalte „Größe“, wie im Datei-Explorer
+  es: En la columna Tamaño, como en el Explorador de archivos
+  pt-BR: Na coluna Tamanho, como no Explorador de Arquivos
+  ja: "「サイズ」列で、エクスプローラーと同じ"
+  ru: "В столбце «Размер», как в Проводнике"
+  fr: "Dans la colonne Taille, comme dans l'Explorateur de fichiers"
+  ko: "크기 열에서 파일 탐색기처럼"
 settings.autostart:
   en: "Start when I sign in to Windows"
   zh-TW: "登入 Windows 時啟動"

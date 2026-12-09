@@ -1116,6 +1116,8 @@ pub(crate) struct Settings {
     pub(crate) column_order: Vec<String>,
     /// Sizes in base 1000 instead of 1024 (the Windows default).
     pub(crate) decimal_sizes: bool,
+    /// The Size column shows every size in KB, like File Explorer (#1049).
+    pub(crate) kb_sizes: bool,
     /// Notification area icon while running in the background.
     pub(crate) tray_icon: bool,
     /// Arke context menu entries turned off (keys from `workspace/menuprefs.rs`).
@@ -1325,6 +1327,7 @@ impl Default for Settings {
             show_dimensions: false,
             column_order: Vec::new(),
             decimal_sizes: false,
+            kb_sizes: false,
             tray_icon: true,
             menu_hidden: Vec::new(),
             menu_order: Vec::new(),

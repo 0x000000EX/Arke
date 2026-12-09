@@ -116,7 +116,11 @@ impl Explorer {
                 self.preview.read(cx).copy_text();
             }
             C::SelectAllText => self.preview.update(cx, PreviewPane::select_all_text),
-            C::Paste => self.paste_files(&PasteFiles, window, cx),
+            // From a folder's menu: into that folder; from the background's: into this one.
+            C::Paste => match targets.first() {
+                Some((folder, true)) => self.paste_into(folder.clone(), cx),
+                _ => self.paste_files(&PasteFiles, window, cx),
+            },
             C::Rename => self.rename_file(&RenameFile, window, cx),
             C::Delete => self.delete_files(&DeleteFiles, window, cx),
             C::DeleteForever => self.delete_permanently(&DeletePermanently, window, cx),

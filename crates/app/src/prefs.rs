@@ -635,6 +635,7 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
     }
     // Size units are set in core, where the formatting lives.
     changed |= arke_core::format::set_decimal_sizes(settings.decimal_sizes);
+    changed |= arke_core::format::set_kb_column(settings.kb_sizes);
     if changed {
         // Dates and size units show in more views than the ones following these preferences
         // (Home's drives, Properties): every window repaints in full, as for a new theme

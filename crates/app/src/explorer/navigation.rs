@@ -327,8 +327,31 @@ impl Explorer {
                 self.error_action = Some(ErrorAction::Login(path.clone()));
                 cx.emit(ExplorerEvent::NetLogin(path));
             }
+            ErrorAction::Unlock(path) => {
+                // Kept, as for a login: the dialog may be closed without unlocking.
+                self.error = shown;
+                self.error_action = Some(ErrorAction::Unlock(path.clone()));
+                self.unlock_drive(path);
+            }
         }
         cx.notify();
+    }
+
+    /// Shows Windows' own unlock dialog for the BitLocker drive at `root` and, once it can be
+    /// listed, opens it (#623). Shown by the system: nothing of it is drawn here.
+    fn unlock_drive(&self, root: PathBuf) {
+        let shell = Arc::clone(&self.services.shell);
+        let tx = self.events_tx.clone();
+        spawn_thread("unlock-drive", move || match shell.unlock_drive(&root) {
+            Ok(true) => {
+                let _ = tx.send(AppEvent::DriveUnlocked(root));
+            }
+            // Closed without unlocking, or still open: Unlock stays there to be pressed again.
+            Ok(false) => {}
+            Err(e) => {
+                let _ = tx.send(AppEvent::Notice(Err(e.to_string())));
+            }
+        });
     }
 
     /// Opens again (refreshes if it's the same location, without adding a history entry).
