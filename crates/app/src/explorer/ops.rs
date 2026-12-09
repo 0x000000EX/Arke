@@ -1345,6 +1345,12 @@ impl Explorer {
         let Some(dest) = self.current_path().map(PathBuf::from) else {
             return;
         };
+        self.paste_into(dest, cx);
+    }
+
+    /// Pastes the clipboard's files (or a picture or text, as a new file) into `dest`: the folder
+    /// shown, or one of its folders from that folder's menu (#1087).
+    pub(super) fn paste_into(&mut self, dest: PathBuf, cx: &mut Context<Self>) {
         // Items cut on the Recycle Bin page, still what the clipboard holds: moved out of the
         // bin into this folder, which restores them here (#739). A server's folder takes none.
         let cut = cx

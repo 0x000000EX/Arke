@@ -753,6 +753,11 @@ impl Explorer {
             ));
             entries.push(item(t!("menu.open_in_split"), None, C::OpenInSplit));
         }
+        // Into this folder, when the clipboard has something to paste (a format check only). It
+        // has no key of its own on the right: Ctrl+V pastes into the folder shown (#1087).
+        if new_in && self.can_paste_here() {
+            entries.push(item(t!("menu.paste"), None, C::Paste));
+        }
         // Apps the user added, single selection only: a folder's as rows of their own, a file's
         // in its "Open with" submenu (#821).
         if single && *is_dir {
