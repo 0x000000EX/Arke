@@ -282,6 +282,73 @@ menu.reset_column_order:
   ru: "Сбросить порядок столбцов"
   fr: "Réinitialiser l'ordre des colonnes"
   ko: "열 순서 초기화"
+# ─── Grouping: "Group by" under "Sort by" and in the sort flyout, a group header's menu (#402, #489)
+menu.group_by:
+  en: Group by
+  zh-TW: 分組依據
+  zh-CN: 分组依据
+  de: Gruppieren nach
+  es: Agrupar por
+  pt-BR: Agrupar por
+  ja: グループ化の基準
+  ru: "Группировать по"
+  fr: "Grouper par"
+  ko: "그룹화 기준"
+menu.group_none:
+  en: None
+  zh-TW: 不分組
+  zh-CN: 不分组
+  de: Keine
+  es: Ninguno
+  pt-BR: Nenhum
+  ja: なし
+  ru: "Нет"
+  fr: "Aucun"
+  ko: "없음"
+menu.group_same_as_sort:
+  en: Same as sort
+  zh-TW: 跟排序相同
+  zh-CN: 与排序相同
+  de: Wie Sortierung
+  es: Igual que el orden
+  pt-BR: Igual à ordenação
+  ja: 並べ替えと同じ
+  ru: "Как сортировка"
+  fr: "Comme le tri"
+  ko: "정렬과 같게"
+menu.folders_own_group:
+  en: Folders as their own group
+  zh-TW: 資料夾自成一組
+  zh-CN: 文件夹自成一组
+  de: Ordner als eigene Gruppe
+  es: Carpetas en un grupo propio
+  pt-BR: Pastas em um grupo próprio
+  ja: フォルダーを別グループにする
+  ru: "Папки отдельной группой"
+  fr: "Dossiers dans un groupe à part"
+  ko: "폴더를 별도 그룹으로"
+menu.collapse_all_groups:
+  en: Collapse all groups
+  zh-TW: 摺疊所有分組
+  zh-CN: 折叠所有分组
+  de: Alle Gruppen reduzieren
+  es: Contraer todos los grupos
+  pt-BR: Recolher todos os grupos
+  ja: すべてのグループを折りたたむ
+  ru: "Свернуть все группы"
+  fr: "Réduire tous les groupes"
+  ko: "모든 그룹 접기"
+menu.expand_all_groups:
+  en: Expand all groups
+  zh-TW: 展開所有分組
+  zh-CN: 展开所有分组
+  de: Alle Gruppen erweitern
+  es: Expandir todos los grupos
+  pt-BR: Expandir todos os grupos
+  ja: すべてのグループを展開
+  ru: "Развернуть все группы"
+  fr: "Développer tous les groupes"
+  ko: "모든 그룹 펼치기"
 # ─── Context menu
 menu.new:
   en: New

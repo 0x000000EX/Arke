@@ -240,6 +240,10 @@ impl Explorer {
                     return;
                 }
                 self.after_content_change(cx);
+                if complete {
+                    // Mostly pictures and videos: Icons (#916), from this listing.
+                    self.folder_view_on_listed(cx);
+                }
             }
             IoEvent::ListFailed {
                 generation,

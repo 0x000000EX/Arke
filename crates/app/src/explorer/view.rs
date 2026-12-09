@@ -380,6 +380,8 @@ impl Explorer {
             .on_action(cx.listener(Self::toggle_hidden))
             .on_action(cx.listener(Self::toggle_extensions))
             .on_action(cx.listener(Self::toggle_preview_details))
+            .on_action(cx.listener(Self::collapse_all_groups_action))
+            .on_action(cx.listener(Self::expand_all_groups_action))
             .on_action(cx.listener(Self::copy_files))
             .on_action(cx.listener(Self::cut_files))
             .on_action(cx.listener(Self::paste_files))
@@ -468,12 +470,12 @@ impl Explorer {
                 // Search results always show modified and size.
                 let on = match col {
                     crate::prefs::Col::Modified | crate::prefs::Col::Size => {
-                        col.shown() || self.search.mode
+                        self.col_shown(col) || self.search.mode
                     }
-                    crate::prefs::Col::Created => col.shown() && !self.search.mode,
-                    _ => col.shown(),
+                    crate::prefs::Col::Created => self.col_shown(col) && !self.search.mode,
+                    _ => self.col_shown(col),
                 };
-                on.then(|| crate::prefs::width(col))
+                on.then(|| self.col_width(col))
             }),
         };
         // The parent column's width is shared by all panes: never more than this one leaves it.

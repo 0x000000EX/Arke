@@ -10,10 +10,15 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 - Details, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In Details,
   folders can expand in place, and you can sort by several columns, reorder columns and show link
-  targets or picture dimensions. Items can be grouped, and a click on a group's header collapses it.
+  targets or picture dimensions. Items can be grouped by the sort column or another one ("Group
+  by" under Sort), with folders as a group of their own if you like; a click on a group's header
+  collapses it, and its right-click menu collapses or expands them all.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
-- Each folder remembers its view and sort.
+- Each folder remembers its view, sort, grouping, where its folders go and its Details columns
+  (which ones, their order and widths). A folder you never set takes them from the nearest folder
+  above it that you did. Folders that are mostly pictures and videos open in Icons unless you
+  picked another view there.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
   new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it.

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use arke_core::filter::filter_by_query;
 use arke_core::index_query::{Clock, Query};
 use arke_core::service::resort;
-use arke_core::{Entry, SortColumn, SortSpec};
+use arke_core::{Entry, GroupKey, SortColumn, SortSpec};
 use gpui::{Context, Entity, Focusable, ScrollStrategy, Window};
 
 use super::filters::{FilterKey, Filtered};
@@ -47,21 +47,37 @@ impl Explorer {
         self.remember_folder_view(cx);
     }
 
-    /// The order the list is kept in: the chosen sort, plus the date sections while the list is
-    /// grouped by a date with folders kept apart, so folders go into their date's section (#286).
+    /// The order the list is kept in: the chosen sort, plus what grouping needs of it. Grouped by
+    /// the sort's own date column with folders kept apart, the date sections, so folders go into
+    /// their date's section (#286); grouped by another column, the groups (#402). Folders as a
+    /// group of their own keep them apart from files (#995). Not grouped, the sort as it is.
     pub(crate) fn list_sort(&self) -> SortSpec {
+        let grouping = self.group_choice();
         // The photo wall has no sections: its timeline runs over the list instead (#289).
-        let grouped = self.display.group_rows
-            && !matches!(self.view_mode, ViewMode::Columns | ViewMode::Photos);
-        let spec = SortSpec {
-            sections: grouped.then(|| groups::day_buckets(self.services.shell.as_ref())),
-            ..self.sort
-        };
-        if spec.date_sections().is_some() {
-            spec
-        } else {
-            self.sort
+        if !grouping.on || matches!(self.view_mode, ViewMode::Columns | ViewMode::Photos) {
+            return self.sort;
         }
+        let mut spec = self.sort;
+        if grouping.folders_own {
+            spec.mixed = false;
+        }
+        let days = groups::day_buckets(self.services.shell.as_ref());
+        if let Some(column) = grouping.by.filter(|c| *c != self.sort.column) {
+            spec.group = Some(GroupKey {
+                column,
+                ascending: column.starts_ascending(),
+                folders_own: grouping.folders_own,
+                days,
+            });
+            return spec;
+        }
+        if !grouping.folders_own {
+            spec.sections = Some(days);
+            if spec.date_sections().is_none() {
+                spec.sections = None;
+            }
+        }
+        spec
     }
 
     /// Shows the list in `sort` without recording it anywhere (defaults, remembered views).

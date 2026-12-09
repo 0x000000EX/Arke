@@ -1963,16 +1963,16 @@ settings.folder_views:
   fr: "Mémoriser l'affichage de chaque dossier"
   ko: "폴더별로 보기 기억"
 settings.folder_views_desc:
-  en: "Folders reopen with the view and sort you last picked there"
-  zh-TW: "資料夾會以上次選擇的檢視與排序開啟"
-  zh-CN: "文件夹会以上次选择的视图和排序打开"
-  de: Ordner öffnen sich mit der zuletzt dort gewählten Ansicht und Sortierung
-  es: Las carpetas se reabren con la vista y el orden que eligió por última vez
-  pt-BR: As pastas reabrem com a exibição e a ordenação que você escolheu por último
-  ja: フォルダーを開くと、前回選んだ表示と並べ替えが適用されます
-  ru: "Папки открываются с видом и сортировкой, выбранными там в последний раз"
-  fr: "Les dossiers se rouvrent avec l'affichage et le tri choisis la dernière fois"
-  ko: "폴더를 다시 열면 마지막으로 선택한 보기와 정렬이 적용됩니다"
+  en: "Folders reopen with the view, sort, grouping and columns you last picked there, and folders inside them follow"
+  zh-TW: "資料夾會以上次選擇的檢視、排序、分組與欄位開啟，裡面的資料夾也跟著"
+  zh-CN: "文件夹会以上次选择的视图、排序、分组和列打开，里面的文件夹也跟着"
+  de: Ordner öffnen sich mit der zuletzt dort gewählten Ansicht, Sortierung, Gruppierung und den Spalten, Unterordner folgen ihnen
+  es: Las carpetas se reabren con la vista, el orden, la agrupación y las columnas que eligió por última vez, y las carpetas que contienen las siguen
+  pt-BR: As pastas reabrem com a exibição, a ordenação, o agrupamento e as colunas que você escolheu por último, e as pastas dentro delas seguem
+  ja: フォルダーを開くと、前回選んだ表示、並べ替え、グループ化、列が適用され、中のフォルダーも同じになります
+  ru: "Папки открываются с видом, сортировкой, группировкой и столбцами, выбранными там в последний раз; вложенные папки следуют им"
+  fr: "Les dossiers se rouvrent avec l'affichage, le tri, le regroupement et les colonnes choisis la dernière fois, et leurs sous-dossiers suivent"
+  ko: "폴더를 다시 열면 마지막으로 선택한 보기, 정렬, 그룹화와 열이 적용되고 안의 폴더도 따라갑니다"
 settings.folder_views_reset:
   en: "Reset folder views"
   zh-TW: "重設資料夾檢視"

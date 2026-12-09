@@ -216,7 +216,7 @@ impl Explorer {
             if x < start {
                 return true;
             }
-            let width = crate::prefs::width(col);
+            let width = self.col_width(col);
             if x < start + width {
                 let text = self.cell_text_width(col, entry, &text_w).min(width);
                 let at = x - start;

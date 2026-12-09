@@ -756,6 +756,26 @@ pub(crate) enum FolderOrder {
     Mixed,
 }
 
+impl FolderOrder {
+    /// `spec` with its folders placed this way.
+    pub(crate) const fn apply(self, mut spec: SortSpec) -> SortSpec {
+        spec.mixed = matches!(self, Self::Mixed);
+        spec.always_first = matches!(self, Self::AlwaysFirst);
+        spec
+    }
+
+    /// How `spec` places its folders.
+    pub(crate) const fn of(spec: &SortSpec) -> Self {
+        if spec.mixed {
+            Self::Mixed
+        } else if spec.always_first {
+            Self::AlwaysFirst
+        } else {
+            Self::First
+        }
+    }
+}
+
 /// UI language.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

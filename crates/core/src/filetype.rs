@@ -63,6 +63,28 @@ pub fn file_kind(entry: &Entry) -> FileKind {
     kind_for_extension(entry.extension())
 }
 
+/// Whether a folder holding `entries` is mostly pictures and videos (#916), as File Explorer
+/// decides a folder is a Pictures or Videos folder: more than half of its items, and at least
+/// five (in a folder of a few items one way or the other says little, and a view that changes
+/// for them surprises more than it helps). Decided from a listing already in hand, never by
+/// reading the folder again; a big one is judged by an even sample of a few thousand items.
+pub fn mostly_media(entries: &[Entry]) -> bool {
+    const SAMPLE: usize = 4096;
+    const MIN: usize = 5;
+    if entries.len() < MIN {
+        return false;
+    }
+    let step = entries.len().div_ceil(SAMPLE).max(1);
+    let (mut seen, mut media) = (0usize, 0usize);
+    for entry in entries.iter().step_by(step) {
+        seen += 1;
+        if matches!(file_kind(entry), FileKind::Image | FileKind::Video) {
+            media += 1;
+        }
+    }
+    media >= MIN && media * 2 > seen
+}
+
 /// Category for a lowercase extension without the dot.
 pub fn kind_for_extension(ext: &str) -> FileKind {
     match ext {
@@ -579,6 +601,50 @@ mod tests {
         assert!(!can_pdf_thumbnail(&online_only));
         let dir = Entry::new("reports.pdf", EntryKind::Dir, 0, None, 0);
         assert!(!can_pdf_thumbnail(&dir));
+    }
+
+    /// #916: more than half pictures and videos, and at least five of them; folders count as
+    /// items that aren't.
+    #[test]
+    fn mostly_media_folders() {
+        let named = |names: &[&str]| -> Vec<Entry> {
+            names
+                .iter()
+                .map(|n| {
+                    if n.ends_with('/') {
+                        Entry::new(n.trim_end_matches('/'), EntryKind::Dir, 0, None, 0)
+                    } else {
+                        file(n, 1)
+                    }
+                })
+                .collect()
+        };
+        assert!(mostly_media(&named(&[
+            "a.JPG",
+            "b.heic",
+            "c.mp4",
+            "d.png",
+            "e.MOV",
+            "notes.txt"
+        ])));
+        assert!(
+            !mostly_media(&named(&["a.jpg", "b.jpg", "c.jpg", "d.jpg"])),
+            "too few"
+        );
+        assert!(!mostly_media(&named(&[
+            "a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg", "u.txt", "w.txt", "x.txt", "y.txt",
+            "z/"
+        ])));
+        assert!(!mostly_media(&named(&[
+            "a.mp3", "b.mp3", "c.mp3", "d.mp3", "e.mp3", "f.pdf"
+        ])));
+        assert!(!mostly_media(&[]));
+        // A big folder is sampled evenly, not by its first items.
+        let mut big: Vec<Entry> = (0..20_000).map(|i| file(&format!("{i}.png"), 1)).collect();
+        big.extend((0..5_000).map(|i| file(&format!("{i}.txt"), 1)));
+        assert!(mostly_media(&big));
+        big.extend((0..30_000).map(|i| file(&format!("{i}.doc"), 1)));
+        assert!(!mostly_media(&big));
     }
 
     #[test]
