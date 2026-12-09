@@ -335,6 +335,11 @@ impl Explorer {
             entries =
                 crate::menu_order::arrange(entries, ranks, order_slot, || MenuEntry::Separator);
         }
+        // Shift asks for the Windows menu (#885): "More options" stays even where it was hidden.
+        let hidden: Vec<String> = hidden
+            .into_iter()
+            .filter(|key| !extended || key.as_str() != "more_options")
+            .collect();
         let entries = hide_entries(entries, &hidden);
         let on_server = targets.first().map_or_else(
             || self.on_remote(),
@@ -375,9 +380,10 @@ impl Explorer {
         // prefetch setting says: there is no submenu to open them from. Empty rows hold their
         // place until they are read.
         // A drive's menu from the sidebar or Home has them there too: "Show more options" was
-        // already picked.
+        // already picked. With Shift held it is always so, as File Explorer shows its whole menu
+        // at once (#885).
         let expand = menu.shell_slot.is_some()
-            && (self.context_menu.drive_menu.is_some() || {
+            && (extended || self.context_menu.drive_menu.is_some() || {
                 let settings = &SettingsStore::global(cx).read(cx).settings;
                 settings.expand_more_options
             });

@@ -97,7 +97,8 @@ settings! {
     plain:
         pinned favorites quick_access_seen recycle_pinned recent one_tab_per_folder preview_pane
         external_preview external_preview_switch global_search search_skip_build_dirs
-        search_history search_network search_network_auto search_network_excluded
+        search_history remember_folders remember_commands home_recent_files search_network
+        search_network_auto search_network_excluded
         search_skipped_drives search_excluded net_places net_places_removed remote_places
         insecure_http place_names favorite_names sidebar_collapsed sidebar_peek sidebar_follow
         layout_tip_seen font background_image background_opacity ui_scale sidebar_width
@@ -117,8 +118,8 @@ settings! {
         onboarding_done onboarding_offered session session_windows window properties_window;
     lenient:
         tab_layout tab_strip_place new_tab last_tab density search_default theme dark_shade accent
-        tint material start_location sort_by folders default_view nav_scope language drag_default
-        update_channel_choice icon_style;
+        tint material copy_path_style start_location sort_by folders default_view nav_scope
+        language drag_default update_channel_choice icon_style;
     sections:
         collapsed_sections hidden_sections;
     keys:

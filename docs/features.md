@@ -48,6 +48,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you
   opened; the ⌄ at its end lists the folders you visited last.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
+- A status row under the list: the item count, and for a selection its count and size, with the
+  modified and created dates when it is one item.
 
 ## Arrange the window
 
@@ -59,7 +61,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   collapse with a click on their heading, and the folder tree follows the folder you're in.
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
-- A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change.
+- A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change. "Invert
+  selection" is one of them, without a key until you give it one.
 
 ## Preview
 
@@ -80,7 +83,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - As you type, in this folder, its subfolders or the whole computer, with fuzzy matching and filters
   for type, size and date ([search syntax](search.md)).
 - Search inside files, including PDF and Office documents, in a folder and its subfolders.
-- Files and folders you open often come first in whole-computer results.
+- Files and folders you open often come first in whole-computer results. What Arke remembers (what
+  you open, the folders you visit, the commands you run) has a switch each in Settings, and Home's
+  recent files can be hidden.
 
 ## Files
 
@@ -92,6 +97,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   first. Restore works as usual, and anything Arke can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
   milliseconds each, still two to six times faster than Windows.
+- Ctrl+drag in the same folder makes a copy beside the files ("name - Copy"), as in File Explorer.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
 - Pasting a picture or text makes a new file of it.
@@ -119,7 +125,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 - A context menu of its own, with the full Windows menu under "More options" or, if you like, in the
   main menu. Windows commands you pin (Git Bash, Windows Terminal, VS Code, 7-Zip, NanaZip...) show as
-  soon as the menu opens, and Shift+right-click adds the extended ones, as in File Explorer.
+  soon as the menu opens, and Shift+right-click shows the whole Windows menu at once, extended
+  commands included, as in File Explorer.
+  "Copy path" writes paths in quotes, as they are, or with forward slashes, as you choose.
 - Optionally (experimental) open folders in Arke instead of File Explorer (folders opened from other
   apps included), also "Show in folder" from browsers and "Open file location" from other apps. File
   Explorer you start yourself (Win+E, the taskbar, Start) stays File Explorer unless you also turn on
@@ -133,6 +141,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Quiet when idle: nothing on screen changing means nothing redrawn, minimized included. Folder sizes,
   indexing and the search service run at low priority in Windows' efficiency mode, and with only the
   tray icon left Arke frees its caches.
+- File operations show their progress on Arke's taskbar button, yellow while one waits for your
+  answer.
 - Taskbar jump list, safe USB eject, system tray, settings backup. x64 and ARM64 builds, both tested
   on real hardware.
 

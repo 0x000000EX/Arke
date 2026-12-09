@@ -10,7 +10,7 @@ use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, W
 
 use super::{
     AppEvent, Escape, Explorer, ExplorerEvent, ExtendFirst, ExtendLast, ExtendLeft, ExtendNext,
-    ExtendPageDown, ExtendPageUp, ExtendPrev, ExtendRight, GoUp, MoveLeft, MoveRight, OpenInNewTab,
+    ExtendPageDown, ExtendPageUp, ExtendPrev, ExtendRight, GoUp, InvertSelection, MoveLeft, MoveRight, OpenInNewTab,
     OpenInSplit, OpenLocation, OpenSelected, SelectAll, SelectFirst, SelectLast, SelectNext,
     SelectPageDown, SelectPageUp, SelectPrev, ShowProperties, SpacePreview, Step, ToggleCursor,
     ViewColumns, ViewDetails, ViewMode, preview, spawn_thread,
@@ -438,6 +438,28 @@ impl Explorer {
         }
         if let Some(view) = self.view() {
             self.selection.select_all(&view);
+            self.drop_hidden_selection();
+            cx.notify();
+        }
+    }
+
+    /// "Invert selection" (#879): every item that isn't selected, and none of the ones that are.
+    pub(super) fn invert_selection(
+        &mut self,
+        _: &InvertSelection,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.search.mode {
+            if let Some(keys) = self.search_keys() {
+                self.search_pick.picked = true;
+                self.search_pick.selection.invert(&keys);
+                cx.notify();
+            }
+            return;
+        }
+        if let Some(view) = self.view() {
+            self.selection.invert(&view);
             self.drop_hidden_selection();
             cx.notify();
         }

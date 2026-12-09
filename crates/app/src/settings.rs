@@ -338,6 +338,30 @@ pub(crate) enum DarkShade {
     Gray,
 }
 
+/// How "Copy path" writes a path to the clipboard (#408 #391).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CopyPathStyle {
+    /// `"C:\a\b"`: in quotes, as File Explorer's "Copy as path" writes it.
+    #[default]
+    Quoted,
+    /// `C:\a\b`: as it is, without quotes.
+    Plain,
+    /// `C:/a/b`: without quotes, with forward slashes.
+    Slash,
+}
+
+impl CopyPathStyle {
+    /// `path` as this style writes it.
+    pub(crate) fn format(self, path: &str) -> String {
+        match self {
+            Self::Quoted => format!("\"{path}\""),
+            Self::Plain => path.to_owned(),
+            Self::Slash => path.replace('\\', "/"),
+        }
+    }
+}
+
 /// Window background material. Mica, Mica Alt and Acrylic need Windows 11; everything else is
 /// solid.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -916,6 +940,14 @@ pub(crate) struct Settings {
     /// Remember opened files and visited folders to rank "This PC" results
     /// (`search_history.rs`). Local only.
     pub(crate) search_history: bool,
+    /// Remember the folders visited, for the path bar's list, the palette and the jump list; off
+    /// stops recording them (#977).
+    pub(crate) remember_folders: bool,
+    /// Remember the commands run from the palette, which it lists first; off stops recording
+    /// them (#977).
+    pub(crate) remember_commands: bool,
+    /// Home lists the files recently used (Windows' own list), unless this is off (#710 #1021).
+    pub(crate) home_recent_files: bool,
     /// Network locations added to global search by the user. One index each; the last index is used when offline.
     pub(crate) search_network: Vec<PathBuf>,
     /// Also add network drives and recently opened shares to global search automatically.
@@ -1148,6 +1180,8 @@ pub(crate) struct Settings {
     /// The Windows and other programs' items of the context menu are shown in the main menu,
     /// under a line, instead of inside "More options".
     pub(crate) expand_more_options: bool,
+    /// How "Copy path" writes paths: in quotes, as they are, or with forward slashes (#408 #391).
+    pub(crate) copy_path_style: CopyPathStyle,
     /// How many rows those items had when last read, by kind of target (`file`, `folder`,
     /// `background`): the main menu keeps that many empty rows for them while they are read, so
     /// it doesn't jump when they arrive.
@@ -1247,6 +1281,9 @@ impl Default for Settings {
             search_excluded: Vec::new(),
             search_skip_build_dirs: false,
             search_history: true,
+            remember_folders: true,
+            remember_commands: true,
+            home_recent_files: true,
             net_places: Vec::new(),
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
@@ -1337,6 +1374,7 @@ impl Default for Settings {
             menu_pin_seen: std::collections::BTreeMap::new(),
             pin_hint_seen: false,
             expand_more_options: false,
+            copy_path_style: CopyPathStyle::default(),
             more_options_rows: std::collections::BTreeMap::new(),
             mft_list: std::collections::BTreeMap::new(),
             shortcuts: std::collections::BTreeMap::new(),
@@ -1387,7 +1425,7 @@ impl Settings {
     }
 
     pub(crate) fn remember(&mut self, path: &Path) {
-        if self.recent.first().map(PathBuf::as_path) == Some(path) {
+        if !self.remember_folders || self.recent.first().map(PathBuf::as_path) == Some(path) {
             return;
         }
         self.recent.retain(|p| p != path);
@@ -1398,7 +1436,7 @@ impl Settings {
     /// Records the share root of a network location that was opened. Only real SMB servers: WSL
     /// distros and localhost already have their own place under This PC.
     pub(crate) fn remember_share(&mut self, path: &Path) {
-        if arke_core::net::server_of(path).is_none() {
+        if !self.remember_folders || arke_core::net::server_of(path).is_none() {
             return;
         }
         let Some(share) = arke_core::net::share_root(path) else {
@@ -2486,6 +2524,44 @@ mod tests {
             .insert("Tools / 01_one".into(), "-".into());
         let again = parse_settings(&serde_json::to_vec(&back).unwrap(), path).unwrap();
         assert_eq!(again.menu_pin_owners["Tools / 01_one"], "-", "only once");
+    }
+
+    /// Each kind of history can be turned off on its own, and all are on until then (#977).
+    #[test]
+    fn each_kind_of_history_has_its_own_switch() {
+        let old = parse_settings(b"{}", Path::new("settings.json")).unwrap();
+        assert!(old.remember_folders && old.remember_commands && old.home_recent_files);
+        assert!(old.search_history);
+        let mut s = Settings::default();
+        s.remember(Path::new(r"C:\a"));
+        assert_eq!(s.recent, [PathBuf::from(r"C:\a")]);
+        s.remember_folders = false;
+        s.remember(Path::new(r"C:\b"));
+        s.remember_share(Path::new(r"\\nas\share\x"));
+        assert_eq!(s.recent, [PathBuf::from(r"C:\a")], "nothing new while off");
+        assert!(s.net_places.is_empty());
+        let off = parse_settings(
+            br#"{"remember_folders": false, "home_recent_files": false}"#,
+            Path::new("settings.json"),
+        )
+        .unwrap();
+        assert!(!off.remember_folders && !off.home_recent_files && off.remember_commands);
+    }
+
+    /// "Copy path" keeps its quotes unless the setting says otherwise (#408 #391).
+    #[test]
+    fn copy_path_styles_write_paths_as_named() {
+        assert_eq!(CopyPathStyle::Quoted.format(r"C:\a b\c"), r#""C:\a b\c""#);
+        assert_eq!(CopyPathStyle::Plain.format(r"C:\a b\c"), r"C:\a b\c");
+        assert_eq!(CopyPathStyle::Slash.format(r"C:\a b\c"), "C:/a b/c");
+        let old = parse_settings(b"{}", Path::new("settings.json")).unwrap();
+        assert_eq!(old.copy_path_style, CopyPathStyle::Quoted);
+        let slash = parse_settings(
+            br#"{"copy_path_style": "slash"}"#,
+            Path::new("settings.json"),
+        )
+        .unwrap();
+        assert_eq!(slash.copy_path_style, CopyPathStyle::Slash);
     }
 
     /// Settings from before 0.5 get the new near-black dark theme; the gray one is a choice.

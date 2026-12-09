@@ -1894,6 +1894,17 @@ cmd.select_all:
   ru: "Выделить все"
   fr: "Tout sélectionner"
   ko: "모두 선택"
+cmd.invert_selection:
+  en: Invert selection
+  zh-TW: 反向選取
+  zh-CN: 反向选择
+  de: Auswahl umkehren
+  es: Invertir selección
+  pt-BR: Inverter seleção
+  ja: 選択の切り替え
+  ru: "Обратить выделение"
+  fr: "Inverser la sélection"
+  ko: "선택 영역 반전"
 cmd.open_in_split:
   en: Open folder in split pane
   zh-TW: 在分割窗格開啟資料夾

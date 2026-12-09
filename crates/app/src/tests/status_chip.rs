@@ -113,6 +113,32 @@ fn the_row_shows_the_item_count_under_the_list(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("status-row-selection").is_none());
 }
 
+/// One item selected also says when it was changed and made; two don't (there is no one date).
+#[gpui::test]
+fn one_selected_item_adds_its_dates(cx: &mut TestAppContext) {
+    let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let mut dated = Entry::new("dated.txt", EntryKind::File, 5, Some(stamp), 0);
+    dated.created = Some(stamp);
+    let fs = FakeFs::new();
+    fs.insert_dir(DIR, vec![dated, file("plain.txt", 7)]);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), DIR);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(DIR));
+    cx.simulate_resize(size(px(1200.), px(650.)));
+    settle(cx);
+    select(cx, &view, &["dated.txt"]);
+    let text = row_text(cx).unwrap_or_default();
+    assert!(text.contains(" · Modified "), "{text}");
+    assert!(text.contains(" · Created "), "{text}");
+    // No dates known: nothing after the size.
+    select(cx, &view, &["plain.txt"]);
+    let text = row_text(cx).unwrap_or_default();
+    assert!(!text.contains("Modified") && !text.contains("Created"), "{text}");
+    select(cx, &view, &["dated.txt", "plain.txt"]);
+    let text = row_text(cx).unwrap_or_default();
+    assert!(!text.contains("Modified") && !text.contains("Created"), "{text}");
+}
+
 /// With files selected: their count and size after the item count; with nothing selected again,
 /// the count alone.
 #[gpui::test]

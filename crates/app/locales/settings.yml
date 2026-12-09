@@ -2083,6 +2083,61 @@ settings.search_history_desc:
   ru: "Часто открываемые файлы идут первыми; история остается на этом компьютере"
   fr: "Les fichiers que vous ouvrez souvent apparaissent en premier ; l'historique reste sur ce PC"
   ko: "자주 여는 파일이 먼저 표시됩니다. 기록은 이 PC에만 저장됩니다"
+settings.remember_folders:
+  en: "Remember folders you visit"
+  zh-TW: "記住造訪過的資料夾"
+  zh-CN: "记住访问过的文件夹"
+  de: Besuchte Ordner merken
+  es: Recordar las carpetas que visito
+  pt-BR: Lembrar as pastas visitadas
+  ja: 訪問したフォルダーを記憶
+  ru: "Запоминать посещенные папки"
+  fr: "Mémoriser les dossiers visités"
+  ko: "방문한 폴더 기억"
+settings.remember_folders_desc:
+  en: "Listed by the path bar, the command palette and the taskbar jump list; nothing new is kept while off"
+  zh-TW: "顯示在路徑列、命令面板與工作列的跳躍清單；關閉後不再記錄新的"
+  zh-CN: "显示在路径栏、命令面板和任务栏的跳转列表；关闭后不再记录新的"
+  de: "In der Pfadleiste, der Befehlspalette und der Sprungliste der Taskleiste aufgeführt; solange es aus ist, wird nichts Neues gespeichert"
+  es: "Aparecen en la barra de ruta, la paleta de comandos y la lista de salto de la barra de tareas; mientras esté desactivado no se guarda nada nuevo"
+  pt-BR: "Aparecem na barra de caminho, na paleta de comandos e na lista de atalhos da barra de tarefas; nada novo é guardado enquanto estiver desligado"
+  ja: "パスバー、コマンド パレット、タスク バーのジャンプ リストに表示されます。オフの間は新しく記録しません"
+  ru: "Показываются в адресной строке, палитре команд и списке переходов на панели задач; пока выключено, новое не сохраняется"
+  fr: "Affichés par la barre d'adresse, la palette de commandes et la liste de raccourcis de la barre des tâches ; rien de nouveau n'est conservé tant que c'est désactivé"
+  ko: "경로 표시줄, 명령 팔레트, 작업 표시줄 점프 목록에 표시됩니다. 끄면 새로 기록하지 않습니다"
+settings.remember_commands:
+  en: "Remember commands you run"
+  zh-TW: "記住執行過的指令"
+  zh-CN: "记住运行过的命令"
+  de: Ausgeführte Befehle merken
+  es: Recordar los comandos que ejecuto
+  pt-BR: Lembrar os comandos executados
+  ja: 実行したコマンドを記憶
+  ru: "Запоминать выполненные команды"
+  fr: "Mémoriser les commandes exécutées"
+  ko: "실행한 명령 기억"
+settings.remember_commands_desc:
+  en: "The command palette lists them first; nothing new is kept while off"
+  zh-TW: "命令面板會把它們排在最前面；關閉後不再記錄新的"
+  zh-CN: "命令面板会把它们排在最前面；关闭后不再记录新的"
+  de: "Die Befehlspalette zeigt sie zuerst; solange es aus ist, wird nichts Neues gespeichert"
+  es: "La paleta de comandos los muestra primero; mientras esté desactivado no se guarda nada nuevo"
+  pt-BR: "A paleta de comandos os mostra primeiro; nada novo é guardado enquanto estiver desligado"
+  ja: "コマンド パレットで先頭に表示されます。オフの間は新しく記録しません"
+  ru: "Палитра команд показывает их первыми; пока выключено, новое не сохраняется"
+  fr: "La palette de commandes les affiche en premier ; rien de nouveau n'est conservé tant que c'est désactivé"
+  ko: "명령 팔레트에서 먼저 표시됩니다. 끄면 새로 기록하지 않습니다"
+settings.home_recent_files:
+  en: "Recent files on Home"
+  zh-TW: "在首頁顯示最近的檔案"
+  zh-CN: "在主页显示最近的文件"
+  de: Zuletzt verwendete Dateien auf der Startseite
+  es: Archivos recientes en Inicio
+  pt-BR: Arquivos recentes na página inicial
+  ja: ホームに最近使ったファイルを表示
+  ru: "Недавние файлы на главной"
+  fr: "Fichiers récents sur l'accueil"
+  ko: "홈에 최근 파일 표시"
 settings.search_history_clear:
   en: "Clear history"
   zh-TW: "清除記錄"
@@ -3404,6 +3459,61 @@ settings.expand_more_options_desc:
   ru: "Элементы Windows и других программ идут под чертой в главном меню и добавляются по мере чтения"
   fr: "Les éléments de Windows et des autres programmes passent sous une ligne dans le menu principal, ajoutés au fur et à mesure de leur lecture"
   ko: "Windows 및 다른 프로그램의 항목을 읽는 대로 주 메뉴의 구분선 아래에 추가합니다"
+settings.copy_path_style:
+  en: Copy path as
+  zh-TW: 複製路徑的格式
+  zh-CN: 复制路径的格式
+  de: Pfad kopieren als
+  es: Copiar la ruta como
+  pt-BR: Copiar caminho como
+  ja: パスのコピー形式
+  ru: "Формат копируемого пути"
+  fr: "Copier le chemin sous la forme"
+  ko: "경로 복사 형식"
+settings.copy_path_style_desc:
+  en: How Copy path, and Ctrl+Shift+C, write a path to the clipboard
+  zh-TW: 「複製路徑」與 Ctrl+Shift+C 寫進剪貼簿的路徑格式
+  zh-CN: “复制路径”与 Ctrl+Shift+C 写入剪贴板的路径格式
+  de: Wie Pfad kopieren und Strg+Umschalt+C einen Pfad in die Zwischenablage schreiben
+  es: Cómo escriben una ruta en el portapapeles Copiar ruta y Ctrl+Mayús+C
+  pt-BR: Como Copiar caminho e Ctrl+Shift+C gravam um caminho na área de transferência
+  ja: 「パスのコピー」と Ctrl+Shift+C がクリップボードに書き込むパスの形式
+  ru: "Как «Копировать путь» и Ctrl+Shift+C записывают путь в буфер обмена"
+  fr: "La forme sous laquelle Copier le chemin et Ctrl+Maj+C écrivent un chemin dans le presse-papiers"
+  ko: "'경로 복사'와 Ctrl+Shift+C가 클립보드에 경로를 쓰는 형식"
+settings.copy_path_quoted:
+  en: In quotes (C:\a\b)
+  zh-TW: 加引號（C:\a\b）
+  zh-CN: 加引号（C:\a\b）
+  de: In Anführungszeichen (C:\a\b)
+  es: Entre comillas (C:\a\b)
+  pt-BR: Entre aspas (C:\a\b)
+  ja: 引用符付き（C:\a\b）
+  ru: "В кавычках (C:\a\b)"
+  fr: "Entre guillemets (C:\a\b)"
+  ko: "따옴표 포함 (C:\a\b)"
+settings.copy_path_plain:
+  en: Plain (C:\a\b)
+  zh-TW: 不加引號（C:\a\b）
+  zh-CN: 不加引号（C:\a\b）
+  de: Ohne Anführungszeichen (C:\a\b)
+  es: Sin comillas (C:\a\b)
+  pt-BR: Sem aspas (C:\a\b)
+  ja: 引用符なし（C:\a\b）
+  ru: "Без кавычек (C:\a\b)"
+  fr: "Sans guillemets (C:\a\b)"
+  ko: "따옴표 없음 (C:\a\b)"
+settings.copy_path_slash:
+  en: With / (C:/a/b)
+  zh-TW: 使用 /（C:/a/b）
+  zh-CN: 使用 /（C:/a/b）
+  de: Mit / (C:/a/b)
+  es: Con / (C:/a/b)
+  pt-BR: Com / (C:/a/b)
+  ja: / を使用（C:/a/b）
+  ru: "С / (C:/a/b)"
+  fr: "Avec / (C:/a/b)"
+  ko: "/ 사용 (C:/a/b)"
 # ─── Start menu (Settings > Startup, first-run card)
 settings.start_menu:
   en: "Show Arke in the Start menu"
@@ -3925,16 +4035,27 @@ shortcuts.search:
   fr: "Rechercher des commandes ou des touches"
   ko: "명령 또는 키 검색"
 shortcuts.press:
-  en: Press a key (Esc to cancel, Backspace to clear)
-  zh-TW: 請按下按鍵（Esc 取消，Backspace 清除）
-  zh-CN: 请按下按键（Esc 取消，Backspace 清除）
-  de: Taste drücken (Esc zum Abbrechen, Rücktaste zum Löschen)
-  es: Presione una tecla (Esc para cancelar, Retroceso para borrar)
-  pt-BR: Pressione uma tecla (Esc para cancelar, Backspace para limpar)
-  ja: キーを押してください (Esc でキャンセル、Backspace で解除)
-  ru: "Нажмите клавишу (Esc — отмена, Backspace — очистить)"
-  fr: "Appuyez sur une touche (Échap pour annuler, Retour arrière pour effacer)"
-  ko: "키를 누르세요(취소는 Esc, 지우기는 Backspace)"
+  en: Press a key (Esc to cancel)
+  zh-TW: 請按下按鍵（Esc 取消）
+  zh-CN: 请按下按键（Esc 取消）
+  de: Taste drücken (Esc zum Abbrechen)
+  es: Presione una tecla (Esc para cancelar)
+  pt-BR: Pressione uma tecla (Esc para cancelar)
+  ja: キーを押してください (Esc でキャンセル)
+  ru: "Нажмите клавишу (Esc — отмена)"
+  fr: "Appuyez sur une touche (Échap pour annuler)"
+  ko: "키를 누르세요(취소는 Esc)"
+shortcuts.clear:
+  en: "Remove the shortcut of %{name}"
+  zh-TW: 移除「%{name}」的快速鍵
+  zh-CN: 移除“%{name}”的快捷键
+  de: "Tastenkombination von %{name} entfernen"
+  es: "Quitar el atajo de %{name}"
+  pt-BR: "Remover o atalho de %{name}"
+  ja: "%{name} のショートカットを解除"
+  ru: "Убрать сочетание клавиш для «%{name}»"
+  fr: "Retirer le raccourci de %{name}"
+  ko: "%{name}의 단축키 제거"
 shortcuts.none:
   en: Not set
   zh-TW: 未設定

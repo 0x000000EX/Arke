@@ -477,6 +477,28 @@ net.need_key:
   ru: "Введите путь к файлу закрытого ключа"
   fr: "Saisissez le chemin de votre fichier de clé privée"
   ko: "개인 키 파일의 경로를 입력하세요"
+net.key_pick_title:
+  en: Choose your private key file
+  zh-TW: 選擇私密金鑰檔
+  zh-CN: 选择私钥文件
+  de: Private Schlüsseldatei auswählen
+  es: Elegir el archivo de clave privada
+  pt-BR: Escolher o arquivo de chave privada
+  ja: 秘密キー ファイルを選択
+  ru: "Выберите файл закрытого ключа"
+  fr: "Choisir le fichier de clé privée"
+  ko: "개인 키 파일 선택"
+net.key_pick_filter:
+  en: All files
+  zh-TW: 所有檔案
+  zh-CN: 所有文件
+  de: Alle Dateien
+  es: Todos los archivos
+  pt-BR: Todos os arquivos
+  ja: すべてのファイル
+  ru: "Все файлы"
+  fr: "Tous les fichiers"
+  ko: "모든 파일"
 net.key_new_title:
   en: First connection to this server
   zh-TW: 第一次連線到這台伺服器

@@ -28,6 +28,21 @@ impl WindowRef {
     }
 }
 
+/// What a window's taskbar button shows of the work under way (#895): on Windows, the green bar
+/// under its icon.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TaskbarProgress {
+    /// Nothing under way: the button is plain.
+    #[default]
+    Off,
+    /// Under way, with no share to show yet.
+    Indeterminate,
+    /// A share of the work is done, in whole percent (0 to 100).
+    Percent(u8),
+    /// Held up until the user answers, at this share.
+    Paused(u8),
+}
+
 /// An error the operating system reported: its code (on Windows, the HRESULT) and its text in
 /// the user's language. Keeps the app's `ShellError` free of any one platform's error type.
 #[derive(Clone, Debug, PartialEq, Eq)]

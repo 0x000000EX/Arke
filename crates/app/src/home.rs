@@ -710,10 +710,12 @@ impl HomePage {
     /// Reload recent files (when the home page opens or Arke regains focus).
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
         let shell = Arc::clone(&self.shell);
+        // Hidden in Settings (#710 #1021): the list isn't read either.
+        let wanted = SettingsStore::global(cx).read(cx).settings.home_recent_files;
         let (tx, rx) = flume::bounded::<(bool, Vec<RecentFile>)>(1);
         spawn_thread("home-recent", move || {
             // Off in Windows: the list isn't even read.
-            let enabled = shell.recent_files_enabled();
+            let enabled = wanted && shell.recent_files_enabled();
             let files = if enabled {
                 shell.recent_files(RECENT_MAX)
             } else {
@@ -1751,6 +1753,9 @@ impl Render for HomePage {
             self.reveal.set(true);
         }
         self.spots.borrow_mut().clear();
+        // The recent files, unless Windows' own list is off or Settings hides them (#710 #1021).
+        let show_recent =
+            self.show_recent && SettingsStore::global(cx).read(cx).settings.home_recent_files;
         // Favorites hidden in the sidebar (#323) are hidden here too (#539); collapsed is not.
         let favorites_hidden = SettingsStore::global(cx)
             .read(cx)
@@ -1952,7 +1957,7 @@ impl Render for HomePage {
                             .when(has_net, |d| {
                                 d.child(Self::section(t!("home.network"))).child(cards(net))
                             })
-                            .when(self.show_recent, |d| {
+                            .when(show_recent, |d| {
                                 d.child(Self::section(t!("home.recent")))
                                     .child(self.render_recent(cx))
                             }),

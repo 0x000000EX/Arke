@@ -1091,6 +1091,28 @@ sel.count:
   ru: "Выбрано: %{count}"
   fr: "%{count} sélectionné(s)"
   ko: "%{count}개 선택됨"
+sel.modified:
+  en: "Modified %{date}"
+  zh-TW: 修改於 %{date}
+  zh-CN: 修改于 %{date}
+  de: "Geändert %{date}"
+  es: "Modificado %{date}"
+  pt-BR: "Modificado %{date}"
+  ja: "更新 %{date}"
+  ru: "Изменён: %{date}"
+  fr: "Modifié %{date}"
+  ko: "수정 %{date}"
+sel.created:
+  en: "Created %{date}"
+  zh-TW: 建立於 %{date}
+  zh-CN: 创建于 %{date}
+  de: "Erstellt %{date}"
+  es: "Creado %{date}"
+  pt-BR: "Criado %{date}"
+  ja: "作成 %{date}"
+  ru: "Создан: %{date}"
+  fr: "Créé %{date}"
+  ko: "생성 %{date}"
 sel.copy_to:
   en: Copy to %{name}
   zh-TW: 複製到 %{name}
