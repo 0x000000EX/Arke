@@ -246,7 +246,6 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
     walk_to(cx, "section-this-pc-header");
     cx.simulate_keystrokes("alt-shift-up");
     settle(cx);
-    // Above the Shelf: the Folders section has nothing to list, so it isn't passed over.
     assert_eq!(
         current(cx).sidebar_order,
         [
@@ -255,7 +254,6 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "recycle_bin",
             "this_pc",
             "shelf",
-            "folders",
             "network",
             "tabs"
         ]
@@ -263,23 +261,10 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
     assert_eq!(cursor(cx).as_deref(), Some("section-this-pc-header"));
     assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 3, 7)));
     assert!(bounds(cx, "this-pc-header").top() < bounds(cx, "shelf-row").top());
-    // Back down: drawn in the built-in order again, just after the Shelf it passed (the empty
-    // Folders section, not drawn, stays behind it).
+    // Back down: the built-in order again, nothing stored.
     cx.simulate_keystrokes("alt-shift-down");
     settle(cx);
-    assert_eq!(
-        current(cx).sidebar_order,
-        [
-            "home",
-            "favorites",
-            "recycle_bin",
-            "shelf",
-            "this_pc",
-            "folders",
-            "network",
-            "tabs"
-        ]
-    );
+    assert!(current(cx).sidebar_order.is_empty());
 
     // The tabs move up past Network, which goes below them.
     assert!(!drawn(cx, "sidebar-places-below"));
@@ -296,7 +281,6 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "recycle_bin",
             "shelf",
             "this_pc",
-            "folders",
             "tabs",
             "network"
         ]

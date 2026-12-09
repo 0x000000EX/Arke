@@ -141,14 +141,8 @@ pub(in crate::workspace) struct SectionRuns {
 }
 
 impl SectionRuns {
-    /// The runs as arranged now, with the tabs on top (`horizontal`) or in the sidebar, for the
-    /// active pane's `places` (the Windows folders' section has nothing to show while they are
-    /// all favorites).
-    pub(in crate::workspace) fn of(
-        horizontal: bool,
-        places: &[crate::shell::Place],
-        cx: &App,
-    ) -> Self {
+    /// The runs as arranged now, with the tabs on top (`horizontal`) or in the sidebar.
+    pub(in crate::workspace) fn of(horizontal: bool, cx: &App) -> Self {
         let Some(store) = SettingsStore::try_global(cx) else {
             return Self {
                 sticky_home: true,
@@ -160,10 +154,7 @@ impl SectionRuns {
         };
         let s = &store.read(cx).settings;
         let order = crate::layout::order(crate::layout::Region::Sidebar, s);
-        let folders = !super::tree::folder_places(s, places).is_empty();
-        let shown = |item: &Item| {
-            !crate::layout::is_hidden(*item, s) && (*item != Item::Folders || folders)
-        };
+        let shown = |item: &Item| !crate::layout::is_hidden(*item, s);
         let tabs_at = if horizontal {
             None
         } else {
@@ -235,13 +226,8 @@ fn hidden_section_row(item: Item) -> AnyElement {
 impl Sidebar {
     /// Whether the Home row is drawn above the places, still while they scroll (see
     /// [`SectionRuns`]).
-    pub(in crate::workspace) fn home_sticky(&self, cx: &App) -> bool {
-        let places = self
-            .props
-            .view
-            .as_ref()
-            .map_or(&[][..], |view| &*view.read(cx).places);
-        SectionRuns::of(Workspace::horizontal_tabs(cx), places, cx).sticky_home
+    pub(in crate::workspace) fn home_sticky(cx: &App) -> bool {
+        SectionRuns::of(Workspace::horizontal_tabs(cx), cx).sticky_home
     }
 
     /// The rows of `sections`, in their order, for one of the places' lists. A heading has a
@@ -268,8 +254,6 @@ impl Sidebar {
         let shelf_hidden = settings.is_hidden(SidebarSection::Shelf);
         let recycle_hidden = settings.is_hidden(SidebarSection::RecycleBin);
         let favorites_hidden = settings.is_hidden(SidebarSection::Favorites);
-        let folders_hidden = settings.is_hidden(SidebarSection::Folders);
-        let folders_collapsed = settings.is_collapsed(SidebarSection::Folders);
         // While the layout editor is open, a hidden section keeps its place, faded.
         let editing = crate::layout::marks::on();
         let mut items: Vec<AnyElement> = Vec::new();
@@ -331,22 +315,6 @@ impl Sidebar {
                             items.push(section_rule("shelf-row"));
                         }
                         items.extend(self.render_shelf(cx));
-                    }
-                }
-                // The Windows folders that aren't favorites (#1081).
-                Item::Folders => {
-                    if folders_hidden {
-                        if editing {
-                            items.push(hidden_section_row(Item::Folders));
-                        }
-                    } else {
-                        self.render_folders(
-                            places,
-                            current,
-                            (folders_collapsed, rule),
-                            &mut items,
-                            cx,
-                        );
                     }
                 }
                 Item::ThisPc => {
@@ -534,7 +502,7 @@ impl Sidebar {
         // fall below the fold, where nothing showed they were there. With room to spare, nothing
         // changes: the places take their height and the tabs follow right under them.
         let horizontal = Workspace::horizontal_tabs(cx);
-        let runs = SectionRuns::of(horizontal, &places, cx);
+        let runs = SectionRuns::of(horizontal, cx);
         // The favorites, their list and the Shelf.
         self.favorite_drag
             .tiles

@@ -59,7 +59,7 @@ pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
 pub(super) use sections::{section_hidden, section_menu};
 pub(super) use tabs::tab_layout_button;
 pub(super) use tiles::TILE_LIFT;
-pub(super) use tree::{FoldersDrawn, folder_places, place_default_name};
+pub(super) use tree::place_default_name;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum SidebarAction {
@@ -1010,7 +1010,7 @@ impl Sidebar {
             .children(self.render_brand_row(cx))
             // Above the places while it is the first section (R-10); among them otherwise.
             .children(
-                self.home_sticky(cx)
+                Self::home_sticky(cx)
                     .then(|| self.render_home_button(false, cx))
                     .flatten(),
             )

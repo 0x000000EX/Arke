@@ -223,7 +223,6 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
         SidebarSection::Shelf => ("shelf-row", t!("shelf.title")),
         // The Recycle Bin's row, not a heading, as for the Shelf.
         SidebarSection::RecycleBin => ("open-recycle", t!("recycle.title")),
-        SidebarSection::Folders => ("folders-header", t!("sidebar.folders")),
     };
     (id, title.into_owned().into())
 }
@@ -238,7 +237,6 @@ const fn section_icon(section: SidebarSection) -> Icon {
         SidebarSection::Network => Icon::Globe,
         SidebarSection::Shelf => Icon::Shelf,
         SidebarSection::RecycleBin => Icon::Trash,
-        SidebarSection::Folders => Icon::Folder,
     }
 }
 
@@ -273,13 +271,22 @@ pub(in crate::workspace) fn item_menu(item: Item, cx: &App) -> Vec<SidebarRow> {
     let mut items = Vec::new();
     // The Favorites heading offers the compact list that was there all along but hard to find
     // (#924, #829, #522): every favorite a row, checked while they are.
-    if item == Item::Favorites {
-        let as_list =
-            SettingsStore::try_global(cx).is_some_and(|s| s.read(cx).settings.favorites_in_list());
+    if item == Item::Favorites
+        && let Some(store) = SettingsStore::try_global(cx)
+    {
+        let settings = &store.read(cx).settings;
         items.push(row(
             t!("sidebar.show_all_as_list"),
-            SidebarAction::FavoritesAsList(as_list),
+            SidebarAction::FavoritesAsList(settings.favorites_in_list()),
         ));
+        // Desktop, Downloads and the others, taken off by mistake or long ago, come back from
+        // here, where Windows has them (#1081).
+        if !crate::quick_access::default_folders_missing(settings, cx).is_empty() {
+            items.push(row(
+                t!("sidebar.add_back_defaults"),
+                SidebarAction::Layout(super::super::arrange::LayoutAction::DefaultFolders),
+            ));
+        }
     }
     items.extend(arrange::item_rows(item, &shown));
     items.extend(Workspace::sidebar_space_menu(cx));

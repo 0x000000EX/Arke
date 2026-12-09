@@ -616,10 +616,6 @@ impl Sidebar {
     }
 
     /// The collapsed sidebar.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the rail's buttons top to bottom, as on screen"
-    )]
     pub(super) fn render_rail(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let horizontal = Workspace::horizontal_tabs(cx);
         let home_open = self.props.home_open;
@@ -629,13 +625,7 @@ impl Sidebar {
         // The sections in the order arranged, as in the full sidebar (R-10): the tabs part them
         // into the buttons above the tabs and the ones below. Hidden sections (#323) leave the
         // rail as they leave the full sidebar.
-        let places = self
-            .props
-            .view
-            .as_ref()
-            .map(|view| std::sync::Arc::clone(&view.read(cx).places));
-        let runs =
-            super::sidebar::SectionRuns::of(horizontal, places.as_deref().unwrap_or_default(), cx);
+        let runs = super::sidebar::SectionRuns::of(horizontal, cx);
         let home_hidden = super::sidebar::section_hidden(SidebarSection::Home, cx);
         let places = self.rail_places(&runs.above, home_open, cx);
         let below = self.rail_places(&runs.below, home_open, cx);
@@ -774,13 +764,6 @@ impl Sidebar {
                 }
                 Item::Shelf if !super::sidebar::section_hidden(SidebarSection::Shelf, cx) => {
                     places.push(self.rail_shelf(cx));
-                }
-                Item::Folders if !super::sidebar::section_hidden(SidebarSection::Folders, cx) => {
-                    let folders = self.rail_folders(cx);
-                    if !folders.is_empty() {
-                        places.push(divider());
-                        places.extend(folders);
-                    }
                 }
                 Item::ThisPc if !super::sidebar::section_hidden(SidebarSection::ThisPc, cx) => {
                     let drives = self.rail_drives(cx);
@@ -1058,47 +1041,6 @@ impl Sidebar {
             }),
         )
         .into_any_element()
-    }
-
-    /// The Windows folders that aren't favorites (#1081), each a button like a favorite's.
-    fn rail_folders(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let folders: Vec<(PathBuf, String, Icon)> = {
-            let Some(view) = self.props.view.as_ref() else {
-                return Vec::new();
-            };
-            let store = SettingsStore::global(cx);
-            let places = &view.read(cx).places;
-            let settings = &store.read(cx).settings;
-            super::sidebar::folder_places(settings, places)
-                .into_iter()
-                .map(|p| {
-                    (
-                        p.path.clone(),
-                        crate::place_names::place_label(&settings.place_names, p),
-                        super::sidebar::place_icon(p.kind),
-                    )
-                })
-                .collect()
-        };
-        let current = self.here(cx);
-        folders
-            .into_iter()
-            .enumerate()
-            .map(|(ix, (path, label, kf_icon))| {
-                let here = current.as_deref() == Some(path.as_path());
-                let glyph = crate::assets::tinted(
-                    kf_icon,
-                    theme::icon(),
-                    if here {
-                        theme::signal()
-                    } else {
-                        theme::text_muted()
-                    },
-                )
-                .into_any_element();
-                self.rail_folder(("rail-folder", ix), glyph, &label, path, here, cx)
-            })
-            .collect()
     }
 
     /// The Shelf: files dropped on it join the shelf; a click opens the full sidebar with the
@@ -1383,7 +1325,7 @@ impl Sidebar {
             .shadow(theme::elev_float())
             .children(self.render_brand_row(cx))
             .children(
-                self.home_sticky(cx)
+                Self::home_sticky(cx)
                     .then(|| self.render_home_button(false, cx))
                     .flatten(),
             )

@@ -108,8 +108,6 @@ pub(crate) enum Item {
     /// The Shelf's row and its items, under the Recycle Bin as built; it moves on its own since
     /// 0.13 (#1028).
     Shelf,
-    /// The Windows folders that aren't favorites (#1081).
-    Folders,
     ThisPc,
     Network,
     /// The vertical tabs (with the tabs on top, the sidebar has none).
@@ -144,7 +142,6 @@ impl Region {
                 Item::Favorites,
                 Item::RecycleBin,
                 Item::Shelf,
-                Item::Folders,
                 Item::ThisPc,
                 Item::Network,
                 Item::Tabs,
@@ -200,7 +197,7 @@ impl Area {
 
 impl Item {
     /// Every item.
-    pub(crate) const ALL: [Self; 27] = [
+    pub(crate) const ALL: [Self; 26] = [
         Self::Back,
         Self::Forward,
         Self::Refresh,
@@ -224,7 +221,6 @@ impl Item {
         Self::Favorites,
         Self::RecycleBin,
         Self::Shelf,
-        Self::Folders,
         Self::ThisPc,
         Self::Network,
         Self::Tabs,
@@ -256,7 +252,6 @@ impl Item {
             Self::Favorites => "favorites",
             Self::RecycleBin => "recycle_bin",
             Self::Shelf => "shelf",
-            Self::Folders => "folders",
             Self::ThisPc => "this_pc",
             Self::Network => "network",
             Self::Tabs => "tabs",
@@ -284,7 +279,6 @@ impl Item {
             | Self::Favorites
             | Self::RecycleBin
             | Self::Shelf
-            | Self::Folders
             | Self::ThisPc
             | Self::Network
             | Self::Tabs => Region::Sidebar,
@@ -332,7 +326,6 @@ impl Item {
             Self::Favorites => t!("sidebar.favorites"),
             Self::RecycleBin => t!("recycle.title"),
             Self::Shelf => t!("shelf.title"),
-            Self::Folders => t!("sidebar.folders"),
             Self::ThisPc => t!("sidebar.this_pc"),
             Self::Network => t!("sidebar.network"),
             Self::Tabs => t!("sidebar.tabs"),
@@ -346,7 +339,6 @@ impl Item {
             Self::Favorites => SidebarSection::Favorites,
             Self::RecycleBin => SidebarSection::RecycleBin,
             Self::Shelf => SidebarSection::Shelf,
-            Self::Folders => SidebarSection::Folders,
             Self::ThisPc => SidebarSection::ThisPc,
             Self::Network => SidebarSection::Network,
             _ => return None,
@@ -360,7 +352,6 @@ impl Item {
             SidebarSection::Favorites => Self::Favorites,
             SidebarSection::RecycleBin => Self::RecycleBin,
             SidebarSection::Shelf => Self::Shelf,
-            SidebarSection::Folders => Self::Folders,
             SidebarSection::ThisPc => Self::ThisPc,
             SidebarSection::Network => Self::Network,
         }
@@ -960,7 +951,6 @@ mod tests {
                 "favorites",
                 "recycle_bin",
                 "shelf",
-                "folders",
                 "this_pc",
                 "tabs",
                 "network"

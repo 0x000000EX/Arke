@@ -189,10 +189,21 @@ impl Workspace {
             }
             SidebarAction::TogglePin(path) => {
                 let places = Arc::clone(&self.active_view().read(cx).places);
+                // Taken off: with Undo on the toast, as a drag off the sidebar does, so a
+                // favorite removed by mistake comes back in a click.
+                let pinned = crate::quick_access::is_favorite(
+                    &SettingsStore::global(cx).read(cx).settings,
+                    &path,
+                    &places,
+                );
                 let mut went = None;
-                SettingsStore::global(cx).update(cx, |s, cx| {
-                    s.update(|st| went = st.toggle_pin(&path, &places), cx);
-                });
+                if pinned {
+                    self.remove_favorite(&path, cx);
+                } else {
+                    SettingsStore::global(cx).update(cx, |s, cx| {
+                        s.update(|st| went = st.toggle_pin(&path, &places), cx);
+                    });
+                }
                 if went == Some(crate::settings::PinPlace::AsList) {
                     crate::workspace::flash_pin(path);
                 } else if went == Some(crate::settings::PinPlace::List) {

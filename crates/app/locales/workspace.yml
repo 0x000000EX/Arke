@@ -871,17 +871,17 @@ sidebar.follow_folder:
   ko: "열려 있는 폴더까지 펼치기"
 # The section of the Windows folders that aren't favorites: Desktop, Downloads, Documents,
 # Pictures, Music, Videos (#1081).
-sidebar.folders:
-  en: Folders
-  zh-TW: 資料夾
-  zh-CN: 文件夹
-  de: Ordner
-  es: Carpetas
-  pt-BR: Pastas
-  ja: フォルダー
-  ru: "Папки"
-  fr: "Dossiers"
-  ko: "폴더"
+sidebar.add_back_defaults:
+  en: Add back default folders
+  zh-TW: 加回預設資料夾
+  zh-CN: 加回默认文件夹
+  de: Standardordner wieder hinzufügen
+  es: Volver a añadir las carpetas predeterminadas
+  pt-BR: Adicionar de volta as pastas padrão
+  ja: 既定のフォルダーを戻す
+  ru: "Вернуть стандартные папки"
+  fr: "Rajouter les dossiers par défaut"
+  ko: "기본 폴더 다시 추가"
 sidebar.remove_favorite:
   en: Remove from favorites
   zh-TW: 從最愛移除

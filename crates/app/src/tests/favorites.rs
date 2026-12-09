@@ -226,6 +226,56 @@ fn a_list_entry_dropped_outside_the_sidebar_is_removed_until_undone(cx: &mut Tes
     );
 }
 
+/// "Remove from favorites" in a tile's menu offers Undo too, as a drag off the sidebar does: a
+/// favorite removed by mistake comes back in its slot (#1081).
+#[gpui::test]
+fn removing_a_favorite_from_its_menu_can_be_undone(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    change(cx, |st| st.favorites = Some(vec![p("a"), p("b"), p("c")]));
+    refresh(cx);
+    side_menus::right_click(cx, "tile-slot-1");
+    side_menus::pick(cx, &t!("sidebar.remove_favorite"));
+    refresh(cx);
+    assert_eq!(current(cx).favorites, Some(vec![p("a"), p("c")]));
+    let at = bounds(cx, "toast-notice-action-0").center();
+    click(cx, at);
+    assert_eq!(
+        current(cx).favorites,
+        Some(vec![p("a"), p("b"), p("c")]),
+        "back in its slot"
+    );
+}
+
+/// The Favorites heading's "Add back default folders ›" lists Windows' own folders that aren't
+/// favorites any more, where Windows has them, and adds one back; with all of them favorites the
+/// row isn't there (#1081).
+#[gpui::test]
+fn a_default_folder_taken_off_comes_back_from_the_heading(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    let desktop = PathBuf::from(r"C:\home\Desktop");
+    let add_back = t!("sidebar.add_back_defaults").into_owned();
+    // The default tiles are those folders: nothing to add back.
+    side_menus::right_click(cx, "pin-list-label");
+    let rows = side_menus::labels(cx).expect("the heading's menu");
+    assert!(!rows.contains(&add_back), "{rows:?}");
+    cx.simulate_keystrokes("escape");
+    change(cx, |st| st.favorites = Some(vec![p("a")]));
+    refresh(cx);
+    side_menus::right_click(cx, "pin-list-label");
+    side_menus::pick(cx, &add_back);
+    assert_eq!(
+        side_menus::labels(cx),
+        Some(vec![add_back.clone(), "Desktop".to_owned()]),
+        "the way back, then the folder"
+    );
+    side_menus::pick(cx, "Desktop");
+    refresh(cx);
+    assert!(current(cx).is_pinned(&desktop, &[]), "a favorite again");
+    side_menus::right_click(cx, "pin-list-label");
+    let rows = side_menus::labels(cx).expect("the heading's menu");
+    assert!(!rows.contains(&add_back), "nothing left to add: {rows:?}");
+}
+
 /// Dragged out and back over the sidebar, a favorite stops showing it would go and stays.
 #[gpui::test]
 fn a_favorite_dragged_out_and_back_stays(cx: &mut TestAppContext) {

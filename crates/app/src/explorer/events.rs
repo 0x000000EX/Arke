@@ -26,6 +26,7 @@ impl Explorer {
             AppEvent::Places(mut places) => {
                 // The first places of a window: Quick Access pins from File Explorer (#45).
                 crate::quick_access::refresh(&self.services.shell, places.clone(), cx);
+                crate::quick_access::note_default_folders(&places, cx);
                 // The list never asks a network drive how full it is: the space read before stays
                 // until it is read again, so the bar doesn't blink out on every reload (#939).
                 for place in &mut places {

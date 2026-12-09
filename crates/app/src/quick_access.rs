@@ -19,6 +19,46 @@ use crate::shell::{Place, Shell};
 /// Reads are skipped when the last one ended less than this long ago.
 const MIN_GAP: Duration = Duration::from_secs(2);
 
+/// Windows' own folders as last read with the places (Desktop, Downloads, Documents, Pictures,
+/// Music, Videos, where Windows has them), for the Favorites heading's "Add back default
+/// folders" (#1081), whose menu is built without a window's places.
+pub(crate) struct DefaultFolders(Vec<Place>);
+
+impl Global for DefaultFolders {}
+
+/// Notes Windows' own folders among `places`, just read.
+pub(crate) fn note_default_folders(places: &[Place], cx: &mut App) {
+    use crate::shell::{KnownFolder, PlaceKind};
+    let folders: Vec<Place> = places
+        .iter()
+        .filter(|p| matches!(p.kind, PlaceKind::Folder(kf) if kf != KnownFolder::Profile))
+        .cloned()
+        .collect();
+    if folders.is_empty()
+        || cx
+            .try_global::<DefaultFolders>()
+            .is_some_and(|d| d.0 == folders)
+    {
+        return;
+    }
+    cx.set_global(DefaultFolders(folders));
+}
+
+/// The default folders that aren't favorites now, which "Add back default folders" lists: none
+/// with the default tiles, which are those folders.
+pub(crate) fn default_folders_missing(settings: &Settings, cx: &App) -> Vec<Place> {
+    if settings.favorites.is_none() {
+        return Vec::new();
+    }
+    cx.try_global::<DefaultFolders>()
+        .map_or_else(Vec::new, |d| {
+            d.0.iter()
+                .filter(|p| !is_favorite(settings, &p.path, &d.0))
+                .cloned()
+                .collect()
+        })
+}
+
 /// Whether the folder is already a favorite (on the tiles or in the list), ignoring case.
 pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &[Place]) -> bool {
     let wanted = key(path);

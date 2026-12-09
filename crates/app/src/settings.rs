@@ -68,9 +68,6 @@ pub(crate) enum SidebarSection {
     /// The Recycle Bin's row, a section of its own since 0.13 (#1026): hidden while it isn't
     /// pinned (`Settings::recycle_pinned`), never stored in `hidden_sections`.
     RecycleBin,
-    /// The Windows folders (Desktop, Downloads, Documents, Pictures, Music, Videos) that aren't
-    /// favorites, a section of their own since 0.13 (#1081). Older versions skip the name.
-    Folders,
 }
 
 /// Reads the collapsed sections, skipping names this version doesn't know (a section added later):

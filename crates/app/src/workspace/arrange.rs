@@ -42,6 +42,9 @@ pub(super) enum LayoutAction {
     Hidden(Area),
     /// The first row of that list: back to the menu it came from.
     Back,
+    /// "Add back default folders ›" in the Favorites heading's menu (#1081): the menu lists the
+    /// default folders that aren't favorites now; picking one adds it back.
+    DefaultFolders,
     /// "Reset …": the area as built, with Undo on the notice.
     Reset(Area),
     /// A button of the navigation group goes there.
@@ -53,7 +56,7 @@ pub(super) enum LayoutAction {
 impl LayoutAction {
     /// Its row opens another level of the menu (or goes back from one) instead of closing it.
     pub(super) const fn stays_open(&self) -> bool {
-        matches!(self, Self::Hidden(_) | Self::Back)
+        matches!(self, Self::Hidden(_) | Self::Back | Self::DefaultFolders)
     }
 
     /// The icon on the left of its row.
@@ -66,6 +69,7 @@ impl LayoutAction {
             Self::NavTo(_, NavPlace::SidebarTop) => Icon::Sidebar,
             Self::NavTo(..) => Icon::ArrowRight,
             Self::Edit => Icon::Rename,
+            Self::DefaultFolders => Icon::Plus,
             Self::Move { .. } | Self::Show(_) | Self::ShowPlace(_) | Self::Hidden(_) => {
                 return None;
             }
@@ -75,7 +79,7 @@ impl LayoutAction {
     /// Which group of the menu it is in: a line parts the groups (`sidebar/menu.rs`).
     pub(super) const fn group(&self) -> u8 {
         match self {
-            Self::Move { .. } | Self::Hide(_) => 0,
+            Self::Move { .. } | Self::Hide(_) | Self::DefaultFolders => 0,
             Self::NavTo(..) => 1,
             Self::Hidden(_) | Self::Reset(_) => 2,
             Self::Edit => 3,
@@ -102,7 +106,7 @@ impl LayoutAction {
 
     /// Its row has a chevron on its right: it opens a list.
     pub(super) const fn opens_list(&self) -> bool {
-        matches!(self, Self::Hidden(_))
+        matches!(self, Self::Hidden(_) | Self::DefaultFolders)
     }
 }
 
@@ -232,22 +236,17 @@ pub(super) fn nav_item_menu(item: Item, cx: &App) -> Vec<SidebarRow> {
     rows
 }
 
-/// The sidebar's sections drawn now, in their order: those shown, the tabs while they are in
-/// the sidebar, and the Folders section while it has something to list.
+/// The sidebar's sections drawn now, in their order: those shown, and the tabs while they are in
+/// the sidebar.
 pub(super) fn sidebar_shown(cx: &App) -> Vec<Item> {
     let Some(store) = SettingsStore::try_global(cx) else {
         return Vec::new();
     };
     let vertical = !Workspace::horizontal_tabs(cx);
-    let folders = cx
-        .try_global::<super::sidebar::FoldersDrawn>()
-        .is_some_and(|f| f.0);
     let s = &store.read(cx).settings;
     layout::order(Region::Sidebar, s)
         .into_iter()
-        .filter(|item| !layout::is_hidden(*item, s))
-        .filter(|item| *item != Item::Tabs || vertical)
-        .filter(|item| *item != Item::Folders || folders)
+        .filter(|item| !layout::is_hidden(*item, s) && (*item != Item::Tabs || vertical))
         .collect()
 }
 
@@ -308,7 +307,7 @@ impl Workspace {
             }
             LayoutAction::Edit => self.edit_layout(&EditLayout, window, cx),
             // Levels of the menu, which stays open for them (`sidebar/menu.rs`).
-            LayoutAction::Hidden(_) | LayoutAction::Back => {}
+            LayoutAction::Hidden(_) | LayoutAction::Back | LayoutAction::DefaultFolders => {}
         }
         cx.notify();
     }

@@ -652,21 +652,47 @@ impl Workspace {
                 }),
             _ => Vec::new(),
         };
+        // "Add back default folders ›" (#1081): the default folders that aren't favorites now,
+        // named as the sidebar names them; picking one adds it back.
+        let defaults: Vec<(String, std::path::PathBuf)> = match action {
+            LayoutAction::DefaultFolders => {
+                SettingsStore::try_global(cx).map_or_else(Vec::new, |s| {
+                    let settings = &s.read(cx).settings;
+                    crate::quick_access::default_folders_missing(settings, cx)
+                        .into_iter()
+                        .map(|p| {
+                            let name = crate::place_names::place_label(&settings.place_names, &p);
+                            (name, p.path)
+                        })
+                        .collect()
+                })
+            }
+            _ => Vec::new(),
+        };
         let Some(menu) = self.menu.as_mut() else {
             return;
         };
         let keyed = menu.highlighted.is_some();
         match action {
-            LayoutAction::Hidden(_) => {
+            LayoutAction::Hidden(_) | LayoutAction::DefaultFolders => {
                 let from = menu.highlighted.or_else(|| {
                     menu.items
                         .iter()
                         .position(|(_, a)| matches!(a, SidebarAction::Layout(l) if l.opens_list()))
                 });
-                let mut rows: Vec<SidebarRow> = vec![row(
-                    t!("layout.show_hidden"),
-                    SidebarAction::Layout(LayoutAction::Back),
-                )];
+                let title = if *action == LayoutAction::DefaultFolders {
+                    t!("sidebar.add_back_defaults")
+                } else {
+                    t!("layout.show_hidden")
+                };
+                let mut rows: Vec<SidebarRow> =
+                    vec![row(title, SidebarAction::Layout(LayoutAction::Back))];
+                rows.extend(defaults.into_iter().map(|(name, path)| {
+                    row(
+                        std::borrow::Cow::Owned(name),
+                        SidebarAction::TogglePin(path),
+                    )
+                }));
                 rows.extend(
                     hidden.into_iter().map(|item| {
                         row(item.name(), SidebarAction::Layout(LayoutAction::Show(item)))

@@ -75,8 +75,7 @@ impl Render for Workspace {
         // The tabs on top and every section hidden: the sidebar has nothing to show, and its
         // column goes (the layout editor brings it back while open, the hidden ones faded).
         let gone = horizontal && self.edit.is_none() && !theme::sidebar_collapsed() && {
-            let places = std::sync::Arc::clone(&self.active_view().read(cx).places);
-            let runs = super::sidebar::SectionRuns::of(true, &places, cx);
+            let runs = super::sidebar::SectionRuns::of(true, cx);
             !runs.sticky_home && !runs.above_drawn && !runs.below_drawn
         };
         if theme::set_sidebar_gone(gone) {
