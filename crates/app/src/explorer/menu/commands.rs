@@ -351,6 +351,8 @@ impl Explorer {
                     if went == Some(crate::settings::PinPlace::List) {
                         self.notice.text = Some(t!("sidebar.pinned_to_list").into_owned());
                         crate::workspace::flash_pin(path);
+                    } else if went == Some(crate::settings::PinPlace::AsList) {
+                        crate::workspace::flash_pin(path);
                     }
                 }
             }

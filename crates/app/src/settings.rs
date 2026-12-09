@@ -38,6 +38,9 @@ pub(crate) enum PinPlace {
     Tiles,
     /// Tiles were full, so it went to the list below.
     List,
+    /// Every favorite is shown as a list (`Settings::favorites_in_list`), so it joined the list
+    /// too, as the user chose: nothing to tell.
+    AsList,
     /// Already pinned; nothing changed.
     Already,
 }
@@ -1537,9 +1540,15 @@ impl Settings {
     }
 
     /// Pins to the tiles if there is room, otherwise to the list. Already pinned folders stay put. Returns where it went.
+    /// With every favorite shown as a list ([`Self::favorites_in_list`]) it joins the list, which
+    /// stays the way the user chose.
     pub(crate) fn pin(&mut self, path: &Path, places: &[crate::shell::Place]) -> PinPlace {
         if self.is_pinned(path, places) {
             return PinPlace::Already;
+        }
+        if self.favorites_in_list() {
+            self.pinned.push(path.to_path_buf());
+            return PinPlace::AsList;
         }
         let mut tiles = self.tiles(places);
         if tiles.len() < FAVORITES_MAX {
@@ -1683,6 +1692,29 @@ impl Settings {
         tiles.push(path.to_path_buf());
         self.favorites = Some(tiles);
         true
+    }
+
+    /// Every favorite is a row of the list, none a tile: "Show all as list" in the Favorites
+    /// heading's menu (#924, #522), the compact look that was there all along but hard to find.
+    /// The default tiles (`favorites` unset) are tiles, whatever places they are made of.
+    pub(crate) fn favorites_in_list(&self) -> bool {
+        !self.pinned.is_empty() && self.favorites.as_ref().is_some_and(Vec::is_empty)
+    }
+
+    /// "Show all as list": the tiles go to the top of the list, in their order; picked again, the
+    /// first of the list go back to the tiles, as many as they hold. Names and order are kept.
+    pub(crate) fn set_favorites_in_list(&mut self, list: bool, places: &[crate::shell::Place]) {
+        let mut tiles = self.tiles(places);
+        if list {
+            tiles.retain(|p| !self.pinned.contains(p));
+            tiles.append(&mut self.pinned);
+            self.pinned = tiles;
+            self.favorites = Some(Vec::new());
+        } else {
+            let room = FAVORITES_MAX.saturating_sub(tiles.len()).min(self.pinned.len());
+            tiles.extend(self.pinned.drain(..room));
+            self.favorites = Some(tiles);
+        }
     }
 }
 
@@ -2938,6 +2970,36 @@ mod tests {
         assert!(!s.is_pinned(Path::new(r"C:\home\Desktop"), &places));
         // Removed from the tiles: p100 and Desktop (p3 was in the list at that point).
         assert_eq!(s.tiles(&places).len(), FAVORITES_MAX - 2);
+    }
+
+    /// "Show all as list" puts the tiles at the top of the list in their order; a pin then joins
+    /// the list instead of making a tile; picked again, the first of the list go back to the
+    /// tiles (#924).
+    #[test]
+    fn favorites_can_all_be_shown_as_a_list() {
+        let p = |n: usize| PathBuf::from(format!(r"D:\p{n}"));
+        let mut s = Settings {
+            favorites: Some(vec![p(1), p(2)]),
+            pinned: vec![p(3)],
+            ..Settings::default()
+        };
+        assert!(!s.favorites_in_list());
+        s.set_favorites_in_list(true, &[]);
+        assert_eq!(s.pinned, [p(1), p(2), p(3)]);
+        assert_eq!(s.favorites, Some(Vec::new()));
+        assert!(s.favorites_in_list());
+        assert_eq!(s.pin(&p(4), &[]), PinPlace::AsList);
+        assert_eq!(s.pinned, [p(1), p(2), p(3), p(4)]);
+        s.set_favorites_in_list(false, &[]);
+        assert_eq!(s.favorites, Some(vec![p(1), p(2), p(3), p(4)]));
+        assert!(s.pinned.is_empty());
+        assert!(!s.favorites_in_list());
+        // The default tiles are tiles, whatever places they come from.
+        let s = Settings {
+            pinned: vec![p(1)],
+            ..Settings::default()
+        };
+        assert!(!s.favorites_in_list());
     }
 
     /// Dragging reorders within an area and moves across areas; onto full tiles a list entry swaps.

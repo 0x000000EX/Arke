@@ -316,6 +316,17 @@ sidebar.move_to_tiles:
   ru: "Переместить в плитки"
   fr: "Déplacer vers les vignettes"
   ko: "타일로 이동"
+sidebar.show_all_as_list:
+  en: Show all as list
+  zh-TW: 全部用清單顯示
+  zh-CN: 全部以列表显示
+  de: Alle als Liste anzeigen
+  es: Mostrar todo como lista
+  pt-BR: Mostrar tudo como lista
+  ja: すべて一覧で表示
+  ru: "Показывать всё списком"
+  fr: "Tout afficher en liste"
+  ko: "모두 목록으로 표시"
 sidebar.pinned_to_list:
   en: "Tiles are full; added to the list below"
   zh-TW: "方塊已滿，已加入下方清單"

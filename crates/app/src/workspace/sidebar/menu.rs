@@ -89,11 +89,12 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::WindowClose => Icon::WinClose,
         A::OpenSettings => Icon::Settings,
         A::SetSidebarPeek(_) => Icon::Sidebar,
-        A::ToggleFollow(true) => Icon::Check,
+        A::ToggleFollow(true) | A::FavoritesAsList(true) => Icon::Check,
         A::Layout(action) => return action.glyph(),
         // The saved workspaces under "Save tabs as workspace…" are a list of names, set in under
         // its icon.
         A::ToggleFollow(false)
+        | A::FavoritesAsList(false)
         | A::CloseOtherTabs(_)
         | A::CloseAllTabs
         | A::CloseTabsAfter(_)
@@ -156,6 +157,7 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
+        | A::FavoritesAsList(_)
         | A::ShelfToHere { .. }
         | A::ShelfClear
         | A::ShelfRemove(_)
@@ -242,6 +244,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,
         A::SetSidebarPeek(_) => 12,
         A::ToggleFollow(_) => 14,
+        A::FavoritesAsList(_) => 15,
         // The "All tabs" list: the tabs, then what the title row had no room for.
         A::SwitchToTab(_) => 16,
         A::NewTab | A::OpenWorkspaces => 17,
@@ -251,6 +254,14 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::SaveWorkspace | A::OpenWorkspace { .. } | A::MoreWorkspaces => 19,
         A::Layout(action) => 20 + action.group(),
     }
+}
+
+/// Whether a row shows a check: a setting the row turns off, which is on.
+const fn menu_checked(action: &SidebarAction) -> bool {
+    matches!(
+        action,
+        SidebarAction::ToggleFollow(true) | SidebarAction::FavoritesAsList(true)
+    )
 }
 
 /// Whether `path` is the drive Windows runs from (`%SystemDrive%`).
@@ -662,7 +673,7 @@ impl Workspace {
         Some(
             menu.items
                 .iter()
-                .map(|(_, a)| matches!(a, SidebarAction::ToggleFollow(true)))
+                .map(|(_, a)| menu_checked(a))
                 .collect(),
         )
     }
@@ -836,7 +847,7 @@ impl Workspace {
             .iter()
             .enumerate()
             .map(|(ix, (label, action))| {
-                let checked = matches!(action, SidebarAction::ToggleFollow(true));
+                let checked = menu_checked(action);
                 div()
                     .id(("sidebar-menu-a11y", ix))
                     .a11y_menu_item(
@@ -1026,8 +1037,9 @@ impl Workspace {
             let detail = menu_detail(&action);
             let shortcut = self.menu_shortcut(&action, cx);
             let enabled = self.menu_row_enabled(&action);
-            // "Expand to open folder" in the menu of the sidebar's empty space has its check.
-            let checked = matches!(action, SidebarAction::ToggleFollow(true));
+            // "Expand to open folder" in the menu of the sidebar's empty space has its check, and
+            // "Show all as list" in the Favorites heading's.
+            let checked = menu_checked(&action);
             // A history folder is drawn as a folder; the other rows get their command's icon.
             let glyph = if folder { None } else { menu_glyph(&action) };
             let mark = div()

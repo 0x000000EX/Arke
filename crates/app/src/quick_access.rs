@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use arke_core::path::key;
 use gpui::{App, Global};
 
-use crate::settings::{PinPlace, Settings, SettingsStore};
+use crate::settings::{Settings, SettingsStore};
 use crate::shell::{Place, Shell};
 
 /// Reads are skipped when the last one ended less than this long ago.
@@ -33,7 +33,9 @@ pub(crate) fn is_favorite(settings: &Settings, path: &std::path::Path, places: &
 /// pinned. Returns whether the settings changed.
 ///
 /// A folder is added when Windows has it pinned, the last sync did not know about it (all of them
-/// on the first sync) and it is not a favorite yet. Nothing is ever removed.
+/// on the first sync) and it is not a favorite yet. It goes to the end of the list under the
+/// tiles, not onto them: a dozen pins from File Explorer filled the tiles with rows of folders the
+/// user never chose for them (#486). Nothing is ever removed.
 pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: &[Place]) -> bool {
     // The first sync for someone who already arranged their favorites (upgrading from before
     // the sync): Windows' current pins are only noted, not added all at once; ones pinned later
@@ -54,9 +56,8 @@ pub(crate) fn sync(settings: &mut Settings, windows_pinned: &[PathBuf], places: 
         if seen.contains(&key(path)) || is_favorite(settings, path, places) {
             continue;
         }
-        if settings.pin(path, places) != PinPlace::Already {
-            changed = true;
-        }
+        settings.pinned.push(path.clone());
+        changed = true;
     }
     if settings.quick_access_seen.as_deref() != Some(windows_pinned) {
         settings.quick_access_seen = Some(windows_pinned.to_vec());
@@ -140,12 +141,13 @@ mod tests {
         .collect()
     }
 
+    /// What Arke lacks comes in, into the list under the tiles, which stay as they were (#486).
     #[test]
     fn first_sync_imports_what_arke_lacks() {
         let mut st = Settings::default();
         assert!(sync(&mut st, &[p("a"), p("b")], &places()));
-        let tiles = st.tiles(&places());
-        assert!(tiles.contains(&p("a")) && tiles.contains(&p("b")));
+        assert_eq!(st.pinned, vec![p("a"), p("b")]);
+        assert_eq!(st.favorites, None, "the default tiles stay the defaults");
         assert_eq!(st.quick_access_seen, Some(vec![p("a"), p("b")]));
     }
 
@@ -215,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn full_tiles_send_it_to_the_list() {
+    fn it_goes_to_the_list_with_full_tiles_too() {
         let mut st = Settings {
             favorites: Some((0..FAVORITES_MAX).map(|i| p(&format!("t{i}"))).collect()),
             // Synced before, with nothing pinned in Windows then: "extra" is new.
