@@ -17,6 +17,10 @@
 //! - System icons: 1 background thread (COM STA), only for `.exe`, `.lnk`, `.ico`, and folders'
 //!   custom icons from their `desktop.ini` (#274); the same read tells Windows' own folders
 //!   (Desktop, Downloads...) apart, which get Arke's icons for them (#915).
+//! - Type icons, one per extension (no file read): Windows' for types the theme has no icon for,
+//!   and for every file without a picture of its content with Windows' icon style (#500,
+//!   [`MediaKey::styled`]); with Arke's, the default app's icon its type icons wear in a corner
+//!   (#280, [`MediaKey::app_badge`]). On the same thread as the system icons.
 //! - Both only on local fixed drives (cached per drive letter; the check itself runs in the
 //!   background).
 //! - The visible tab calls [`MediaStore::want`] every frame with visible items first; requests
@@ -51,6 +55,7 @@ use parking_lot::Mutex;
 
 use crate::explorer::Services;
 use crate::media_budget::{Decoded, Pins};
+use crate::settings::IconStyle;
 use crate::shell::KnownFolder;
 
 /// System icon pixel size (the grid shows them at 64 px, the list at 16).
@@ -107,6 +112,10 @@ pub(crate) enum MediaKind {
     FolderPictures,
     /// The small picture a phone has of one of its photos or videos (#1009).
     Device,
+    /// The icon of the app that opens a type by default, which Arke's own type icons wear in a
+    /// corner (#280): one per extension and size, read by the system icon thread from Windows'
+    /// associations only (no file of that type is read).
+    AppBadge,
 }
 
 impl MediaKind {
@@ -241,6 +250,12 @@ const DEVICE_PX: u32 = 384;
 
 /// Largest side a folder's custom icon is asked at: an `.ico`'s largest frame.
 const FOLDER_ICON_MAX: u32 = 256;
+
+/// The layout of the prints on a folder's icon ([`arke_core::folder_pictures`]), part of the key
+/// its picture is kept under in the thumbnail cache: raised when the layout changes, so a picture
+/// kept on disk by an older version isn't shown. 0 was #324's smaller prints; 1 the bigger ones
+/// that videos may show in (#1001).
+const FOLDER_PICTURES_LAYOUT: u64 = 1;
 
 fn icon_is_per_file(ext: &str) -> bool {
     let mut state = PER_FILE_ICONS.lock();
@@ -476,13 +491,55 @@ impl MediaKey {
     pub(crate) fn type_icon(entry: &Entry) -> Option<Self> {
         (wants_type_icon(entry)
             && (entry.is_cloud_placeholder() || !icon_is_per_file(entry.extension())))
-        .then(|| Self {
-            path: PathBuf::from(format!("{TYPE_ICON_PREFIX}{}", entry.extension())),
+        .then(|| Self::of_type(entry.extension(), MediaKind::SystemIcon, 0))
+    }
+
+    /// A key shared by every file with extension `ext` (no file is read for it).
+    fn of_type(ext: &str, kind: MediaKind, px: u32) -> Self {
+        Self {
+            path: PathBuf::from(format!("{TYPE_ICON_PREFIX}{ext}")),
             modified: None,
             size: 0,
-            kind: MediaKind::SystemIcon,
-            px: 0,
-        })
+            kind,
+            px,
+        }
+    }
+
+    /// `key`, what [`Self::at`] or [`Self::unread`] gave for `entry`, as the icon style wants it
+    /// (#500): with Windows' icons, a file with no picture of its content (none is made for it, or
+    /// none could be) takes Windows' icon for its type instead of Arke's, as in File Explorer.
+    /// Folders, and files with their own icon (programs, shortcuts), keep theirs. Arke's style
+    /// leaves `key` as it is. Reads nothing: the type's icon is one per extension.
+    pub(crate) fn styled(key: Option<Self>, entry: &Entry, style: IconStyle) -> Option<Self> {
+        if style == IconStyle::Arke || entry.is_dir_like() || entry.extension().is_empty() {
+            return key;
+        }
+        let windows = || Some(Self::of_type(entry.extension(), MediaKind::SystemIcon, 0));
+        match key {
+            None => windows(),
+            // Made by Windows in the thumbnail host, which had none for this file (a video
+            // without a frame, a document saved without a thumbnail).
+            Some(key) if key.kind == MediaKind::Video && has_no_preview(&key.path, entry) => {
+                windows()
+            }
+            key => key,
+        }
+    }
+
+    /// Key for the icon of the app that opens files of `entry`'s type, as Arke's own type icon
+    /// wears it in a corner (#280), `px` physical pixels wide: one per extension and size, shared
+    /// by every file of that type, and read from Windows' associations alone, so also on network
+    /// shares. `None` for a file whose icon isn't Arke's own (folders, types Arke has no icon for,
+    /// which show Windows' icon and with it the app's already), for programs (they open
+    /// themselves) and files that show their own icon, and without an extension.
+    pub(crate) fn app_badge(entry: &Entry, px: u32) -> Option<Self> {
+        let kind = arke_core::filetype::file_kind(entry);
+        let arke_icon = !matches!(
+            kind,
+            FileKind::Folder | FileKind::Other | FileKind::Executable
+        );
+        (arke_icon && !wants_system_icon(entry) && !entry.extension().is_empty())
+            .then(|| Self::of_type(entry.extension(), MediaKind::AppBadge, px))
     }
 
     /// A system icon key that wants its icon at `px` physical pixels (see [`icon_source_px`]), so
@@ -506,7 +563,13 @@ impl MediaKey {
         ThumbKey {
             path: self.path.clone(),
             modified: self.modified,
-            size: self.size,
+            // A folder's pictures are kept by the layout of their prints too, so a new one
+            // doesn't show a picture kept on disk in the old one.
+            size: if self.kind == MediaKind::FolderPictures {
+                FOLDER_PICTURES_LAYOUT
+            } else {
+                self.size
+            },
             px: self.px,
         }
     }
@@ -634,11 +697,17 @@ fn folder_look(
 }
 
 /// The pictures on the icon of the folder `dir`, at `px`: one read of its listing, then the
-/// thumbnails of its first pictures (those the grid made for the same size are taken from the
-/// cache, the others made and kept for it), laid out by [`arke_core::folder_pictures::compose`].
+/// thumbnails of its first pictures, or of its videos (#1001; a frame Windows makes in the
+/// thumbnail host, as for the grid). Those the grid made for the same size are taken from the
+/// cache, the others made and kept for it; laid out by [`arke_core::folder_pictures::compose`].
 /// `None` when it holds no picture. Reads the disk: background thread. Nothing is ever written
 /// but the thumbnail cache.
-fn folder_pictures(fs: &dyn arke_core::Fs, dir: &Path, px: u32) -> Option<Thumbnail> {
+fn folder_pictures(
+    fs: &dyn arke_core::Fs,
+    shell: &dyn crate::shell::Shell,
+    dir: &Path,
+    px: u32,
+) -> Option<Thumbnail> {
     #[cfg(test)]
     FOLDER_PICTURE_READS.lock().push(dir.to_path_buf());
     let listing = fs.read_dir(dir).ok()?;
@@ -655,6 +724,11 @@ fn folder_pictures(fs: &dyn arke_core::Fs, dir: &Path, px: u32) -> Option<Thumbn
             px,
         };
         let photo = thumb_cache().load(&key, || {
+            if arke_core::folder_pictures::is_video(&entry) {
+                // None when the host can't be asked or Windows has no frame: the next one is
+                // taken instead.
+                return shell.video_thumbnail(&path, px.max(1)).ok().flatten();
+            }
             fs.read(&path, MAX_THUMBNAIL_SOURCE)
                 .ok()
                 .and_then(|bytes| decode_thumbnail(&bytes, px.max(1)).ok())
@@ -662,6 +736,37 @@ fn folder_pictures(fs: &dyn arke_core::Fs, dir: &Path, px: u32) -> Option<Thumbn
         photos.extend(photo);
     }
     arke_core::folder_pictures::compose(&photos, px)
+}
+
+/// The default apps' icons read this run, by extension and the size asked (#280), for the system
+/// icon loader alone: a badge evicted with the decoded pictures and wanted again is taken from
+/// here instead of asking Windows again. Forgotten past [`APP_ICONS_MAX`].
+#[derive(Default)]
+struct AppIcons(Mutex<HashMap<(String, u32), Option<Thumbnail>>>);
+
+/// Badges [`AppIcons`] keeps: one per type and size seen, so a few hundred at most in practice.
+const APP_ICONS_MAX: usize = 512;
+
+impl AppIcons {
+    /// The icon for `ext` at `px`, read with `read` the first time.
+    fn get(
+        &self,
+        ext: &str,
+        px: u32,
+        read: impl FnOnce() -> Option<Thumbnail>,
+    ) -> Option<Thumbnail> {
+        let key = (ext.to_owned(), px);
+        if let Some(icon) = self.0.lock().get(&key) {
+            return icon.clone();
+        }
+        let icon = read();
+        let mut icons = self.0.lock();
+        if icons.len() >= APP_ICONS_MAX {
+            icons.clear();
+        }
+        icons.insert(key, icon.clone());
+        icon
+    }
 }
 
 /// Side to ask Windows for a system icon of a key with `px` (0: the fixed size).
@@ -908,29 +1013,35 @@ impl MediaStore {
             let shell = Arc::clone(&services.shell);
             let fs = Arc::clone(&services.fs);
             let tx = tx.clone();
+            let app_icons = AppIcons::default();
             Loader::new("system-icon", 1, move |key: &MediaKey| {
                 // Asked at the size it is drawn at (Windows then returns its hand-made small
                 // frame), and brought down to exactly that: drawn from a bigger bitmap the GPU
                 // samples every few source pixels and drops one-pixel lines.
-                let icon = if key.kind == MediaKind::FolderIcon {
-                    let px = if key.px == 0 {
-                        SYSTEM_ICON_SIZE
-                    } else {
-                        key.px
-                    };
-                    match folder_look(fs.as_ref(), shell.as_ref(), &key.path, px) {
-                        Some(FolderLook::Known(kind)) => {
-                            let _ = tx.send(MediaEvent::Known(key.clone(), kind));
-                            return;
+                let icon = match key.kind {
+                    MediaKind::FolderIcon => {
+                        let px = if key.px == 0 {
+                            SYSTEM_ICON_SIZE
+                        } else {
+                            key.px
+                        };
+                        match folder_look(fs.as_ref(), shell.as_ref(), &key.path, px) {
+                            Some(FolderLook::Known(kind)) => {
+                                let _ = tx.send(MediaEvent::Known(key.clone(), kind));
+                                return;
+                            }
+                            Some(FolderLook::Icon(icon)) => Some(icon),
+                            None => None,
                         }
-                        Some(FolderLook::Icon(icon)) => Some(icon),
-                        None => None,
                     }
-                } else {
-                    match key.type_icon_extension() {
+                    MediaKind::AppBadge => key.type_icon_extension().and_then(|ext| {
+                        let px = icon_request_px(key.px);
+                        app_icons.get(ext, key.px, || shell.app_icon(ext, px))
+                    }),
+                    _ => match key.type_icon_extension() {
                         Some(ext) => shell.type_icon(ext, key.px),
                         None => shell.file_icon(&key.path, icon_request_px(key.px)),
-                    }
+                    },
                 }
                 .and_then(|icon| fit_icon(icon, key.px));
                 let _ = tx.send(MediaEvent::Loaded(key.clone(), icon));
@@ -1030,6 +1141,7 @@ impl MediaStore {
         };
         let folder_pictures = {
             let fs = Arc::clone(&services.fs);
+            let shell = Arc::clone(&services.shell);
             let tx = tx.clone();
             // Two at a time, and only the folders on screen and a page around them: the queue
             // forgets the rest when a view scrolls on, so a folder of thousands of subfolders is
@@ -1037,7 +1149,7 @@ impl MediaStore {
             // and keeps the plain folder icon, which is what it shows until then.
             Loader::new("folder-pictures", 2, move |key: &MediaKey| {
                 let thumb = thumb_cache().load(&key.thumb_key(), || {
-                    folder_pictures(fs.as_ref(), &key.path, key.px)
+                    folder_pictures(fs.as_ref(), shell.as_ref(), &key.path, key.px)
                 });
                 if thumb.is_none() {
                     remember_no_preview(key);
@@ -1091,7 +1203,9 @@ impl MediaStore {
                 // again).
                 match key.kind {
                     MediaKind::Thumbnail => self.thumbs.acknowledge(&key),
-                    MediaKind::SystemIcon | MediaKind::FolderIcon => self.icons.acknowledge(&key),
+                    MediaKind::SystemIcon | MediaKind::FolderIcon | MediaKind::AppBadge => {
+                        self.icons.acknowledge(&key);
+                    }
                     MediaKind::Video => self.videos.acknowledge(&key),
                     MediaKind::Pdf => self.pdfs.acknowledge(&key),
                     MediaKind::FolderPictures => self.folder_pictures.acknowledge(&key),
@@ -1365,7 +1479,9 @@ impl MediaStore {
             }
             match key.kind {
                 MediaKind::Thumbnail => thumbs.push(key.clone()),
-                MediaKind::SystemIcon | MediaKind::FolderIcon => icons.push(key.clone()),
+                MediaKind::SystemIcon | MediaKind::FolderIcon | MediaKind::AppBadge => {
+                    icons.push(key.clone());
+                }
                 MediaKind::Video => videos.push(key.clone()),
                 MediaKind::Pdf => pdfs.push(key.clone()),
                 MediaKind::FolderPictures => folders.push(key.clone()),
@@ -1594,6 +1710,87 @@ mod icon_fit_tests {
             key(MediaKind::SystemIcon).with_icon_px(20),
             "each size is its own picture"
         );
+    }
+}
+
+#[cfg(test)]
+mod icon_style_tests {
+    use super::{MediaKey, MediaKind, remember_no_preview};
+    use crate::settings::IconStyle;
+    use arke_core::{Entry, EntryKind};
+    use std::path::{Path, PathBuf};
+
+    fn file(name: &str) -> Entry {
+        Entry::new(name, EntryKind::File, 10, None, 0)
+    }
+
+    /// With Windows' icons a file with no picture of its content takes Windows' icon for its
+    /// type, one per extension; pictures, folders and Arke's style keep their keys (#500).
+    #[test]
+    fn windows_icons_stand_for_files_without_a_picture() {
+        let dir = Path::new(r"C:\docs500");
+        let docx = file("report.docx");
+        let details = MediaKey::sized(dir, &docx, None);
+        assert_eq!(details, None, "Arke's icon in Details");
+        assert_eq!(
+            MediaKey::styled(details.clone(), &docx, IconStyle::Arke),
+            None
+        );
+        let windows = MediaKey::styled(details, &docx, IconStyle::Windows)
+            .expect("Windows' icon");
+        assert_eq!(windows.kind, MediaKind::SystemIcon);
+        assert_eq!(windows.path, PathBuf::from("*.docx"));
+
+        let photo = file("beach.png");
+        let thumbnail = MediaKey::sized(dir, &photo, Some(192));
+        assert_eq!(
+            MediaKey::styled(thumbnail.clone(), &photo, IconStyle::Windows),
+            thumbnail,
+            "a picture keeps its thumbnail"
+        );
+
+        // A document Windows had no thumbnail for: the type's icon, not Arke's.
+        let asked = MediaKey::sized(dir, &docx, Some(192)).expect("asked of Windows");
+        assert_eq!(asked.kind, MediaKind::Video);
+        assert_eq!(
+            MediaKey::styled(Some(asked.clone()), &docx, IconStyle::Windows),
+            Some(asked.clone()),
+            "until it turns out to have none"
+        );
+        remember_no_preview(&asked);
+        assert_eq!(
+            MediaKey::styled(Some(asked), &docx, IconStyle::Windows).map(|k| k.path),
+            Some(PathBuf::from("*.docx"))
+        );
+
+        let folder = Entry::new("old.docs", EntryKind::Dir, 0, None, 0x10);
+        assert_eq!(MediaKey::styled(None, &folder, IconStyle::Windows), None);
+        assert_eq!(
+            MediaKey::styled(None, &file("README"), IconStyle::Windows),
+            None,
+            "no type to ask about"
+        );
+    }
+
+    /// The default app's badge is one per type and size, for Arke's own type icons only (#280).
+    #[test]
+    fn only_arke_type_icons_get_the_apps_badge() {
+        let badge = |name: &str| MediaKey::app_badge(&file(name), 20);
+        let txt = badge("notes.txt").expect("a text file's app");
+        assert_eq!(txt.kind, MediaKind::AppBadge);
+        assert_eq!(txt.path, PathBuf::from("*.txt"));
+        assert_eq!(txt.px, 20);
+        assert_eq!(badge("other.TXT"), Some(txt), "one per type");
+        assert!(badge("photo.jpg").is_some());
+        assert!(
+            badge("plan.dwg").is_none(),
+            "Windows' icon shows the app already"
+        );
+        assert!(badge("setup.exe").is_none(), "a program opens itself");
+        assert!(badge("Steam.lnk").is_none(), "its own icon");
+        assert!(badge("README").is_none());
+        let folder = Entry::new("notes.txt", EntryKind::Dir, 0, None, 0x10);
+        assert!(MediaKey::app_badge(&folder, 20).is_none());
     }
 }
 

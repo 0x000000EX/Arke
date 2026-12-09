@@ -13,6 +13,12 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   targets or picture dimensions. Items can be grouped by the sort column or another one ("Group
   by" under Sort), with folders as a group of their own if you like; a click on a group's header
   collapses it, and its right-click menu collapses or expands them all.
+- Shortcuts (`.lnk`, `.url`) are shown by their name alone, even with file extensions shown, as in
+  File Explorer.
+- File icons in Arke's style or Windows' (Settings › Browsing, under Show thumbnails). Arke's type
+  icons carry the icon of the app that opens the file in a corner; types Arke has no icon for get
+  Windows' icon either way. Windows' style shows every file type with Windows' own icon; folders
+  keep Arke's.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
 - Each folder remembers its view, sort, grouping, where its folders go and its Details columns
@@ -61,6 +67,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   with the camera and exposure, without any raw codec installed.
 - Text in a preview can be selected and copied.
 - Videos show a frame, PDFs their first page and EPUB books their cover as their thumbnail.
+- In the icons view a folder shows the pictures it holds on its icon, or frames of its videos (on
+  local drives).
 - Quick Look zooms text, documents and PDF pages (Ctrl+wheel), and Space can go to another preview
   program, such as QuickLook, instead.
 

@@ -32,9 +32,11 @@ fn rename_balloon_w() -> gpui::Pixels {
 /// Display name: with extensions hidden, files show only the stem (folders and dot-names
 /// unchanged).
 /// Name as displayed: the file name only (nested tree rows are named by their relative path),
-/// without the extension unless `show_ext`.
+/// without the extension unless `show_ext`. Shortcuts never show theirs, as in File Explorer
+/// (#889).
 pub(crate) fn shown_name(entry: &Entry, show_ext: bool) -> SharedString {
     let name = arke_core::tree::leaf(&entry.name);
+    let show_ext = show_ext && !arke_core::filetype::never_shows_extension(entry);
     if show_ext || entry.is_dir_like() {
         return SharedString::from(name.to_owned());
     }
@@ -438,6 +440,50 @@ pub(super) fn video_badge(
             )
             .into_any_element(),
     )
+}
+
+/// The default app's badge on Arke's own type icons (#280): its side as a share of the icon's.
+const APP_BADGE_SHARE: f32 = 0.5;
+/// The badge's smallest side (at 100% interface scale), so a list's 16 px icon still gets one
+/// that can be made out.
+const APP_BADGE_MIN: f32 = 10.;
+/// Icons drawn smaller than this (at 100% interface scale) get no badge.
+const APP_BADGE_MIN_ICON: f32 = 16.;
+
+/// How big the default app's badge is on a type icon drawn `icon` wide (#280); `None` for an
+/// icon too small to carry one. Sizes: [`APP_BADGE_SHARE`], [`APP_BADGE_MIN`],
+/// [`APP_BADGE_MIN_ICON`].
+pub(crate) fn app_badge_side(icon: Pixels) -> Option<Pixels> {
+    (icon >= theme::scaled_px(APP_BADGE_MIN_ICON))
+        .then(|| (icon * APP_BADGE_SHARE).max(theme::scaled_px(APP_BADGE_MIN)))
+}
+
+/// `visual`, an item's icon `icon` wide, with the icon of the app that opens it (`badge`, see
+/// [`crate::media::MediaKey::app_badge`]) in its bottom-right corner, as File Explorer's type
+/// icons carry the app's (#280). `visual` as it is without a badge.
+pub(crate) fn with_app_badge(
+    visual: AnyElement,
+    badge: Option<Arc<RenderImage>>,
+    icon: Pixels,
+) -> AnyElement {
+    let (Some(badge), Some(side)) = (badge, app_badge_side(icon)) else {
+        return visual;
+    };
+    div()
+        .relative()
+        .size(icon)
+        .flex_none()
+        .child(visual)
+        .child(
+            div()
+                .debug_selector(|| "app-badge".to_owned())
+                .absolute()
+                .right_0()
+                .bottom_0()
+                .size(side)
+                .child(img(badge).size(side).object_fit(ObjectFit::Contain)),
+        )
+        .into_any_element()
 }
 
 /// Whether `dir` is a server whose items are its shares (see [`listed_visual`]).

@@ -1110,6 +1110,8 @@ pub(crate) struct DisplayPrefs {
     pub(crate) show_thumbnails: bool,
     /// Read images and exe icons on network locations too (settings, off by default).
     pub(crate) network_thumbnails: bool,
+    /// Arke's file icons, with their default app's badge, or Windows' (settings, #500).
+    pub(crate) icon_style: crate::settings::IconStyle,
     /// Names given to mapped drives and network places (settings), shown for their roots.
     pub(crate) place_names: crate::place_names::Names,
     /// Language currently used for input placeholders.
@@ -1137,6 +1139,7 @@ impl DisplayPrefs {
             group_rows: settings.group_rows,
             show_thumbnails: settings.show_thumbnails,
             network_thumbnails: settings.network_thumbnails,
+            icon_style: settings.icon_style,
             place_names: settings.place_names.clone(),
             language: crate::settings::Language::System,
             show_hidden: settings.show_hidden,
@@ -1486,6 +1489,7 @@ impl Explorer {
         }
         self.display.show_thumbnails = settings.show_thumbnails;
         self.display.network_thumbnails = settings.network_thumbnails;
+        self.display.icon_style = settings.icon_style;
         self.display.place_names = settings.place_names.clone();
         self.tree_setting(settings.details_tree);
         if settings.language != self.display.language {

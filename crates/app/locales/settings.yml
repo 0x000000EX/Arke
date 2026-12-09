@@ -1863,6 +1863,39 @@ settings.network_thumbnails_desc:
   ru: "Медленнее, так как читаются с сервера"
   fr: "Plus lent, car elles sont lues depuis le serveur"
   ko: "서버에서 읽어 오므로 더 느립니다"
+settings.icon_style:
+  en: "File icons"
+  zh-TW: "檔案圖示"
+  zh-CN: "文件图标"
+  de: Dateisymbole
+  es: Iconos de archivo
+  pt-BR: Ícones de arquivo
+  ja: ファイルのアイコン
+  ru: "Значки файлов"
+  fr: "Icônes des fichiers"
+  ko: "파일 아이콘"
+settings.icon_style_arke:
+  en: "Arke style"
+  zh-TW: "Arke 風格"
+  zh-CN: "Arke 风格"
+  de: Arke-Stil
+  es: Estilo de Arke
+  pt-BR: Estilo do Arke
+  ja: Arke スタイル
+  ru: "Стиль Arke"
+  fr: "Style Arke"
+  ko: "Arke 스타일"
+settings.icon_style_windows:
+  en: "Windows style"
+  zh-TW: "Windows 風格"
+  zh-CN: "Windows 风格"
+  de: Windows-Stil
+  es: Estilo de Windows
+  pt-BR: Estilo do Windows
+  ja: Windows スタイル
+  ru: "Стиль Windows"
+  fr: "Style Windows"
+  ko: "Windows 스타일"
 settings.default_view:
   en: "Default view"
   zh-TW: "預設檢視"

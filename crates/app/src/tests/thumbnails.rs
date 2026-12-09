@@ -1042,6 +1042,45 @@ fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
     assert!(!cached(r"C:\album324\Tune\b.png"));
 }
 
+/// #1001: a folder of videos shows their frames on its icon, made by Windows like the grid's; a
+/// video Windows has no frame for is passed over for the next one.
+#[gpui::test]
+fn folders_of_videos_show_their_frames(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\videos1001", vec![picture_folder("Clips", 1)]);
+    fs.insert_dir(
+        r"C:\videos1001\Clips",
+        vec![
+            file("alpha.mkv", 100),
+            file("broken.mp4", 100),
+            file("clip.mov", 100),
+            file("notes.txt", 10),
+        ],
+    );
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\videos1001");
+    wait_until(cx, &view, "load", loaded(r"C:\videos1001"));
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let expected = vec![(
+        PathBuf::from(r"C:\videos1001\Clips"),
+        MediaKind::FolderPictures,
+    )];
+    draw_until(cx, "the folder's frames", |cx| {
+        view.update(cx, |v, cx| v.media.read(cx).loaded()) == expected
+    });
+    let asked = shell.video_thumbs.lock().clone();
+    assert_eq!(
+        asked,
+        [
+            PathBuf::from(r"C:\videos1001\Clips\alpha.mkv"),
+            PathBuf::from(r"C:\videos1001\Clips\broken.mp4"),
+            PathBuf::from(r"C:\videos1001\Clips\clip.mov"),
+        ],
+        "by name, until two frames are made"
+    );
+    assert!(cx.debug_bounds("folder-pictures").is_some());
+}
+
 /// Nothing is read for a folder's icon with "Show thumbnails" off, nor below medium icons.
 #[gpui::test]
 fn folder_pictures_follow_the_thumbnail_setting_and_the_icon_size(cx: &mut TestAppContext) {
@@ -1192,4 +1231,52 @@ fn a_changed_folder_gets_its_picture(cx: &mut TestAppContext) {
         view.update(cx, |v, cx| v.media.read(cx).loaded()) == expected
     });
     assert_eq!(picture_reads("C:\\change324").len(), 2, "read again once");
+}
+
+/// #280: Arke's own type icons wear the icon of their default app in a corner, asked once per
+/// type (never for a type Windows' icon stands for, which shows the app already). With Windows'
+/// icon style (#500) files take Windows' icon for their type instead, without a badge.
+#[gpui::test]
+fn type_icons_wear_their_apps_badge_or_follow_windows(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\notes280",
+        vec![
+            file("a.txt", 10),
+            file("b.txt", 10),
+            file("c.zip", 10),
+            file("plan.dwg", 10),
+        ],
+    );
+    let shell = Arc::new(FakeShell::default());
+    shell.app_icon_types.lock().push("txt".to_owned());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\notes280");
+    wait_until(cx, &view, "load", loaded(r"C:\notes280"));
+    let badge = (PathBuf::from("*.txt"), MediaKind::AppBadge);
+    draw_until(cx, "the text files' badge", |cx| {
+        loaded_media(&view, cx).contains(&badge)
+    });
+    draw_frames(cx, 2);
+    assert!(
+        cx.debug_bounds("app-badge").is_some(),
+        "drawn on the text files' icons"
+    );
+    let mut asked = shell.app_icons.lock().clone();
+    asked.sort();
+    assert_eq!(asked, ["txt", "zip"], "once per type; not for the drawing");
+
+    let windows = crate::settings::IconStyle::Windows;
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.icon_style = windows, cx));
+    });
+    draw_until(cx, "Windows' icons asked for", |_| {
+        let asked = shell.type_icons.lock();
+        ["txt", "zip"].iter().all(|ext| asked.iter().any(|a| a == ext))
+    });
+    draw_frames(cx, 2);
+    assert!(
+        cx.debug_bounds("app-badge").is_none(),
+        "no badge on Windows' icons"
+    );
 }

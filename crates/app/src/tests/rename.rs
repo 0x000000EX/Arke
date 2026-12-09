@@ -649,6 +649,35 @@ fn rename_box_holds_the_whole_name_when_extensions_are_shown(cx: &mut TestAppCon
     });
 }
 
+/// #889: a shortcut is shown by its name alone even with extensions shown, as in File Explorer,
+/// and its rename box holds that name; the extension is put back on commit.
+#[gpui::test]
+fn a_shortcut_hides_its_extension_even_when_extensions_are_shown(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = extension_setup(cx, &shell, true, vec![file("Steam.lnk", 1)]);
+    view.update(cx, |v, _| {
+        let entry = v.view().and_then(|e| e.first().cloned()).expect("the shortcut");
+        assert_eq!(v.shown_name_of(&entry).as_ref(), "Steam");
+    });
+    cx.simulate_keystrokes("home f2");
+    view.update(cx, |v, cx| {
+        let renaming = v.renaming.as_ref().expect("renaming");
+        assert_eq!(renaming.input.read(cx).text(), "Steam");
+        assert_eq!(renaming.hidden_ext, ".lnk");
+    });
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("Games");
+    cx.simulate_keystrokes("enter");
+    wait_shell_in(cx, "the rename ran", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Rename {
+            path: PathBuf::from(r"C:\x\Steam.lnk"),
+            new_name: "Games.lnk".into(),
+        }]
+    );
+}
+
 /// Folders and files without an extension have nothing to hide.
 #[gpui::test]
 fn folders_and_extensionless_files_keep_their_whole_name_when_hidden(cx: &mut TestAppContext) {

@@ -319,6 +319,11 @@ struct FakeShell {
     type_icons: Mutex<Vec<String>>,
     /// The sizes those type icons were asked at, in the same order.
     type_icon_sizes: Mutex<Vec<u32>>,
+    /// Extensions whose default app's icon was asked for (#280).
+    app_icons: Mutex<Vec<String>>,
+    /// The extensions whose default app has an icon; none unless a test says so, so other tests'
+    /// pictures aren't joined by badges.
+    app_icon_types: Mutex<Vec<String>>,
     /// Videos asked for a thumbnail; ones named `broken*` have none.
     video_thumbs: Mutex<Vec<PathBuf>>,
     /// Files on a phone whose picture was asked for.
@@ -1923,6 +1928,20 @@ impl Shell for FakeShell {
             width: 48,
             height: 48,
             rgba: vec![255; 48 * 48 * 4],
+        })
+    }
+
+    fn app_icon(&self, ext: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "app_icon called on the UI thread"
+        );
+        self.app_icons.lock().push(ext.to_owned());
+        let has = self.app_icon_types.lock().iter().any(|t| t == ext);
+        has.then(|| arke_core::thumbs::Thumbnail {
+            width: px,
+            height: px,
+            rgba: vec![255; (px * px * 4) as usize],
         })
     }
 
