@@ -10,6 +10,7 @@
 //!   the paper's rounded bottom corners stay as they are.
 //! - The size is what the selection's totals already know (`selection_totals.rs`): files, and
 //!   folders once their size has been computed; nothing is computed for it.
+//! - With one item selected the row adds when it was modified and created, from the same totals.
 //! - A click on the item count shows the folder's own size after it (`status_total.rs`, #775),
 //!   another click hides it again.
 //! - Settings › Browsing hides it and the list takes the room. Screen readers still find
@@ -60,6 +61,24 @@ impl Explorer {
         if let Some(size) = self.selected_size().filter(|_| !self.search.mode) {
             text.push_str(" · ");
             text.push_str(&format_size(size));
+        }
+        // One file or folder: when it was changed and made, as File Explorer's details line has
+        // them. Dates come from the totals already taken, formatted once a minute at most.
+        if count == 1
+            && !self.search.mode
+            && let Some(totals) = self.selection_totals()
+        {
+            let full = crate::prefs::full_dates();
+            if let Some((_, modified)) = totals.modified {
+                let date = self.date_text(Some(modified), full);
+                text.push_str(" · ");
+                text.push_str(&t!("sel.modified", date = date.to_string()));
+            }
+            if let Some(created) = totals.created {
+                let date = self.date_text(Some(created), full);
+                text.push_str(" · ");
+                text.push_str(&t!("sel.created", date = date.to_string()));
+            }
         }
         Some(text)
     }

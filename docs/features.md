@@ -34,6 +34,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you
   opened; the ⌄ at its end lists the folders you visited last.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
+- A status row under the list: the item count, and for a selection its count and size, with the
+  modified and created dates when it is one item.
 
 ## Arrange the window
 

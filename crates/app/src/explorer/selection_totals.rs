@@ -32,6 +32,9 @@ pub(crate) struct SelectionTotals {
     pub(crate) size: Option<u64>,
     /// Oldest and newest modified time among the selected items that have one.
     pub(crate) modified: Option<(SystemTime, SystemTime)>,
+    /// Creation time of the last selected item that has one: the item's own when one is selected
+    /// (the status row shows it then).
+    pub(crate) created: Option<SystemTime>,
 }
 
 /// Selected items per type: the Type column's label, the kind for the icon, and the count;
@@ -158,6 +161,7 @@ impl Explorer {
                     None => (time, time),
                 });
             }
+            totals.created = entry.created.or(totals.created);
         }
         totals.size = any_size.then_some(size);
         totals
