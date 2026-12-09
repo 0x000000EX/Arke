@@ -13,7 +13,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   targets or picture dimensions. Items can be grouped, and a click on a group's header collapses it.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
-- Each folder remembers its view and sort.
+- Each folder remembers its view and sort. Dates follow Windows' regional format, and the Size
+  column can show every size in KB, like File Explorer.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
   new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it.

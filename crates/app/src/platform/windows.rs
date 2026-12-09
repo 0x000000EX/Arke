@@ -979,20 +979,27 @@ impl Shell for WinShell {
     }
 
     fn format_time(&self, time: SystemTime) -> String {
-        format_local_time(time).unwrap_or_default()
+        format_local_time(time, false).unwrap_or_default()
+    }
+
+    fn format_time_long(&self, time: SystemTime) -> String {
+        format_local_time(time, true).unwrap_or_default()
     }
 
     fn format_time_short(&self, time: SystemTime) -> String {
         let (Some(then), Some(now)) = (local_time(time), local_time(SystemTime::now())) else {
             return String::new();
         };
-        let clock = format!("{:02}:{:02}", then.wHour, then.wMinute);
+        let clock = regional_time(&then)
+            .unwrap_or_else(|| format!("{:02}:{:02}", then.wHour, then.wMinute));
         let (m, d) = (then.wMonth.to_string(), then.wDay.to_string());
         match day_number(&now) - day_number(&then) {
             0 => t!("time.today", time = clock).into_owned(),
             1 => t!("time.yesterday", time = clock).into_owned(),
             _ if then.wYear == now.wYear => t!("time.this_year", month = m, day = d).into_owned(),
-            _ => t!("time.date", year = then.wYear, month = m, day = d).into_owned(),
+            _ => regional_date(&then, false).unwrap_or_else(|| {
+                t!("time.date", year = then.wYear, month = m, day = d).into_owned()
+            }),
         }
     }
 
@@ -2271,12 +2278,74 @@ fn utc_offset(now: SystemTime) -> Option<i64> {
     Some(minutes * 60)
 }
 
-fn format_local_time(time: SystemTime) -> Option<String> {
+/// Date and time in the user's regional format (#467, #897, #1073): Windows' short date (the long
+/// one when `long`) and its short time pattern, which carries the seconds if the user added them
+/// to it. Falls back to `2023-11-14 22:13` if the system can't format it.
+fn format_local_time(time: SystemTime, long: bool) -> Option<String> {
     let local = local_time(time)?;
-    Some(format!(
+    let date = regional_date(&local, long);
+    let clock = regional_time(&local);
+    Some(match (date, clock) {
+        (Some(date), Some(clock)) => format!("{date} {clock}"),
+        _ => iso_time(&local),
+    })
+}
+
+/// The fixed form used when the regional format can't be read.
+fn iso_time(local: &SYSTEMTIME) -> String {
+    format!(
         "{:04}-{:02}-{:02} {:02}:{:02}",
         local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute
-    ))
+    )
+}
+
+/// `local`'s date as Windows writes it for the user's region: the short date, or the long one.
+fn regional_date(local: &SYSTEMTIME, long: bool) -> Option<String> {
+    use windows::Win32::Globalization::{DATE_LONGDATE, DATE_SHORTDATE, GetDateFormatEx};
+    let mut buf = [0u16; 128];
+    let flags = if long { DATE_LONGDATE } else { DATE_SHORTDATE };
+    // SAFETY: a null locale name is the user's locale; `local` and `buf` outlive the call, and no
+    // format or calendar string is given. Pure formatting from cached locale data.
+    let n = unsafe {
+        GetDateFormatEx(
+            PCWSTR::null(),
+            flags,
+            Some(std::ptr::from_ref(local)),
+            PCWSTR::null(),
+            Some(&mut buf),
+            PCWSTR::null(),
+        )
+    };
+    let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
+    Some(String::from_utf16_lossy(&buf[..n - 1]))
+}
+
+/// `local`'s time of day in the user's short time pattern (with seconds when that pattern has
+/// them, as set in Windows' regional settings).
+fn regional_time(local: &SYSTEMTIME) -> Option<String> {
+    use windows::Win32::Globalization::{
+        GetLocaleInfoEx, GetTimeFormatEx, LOCALE_SSHORTTIME, TIME_FORMAT_FLAGS,
+    };
+    let mut pattern = [0u16; 80];
+    // SAFETY: a null locale name is the user's locale; `pattern` is a valid out buffer.
+    let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SSHORTTIME, Some(&mut pattern)) };
+    // The pattern comes back NUL-terminated, as GetTimeFormatEx wants it.
+    if n <= 1 {
+        return None;
+    }
+    let mut buf = [0u16; 64];
+    // SAFETY: as above; `pattern` is NUL-terminated and `local` and `buf` outlive the call.
+    let n = unsafe {
+        GetTimeFormatEx(
+            PCWSTR::null(),
+            TIME_FORMAT_FLAGS(0),
+            Some(std::ptr::from_ref(local)),
+            PCWSTR(pattern.as_ptr()),
+            Some(&mut buf),
+        )
+    };
+    let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
+    Some(String::from_utf16_lossy(&buf[..n - 1]))
 }
 
 /// Day number of a local date (proleptic Gregorian, since 1970-01-01; only used for differences).
@@ -2664,7 +2733,24 @@ mod tests {
     fn formats_time() {
         let t = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let s = WinShell.format_time(t);
-        assert!(s.starts_with("2023-11-1"), "{s}");
+        // The regional format varies (order, separators, 12 or 24 hours), but it always has the
+        // year and a time of day.
+        assert!(s.contains("2023") || s.contains("23"), "{s}");
+        assert!(s.contains(' '), "{s}");
+        assert!(!WinShell.format_time_long(t).is_empty());
+    }
+
+    #[test]
+    fn iso_time_is_the_fixed_fallback() {
+        let local = SYSTEMTIME {
+            wYear: 2023,
+            wMonth: 11,
+            wDay: 4,
+            wHour: 9,
+            wMinute: 5,
+            ..Default::default()
+        };
+        assert_eq!(iso_time(&local), "2023-11-04 09:05");
     }
 
     #[test]

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use arke_core::Entry;
 use arke_core::filetype::{FileKind, file_kind};
-use arke_core::format::format_size;
+use arke_core::format::format_size_column;
 use arke_core::path::NameError;
 use gpui::{
     AnyElement, App, Entity, MouseButton, ObjectFit, Pixels, RenderImage, SharedString, Window,
@@ -633,12 +633,12 @@ pub(in crate::explorer) fn size_text(
     use super::super::sizes::FolderSize;
     if entry.is_dir_like() {
         match folder {
-            FolderSize::Known { bytes, fresh } => (format_size(bytes), !fresh),
+            FolderSize::Known { bytes, fresh } => (format_size_column(bytes), !fresh),
             FolderSize::Computing => ("…".to_owned(), true),
             FolderSize::Unknown => (String::new(), false),
         }
     } else {
-        (format_size(entry.size), false)
+        (format_size_column(entry.size), false)
     }
 }
 
