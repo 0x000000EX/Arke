@@ -461,6 +461,23 @@ fn content_search_finds_text_inside_documents(cx: &mut TestAppContext) {
     );
 }
 
+/// The search panel shows the keys that choose each scope under its segments (#1033).
+#[gpui::test]
+fn the_search_panel_shows_the_scope_keys(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\"));
+    cx.dispatch_action(FocusFilter);
+    cx.simulate_keystrokes("alt-down");
+    cx.run_until_parked();
+    let group = cx.debug_bounds("scope-group").expect("the scopes are drawn");
+    let keys = cx.debug_bounds("scope-keys").expect("their keys are drawn");
+    assert!(keys.top() >= group.bottom(), "under the segments");
+    assert!(keys.size.width > px(0.), "{keys:?}");
+}
+
 /// Ctrl+K goes straight to whole-computer search from anywhere, the cursor in the search box and
 /// the typed text kept (#44); Ctrl+Shift+F goes back to subfolders.
 #[gpui::test]
