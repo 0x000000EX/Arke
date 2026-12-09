@@ -1132,7 +1132,12 @@ fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
         }
         side_menus::drawn(cx).expect("a menu opens")
     };
-    let open = ["sidebar.open_in_new_tab|menu.ctrl_click", "-"];
+    let open = [
+        "sidebar.open_in_new_tab|menu.ctrl_click",
+        "menu.open_new_window",
+        "menu.open_in_split",
+        "-",
+    ];
     let with = |rows: &[&str]| {
         let all: Vec<&str> = open
             .iter()

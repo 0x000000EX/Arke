@@ -2834,6 +2834,31 @@ fn a_pinned_tab_opens_other_folders_in_a_new_tab(cx: &mut TestAppContext) {
     assert_eq!(tab_count(&ws, cx), 3);
 }
 
+/// A favorite's menu opens its folder in a window of its own or in a split pane (#940, #1024).
+#[gpui::test]
+fn a_favorites_menu_opens_it_in_a_window_or_a_split(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\a", 1);
+    fs.insert_many(r"C:\b", 1);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\a"));
+    favorite_tiles(cx, &[r"C:\b"]);
+
+    let _ = crate::instance::take_new_windows();
+    side_menus::right_click(cx, "tile b");
+    side_menus::pick(cx, &t!("menu.open_new_window"));
+    cx.run_until_parked();
+    assert_eq!(crate::instance::take_new_windows(), [Some(p(r"C:\b"))]);
+    assert_eq!(tab_count(&ws, cx), 1, "no tab opened");
+
+    side_menus::right_click(cx, "tile b");
+    side_menus::pick(cx, &t!("menu.open_in_split"));
+    cx.run_until_parked();
+    assert_eq!(ws.update(cx, |ws, _| ws.pane_views().len()), 2);
+    assert_eq!(tab_count(&ws, cx), 1, "the same tab, split");
+}
+
 #[gpui::test]
 fn opening_a_folder_already_in_a_tab_switches_to_it(cx: &mut TestAppContext) {
     let fs = FakeFs::new();

@@ -24,7 +24,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   its folder.
 - Favorites at the top of the sidebar and on Home, as tiles and a list: add a folder or a tab from
   its menu, or drag it there. Drag them to reorder or out to remove them, and rename them without
-  renaming the folder. Folders pinned to Quick Access in File Explorer show up too.
+  renaming the folder. Folders pinned to Quick Access in File Explorer show up too. Their menus (and
+  the drives' and places') open a folder in a tab, a window or a split pane.
 - A Home page with your favorites, recent files, drives and network locations, each with its own
   right-click menu (drives get eject, Format, Disk Cleanup and Properties).
 - Spring-loaded folders, and a shelf for collecting files from different folders.

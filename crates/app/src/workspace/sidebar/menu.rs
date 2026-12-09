@@ -44,6 +44,8 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
     use SidebarAction as A;
     Some(match action {
         A::OpenInNewTab(_) | A::OpenRecycleInNewTab | A::SwitchToTab(_) => Icon::TabOpen,
+        A::OpenInNewWindow(_) => Icon::External,
+        A::OpenInSplit(_) => Icon::Split,
         A::TogglePin(_) | A::SetRecyclePinned(_) | A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
@@ -143,7 +145,10 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::WindowRestore => "win_restore",
         A::WindowClose => "win_close",
         A::OpenSettings => "settings",
-        A::MapDrive
+        // Like the file list's menu, which gives these two no letter either.
+        A::OpenInNewWindow(_)
+        | A::OpenInSplit(_)
+        | A::MapDrive
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
@@ -188,6 +193,8 @@ const fn menu_group(action: &SidebarAction) -> u8 {
     use SidebarAction as A;
     match action {
         A::OpenInNewTab(_)
+        | A::OpenInNewWindow(_)
+        | A::OpenInSplit(_)
         | A::OpenRecycleInNewTab
         | A::OpenFile(_)
         | A::RevealFile(_)
@@ -335,6 +342,16 @@ impl Workspace {
             t!("sidebar.open_in_new_tab"),
             SidebarAction::OpenInNewTab(place.clone()),
         )];
+        // Windows and split panes show folders. A SFTP or WebDAV location is one too, as for
+        // "Open in new tab".
+        items.push(row(
+            t!("menu.open_new_window"),
+            SidebarAction::OpenInNewWindow(place.clone()),
+        ));
+        items.push(row(
+            t!("menu.open_in_split"),
+            SidebarAction::OpenInSplit(place.clone()),
+        ));
 
         // Favorites. "Add" and "Remove" take the same row, so it stays put either way.
         items.push(row(

@@ -526,14 +526,18 @@ fn network_menus_keep_the_folder_order(cx: &mut TestAppContext) {
     let drawn = row_menu_drawn;
     let rows = |keys: &[&str]| -> Vec<String> {
         keys.iter()
-            .map(|k| match *k {
-                "-" => "-".to_owned(),
-                "open" => format!(
-                    "{} [{}]",
-                    t!("sidebar.open_in_new_tab"),
-                    t!("menu.ctrl_click")
-                ),
-                key => t!(key).into_owned(),
+            .flat_map(|k| match *k {
+                "-" => vec!["-".to_owned()],
+                "open" => vec![
+                    format!(
+                        "{} [{}]",
+                        t!("sidebar.open_in_new_tab"),
+                        t!("menu.ctrl_click")
+                    ),
+                    t!("menu.open_new_window").into_owned(),
+                    t!("menu.open_in_split").into_owned(),
+                ],
+                key => vec![t!(key).into_owned()],
             })
             .collect()
     };
