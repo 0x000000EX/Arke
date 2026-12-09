@@ -732,6 +732,7 @@ impl Shell for WinShell {
         let mask = listed_drives();
         // Removable drives left out for having no disk, logged when that set changes.
         let mut hidden = 0u32;
+        let mut discs = Vec::new();
         for i in 0..26u8 {
             if mask & (1 << i) == 0 {
                 continue;
@@ -782,12 +783,19 @@ impl Shell for WinShell {
                 SpaceRead::Skip => None,
             }
             .or(removable_space);
-            places.push(Place {
+            let place = Place {
                 label: format!("{label} ({letter}:)"),
                 path: PathBuf::from(root),
                 kind: PlaceKind::Drive { remote, space },
-            });
+            };
+            // Optical drives after the others, whatever their letters (#1100).
+            if drive_type == DRIVE_CDROM {
+                discs.push(place);
+            } else {
+                places.push(place);
+            }
         }
+        places.extend(discs);
         log_hidden_drives(hidden);
         places.extend(network_shortcuts());
         places.extend(wsl_distros().into_iter().map(wsl_place));
@@ -2773,6 +2781,22 @@ mod tests {
         assert!(s.contains("2023") || s.contains("23"), "{s}");
         assert!(s.contains(' '), "{s}");
         assert!(!WinShell.format_time_long(t).is_empty());
+    }
+
+    /// Whatever drives this PC has, the optical ones are listed after all the others (#1100).
+    #[test]
+    fn optical_drives_come_after_the_other_drives() {
+        let shell = WinShell;
+        let optical: Vec<bool> = shell
+            .load_places()
+            .iter()
+            .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
+            .map(|p| shell.is_optical(&p.path))
+            .collect();
+        assert!(
+            optical.is_sorted(),
+            "an optical drive is listed before another drive: {optical:?}"
+        );
     }
 
     #[test]
