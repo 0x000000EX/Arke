@@ -145,11 +145,10 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::WindowRestore => "win_restore",
         A::WindowClose => "win_close",
         A::OpenSettings => "settings",
-        // Like the file list's menu, which gives these two no letter either.
-        A::OpenInNewWindow(_)
-        | A::OpenInSplit(_)
-        | A::MoreOptions(_)
-        | A::MapDrive
+        A::OpenInNewWindow(_) => "new_window",
+        A::OpenInSplit(_) => "open_split",
+        A::MoreOptions(_) => "more",
+        A::MapDrive
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)

@@ -1670,6 +1670,17 @@ access.new_window:
   ru: "Е"
   fr: "E"
   ko: "E"
+access.open_split:
+  en: "S"
+  zh-TW: "S"
+  zh-CN: "S"
+  de: "L"
+  es: "P"
+  pt-BR: "D"
+  ja: "S"
+  ru: "Р"
+  fr: "D"
+  ko: "S"
 access.link:
   en: "G"
   zh-TW: "G"
