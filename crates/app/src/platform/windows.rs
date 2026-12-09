@@ -46,7 +46,7 @@ pub(crate) use arke_platform::windows::{
     webdav_transport, windows_front_to_back, windows_version,
 };
 pub(crate) use arke_platform::windows::{
-    app_id, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe, fast_copy,
+    app_id, bitlocker, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe, fast_copy,
     fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
     menu_parts, net, open_together, open_with, openinfolder, optical, packaged, pdf, picker,
     process, program_drop, quick_access, recycle, redirection_guard, registry, shell_drop,
@@ -1625,6 +1625,41 @@ impl Shell for WinShell {
             .spawn()
             .map(drop)
             .map_err(|e| ShellError::Host(e.to_string()))
+    }
+
+    fn is_drive_locked(&self, root: &Path) -> bool {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "is_drive_locked must not run on the UI thread"
+        );
+        bitlocker::is_locked(root)
+    }
+
+    fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
+        use std::time::{Duration, Instant};
+        /// How long Arke waits for the unlock dialog's work to show, and how often it looks.
+        const WAIT: Duration = Duration::from_secs(180);
+        const EVERY: Duration = Duration::from_millis(1500);
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "unlock_drive must not run on the UI thread"
+        );
+        // The verb is run in the menu host, which the drive's own menu code is kept in.
+        match crate::shell_host::run_drive_verb(root, bitlocker::UNLOCK_VERB) {
+            None => return Err(ShellError::HostGone),
+            Some(Err(reason)) => return Err(ShellError::Host(reason)),
+            Some(Ok(())) => {}
+        }
+        // The dialog is Windows' own and stays open after the verb is started: the drive is
+        // looked at until it lists, as it does once unlocked.
+        let deadline = Instant::now() + WAIT;
+        while Instant::now() < deadline {
+            std::thread::sleep(EVERY);
+            if std::fs::read_dir(root).is_ok() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {

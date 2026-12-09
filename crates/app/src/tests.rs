@@ -500,6 +500,11 @@ struct FakeShell {
     native_properties: Mutex<Vec<Vec<PathBuf>>>,
     /// Drives holding a blank disc.
     blank_discs: Mutex<Vec<PathBuf>>,
+    /// BitLocker drives that are locked; asking to unlock one (`unlock_drive`) lists it as asked
+    /// and unlocks it.
+    pub(crate) locked_drives: Mutex<Vec<PathBuf>>,
+    /// The drives `unlock_drive` was asked for.
+    pub(crate) unlocks_asked: Mutex<Vec<PathBuf>>,
     /// Drives handed to File Explorer (`hand_drive_to_explorer`).
     pub(crate) handed_drives: Mutex<Vec<PathBuf>>,
     /// Texts the fake shell knows as places that aren't file-system folders (`is_namespace_path`).
@@ -1627,6 +1632,18 @@ impl Shell for FakeShell {
 
     fn is_optical(&self, root: &Path) -> bool {
         self.blank_discs.lock().iter().any(|d| d == root)
+    }
+
+    fn is_drive_locked(&self, root: &Path) -> bool {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.locked_drives.lock().iter().any(|d| d == root)
+    }
+
+    fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.unlocks_asked.lock().push(root.to_path_buf());
+        self.locked_drives.lock().retain(|d| d != root);
+        Ok(true)
     }
 
     fn disc_media(&self, root: &Path) -> crate::shell::DiscMedia {

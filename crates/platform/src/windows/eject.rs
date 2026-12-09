@@ -420,9 +420,19 @@ fn decide(
 /// drive's context menu extensions, so run it in the menu host, not in Arke. Runs on a thread of
 /// its own that keeps pumping messages afterwards, as `drop_on_folder` does.
 pub fn eject_with_shell_verb(root: std::path::PathBuf) -> Result<(), PlatformError> {
+    run_shell_verb(root, "eject".to_owned())
+}
+
+/// Runs the shell's canonical verb `verb` (`eject`, `unlock-bde`) on drive root `root`, as File
+/// Explorer's context menu does (see [`eject_with_shell_verb`], which it generalizes): the same
+/// host-only rules, and it returns once the verb has been started, not once what it opens is
+/// closed.
+pub fn run_shell_verb(root: std::path::PathBuf, verb: String) -> Result<(), PlatformError> {
+    // The verb goes to the shell as an ANSI string; a NUL in it can't be one.
+    let verb = std::ffi::CString::new(verb).map_err(|_| PlatformError::Unsupported)?;
     let (done, result) = flume::bounded(1);
     std::thread::Builder::new()
-        .name("shell-eject".into())
+        .name("shell-verb".into())
         .spawn(move || {
             // SAFETY: first OLE call on this new thread; it is never uninitialized, since the
             // thread pumps messages until the process exits.
@@ -430,7 +440,7 @@ pub fn eject_with_shell_verb(root: std::path::PathBuf) -> Result<(), PlatformErr
                 let _ = done.send(Err(err.into()));
                 return;
             }
-            let _ = done.send(invoke_eject(&root));
+            let _ = done.send(invoke_verb(&root, &verb));
             pump_forever();
         })?;
     result
@@ -438,7 +448,7 @@ pub fn eject_with_shell_verb(root: std::path::PathBuf) -> Result<(), PlatformErr
         .map_err(|_hung_up| PlatformError::MenuThreadNoReply)?
 }
 
-fn invoke_eject(root: &Path) -> Result<(), PlatformError> {
+fn invoke_verb(root: &Path, verb: &std::ffi::CStr) -> Result<(), PlatformError> {
     let menu: IContextMenu = ui_object_of(root, HWND::default())?;
     // SAFETY: creates an empty popup menu; destroyed below.
     let hmenu = unsafe { CreatePopupMenu() }?;
@@ -450,11 +460,11 @@ fn invoke_eject(root: &Path) -> Result<(), PlatformError> {
         let info = CMINVOKECOMMANDINFO {
             cbSize: size_of::<CMINVOKECOMMANDINFO>() as u32,
             // The canonical verb as an ANSI string (no CMIC_MASK_UNICODE).
-            lpVerb: PCSTR(c"eject".as_ptr().cast()),
+            lpVerb: PCSTR(verb.as_ptr().cast()),
             nShow: SW_SHOWNORMAL.0,
             ..Default::default()
         };
-        // SAFETY: info is fully initialized with its cbSize; the verb string is static.
+        // SAFETY: info is fully initialized with its cbSize; the verb string outlives the call.
         unsafe { menu.InvokeCommand(&raw const info) }
     });
     // Ignored: it fails only for a menu that is already gone.

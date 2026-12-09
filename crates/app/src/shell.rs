@@ -1364,6 +1364,19 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = root;
         Err(ShellError::Unsupported)
     }
+    /// Whether the drive at `root` is a BitLocker drive that is locked: its contents can't be
+    /// listed until it is unlocked (#623). A few shell calls; background thread.
+    fn is_drive_locked(&self, root: &Path) -> bool {
+        let _ = root;
+        false
+    }
+    /// Windows' own unlock dialog for the locked drive at `root` (the shell's `unlock-bde` verb).
+    /// Returns once the drive can be listed (`true`) or Arke gave up waiting for it (`false`: the
+    /// dialog was closed, or is still open). Background thread.
+    fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
+        let _ = root;
+        Err(ShellError::Unsupported)
+    }
     /// Ejects a drive (Safely Remove Hardware). Returns the reason if it is in use. Background thread.
     fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {
         let _ = root;

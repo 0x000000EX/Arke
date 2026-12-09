@@ -345,6 +345,8 @@ pub(crate) enum ErrorAction {
     /// Open this archive with the app Windows has for it: Arke can't read how it is compressed
     /// (#341).
     OpenDefault(PathBuf),
+    /// Windows' dialog that unlocks this BitLocker drive, then open it (#623).
+    Unlock(PathBuf),
 }
 
 #[derive(Clone)]
@@ -362,6 +364,10 @@ pub(crate) enum AppEvent {
     Places(Vec<Place>),
     /// Refreshed disk capacity: (root, (free, total)).
     DiskSpace(Vec<(PathBuf, (u64, u64))>),
+    /// The drive that failed to open is a locked BitLocker drive (#623).
+    DriveLocked(PathBuf),
+    /// The locked drive can be listed now: it is opened, if it is still what failed.
+    DriveUnlocked(PathBuf),
     OpenFailed {
         path: PathBuf,
         error: crate::shell::ShellError,
