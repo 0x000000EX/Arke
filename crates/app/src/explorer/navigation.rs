@@ -549,6 +549,19 @@ impl Explorer {
 
     /// The drive this pane was on is gone: opens `home` with nothing of the old folder left, no
     /// way back to it in the history.
+    /// An operation took `gone` away (deleted, or moved elsewhere): if this pane shows one of them
+    /// or a folder inside one, it lists its folder again, which finds it gone and goes up to the
+    /// nearest folder still there (`Self::ask_if_gone`). Its own watcher can't say: on Windows it
+    /// stops with an error when the folder it watches is deleted.
+    pub(crate) fn relist_if_gone(&mut self, gone: &[PathBuf], cx: &mut Context<Self>) {
+        let inside = self
+            .current_path()
+            .is_some_and(|here| gone.iter().any(|g| arke_core::path::is_within(here, g)));
+        if inside && self.pending.is_none() {
+            self.reload(cx);
+        }
+    }
+
     pub(crate) fn leave_removed_drive(&mut self, home: PathBuf, cx: &mut Context<Self>) {
         self.navigate_unlocked(home, NavKind::New, cx);
         if let Some(pending) = self.pending.as_mut() {

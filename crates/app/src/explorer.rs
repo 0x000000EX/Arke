@@ -390,6 +390,12 @@ pub(crate) enum AppEvent {
     DriveLocked(PathBuf),
     /// The locked drive can be listed now: it is opened, if it is still what failed.
     DriveUnlocked(PathBuf),
+    /// The folder shown (`gone`) no longer exists: `to` is the nearest folder above it that does,
+    /// which the pane goes to if it still shows `gone`.
+    FolderGone {
+        gone: PathBuf,
+        to: PathBuf,
+    },
     OpenFailed {
         path: PathBuf,
         error: crate::shell::ShellError,

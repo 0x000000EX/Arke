@@ -1130,6 +1130,19 @@ impl Workspace {
         self.list_tree_node(path, cx);
     }
 
+    /// An operation took `gone` away: every pane showing one of them, or a folder inside one, in
+    /// any tab, lists its folder again and so goes up to the nearest folder still there.
+    pub(crate) fn relist_gone_folders(&mut self, gone: &[PathBuf], cx: &mut Context<Self>) {
+        let views: Vec<_> = self
+            .tabs
+            .iter()
+            .flat_map(|t| t.panes.iter().map(|p| p.view.clone()))
+            .collect();
+        for view in views {
+            view.update(cx, |v, cx| v.relist_if_gone(gone, cx));
+        }
+    }
+
     /// Folders came or went in the folder a pane shows, or an operation took paths away: the
     /// sidebar's tree follows at once (#914), without listing anything.
     pub(crate) fn tree_folders_changed(
