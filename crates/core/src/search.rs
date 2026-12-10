@@ -1104,6 +1104,24 @@ mod tests {
         assert!(settle(&rx, g).hits.is_empty());
     }
 
+    /// #1254: Explorer wildcards in subfolders; they filter during the walk, like `ext:`.
+    #[test]
+    fn wildcards_search_subfolders() {
+        let fs = FakeFs::new();
+        fs.insert_dir(r"C:\p", vec![dir("src"), file("Cargo.toml")]);
+        fs.insert_dir(r"C:\p\src", vec![file("main.rs"), file("explorer.rs")]);
+        let (sink, rx) = collect();
+        let svc = SearchService::new(fs, sink);
+        let g = svc.start(PathBuf::from(r"C:\p"), false, "*.*", Clock::default());
+        assert_eq!(settle(&rx, g).matched, 4);
+        let g = svc.set_query("ex*.RS", Clock::default());
+        assert_eq!(rels(&settle(&rx, g)), [r"src\explorer.rs"]);
+        let g = svc.set_query("m?in.rs", Clock::default());
+        assert_eq!(rels(&settle(&rx, g)), [r"src\main.rs"]);
+        let g = svc.set_query("s*c", Clock::default());
+        assert_eq!(rels(&settle(&rx, g)), ["src"]);
+    }
+
     /// #1216: what appears below the root after the walk (here and in a subfolder) is found by
     /// the next search started in the box; with nothing changed, or while one search is typed,
     /// the walk is reused.

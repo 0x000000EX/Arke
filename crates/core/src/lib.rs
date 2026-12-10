@@ -145,6 +145,7 @@ pub mod tree;
 pub mod typeahead;
 pub mod verify;
 pub mod watches;
+pub mod wildcard;
 #[cfg(windows)]
 mod wide;
 #[cfg(windows)]
