@@ -43,13 +43,14 @@ use arke_core::filetype::{
     FileKind, MAX_THUMBNAIL_SOURCE, can_audio_thumbnail, can_design_thumbnail,
     can_device_thumbnail, can_handler_thumbnail, can_office_thumbnail, can_oversized_thumbnail,
     can_pdf_thumbnail, can_raw_thumbnail, can_thumbnail, can_video_thumbnail, design_file,
-    maybe_transport_stream, sniffed_kind, wants_system_icon, wants_type_icon,
+    is_svg_extension, maybe_transport_stream, sniffed_kind, wants_system_icon, wants_type_icon,
 };
 use arke_core::loader::Loader;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
 use arke_core::thumbs::{SOURCE_SIZES, THUMBNAIL_SIZE, Thumbnail, decode_thumbnail};
 use gpui::{
-    App, AppContext, Context, Entity, EntityId, Global, RenderImage, Subscription, Task, WindowId,
+    App, AppContext, Context, DevicePixels, Entity, EntityId, Global, RenderImage, Subscription,
+    SvgRenderer, SvgSize, Task, WindowId,
 };
 use parking_lot::Mutex;
 
@@ -867,6 +868,42 @@ pub(crate) fn to_render_image(t: Thumbnail) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
+/// An SVG drawn as vectors to fit within `px`, with the renderer GPUI draws SVG pictures with. Drawn
+/// to the width first (the renderer keeps the aspect ratio), and again to the height when that
+/// came out taller than `px`. `None` when the file isn't a drawable SVG.
+pub(crate) fn render_svg_thumbnail(renderer: &SvgRenderer, bytes: &[u8], px: u32) -> Option<Thumbnail> {
+    let side = i32::try_from(px).ok()?;
+    let svg = renderer.parse_svg(bytes).ok()?;
+    let mut image = renderer
+        .render_parsed(
+            &svg,
+            SvgSize::Size(gpui::size(DevicePixels(side), DevicePixels(side))),
+        )
+        .ok()?;
+    let drawn = image.size(0);
+    if drawn.height.0 > side {
+        let scaled = i64::from(drawn.width.0) * i64::from(side) / i64::from(drawn.height.0);
+        let width = i32::try_from(scaled).ok()?.max(1);
+        image = renderer
+            .render_parsed(
+                &svg,
+                SvgSize::ExactSize(gpui::size(DevicePixels(width), DevicePixels(side))),
+            )
+            .ok()?;
+    }
+    let size = image.size(0);
+    // BGRA with straight alpha (the renderer undoes the premultiplication); the cache wants RGBA.
+    let mut rgba = image.as_bytes(0)?.to_vec();
+    for p in rgba.as_chunks_mut::<4>().0 {
+        p.swap(0, 2);
+    }
+    Some(Thumbnail {
+        width: u32::try_from(size.width.0).ok()?,
+        height: u32::try_from(size.height.0).ok()?,
+        rgba,
+    })
+}
+
 /// Pixels with less alpha than this are ignored when judging an icon (rounding noise).
 const FAINT_ALPHA: u8 = 16;
 /// Brightest channel a "dark" glyph pixel may have.
@@ -966,6 +1003,8 @@ impl MediaStore {
         let thumbs = {
             let fs = Arc::clone(&services.fs);
             let tx = tx.clone();
+            // The renderer GPUI draws SVG pictures with, so a thumbnail looks as the file does.
+            let svg_renderer = cx.svg_renderer();
             Loader::new("thumbnail", 3, move |key: &MediaKey| {
                 #[cfg(test)]
                 THUMBNAIL_LOADS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -987,6 +1026,16 @@ impl MediaStore {
                     // A camera raw file: the preview it carries (#333), the same way.
                     None if raw => {
                         arke_core::thumbs::raw_thumbnail(fs.as_ref(), &key.path, key.px.max(1))
+                    }
+                    // An SVG is drawn as vectors at the size asked for, in this same thread.
+                    None if is_svg_extension(&ext) => {
+                        let bytes = fs.read(&key.path, MAX_THUMBNAIL_SOURCE).ok()?;
+                        let thumb = render_svg_thumbnail(&svg_renderer, &bytes, key.px.max(1));
+                        if thumb.is_none() {
+                            // Not one the renderer can draw: asked of Windows from now on.
+                            remember(&mut ASK_WINDOWS.lock(), key);
+                        }
+                        thumb
                     }
                     None => {
                         let bytes = fs.read(&key.path, MAX_THUMBNAIL_SOURCE).ok()?;
@@ -1834,5 +1883,39 @@ mod folder_picture_tests {
         remember_no_preview(&before);
         assert!(at(1, 96).is_none(), "found to hold none: not read again");
         assert!(at(2, 96).is_some(), "until it changes");
+    }
+}
+
+#[cfg(test)]
+mod svg_thumbnail_tests {
+    use super::render_svg_thumbnail;
+    use gpui::SvgRenderer;
+    use std::sync::Arc;
+
+    fn render(svg: &str, px: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        render_svg_thumbnail(&SvgRenderer::new(Arc::new(())), svg.as_bytes(), px)
+    }
+
+    #[test]
+    fn a_wide_svg_is_drawn_to_the_width() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><rect width="24" height="12" fill="#ff0000"/></svg>"#;
+        let t = render(svg, 96).expect("a thumbnail");
+        assert_eq!((t.width, t.height), (96, 48));
+        assert_eq!(t.rgba.len(), 96 * 48 * 4);
+        // Straight RGBA: opaque red in the middle.
+        let middle = (24 * 96 + 48) * 4;
+        assert_eq!(t.rgba[middle..middle + 4], [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_tall_svg_fits_the_height() {
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="40"><rect width="10" height="40"/></svg>"#;
+        let t = render(svg, 192).expect("a thumbnail");
+        assert_eq!((t.width, t.height), (48, 192));
+    }
+
+    #[test]
+    fn something_that_is_not_an_svg_gives_none() {
+        assert!(render("not an svg", 96).is_none());
     }
 }
