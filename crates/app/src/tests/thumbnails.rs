@@ -862,12 +862,14 @@ fn customized_folders_show_their_own_icon(cx: &mut TestAppContext) {
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(5));
     }
+    // At the window's scale: what a 128 px plain folder icon is extracted at.
+    let icon_px = cx.update(|window, _| crate::media::icon_source_px(128., window.scale_factor()));
     assert!(
         shell
             .resource_icons
             .lock()
             .iter()
-            .all(|(_, _, px)| *px < 192),
+            .all(|(_, _, px)| *px <= icon_px),
         "never asked at the thumbnail size: {:?}",
         shell.resource_icons.lock()
     );
