@@ -216,6 +216,28 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
     assert_eq!(actions(cx)[3], "cut", "kept");
 }
 
+/// The Shelf is a section of its own (#1028): picked up in the editor, it goes where it is let go.
+/// It used to follow the pointer and then stay where it was (#1027).
+#[gpui::test]
+fn the_shelf_goes_where_it_is_let_go(cx: &mut TestAppContext) {
+    let (_ws, _view, cx) = open(cx);
+    edit(cx);
+    assert!(drawn(cx, "layout-piece-shelf"), "the Shelf has its handle");
+    hold(cx, "layout-piece-shelf", "layout-piece-this_pc");
+    assert!(cx.update(|_, cx| cx.has_active_drag()), "it is picked up");
+    let at = bounds(cx, "layout-piece-this_pc").center();
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    settle(cx);
+    click(cx, "layout-done");
+    let order = current(cx).sidebar_order;
+    let place = |key: &str| order.iter().position(|k| k == key);
+    let (shelf, this_pc) = (place("shelf"), place("this_pc"));
+    assert!(
+        shelf.zip(this_pc).is_some_and(|(s, p)| s.abs_diff(p) == 1),
+        "it went next to This PC: {order:?}"
+    );
+}
+
 /// While the editor is open the window under it shows but doesn't act: a click on a file
 /// doesn't select it, and the list's keys don't move in it.
 #[gpui::test]

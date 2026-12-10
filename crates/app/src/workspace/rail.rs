@@ -396,27 +396,11 @@ impl Workspace {
 /// The column of icons, the full sidebar opened over it, and the title row of the full sidebar:
 /// drawn by the sidebar, what they do to the window going through [`Sidebar::on_window`].
 impl Sidebar {
-    /// Vertical tabs: the sidebar top row has the Arke mark, then back, forward and refresh for the
-    /// active pane (like Arc); the rest is window drag area. The mark sits on the sidebar's icon
-    /// column; no name, since the taskbar and Alt+Tab already show it.
-    pub(super) fn render_brand_row(&self, cx: &App) -> Option<gpui::Div> {
-        use crate::explorer::{GoForward, Refresh, ghost_button, ghost_button_signal};
-        let view = self.props.view.clone()?;
-        let (can_back, can_forward, can_refresh) = view.read(cx).nav_state();
-        // With animations off, a refresh that just landed tints the button instead (#612).
-        let refreshed = view.read(cx).refresh_tinted();
-        let nav = move |run: fn(&mut Explorer, &mut Window, &mut Context<Explorer>)| {
-            let view = view.clone();
-            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
-                view.update(cx, |e, cx| run(e, window, cx));
-            }
-        };
-        let props = &self.props;
-        let (back_tip, forward_tip) = props.nav_tips.clone();
-        // The navigation group's buttons put here (#707), in their order, each unless hidden
-        // (while the layout editor is open, the hidden ones too, faded). Whatever is in the
-        // panes' bars leaves the row the mark, the drag area and the sidebar's button.
-        let editing = marks::on();
+    /// The navigation group's buttons put in the sidebar's top row (#707), in their order, each
+    /// with whether it is hidden: the hidden ones only while the layout editor is open (`editing`),
+    /// drawn faded. Whatever is in the panes' bars leaves the row the mark, the drag area and the
+    /// sidebar's button.
+    fn brand_row_items(editing: bool, cx: &App) -> Vec<(crate::layout::Item, bool)> {
         let here: Vec<(crate::layout::Item, bool)> = SettingsStore::try_global(cx).map_or_else(
             || {
                 crate::layout::Region::Nav
@@ -434,7 +418,28 @@ impl Sidebar {
                     .collect()
             },
         );
-        let here = if editing { here } else { Self::fitting(here) };
+        if editing { here } else { Self::fitting(here) }
+    }
+
+    /// Vertical tabs: the sidebar top row has the Arke mark, then back, forward and refresh for the
+    /// active pane (like Arc); the rest is window drag area. The mark sits on the sidebar's icon
+    /// column; no name, since the taskbar and Alt+Tab already show it.
+    pub(super) fn render_brand_row(&self, cx: &App) -> Option<gpui::Div> {
+        use crate::explorer::{GoForward, Refresh, ghost_button, ghost_button_signal};
+        let view = self.props.view.clone()?;
+        let (can_back, can_forward, can_refresh) = view.read(cx).nav_state();
+        // With animations off, a refresh that just landed tints the button instead (#612).
+        let refreshed = view.read(cx).refresh_tinted();
+        let nav = move |run: fn(&mut Explorer, &mut Window, &mut Context<Explorer>)| {
+            let view = view.clone();
+            move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+                view.update(cx, |e, cx| run(e, window, cx));
+            }
+        };
+        let props = &self.props;
+        let (back_tip, forward_tip) = props.nav_tips.clone();
+        let editing = marks::on();
+        let here = Self::brand_row_items(editing, cx);
         // Where the layout editor finds the group's buttons and the row (`layout/marks.rs`).
         let mark = |item| marks::mark(div(), Mark::Item(item));
         let mut buttons: Vec<AnyElement> = Vec::new();
@@ -498,9 +503,17 @@ impl Sidebar {
                 .flex()
                 .items_center()
                 .gap(theme::s_2())
-                // Same left edge as the sidebar items below.
-                .pl(theme::s_12())
-                .child(crate::brand::sidebar_mark())
+                // The mark and the space around it drag the window too, as File Explorer's top
+                // left does: a window pushed mostly off the right edge shows only this part
+                // (#1116). Same left edge as the sidebar items below.
+                .child(
+                    super::drag_area_of("brand-mark", self.workspace.clone())
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .pl(theme::s_12())
+                        .child(crate::brand::sidebar_mark()),
+                )
                 .children(buttons)
                 .child(
                     super::drag_area_of("brand", self.workspace.clone())
