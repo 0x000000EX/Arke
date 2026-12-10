@@ -104,7 +104,7 @@ pub(crate) enum MediaKind {
     /// A PDF's first page, rendered by Windows in process (the same renderer as the preview).
     Pdf,
     /// A folder's custom icon, named by its `desktop.ini` (#274), at `px` (up to the 256 px of
-    /// an `.ico`'s largest frame, which then fills a large tile like a thumbnail).
+    /// an `.ico`'s largest frame), drawn at the icon size like a plain folder (#1249).
     FolderIcon,
     /// The first pictures of a folder, as two small prints on a transparent square that the
     /// icons view draws between the folder icon's back and its front (#324). Made from one read of
@@ -248,9 +248,6 @@ fn asks_windows(path: &Path, entry: &Entry) -> bool {
 /// icon size shouldn't ask the phone again.
 const DEVICE_PX: u32 = 384;
 
-/// Largest side a folder's custom icon is asked at: an `.ico`'s largest frame.
-const FOLDER_ICON_MAX: u32 = 256;
-
 /// The layout of the prints on a folder's icon ([`arke_core::folder_pictures`]), part of the key
 /// its picture is kept under in the thumbnail cache: raised when the layout changes, so a picture
 /// kept on disk by an older version isn't shown. 0 was #324's smaller prints; 1 the bigger ones
@@ -313,7 +310,7 @@ impl MediaKey {
     /// Key for the file at `path` (whose listing entry is `entry`).
     pub(crate) fn at(path: PathBuf, entry: &Entry, thumbnail_px: Option<u32>) -> Option<Self> {
         if entry.is_dir_like() {
-            return Self::folder_icon(path, entry, thumbnail_px);
+            return Self::folder_icon(path, entry);
         }
         // A design file's own thumbnail (#365), until it turns out to have none: then its type's
         // icon, below. Without thumbnails (Details) that icon at once.
@@ -431,16 +428,16 @@ impl MediaKey {
     /// Key for a folder's custom icon: only folders Windows would read a `desktop.ini` for (the
     /// read-only or system attribute, `localized::may_have_name`), so most folders ask nothing; a
     /// folder whose `desktop.ini` names no icon keeps the theme's. With thumbnails (the icons
-    /// view) it is asked at the thumbnail size, so it fills the tile as Explorer's extra large
-    /// icons do; otherwise at the list icon's size ([`Self::with_icon_px`]).
-    fn folder_icon(path: PathBuf, entry: &Entry, thumbnail_px: Option<u32>) -> Option<Self> {
+    /// view) it is still asked at the icon's size ([`Self::with_icon_px`]), not the thumbnail's: it
+    /// is drawn in the same box as the plain folders beside it (#1249).
+    fn folder_icon(path: PathBuf, entry: &Entry) -> Option<Self> {
         (crate::localized::may_have_name(entry.attributes) && !entry.is_cloud_placeholder()).then(
             || Self {
                 path,
                 modified: entry.modified,
                 size: 0,
                 kind: MediaKind::FolderIcon,
-                px: thumbnail_px.map_or(0, |px| px.min(FOLDER_ICON_MAX)),
+                px: 0,
             },
         )
     }
@@ -545,7 +542,7 @@ impl MediaKey {
     /// A system icon key that wants its icon at `px` physical pixels (see [`icon_source_px`]), so
     /// it is drawn 1:1 instead of being shrunk by the GPU. Other kinds are returned as they are.
     pub(crate) fn with_icon_px(mut self, px: u32) -> Self {
-        // A folder icon asked at the thumbnail size keeps it.
+        // A favorite's folder icon already has its size ([`Self::favorite_icon`]).
         if self.kind == MediaKind::SystemIcon
             || (self.kind == MediaKind::FolderIcon && self.px == 0)
         {
