@@ -793,3 +793,89 @@ fn skips_watch_events_outside_or_in_system_folders() {
     ));
     assert!(!is_indexable(&roots, Path::new(r"D:\a.txt")));
 }
+
+/// #1242: a walk that grows past its memory budget stops there and says so; within it, the same
+/// walk is whole.
+#[test]
+fn a_walk_stops_at_its_memory_budget() {
+    let fs = FakeFs::new();
+    let folders: Vec<_> = (0..200).map(|i| dir(&format!("folder {i}"))).collect();
+    fs.insert_dir(r"C:\", folders);
+    for i in 0..200 {
+        let files: Vec<_> = (0..200).map(|j| file(&format!("f{i}-{j}.txt"))).collect();
+        fs.insert_dir(format!(r"C:\folder {i}"), files);
+    }
+    let build = |budget: usize| {
+        let progress = BuildProgress::default();
+        progress.memory_budget.store(budget, Ordering::Relaxed);
+        let index = Index::build(
+            fs.as_ref(),
+            &[PathBuf::from(r"C:\")],
+            2,
+            &AtomicBool::new(false),
+            &progress,
+            &|| {},
+            false,
+        );
+        (index.len(), progress.over_budget.load(Ordering::Relaxed))
+    };
+    let whole = 1 + 200 + 200 * 200;
+    assert_eq!(build(0), (whole, false), "no budget");
+    assert_eq!(build(1 << 30), (whole, false), "within it");
+    let (items, over) = build(64 * 1024);
+    assert!(over, "past it");
+    assert!(items < whole / 4, "stopped early: {items}");
+}
+
+/// #1242: a whole-volume listing past the budget stops reading, and the volume isn't walked
+/// instead.
+#[test]
+fn a_listing_stops_at_its_memory_budget_and_isnt_walked_instead() {
+    const DIR: u32 = 0x10;
+    let mut listing = Vec::new();
+    for i in 0..200u32 {
+        listing.push(listed(LISTED_ROOT, &format!("folder {i}"), DIR, 0));
+    }
+    for i in 0..200u32 {
+        for j in 0..200 {
+            listing.push(listed(i, &format!("f{i}-{j}.txt"), 0x20, 1));
+        }
+    }
+    let journal = crate::journal::FakeJournal::new(1);
+    journal.set_listing(r"C:\", listing);
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\", vec![file("walked.txt")]);
+    let progress = BuildProgress::default();
+    progress.memory_budget.store(64 * 1024, Ordering::Relaxed);
+    let j = Arc::clone(&journal);
+    let index = Index::build_listed(
+        fs.as_ref(),
+        &[PathBuf::from(r"C:\")],
+        2,
+        &AtomicBool::new(false),
+        &progress,
+        &|| {},
+        &BuildRules::default(),
+        &move |root, sink| j.list(root, sink),
+    );
+    assert!(progress.over_budget.load(Ordering::Relaxed));
+    assert_eq!(fs.read_dir_calls(), 0, "not walked instead");
+    assert!(index.len() < 1 + 200 * 201, "{}", index.len());
+}
+
+/// #1242: a rebuild may use half of what is free, and at most eight times the index it replaces
+/// (2 GB at least).
+#[test]
+fn a_rebuild_budget_follows_free_memory_and_the_index_it_replaces() {
+    const GB: usize = 1 << 30;
+    let budget = super::super::budget_from;
+    // A first build: half of what is free.
+    assert_eq!(budget(20 * GB, 0), 10 * GB);
+    // A rebuild: at most 8 times the index it replaces, 2 GB at least.
+    assert_eq!(budget(20 * GB, 400 << 20), 3200 << 20);
+    assert_eq!(budget(20 * GB, 1 << 20), 2 * GB);
+    // Never past half of what is free.
+    assert_eq!(budget(2 * GB, 400 << 20), GB);
+    // Free memory unknown: no limit.
+    assert_eq!(budget(0, 400 << 20), 0);
+}

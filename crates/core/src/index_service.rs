@@ -118,6 +118,10 @@ const REFRESH_CHECK: Duration = Duration::from_mins(10);
 const ROOT_RETRY: Duration = Duration::from_mins(10);
 #[cfg(test)]
 const ROOT_RETRY: Duration = Duration::from_millis(50);
+/// A build stopped at its memory budget (#1242) is tried again after this, with the current index
+/// serving meanwhile: memory may be freer then, and a build that keeps reaching it costs a few
+/// seconds an hour, not the system.
+const OVER_BUDGET_RETRY: Duration = Duration::from_hours(1);
 /// With [`IndexOptions::incremental`], a full walk at least this often: a refresh doesn't see
 /// files changed in place, or attribute changes, in folders it takes over.
 const FULL_WALK_EVERY: Duration = Duration::from_hours(24 * 7);
