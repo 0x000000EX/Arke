@@ -2489,14 +2489,23 @@ fn many_tabs_leave_the_places_alone(cx: &mut TestAppContext) {
     assert!(!tab_shown(cx, 19), "the rest scroll");
 }
 
-/// A short window: the tabs give way down to three, then the places shrink too and scroll.
+/// A short window: the tabs give way first, down to a stack of them with the active one on top
+/// (#318), so the places keep as much of their room as they can.
 #[gpui::test]
-fn a_short_window_keeps_three_tabs_then_shrinks_the_places(cx: &mut TestAppContext) {
+fn a_short_window_stacks_the_tabs_before_the_places_shrink(cx: &mut TestAppContext) {
     let (ws, cx) = sidebar_with_tabs(cx, 20, 520.);
-    assert!(ws.update(cx, |ws, cx| ws.sidebar().read(cx).places_overflow()) > gpui::px(0.));
-    for ix in 0..3 {
-        assert!(tab_shown(cx, ix), "tab {ix} shows");
-    }
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tab-stack").is_some(), "the tabs are stacked");
+    let active = ws.update(cx, |ws, _| ws.active);
+    let card: &'static str = Box::leak(format!("tab-{active}").into_boxed_str());
+    assert!(cx.debug_bounds(card).is_some(), "the active tab is on top");
+    let stack = cx.debug_bounds("tab-stack").unwrap().size.height;
+    let three = (crate::theme::h_row_side() + crate::theme::s_2()) * 3.;
+    assert!(
+        stack < three,
+        "less room than the three tabs once kept: {stack:?} < {three:?}"
+    );
 }
 
 /// Few tabs: nothing scrolls and nothing is cut.

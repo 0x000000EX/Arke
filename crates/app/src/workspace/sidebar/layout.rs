@@ -396,8 +396,9 @@ impl Sidebar {
 
     /// The tabs' heading: its title and the saved workspace's name, New tab, the workspaces and
     /// the button that puts the tabs on top. A section of its own, which Shift+Alt with Up and
-    /// Down and its menu move among the others (R-10).
-    fn tabs_heading(&self) -> AnyElement {
+    /// Down and its menu move among the others (R-10). `count`: how many tabs there are, shown
+    /// after the title while they are stacked.
+    fn tabs_heading(&self, count: Option<usize>) -> AnyElement {
         let layout = &self.props.tabs.layout;
         // The tabs don't collapse: they are what's open (hiding the whole sidebar makes room).
         // New tab is a button in the heading, so the row it took goes to the tabs (#301).
@@ -446,6 +447,17 @@ impl Sidebar {
                                 Icon::TabsSide,
                                 t!("sidebar.tabs"),
                             ))
+                            .children(count.map(|n| {
+                                div()
+                                    .debug_selector(|| "tabs-count".to_owned())
+                                    .ml(theme::s_4())
+                                    .px(theme::s_6())
+                                    .rounded(theme::R_FULL)
+                                    .bg(theme::wash_strong())
+                                    .text_size(theme::fs_12())
+                                    .text_color(theme::text_subtle())
+                                    .child(n.to_string())
+                            }))
                             .children(
                                 super::super::saved::workspace_label_of(
                                     self.props.workspace_name.clone(),
@@ -633,10 +645,15 @@ impl Sidebar {
         if horizontal {
             return sidebar;
         }
+        // Too little room for two tabs: one card for them all (#318), with their count by the
+        // heading.
+        let stacked = self.tabs_stacked(runs.below_drawn);
         let sidebar = sidebar
             .when(runs.above_drawn, |d| d.child(self.render_places_split(cx)))
-            .child(self.tabs_heading());
-        let sidebar = {
+            .child(self.tabs_heading(stacked.then_some(self.props.tabs.rows.len())));
+        let sidebar = if stacked {
+            sidebar.child(self.render_tab_stack(cx))
+        } else {
             let tabs = &self.props.tabs;
             let active = tabs.rows.get(tabs.active).map(|t| t.id);
             self.tabs_glide.target(active.as_ref());
@@ -661,7 +678,7 @@ impl Sidebar {
                         .on_drop(self.on_window(Workspace::drop_tab_at_end)),
                     rows,
                     &self.tabs_scroll,
-                    // Keeps up to three tabs in view however short the window gets.
+                    // Keeps a tab in view however short the window gets.
                     div()
                         .debug_selector(|| "sidebar-tabs-frame".to_owned())
                         .flex_initial()

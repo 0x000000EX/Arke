@@ -634,6 +634,8 @@ impl Workspace {
             )
             .when(edges.overflow && !in_title, |d| {
                 d.child(Self::strip_scroll_button(true, edges.forward, cx))
+                    // Every tab, to pick one without scrolling to it: as in the title bar.
+                    .child(Self::all_tabs_list(tabstrip::TitleFold::KEPT, cx))
             })
             // After the tabs, so it reads their layout of this frame.
             .when(in_title, |d| d.child(self.strip_watch(edges)))

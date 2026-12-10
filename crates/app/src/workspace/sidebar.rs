@@ -415,6 +415,15 @@ pub(crate) struct Sidebar {
     /// active one, once each time it changes or the list changes height).
     pub(super) tabs_bar: crate::scrollbar::ScrollbarDrag,
     pub(super) tabs_revealed: std::cell::Cell<Option<(usize, gpui::Pixels)>>,
+    /// The vertical tabs were drawn as a stack last time (`render_tab_stack`, #318).
+    pub(super) tabs_stacked: std::cell::Cell<bool>,
+    /// The tab the stack shows while the wheel turns its cards; `None` is the active tab.
+    pub(super) tab_peek: std::cell::Cell<Option<usize>>,
+    /// Each turn of the stack's cards (counted, so its animation plays once) and whether the
+    /// new card comes from below (a later tab).
+    pub(super) tab_turn: std::cell::Cell<(u64, bool)>,
+    /// What the wheel has moved over the stack short of a whole card (smooth scrolling).
+    pub(super) tab_wheel: std::cell::Cell<gpui::Pixels>,
     pub(super) rail_places_scroll: gpui::ScrollHandle,
     pub(super) rail_tabs_scroll: gpui::ScrollHandle,
     /// The column of icons' buttons for the sections arranged below the tabs.
@@ -509,6 +518,10 @@ impl Sidebar {
             placed_below: std::cell::Cell::new((false, false)),
             tabs_bar: crate::scrollbar::ScrollbarDrag::default(),
             tabs_revealed: std::cell::Cell::new(None),
+            tabs_stacked: std::cell::Cell::new(false),
+            tab_peek: std::cell::Cell::new(None),
+            tab_turn: std::cell::Cell::new((0, true)),
+            tab_wheel: std::cell::Cell::new(gpui::px(0.)),
             rail_places_scroll: ScrollHandle::new(),
             rail_tabs_scroll: ScrollHandle::new(),
             rail_below_scroll: ScrollHandle::new(),
