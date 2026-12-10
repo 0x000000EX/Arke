@@ -871,7 +871,11 @@ pub(crate) fn to_render_image(t: Thumbnail) -> Option<Arc<RenderImage>> {
 /// An SVG drawn as vectors to fit within `px`, with the renderer GPUI draws SVG pictures with. Drawn
 /// to the width first (the renderer keeps the aspect ratio), and again to the height when that
 /// came out taller than `px`. `None` when the file isn't a drawable SVG.
-pub(crate) fn render_svg_thumbnail(renderer: &SvgRenderer, bytes: &[u8], px: u32) -> Option<Thumbnail> {
+pub(crate) fn render_svg_thumbnail(
+    renderer: &SvgRenderer,
+    bytes: &[u8],
+    px: u32,
+) -> Option<Thumbnail> {
     let side = i32::try_from(px).ok()?;
     let svg = renderer.parse_svg(bytes).ok()?;
     let mut image = renderer

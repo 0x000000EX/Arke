@@ -79,7 +79,8 @@ impl Wildcard {
                 return false;
             }
         }
-        toks.get(t..).is_some_and(|rest| rest.iter().all(|k| *k == Tok::Star))
+        toks.get(t..)
+            .is_some_and(|rest| rest.iter().all(|k| *k == Tok::Star))
     }
 }
 

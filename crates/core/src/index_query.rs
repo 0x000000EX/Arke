@@ -954,7 +954,10 @@ mod tests {
         // Changing the pattern changes the filters (a walk restarts).
         assert!(!Query::parse("a*", tw()).same_filters(&Query::parse("b*", tw())));
         // No chip for a pattern: it stays in the text.
-        assert_eq!(take_conditions("*.* foo", false), (vec![], "*.* foo".into()));
+        assert_eq!(
+            take_conditions("*.* foo", false),
+            (vec![], "*.* foo".into())
+        );
     }
 
     #[test]
