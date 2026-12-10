@@ -431,15 +431,14 @@ impl MediaKey {
     /// view) it is still asked at the icon's size ([`Self::with_icon_px`]), not the thumbnail's: it
     /// is drawn in the same box as the plain folders beside it (#1249).
     fn folder_icon(path: PathBuf, entry: &Entry) -> Option<Self> {
-        (crate::localized::may_have_name(entry.attributes) && !entry.is_cloud_placeholder()).then(
-            || Self {
+        (crate::localized::may_have_name(entry.attributes) && !entry.is_cloud_placeholder())
+            .then_some(Self {
                 path,
                 modified: entry.modified,
                 size: 0,
                 kind: MediaKind::FolderIcon,
                 px: 0,
-            },
-        )
+            })
     }
 
     /// Whether the icons view shows the pictures a folder holds on its icon (#324): a plain
