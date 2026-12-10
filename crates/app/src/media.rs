@@ -891,15 +891,15 @@ pub(crate) fn render_svg_thumbnail(renderer: &SvgRenderer, bytes: &[u8], px: u32
             )
             .ok()?;
     }
-    let size = image.size(0);
+    let out = image.size(0);
     // BGRA with straight alpha (the renderer undoes the premultiplication); the cache wants RGBA.
     let mut rgba = image.as_bytes(0)?.to_vec();
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
     Some(Thumbnail {
-        width: u32::try_from(size.width.0).ok()?,
-        height: u32::try_from(size.height.0).ok()?,
+        width: u32::try_from(out.width.0).ok()?,
+        height: u32::try_from(out.height.0).ok()?,
         rgba,
     })
 }
@@ -1898,7 +1898,7 @@ mod svg_thumbnail_tests {
 
     #[test]
     fn a_wide_svg_is_drawn_to_the_width() {
-        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><rect width="24" height="12" fill="#ff0000"/></svg>"#;
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="12"><rect width="24" height="12" fill="#ff0000"/></svg>"##;
         let t = render(svg, 96).expect("a thumbnail");
         assert_eq!((t.width, t.height), (96, 48));
         assert_eq!(t.rgba.len(), 96 * 48 * 4);
