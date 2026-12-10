@@ -716,7 +716,12 @@ impl Sidebar {
                     super::super::tabmove::AreaPart::ListEnd,
                 ))
                 .when(runs.below_drawn, |d| d.flex_none().h(theme::s_12()))
-                .when(!runs.below_drawn, |d| d.flex_1().min_h(theme::s_32()))
+                // Stacked, a tab dropped on the stack goes to the end already: this space gives
+                // its least height to the places (it only grows once they have all of theirs).
+                .when(!runs.below_drawn, |d| {
+                    d.flex_1()
+                        .min_h(if stacked { px(0.) } else { theme::s_32() })
+                })
                 .on_drop(self.on_window(Workspace::drop_tab_at_end)),
         );
         if !runs.below_drawn {

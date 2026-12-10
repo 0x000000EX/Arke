@@ -2496,7 +2496,10 @@ fn a_short_window_stacks_the_tabs_before_the_places_shrink(cx: &mut TestAppConte
     let (ws, cx) = sidebar_with_tabs(cx, 20, 520.);
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    assert!(cx.debug_bounds("tab-stack").is_some(), "the tabs are stacked");
+    assert!(
+        cx.debug_bounds("tab-stack").is_some(),
+        "the tabs are stacked"
+    );
     let active = ws.update(cx, |ws, _| ws.active);
     let card: &'static str = Box::leak(format!("tab-{active}").into_boxed_str());
     assert!(cx.debug_bounds(card).is_some(), "the active tab is on top");
