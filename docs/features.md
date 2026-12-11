@@ -152,8 +152,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Optionally (experimental) open folders in Arke instead of File Explorer (folders opened from other
   apps included), also "Show in folder" from browsers and "Open file location" from other apps. File
   Explorer you start yourself (Win+E, the taskbar, Start) stays File Explorer unless you also turn on
-  "Win+E and the File Explorer icon open Arke too". See
-  [what it changes](system-changes.md#open-folders-in-arke).
+  "Win+E and the File Explorer icon open Arke too". On a PC where Windows opens File Explorer
+  directly from its taskbar icon, Settings says so under the option: pin Arke to the taskbar
+  instead (#1281). See [what it changes](system-changes.md#open-folders-in-arke).
 - Launchers and scripts (Listary, ALTRun, AutoHotkey, PowerShell) can read Arke's windows, tabs and
   selection, search the whole computer and open folders through one JSON interface
   ([integration](integration.md)).
