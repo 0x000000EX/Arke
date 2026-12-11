@@ -263,7 +263,7 @@ scaled!(rail_w, 52.);
 /// of the column's edge expands it again (#772): halfway between the column ([`rail_w`], 52) and
 /// the narrowest sidebar, so neither is reached by a small slip, as Files' sidebar snaps to its
 /// compact pane.
-pub const SIDEBAR_COLLAPSE_BELOW: f32 = (52. + SIDEBAR_MIN) / 2.;
+pub const SIDEBAR_COLLAPSE_BELOW: f32 = f32::midpoint(52., SIDEBAR_MIN);
 
 // --- Gaps around the paper (#429) ---
 

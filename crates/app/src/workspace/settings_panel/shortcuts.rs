@@ -373,7 +373,9 @@ fn command_row(
         });
 
     let conflict = mine.and_then(|r| r.conflict.clone());
+    // Swap and Cancel go away with the choice: the keyboard goes back to the row.
     let choices = conflict.map(|(chord, _)| {
+        let (to_row, to_row_too) = (focus.this.clone(), focus.this.clone());
         div()
             .flex()
             .flex_none()
@@ -382,7 +384,8 @@ fn command_row(
                 ("shortcut-swap", ix),
                 format!("shortcut-swap-{id}"),
                 t!("shortcuts.swap"),
-                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    window.focus(&to_row, cx);
                     this.stop_recording(cx);
                     SettingsPanel::assign_shortcut(id, chord.clone(), true, cx);
                 }),
@@ -391,13 +394,17 @@ fn command_row(
                 ("shortcut-cancel", ix),
                 format!("shortcut-cancel-{id}"),
                 t!("shortcuts.cancel"),
-                cx.listener(|this, _: &ClickEvent, _, cx| this.stop_recording(cx)),
+                cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    window.focus(&to_row_too, cx);
+                    this.stop_recording(cx);
+                }),
             ))
     });
     // The same "↺" as the other settings' rows: seen while the pointer or the keyboard is on the
     // row, and the row's bar says its keys were changed.
     let group = SharedString::from(format!("shortcut-row-{id}"));
     let reset = (changed && mine.is_none()).then(|| {
+        let row_focus = focus.this.clone();
         let label = t!("settings.reset_row", name = command.label()).into_owned();
         crate::components::IconButton::new(("shortcut-reset", ix), Icon::Restore, label.clone())
             .size(crate::components::IconButtonSize::Medium)
@@ -405,7 +412,7 @@ fn command_row(
             .key_stop()
             .selector(format!("shortcut-reset-{id}"))
             .tooltip(crate::workspace::tooltip(label))
-            .on_click(move |event: &ClickEvent, window, cx| {
+            .on_click(move |_: &ClickEvent, window, cx| {
                 SettingsStore::global(cx).update(cx, |store, cx| {
                     store.update(
                         |s| {
@@ -414,10 +421,9 @@ fn command_row(
                         cx,
                     );
                 });
-                // The "↺" goes with the change: the keyboard stays on the row, on its keys.
-                if event.is_keyboard() {
-                    crate::keynav::next(window, cx);
-                }
+                // The "↺" goes with the change: the keyboard stays on the row, whether it was
+                // pressed with the pointer or the keys.
+                window.focus(&row_focus, cx);
             })
             .into_div()
             .opacity(0.)
@@ -428,6 +434,7 @@ fn command_row(
     // The "×" takes the keys away, now that Backspace is a key to record (#881 #891): shown the
     // same way, with the pointer or the keyboard on the row.
     let clear = (!keys.is_empty() && mine.is_none()).then(|| {
+        let row_focus = focus.this.clone();
         let label = t!("shortcuts.clear", name = command.label()).into_owned();
         crate::components::IconButton::new(("shortcut-clear", ix), Icon::Close, label.clone())
             .size(crate::components::IconButtonSize::Small)
@@ -435,13 +442,12 @@ fn command_row(
             .key_stop()
             .selector(format!("shortcut-clear-{id}"))
             .tooltip(crate::workspace::tooltip(label))
-            .on_click(move |event: &ClickEvent, window, cx| {
+            .on_click(move |_: &ClickEvent, window, cx| {
                 SettingsStore::global(cx).update(cx, |store, cx| {
                     store.update(|s| commands::clear(&mut s.shortcuts, id), cx);
                 });
-                if event.is_keyboard() {
-                    crate::keynav::next(window, cx);
-                }
+                // The "×" goes with the keys: the keyboard stays on the row.
+                window.focus(&row_focus, cx);
             })
             .into_div()
             .opacity(0.)

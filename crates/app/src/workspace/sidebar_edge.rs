@@ -105,6 +105,15 @@ impl Workspace {
                 theme::set_sidebar_base(self.dividers.sidebar_from);
             }
             self.collapse_sidebar(collapse, false, window, cx);
+            if !collapse {
+                // The setting just changed applies the saved width again: give it the pointer's,
+                // which the drag's end saves anyway.
+                theme::set_sidebar_base(base);
+                let width = theme::sidebar_base();
+                SettingsStore::global(cx).update(cx, |s, cx| {
+                    s.update(|st| st.sidebar_width = width, cx);
+                });
+            }
         }
         if !collapse && theme::set_sidebar_base(base) {
             cx.notify();

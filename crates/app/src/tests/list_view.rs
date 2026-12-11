@@ -34,6 +34,11 @@ fn open_list(
     cx.run_until_parked();
     view.update(cx, |v, cx| v.pick_view_mode(ViewMode::List, cx));
     cx.run_until_parked();
+    // The first frame lays the columns out for the size the list had; it asks for another once
+    // it sees the size it is drawn at. A real window draws that frame at once; here it is drawn
+    // before the test looks, so the rows drawn and the keys' geometry agree.
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
     assert_eq!(view.update(cx, |v, _| v.view_mode), ViewMode::List);
     (view, cx)
 }
@@ -102,7 +107,8 @@ fn only_the_columns_in_view_are_drawn(cx: &mut TestAppContext) {
     assert!(row(cx, 0).is_some());
     assert!(row(cx, rows * 40).is_none(), "far columns aren't drawn");
     assert!(row(cx, 19_999).is_none());
-    cx.simulate_click(drawn(cx, "name:f00000.txt").center(), Modifiers::none());
+    let first = drawn(cx, "name:f00000.txt").center();
+    cx.simulate_click(first, Modifiers::none());
     cx.simulate_keystrokes("end");
     cx.run_until_parked();
     assert_eq!(cursor(&view, cx), Some(19_999));
@@ -160,7 +166,8 @@ fn the_arrows_move_down_the_columns_and_across_them(cx: &mut TestAppContext) {
     let (view, cx) = open_list(cx, numbered(300));
     let rows = rows_per_column(cx);
     screen::connect(cx);
-    cx.simulate_click(drawn(cx, "name:f00000.txt").center(), Modifiers::none());
+    let first = drawn(cx, "name:f00000.txt").center();
+    cx.simulate_click(first, Modifiers::none());
     assert_eq!(cursor(&view, cx), Some(0));
     cx.simulate_keystrokes("down");
     assert_eq!(cursor(&view, cx), Some(1));
@@ -173,8 +180,7 @@ fn the_arrows_move_down_the_columns_and_across_them(cx: &mut TestAppContext) {
     assert_eq!(view.update(cx, |v, _| selected_names(v)).len(), 1);
     let heard = screen::Screen::read(cx)
         .focused()
-        .map(|n| n.label().to_owned())
-        .unwrap_or_default();
+        .map_or_else(String::new, |n| n.label().to_owned());
     assert!(
         heard.starts_with(&format!("f{:05}", 1 + rows)),
         "the screen reader is on it: {heard:?}"
@@ -300,7 +306,8 @@ fn a_long_name_doesnt_widen_the_columns_without_end(cx: &mut TestAppContext) {
 #[gpui::test]
 fn f2_renames_in_the_column(cx: &mut TestAppContext) {
     let (view, cx) = open_list(cx, numbered(40));
-    cx.simulate_click(drawn(cx, "name:f00000.txt").center(), Modifiers::none());
+    let first = drawn(cx, "name:f00000.txt").center();
+    cx.simulate_click(first, Modifiers::none());
     cx.simulate_keystrokes("f2");
     cx.run_until_parked();
     assert_eq!(
@@ -340,7 +347,7 @@ fn the_list_view_is_remembered_and_can_be_the_default(cx: &mut TestAppContext) {
     assert_eq!(remembered, Some(ViewMode::List));
 
     view.update(cx, |v, cx| {
-        v.navigate(PathBuf::from(r"C:\b"), NavKind::New, cx)
+        v.navigate(PathBuf::from(r"C:\b"), NavKind::New, cx);
     });
     wait_until(cx, &view, "load b", loaded(r"C:\b"));
     assert_eq!(mode(cx), ViewMode::Details, "B has no view of its own");
@@ -349,7 +356,7 @@ fn the_list_view_is_remembered_and_can_be_the_default(cx: &mut TestAppContext) {
     assert_eq!(mode(cx), ViewMode::List);
 
     view.update(cx, |v, cx| {
-        v.navigate(PathBuf::from(r"C:\b"), NavKind::New, cx)
+        v.navigate(PathBuf::from(r"C:\b"), NavKind::New, cx);
     });
     wait_until(cx, &view, "load b", loaded(r"C:\b"));
     cx.update(|_, cx| {

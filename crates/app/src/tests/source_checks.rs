@@ -1133,6 +1133,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "workspace/settings_panel/search.rs REVEAL",
         "set by the Settings page's own handlers, which notify it",
     ),
+    (
+        "workspace/grain.rs TILE_CACHE",
+        "the frame's grain tile for the frame color drawn; the color comes from the theme, which \
+         redraws the window, and the tile is only made again for it",
+    ),
     ("workspace/tabdrag.rs NEXT", "id counter; never drawn"),
     (
         "workspace/tabghost.rs SHOWN",

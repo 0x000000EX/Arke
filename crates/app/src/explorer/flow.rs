@@ -163,7 +163,13 @@ impl Flow {
         len: usize,
     ) -> Pixels {
         let start = self.column_left(self.column_of(ix));
-        let end = start + self.pitch;
+        // The last column brings the blank after it along, as File Explorer's End goes to the
+        // very end: there is room to right-click or drop past the last item.
+        let end = if self.column_of(ix) + 1 >= self.columns(len) {
+            start + self.pitch + self.tail
+        } else {
+            start + self.pitch
+        };
         let width = self.view.width;
         // The column first, with the blank before the first column kept; or last.
         let (first, last) = (start - self.left, end - width);

@@ -244,6 +244,22 @@ fn a_new_folder_shows_without_a_change_notice(cx: &mut TestAppContext) {
     wait_watcher(&fs, dir_path);
     cx.simulate_keystrokes("ctrl-shift-n");
     cx.run_until_parked();
+    // The folder is made on a thread of its own: only once it is does the time the list waits
+    // for a change notice run out, or a busy machine has the clock pass before there is anything
+    // to list.
+    let started = std::time::Instant::now();
+    while !shell
+        .ops()
+        .iter()
+        .any(|op| matches!(op, FileOp::NewFolder { .. }))
+    {
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "the folder is made"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        cx.run_until_parked();
+    }
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(600));
     let name = t!("ops.new_folder_name").into_owned();
