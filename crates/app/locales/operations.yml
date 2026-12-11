@@ -1824,17 +1824,6 @@ error.drive_locked:
   ru: "Этот диск заблокирован BitLocker. Разблокируйте его, чтобы увидеть содержимое."
   fr: "Ce lecteur est verrouillé par BitLocker. Déverrouillez-le pour voir son contenu."
   ko: "이 드라이브는 BitLocker로 잠겨 있습니다. 잠금을 해제하면 내용을 볼 수 있습니다."
-error.drive_locked_named:
-  en: "%{name} is locked by BitLocker. Unlock it to see what is on it."
-  zh-TW: "%{name} 已被 BitLocker 鎖定。解除鎖定後才能看到裡面的內容。"
-  zh-CN: "%{name} 已被 BitLocker 锁定。解除锁定后才能查看其中的内容。"
-  de: "%{name} ist durch BitLocker gesperrt. Entsperren Sie es, um den Inhalt zu sehen."
-  es: "%{name} está bloqueada por BitLocker. Desbloquéala para ver su contenido."
-  pt-BR: "%{name} está bloqueada pelo BitLocker. Desbloqueie-a para ver o conteúdo."
-  ja: "%{name} は BitLocker でロックされています。ロックを解除すると中身を表示できます。"
-  ru: "%{name} заблокирован BitLocker. Разблокируйте его, чтобы увидеть содержимое."
-  fr: "%{name} est verrouillé par BitLocker. Déverrouillez-le pour voir son contenu."
-  ko: "%{name}은(는) BitLocker로 잠겨 있습니다. 잠금을 해제하면 내용을 볼 수 있습니다."
 error.auto_retry:
   en: " · Opens automatically when the server is back"
   zh-TW: " · 伺服器恢復連線後會自動開啟"

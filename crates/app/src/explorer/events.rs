@@ -78,6 +78,7 @@ impl Explorer {
                 }
             }
             AppEvent::DriveLocked(path) => self.drive_is_locked(&path, cx),
+            AppEvent::DriveNotLocked => self.restore_after_failed_drive(cx),
             AppEvent::FolderGone { gone, to } => self.leave_gone_folder(&gone, to, cx),
             AppEvent::DriveUnlocked(path) => {
                 // Only while this is still what failed: not after another folder was opened.
@@ -526,17 +527,25 @@ impl Explorer {
         } else if offline && let Some(error) = self.error.as_mut() {
             error.push_str(&t!("error.auto_retry"));
         }
+        // A drive that wouldn't list may be a locked BitLocker drive, which gets its own page
+        // (with Unlock) instead of the folder it was opened from: that is only known once asked,
+        // so the previous folder is relisted after the answer.
+        let drive_failed = kind == FailKind::Other && arke_core::path::parent(&path).is_none();
+        let ask_first = restore && drive_failed && self.model.is_some();
         // Navigation failed: relist the previous folder to restore watching (the old
         // watcher stopped when
         // the generation changed).
-        if restore && let Some(back) = self.current_path().map(Path::to_path_buf) {
+        if restore
+            && !ask_first
+            && let Some(back) = self.current_path().map(Path::to_path_buf)
+        {
             self.navigate(back, NavKind::Refresh, cx);
         }
         // Server unreachable: reopen automatically when it comes back (e.g. VPN connects).
         if offline {
             self.schedule_auto_retry(path, cx);
-        } else if kind == FailKind::Other && arke_core::path::parent(&path).is_none() {
-            self.ask_if_locked(path);
+        } else if drive_failed {
+            self.ask_if_locked(path, ask_first);
         } else if kind == FailKind::Other && !restore && self.current_path() == Some(path.as_path())
         {
             // Listing the folder shown again failed: it may have been deleted.
@@ -593,29 +602,79 @@ impl Explorer {
     }
 
     /// A drive that failed to open may be a BitLocker drive that is locked (#623): asked in the
-    /// background, and answered with [`AppEvent::DriveLocked`].
-    fn ask_if_locked(&self, root: PathBuf) {
+    /// background, and answered with [`AppEvent::DriveLocked`]. With `restore` the answer "not
+    /// locked" is sent too ([`AppEvent::DriveNotLocked`]): the folder the pane was on waits for it.
+    fn ask_if_locked(&self, root: PathBuf, restore: bool) {
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         spawn_thread("drive-locked", move || {
             if shell.is_drive_locked(&root) {
                 let _ = tx.send(AppEvent::DriveLocked(root));
+            } else if restore {
+                let _ = tx.send(AppEvent::DriveNotLocked);
             }
         });
     }
 
-    /// `path` is a locked BitLocker drive: the page (or the message) that says it couldn't be
-    /// opened has Unlock, which shows Windows' own dialog.
+    /// The drive that failed to open isn't locked: the folder the pane was on is listed again, to
+    /// watch it as before ([`Self::list_failed`] left that for this answer).
+    fn restore_after_failed_drive(&mut self, cx: &mut Context<Self>) {
+        // Not when something else was opened meanwhile.
+        if self.pending.is_some() {
+            return;
+        }
+        if let Some(back) = self.current_path().map(Path::to_path_buf) {
+            self.navigate(back, NavKind::Refresh, cx);
+        }
+    }
+
+    /// `path` is a locked BitLocker drive: the page that says it couldn't be opened has Unlock,
+    /// which shows Windows' own dialog. A drive opened from another folder (or from a page such as
+    /// This PC) lands on that page too, as File Explorer lands on its unlock prompt, instead of
+    /// staying where it was.
     fn drive_is_locked(&mut self, path: &Path, cx: &mut Context<Self>) {
-        let name = short_path(path);
         if let Some(failed) = self.failed.as_mut().filter(|f| f.path == path) {
             failed.reason = t!("error.drive_locked").into_owned();
-        } else if self.error.as_ref().is_some_and(|e| e.contains(&name)) {
-            self.error = Some(t!("error.drive_locked_named", name = name).into_owned());
+        } else if self.pending.is_none()
+            && self.model.is_some()
+            && self
+                .error
+                .as_ref()
+                .is_some_and(|e| e.contains(&short_path(path)))
+        {
+            self.land_on_locked_drive(path, cx);
+            return;
         } else {
             return;
         }
         self.error_action = Some(ErrorAction::Unlock(path.to_path_buf()));
+        cx.notify();
+    }
+
+    /// Leaves the folder shown for the page of the locked drive `path`: the history takes the step
+    /// as for any folder opened, and the list is dropped as when a drive is gone.
+    fn land_on_locked_drive(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let from = self.here();
+        let to = Location::Folder(path.to_path_buf());
+        let stepped = from.as_ref().is_some_and(|from| *from != to);
+        self.history.commit(NavKind::New, from, &to);
+        self.page = None;
+        self.model = None;
+        self.selection = Selection::default();
+        self.cursor = None;
+        self.tree_clear();
+        self.filter.result = None;
+        self.error = None;
+        self.failed = Some(FailedNav {
+            path: path.to_path_buf(),
+            reason: t!("error.drive_locked").into_owned(),
+        });
+        self.error_action = Some(ErrorAction::Unlock(path.to_path_buf()));
+        cx.emit(ExplorerEvent::Navigated {
+            path: path.to_path_buf(),
+            stepped,
+            kind: NavKind::New,
+        });
         cx.notify();
     }
 

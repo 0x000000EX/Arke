@@ -394,6 +394,8 @@ pub(crate) enum AppEvent {
     DiskSpace(Vec<(PathBuf, (u64, u64))>),
     /// The drive that failed to open is a locked BitLocker drive (#623).
     DriveLocked(PathBuf),
+    /// The drive that failed to open is not locked: the folder the pane stayed on is listed again.
+    DriveNotLocked,
     /// The locked drive can be listed now: it is opened, if it is still what failed.
     DriveUnlocked(PathBuf),
     /// The folder shown (`gone`) no longer exists: `to` is the nearest folder above it that does,

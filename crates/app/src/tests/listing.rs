@@ -707,6 +707,52 @@ fn a_locked_drive_page_has_unlock(cx: &mut TestAppContext) {
     });
 }
 
+/// A locked drive opened from another folder lands on the drive's own page with Unlock, instead
+/// of staying on the folder it was opened from; the step is in the history (#623).
+#[gpui::test]
+fn a_locked_drive_opened_from_a_folder_lands_on_its_page(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\home", 1);
+    let shell = Arc::new(FakeShell::default());
+    shell.locked_drives.lock().push(PathBuf::from(r"E:\"));
+    let (view, cx) = setup(cx, Arc::clone(&fs), shell, r"C:\home");
+    wait_until(cx, &view, "load", loaded(r"C:\home"));
+    view.update(cx, |v, cx| v.navigate(PathBuf::from(r"E:\"), NavKind::New, cx));
+    wait_until(cx, &view, "unlock offered", |v| {
+        v.failed.is_some()
+            && matches!(
+                v.error_action,
+                Some(crate::explorer::ErrorAction::Unlock(_))
+            )
+    });
+    view.update(cx, |v, _| {
+        assert!(v.current_path().is_none(), "the old folder is not shown");
+        assert_eq!(v.display_path(), Some(Path::new(r"E:\")));
+        assert!(v.error.is_none(), "the page says it, not a toast");
+        assert!(v.can_go(true), "the step is in the history");
+    });
+    // Back returns to the folder it was opened from.
+    view.update(cx, |v, cx| assert!(v.go_to_history(true, 1, cx)));
+    wait_until(cx, &view, "back", loaded(r"C:\home"));
+}
+
+/// A drive that fails to open and is not locked leaves the pane on its folder with a message, and
+/// the folder is listed again as before.
+#[gpui::test]
+fn a_drive_that_is_not_locked_keeps_the_folder_shown(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\home", 1);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\home");
+    wait_until(cx, &view, "load", loaded(r"C:\home"));
+    view.update(cx, |v, cx| v.navigate(PathBuf::from(r"E:\"), NavKind::New, cx));
+    wait_until(cx, &view, "message", |v| v.error.is_some());
+    wait_until(cx, &view, "folder listed again", loaded(r"C:\home"));
+    view.update(cx, |v, _| {
+        assert!(v.failed.is_none());
+        assert_eq!(v.current_path(), Some(Path::new(r"C:\home")));
+    });
+}
+
 /// Double-clicking empty space goes up a level when the setting is on.
 #[gpui::test]
 fn double_click_on_empty_space_goes_up_when_enabled(cx: &mut TestAppContext) {
