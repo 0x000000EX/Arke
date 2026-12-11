@@ -1,63 +1,52 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>
-    <!-- Shapes, reused for fills, clips and highlights. The folder fills the canvas's width and
-         most of its height, so the icon is as tall as other apps' on the taskbar. -->
-    <path id="backShape"
-      d="M8 46 Q8 28 26 28 H84 Q93 28 98 35 L106 46 H200 Q218 46 218 64 V140 H8 Z"/>
-    <path id="frontShape"
-      d="M8 74 Q8 56 26 56 H200 Q218 56 218 74 V220 Q218 238 200 238 H26 Q8 238 8 220 Z"/>
-    <!-- Only the wing's tip: it rises from the folder's right side, with one notch -->
+    <!-- Shapes, reused for fills, clips and highlights -->
+    <path id="folderShape"
+      d="M30 51 H82 Q88 51 92 56 L100 67 H172 Q186 67 186 81 V184 Q186 198 172 198 H30 Q16 198 16 184 V65 Q16 51 30 51 Z"/>
+    <!-- Wing kept within the folder's width so the folder can fill most of the canvas -->
     <path id="wingShape"
-      d="M112 238
-         C138 170 170 120 204 96
-         C222 82 234 56 234 8
-         C246 42 245 70 228 94
-         Q240 89 251 91
-         C249 121 237 137 218 146
-         V220 Q218 238 200 238 Z"/>
-    <clipPath id="frontClip"><use href="#frontShape"/></clipPath>
+      d="M74 198
+         C106 127.4 143.3 86.1 181.3 69.5
+         C193.6 60.2 200.6 46.8 200.1 24
+         C203.7 50.9 198.2 71.6 183.3 84
+         Q194 77.8 207.7 79.9
+         C208.1 102.6 199.4 112.9 186 117.1
+         Q196.5 115 208 117.1
+         C203.6 133.6 195.9 141.9 186 146
+         V184 Q186 198 172 198 Z"/>
+    <clipPath id="folderClip"><use href="#folderShape"/></clipPath>
     <clipPath id="wingClip"><use href="#wingShape"/></clipPath>
 
-    <!-- Back and tab: the same terracotta as the front, a step darker -->
-    <linearGradient id="back" x1="0" y1="0" x2="0.3" y2="1">
-      <stop offset="0" stop-color="#C4553A"/>
-      <stop offset="1" stop-color="#9E3D26"/>
+    <!-- Folder: deeper terracotta, lit from the top left -->
+    <linearGradient id="folder" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#CE5C3C"/>
+      <stop offset="1" stop-color="#983822"/>
     </linearGradient>
-    <!-- Front: lit from the top left -->
-    <linearGradient id="front" x1="0" y1="0" x2="0.35" y2="1">
-      <stop offset="0" stop-color="#D8653F"/>
-      <stop offset="1" stop-color="#A9412A"/>
-    </linearGradient>
-    <!-- Soft inner bevel along the front's top edge, which also sets it off from the tab -->
-    <linearGradient id="frontBevel" gradientUnits="userSpaceOnUse" x1="0" y1="56" x2="0" y2="90">
-      <stop offset="0" stop-color="#FFD9C4" stop-opacity="0.8"/>
+    <!-- Soft inner bevel along the folder's top edge -->
+    <linearGradient id="folderBevel" gradientUnits="userSpaceOnUse" x1="0" y1="51" x2="0" y2="89">
+      <stop offset="0" stop-color="#FFD9C4" stop-opacity="0.75"/>
       <stop offset="0.35" stop-color="#FFD9C4" stop-opacity="0.18"/>
       <stop offset="1" stop-color="#FFD9C4" stop-opacity="0"/>
     </linearGradient>
-    <!-- Highlight along the tab's top edge -->
-    <linearGradient id="tabBevel" gradientUnits="userSpaceOnUse" x1="0" y1="28" x2="0" y2="44">
-      <stop offset="0" stop-color="#FFD9C4" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#FFD9C4" stop-opacity="0"/>
-    </linearGradient>
     <!-- Slight darkening toward the folder's bottom edge -->
-    <linearGradient id="frontBase" gradientUnits="userSpaceOnUse" x1="0" y1="206" x2="0" y2="238">
+    <linearGradient id="folderBase" gradientUnits="userSpaceOnUse" x1="0" y1="170" x2="0" y2="198">
       <stop offset="0" stop-color="#3A1206" stop-opacity="0"/>
       <stop offset="1" stop-color="#3A1206" stop-opacity="0.16"/>
     </linearGradient>
 
-    <!-- Wing: the small icon's peach, a little deeper at the root -->
-    <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="130" y1="238" x2="234" y2="8">
-      <stop offset="0" stop-color="#EE8A5C"/>
-      <stop offset="0.5" stop-color="#F59E6E"/>
-      <stop offset="1" stop-color="#FBB587"/>
+    <!-- Wing: darker at the root inside the folder, brightest at the tips -->
+    <linearGradient id="wing" gradientUnits="userSpaceOnUse" x1="80" y1="198" x2="200.1" y2="24">
+      <stop offset="0" stop-color="#D3613C"/>
+      <stop offset="0.5" stop-color="#EC7E51"/>
+      <stop offset="1" stop-color="#F9A979"/>
     </linearGradient>
     <!-- Curvature: the wing turns slightly darker away from its leading edge -->
-    <linearGradient id="wingTurn" gradientUnits="userSpaceOnUse" x1="200" y1="100" x2="240" y2="146">
+    <linearGradient id="wingTurn" gradientUnits="userSpaceOnUse" x1="160.4" y1="81.9" x2="197" y2="138.2">
       <stop offset="0" stop-color="#3A1206" stop-opacity="0"/>
-      <stop offset="1" stop-color="#3A1206" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#3A1206" stop-opacity="0.13"/>
     </linearGradient>
     <!-- Highlight on the leading edge, strongest toward the tip -->
-    <linearGradient id="wingEdge" gradientUnits="userSpaceOnUse" x1="124" y1="210" x2="234" y2="8">
+    <linearGradient id="wingEdge" gradientUnits="userSpaceOnUse" x1="96" y1="159" x2="200.1" y2="24">
       <stop offset="0" stop-color="#FFF1E8" stop-opacity="0"/>
       <stop offset="0.6" stop-color="#FFF1E8" stop-opacity="0.45"/>
       <stop offset="1" stop-color="#FFF1E8" stop-opacity="0.8"/>
@@ -75,14 +64,12 @@
     </filter>
   </defs>
 
-  <g filter="url(#ground)">
-    <!-- Folder: back with its tab, then the front -->
-    <use href="#backShape" fill="url(#back)"/>
-    <use href="#backShape" fill="url(#tabBevel)"/>
-    <use href="#frontShape" fill="url(#front)"/>
-    <g clip-path="url(#frontClip)">
-      <rect x="0" y="200" width="256" height="40" fill="url(#frontBase)"/>
-      <use href="#frontShape" fill="none" stroke="url(#frontBevel)" stroke-width="3.5" filter="url(#soft)"/>
+  <g transform="translate(-12 -10.75) scale(1.25)" filter="url(#ground)">
+    <!-- Folder -->
+    <use href="#folderShape" fill="url(#folder)"/>
+    <g clip-path="url(#folderClip)">
+      <rect x="0" y="160" width="256" height="60" fill="url(#folderBase)"/>
+      <use href="#folderShape" fill="none" stroke="url(#folderBevel)" stroke-width="3.5" filter="url(#soft)"/>
       <!-- Shadow of the wing, falling only on the folder -->
       <use href="#wingShape" fill="#3A1206" fill-opacity="0.42" transform="translate(-3 2)" filter="url(#castBlur)"/>
     </g>
@@ -92,7 +79,7 @@
     <g clip-path="url(#wingClip)">
       <use href="#wingShape" fill="url(#wingTurn)"/>
       <path fill="none" stroke="url(#wingEdge)" stroke-width="4" stroke-linecap="round" filter="url(#soft)"
-        d="M112 238 C138 170 170 120 204 96 C222 82 234 56 234 8"/>
+        d="M74 198 C106 127.4 143.3 86.1 181.3 69.5 C193.6 60.2 200.6 46.8 200.1 24"/>
     </g>
   </g>
 </svg>
