@@ -269,6 +269,57 @@ fn search_subfolders_and_open_location(cx: &mut TestAppContext) {
     });
 }
 
+/// "Select an item when the pointer rests on it" works in the results of "Search subfolders" as it
+/// does in a folder's list (#1275): resting on a hit selects only that hit.
+#[gpui::test]
+fn resting_the_pointer_selects_a_search_hit(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\proj", vec![dir("docs"), dir("src")]);
+    fs.insert_dir(r"C:\proj\docs", vec![file("a_report.md", 1)]);
+    fs.insert_dir(r"C:\proj\src", vec![file("b_report.rs", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\proj");
+    wait_until(cx, &view, "load", loaded(r"C:\proj"));
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("report");
+    wait_until(cx, &view, "search results", |v| final_hits(v).len() == 2);
+    view.update(cx, |v, _| assert!(v.search.mode, "a subfolder search"));
+    cx.update(|_, cx| {
+        crate::prefs::apply(
+            &crate::settings::Settings {
+                single_click: true,
+                point_to_select: true,
+                ..crate::settings::Settings::default()
+            },
+            cx,
+        );
+    });
+    let hits = view.update(cx, |v, _| final_hits(v));
+    for ix in [1, 0, 1] {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let row = format!("row-{ix}");
+        let bounds = cx
+            .debug_bounds(Box::leak(row.into_boxed_str()))
+            .expect("the hit's row is drawn");
+        cx.simulate_mouse_move(
+            bounds.center(),
+            None::<gpui::MouseButton>,
+            gpui::Modifiers::none(),
+        );
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(1000));
+        cx.run_until_parked();
+        let selected: Vec<String> = view.update(cx, |v, _| {
+            v.selected_hits()
+                .iter()
+                .map(|(_, hit)| hit.rel.to_string())
+                .collect()
+        });
+        assert_eq!(selected, [hits[ix].clone()], "resting on hit {ix}");
+    }
+    cx.update(|_, cx| crate::prefs::apply(&crate::settings::Settings::default(), cx));
+}
+
 /// With a permanently hung subfolder, search still streams the results found so far and the UI
 /// stays responsive.
 #[gpui::test]

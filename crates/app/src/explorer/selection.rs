@@ -942,7 +942,6 @@ impl Explorer {
             || m.shift
             || m.alt
             || m.platform
-            || self.search.mode
             || self.renaming.is_some()
             || self.marquee.is_some()
             || self.context_menu.open.is_some()
@@ -953,10 +952,7 @@ impl Explorer {
             self.press.hover_pick = None;
             return;
         }
-        let Some(name) = self
-            .view()
-            .and_then(|v| v.get(ix).map(|e| Arc::clone(&e.name)))
-        else {
+        let Some(name) = self.hover_key(ix) else {
             return;
         };
         if self
@@ -981,6 +977,16 @@ impl Explorer {
         self.press.hover_pick = Some((ix, name, task));
     }
 
+    /// What names item `ix` for the hover timer: its name in a folder's list, the hit's path below
+    /// the search root (`rel`) in search results, where names repeat across folders (#1275).
+    fn hover_key(&self, ix: usize) -> Option<Arc<str>> {
+        if self.search.mode {
+            return self.search_hit(Some(ix)).map(|hit| Arc::clone(&hit.rel));
+        }
+        self.view()
+            .and_then(|v| v.get(ix).map(|e| Arc::clone(&e.name)))
+    }
+
     /// The pointer left item `ix`: its pending selection is off.
     pub(super) fn on_row_pointer_left(&mut self, ix: usize) {
         if self
@@ -1003,12 +1009,28 @@ impl Explorer {
             || m.shift
             || m.alt
             || m.platform
-            || self.search.mode
             || self.renaming.is_some()
             || self.marquee.is_some()
             || self.context_menu.open.is_some()
             || cx.has_active_drag()
         {
+            return;
+        }
+        if self.search.mode {
+            // Search results: the same pick, on the hits' own selection.
+            if self.hover_key(ix).is_none_or(|key| &*key != name) {
+                return;
+            }
+            if self.search_pick.picked
+                && self.search_pick.selection.len() == 1
+                && self.search_pick.selection.contains(name)
+                && self.search.cursor == Some(ix)
+            {
+                return;
+            }
+            self.search_select_only(ix);
+            self.press.on_release = None;
+            cx.notify();
             return;
         }
         let Some(view) = self.view() else { return };
