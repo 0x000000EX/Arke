@@ -44,7 +44,7 @@ use crate::theme;
 /// It's added as blank trailing list items (see [`tail_items`]), not as bottom padding:
 /// `uniform_list` only draws rows inside its padded area, so padding would leave a blank band at
 /// the bottom of the list at every scroll position, not just after the last row.
-fn list_tail() -> gpui::Pixels {
+pub(super) fn list_tail() -> gpui::Pixels {
     crate::theme::scaled_px(96.)
 }
 
@@ -58,8 +58,8 @@ fn tail_items(item: Pixels) -> usize {
     (list_tail() / item).ceil() as usize
 }
 
-/// Scrollbar width (subtracted when computing grid columns)
-fn scrollbar_gutter() -> gpui::Pixels {
+/// Scrollbar width (subtracted when computing grid columns, and kept under the List view's rows)
+pub(super) fn scrollbar_gutter() -> gpui::Pixels {
     crate::theme::scaled_px(12.)
 }
 
@@ -464,7 +464,8 @@ impl Explorer {
             })
     }
 
-    /// `tips`: which of the rows get a tooltip with their whole name (column view names cut off).
+    /// `tips`: which of the rows get a tooltip with their whole name (names cut off in the column
+    /// view and the List view).
     pub(in crate::explorer) fn render_rows(
         &mut self,
         range: Range<usize>,
@@ -494,6 +495,8 @@ impl Explorer {
             .as_ref()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
         let columns = self.columns_active();
+        // The List view's rows are the name alone.
+        let cells = !columns && !self.flow_active();
         let rows = range
             .filter_map(|ix| entries.get(ix).map(|entry| (ix, entry)))
             .enumerate()
@@ -560,9 +563,7 @@ impl Explorer {
                             )),
                     )
                     .when(columns, |d| d.children(Self::column_row_tail(entry)))
-                    .when(!columns, |d| {
-                        d.children(self.detail_cells(entry))
-                    })
+                    .when(cells, |d| d.children(self.detail_cells(entry)))
                     .children(ime_anchor)
                     .into_any_element()
             })
@@ -1416,7 +1417,7 @@ impl Explorer {
 
     /// List content: rows, tiles, search results, or the empty/loading state.
     #[expect(clippy::too_many_lines, reason = "one match over every list state")]
-    fn list_body(&mut self, focused: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn list_body(&mut self, focused: bool, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let message = |text: SharedString| {
             div()
                 .flex_1()
@@ -1495,6 +1496,9 @@ impl Explorer {
                 Some(_) if self.view_mode == ViewMode::Icons => {
                     self.grid_list(view_len.unwrap_or(0), focused, cx)
                 }
+                Some(_) if self.view_mode == ViewMode::List => {
+                    self.flow_list(view_len.unwrap_or(0), focused, window, cx)
+                }
                 Some(_) => {
                     let list = self.details_list(view_len.unwrap_or(0), focused, cx);
                     if self.columns_active() {
@@ -1540,7 +1544,7 @@ impl Explorer {
     ) -> impl IntoElement {
         let focused = self.list_focus.is_focused(window);
         self.measured.ui_scale = window.scale_factor();
-        let body = self.list_body(focused, cx);
+        let body = self.list_body(focused, window, cx);
         let count = if self.search.mode {
             self.search.results.as_ref().map_or(0, |r| r.hits.len())
         } else {
@@ -1638,10 +1642,15 @@ impl Explorer {
             }))
             .child(body)
             .children(self.render_marquee(cx))
-            // A drag resting near the top or bottom scrolls the list.
+            // A drag resting near the top or bottom scrolls the list; near either side in the
+            // List view, which scrolls sideways.
             .children(super::super::dnd::edge_scroller(
                 self.marquee_list().0.borrow().base_handle.clone(),
-                super::super::dnd::ScrollAxis::Vertical,
+                if self.flow_active() {
+                    super::super::dnd::ScrollAxis::Horizontal
+                } else {
+                    super::super::dnd::ScrollAxis::Vertical
+                },
                 cx,
             ))
             .child(Self::render_zoom_capture(cx))

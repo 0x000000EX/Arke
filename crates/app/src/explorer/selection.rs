@@ -140,6 +140,11 @@ impl Explorer {
             self.photo_scroll_to_index(ix, strategy);
             return;
         }
+        // The List view scrolls sideways to the item's column, once it is laid out (`flow.rs`).
+        if self.flow_active() {
+            self.flow_reveal(ix, strategy);
+            return;
+        }
         let row = if self.grid_active() {
             // Grouped grid scrolls by slot.
             self.grid_groups()
@@ -166,6 +171,12 @@ impl Explorer {
         if self.view_mode == mode {
             return;
         }
+        // The List view scrolls sideways and the others down (Details only sideways when its
+        // columns are wider than the pane): either starts from the list's corner in the other.
+        if (mode == ViewMode::List) != (self.view_mode == ViewMode::List) {
+            let handle = self.scroll.0.borrow().base_handle.clone();
+            handle.set_offset(gpui::Point::default());
+        }
         self.view_mode = mode;
         self.photos_view_changed(mode);
         // Grouped by a date, folders go into the date sections only outside column view.
@@ -181,9 +192,18 @@ impl Explorer {
         if let Some(ix) = self.cursor {
             self.scroll_to_index(ix, ScrollStrategy::Center);
         } else {
-            self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.scroll_to_top();
         }
         cx.notify();
+    }
+
+    /// Scrolls the folder's list back to its start (in the List view, sideways).
+    pub(super) fn scroll_to_top(&self) {
+        if self.flow_active() {
+            self.flow_reveal(0, ScrollStrategy::Top);
+        } else {
+            self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+        }
     }
 
     pub(super) fn view_details(&mut self, _: &ViewDetails, _: &mut Window, cx: &mut Context<Self>) {
@@ -207,7 +227,7 @@ impl Explorer {
         if self.tree_left(cx) {
             return;
         }
-        if self.grid_active() || self.photos_active() {
+        if self.side_by_side() {
             self.select_index(self.target(Step::Left, w), cx);
         } else if self.columns_active() {
             // Column view: Left goes up.
@@ -228,7 +248,7 @@ impl Explorer {
         if self.tree_right(cx) {
             return;
         }
-        if self.grid_active() || self.photos_active() {
+        if self.side_by_side() {
             self.select_index(self.target(Step::Right, w), cx);
         } else if self.columns_active()
             && let Some(ix) = self.current_cursor()
@@ -285,6 +305,15 @@ impl Explorer {
         // a page a screen within the column (`photos/layout.rs`).
         if self.photos_active()
             && let Some(to) = self.photo_target(step)
+        {
+            return to;
+        }
+        // The List view: Left and Right to the column before or after, a page a screen of
+        // columns; Up and Down through the list's order, below. In Quick Look, which covers the
+        // columns, Left and Right are the previous and next item, as in every view.
+        if self.flow_active()
+            && !self.quick_look.open
+            && let Some(to) = self.flow_target(step)
         {
             return to;
         }
@@ -399,14 +428,20 @@ impl Explorer {
         self.extend_index(self.target(Step::Next, w), cx);
     }
     pub(super) fn extend_left(&mut self, _: &ExtendLeft, w: &mut Window, cx: &mut Context<Self>) {
-        if self.grid_active() || self.photos_active() {
+        if self.side_by_side() {
             self.extend_index(self.target(Step::Left, w), cx);
         }
     }
     pub(super) fn extend_right(&mut self, _: &ExtendRight, w: &mut Window, cx: &mut Context<Self>) {
-        if self.grid_active() || self.photos_active() {
+        if self.side_by_side() {
             self.extend_index(self.target(Step::Right, w), cx);
         }
+    }
+
+    /// Items sit side by side, so Left and Right move between them: the icons grid, the photo
+    /// wall and the List view's columns.
+    fn side_by_side(&self) -> bool {
+        self.grid_active() || self.photos_active() || self.flow_active()
     }
     pub(super) fn extend_page_up(
         &mut self,
@@ -436,8 +471,7 @@ impl Explorer {
     /// reader as the focused one, and as selected or not.
     pub(super) fn cursor_step(&mut self, step: Step, w: &Window, cx: &mut Context<Self>) {
         // Left and Right go sideways only where items sit side by side.
-        if matches!(step, Step::Left | Step::Right) && !(self.grid_active() || self.photos_active())
-        {
+        if matches!(step, Step::Left | Step::Right) && !self.side_by_side() {
             return;
         }
         if self.search_cursor_move(step, w, cx) {

@@ -41,6 +41,7 @@ pub(crate) mod drop_policy;
 pub(crate) mod elevate;
 mod events;
 mod filters;
+mod flow;
 mod fold;
 mod folder_view;
 mod frame;
@@ -224,6 +225,8 @@ actions!(
         ViewColumns,
         /// The photo wall (Ctrl+Shift+9, #289).
         ViewPhotos,
+        /// List (Ctrl+Shift+5, as in File Explorer, #364).
+        ViewList,
         /// Details view: folders expand in the list (setting, also in the view options flyout).
         ToggleTree,
         CopyToPeer,
@@ -325,8 +328,9 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-a", AddToShelf, root),
     ]);
     // Same as Explorer: Ctrl+Shift+6 details, Ctrl+Shift+1/2/3/4 extra large, large, medium and
-    // small icons. The photo wall takes Ctrl+Shift+9, which Explorer leaves free (its 5, 7 and 8
-    // are views Arke doesn't have, and a press there shouldn't land on the wall).
+    // small icons, Ctrl+Shift+5 list. The photo wall takes Ctrl+Shift+9, which Explorer leaves
+    // free (its 7 and 8 are views Arke doesn't have, and a press there shouldn't land on the
+    // wall).
     // On Windows Shift+digit produces a symbol (Shift+2 = @). KeyBinding::new doesn't map that, so
     // KeyBinding::load is needed to apply the platform keyboard mapping or the keys never match.
     let platform_bindings: Vec<KeyBinding> = [
@@ -338,6 +342,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         ("ctrl-shift-2", Box::new(ViewIcons)),
         ("ctrl-shift-3", Box::new(ViewIconsMedium)),
         ("ctrl-shift-4", Box::new(ViewIconsSmall)),
+        ("ctrl-shift-5", Box::new(ViewList)),
         ("ctrl-shift-9", Box::new(ViewPhotos)),
     ]
     .into_iter()
@@ -595,6 +600,9 @@ pub(crate) enum ViewMode {
     Columns,
     /// The photo wall (#289): pictures at their own shapes in a masonry, with a timeline.
     Photos,
+    /// List (#364): small icons and names running down a column and on into the next, the list
+    /// scrolling sideways, as File Explorer's List.
+    List,
 }
 
 /// Events handled by the tab strip (`Workspace`).
@@ -1004,6 +1012,8 @@ pub(crate) struct Explorer {
     pub(crate) icons: icons::IconZoom,
     /// The photo wall: its layout, the pictures' headers and its timeline (`photos.rs`).
     photos: photos::PhotoWall,
+    /// The List view: its geometry as last laid out and its column width (`flow.rs`).
+    list_flow: flow::FlowState,
     /// The view options flyout (`viewopts.rs` keeps it).
     pub(crate) view_options: viewopts::ViewOptions,
     /// The sort flyout (`sortopts.rs` keeps it).
@@ -1385,6 +1395,7 @@ impl Explorer {
             },
             icons: icons::IconZoom::at(defaults.2),
             photos: photos::PhotoWall::default(),
+            list_flow: flow::FlowState::default(),
             view_options: viewopts::ViewOptions::new(),
             sort_options: sortopts::SortOptions::new(),
             tree: tree::Tree::new(settings.read(cx).settings.details_tree),

@@ -1538,6 +1538,19 @@ ctx.view_photos:
   fr: "Photos (Ctrl+Shift+9)"
   ko: "사진 (Ctrl+Shift+9)"
   th: "รูปภาพ (Ctrl+Shift+9)"
+# ─── List view (#364)
+ctx.view_list:
+  en: "List (Ctrl+Shift+5)"
+  zh-TW: "清單（Ctrl+Shift+5）"
+  zh-CN: "列表（Ctrl+Shift+5）"
+  de: "Liste (Strg+Umschalt+5)"
+  es: "Lista (Ctrl+Shift+5)"
+  pt-BR: "Lista (Ctrl+Shift+5)"
+  ja: "一覧 (Ctrl+Shift+5)"
+  ru: "Список (Ctrl+Shift+5)"
+  fr: "Liste (Ctrl+Shift+5)"
+  ko: "목록 (Ctrl+Shift+5)"
+  th: "รายการ (Ctrl+Shift+5)"
 # ─── Columns view
 ctx.view_columns:
   en: "Columns"
@@ -2210,6 +2223,18 @@ access.view_icons:
   fr: "I"
   ko: "I"
   th: "I"
+access.view_list:
+  en: "L"
+  zh-TW: "L"
+  zh-CN: "L"
+  de: "L"
+  es: "L"
+  pt-BR: "L"
+  ja: "L"
+  ru: "П"
+  fr: "L"
+  ko: "L"
+  th: "L"
 access.view_columns:
   en: "C"
   zh-TW: "C"

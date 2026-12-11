@@ -62,6 +62,8 @@ icons![
     ViewGrid => "view-grid",
     ViewColumns => "view-columns",
     ViewPhotos => "view-photos",
+    // The List view (#364): names running down a column and on into the next
+    ViewFlow => "view-flow",
     Split => "split",
     Density => "density",
     Preview => "preview",

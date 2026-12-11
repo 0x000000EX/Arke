@@ -406,8 +406,8 @@ impl Explorer {
         .id("view-tools")
     }
 
-    /// Details, Icons, Columns and the photo wall, with the view options flyout's chevron at the
-    /// end.
+    /// Details, List, Icons, Columns and the photo wall, with the view options flyout's chevron at
+    /// the end.
     fn render_view_switcher(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The shared segmented control, as the search scope strip: a recessed track with the
         // current view raised in it.
@@ -423,6 +423,15 @@ impl Explorer {
                 t!("ctx.view_details"),
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.view_details(&ViewDetails, w, cx);
+                }),
+            ))
+            .child(segment(
+                "view-list",
+                Icon::ViewFlow,
+                self.view_mode == ViewMode::List,
+                t!("ctx.view_list"),
+                cx.listener(|this, _: &ClickEvent, w, cx| {
+                    this.view_list(&super::super::ViewList, w, cx);
                 }),
             ))
             .child(segment(

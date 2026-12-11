@@ -786,7 +786,7 @@ impl Explorer {
             {
                 keep.push(came_from);
             }
-            self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.scroll_to_top();
             // The folder we came from goes to the middle, as in Explorer.
             self.scroll_to_cursor = (!keep.is_empty()).then_some(ScrollStrategy::Center);
             self.selection = Selection::default();

@@ -430,17 +430,17 @@ fn click_to_rename_skips_modifiers_drags_and_other_items(cx: &mut TestAppContext
     assert_eq!(selected(cx), ["report.docx"]);
 }
 
-/// #89: works on the name in the Icons and column views too; on a tile, only the name (not the
-/// icon above it) does.
+/// #89: works on the name in the Icons, column and List views too; on a tile, only the name (not
+/// the icon above it) does. The List view renames in place in its column (#364).
 #[gpui::test]
 fn click_to_rename_in_icons_and_column_views(cx: &mut TestAppContext) {
     use gpui::{Modifiers, point, px};
     let (view, cx) = click_rename_setup(cx, Arc::default());
-    for what in ["icons", "columns"] {
-        if what == "icons" {
-            cx.dispatch_action(crate::explorer::ViewIcons);
-        } else {
-            cx.dispatch_action(crate::explorer::ViewColumns);
+    for what in ["icons", "columns", "list"] {
+        match what {
+            "icons" => cx.dispatch_action(crate::explorer::ViewIcons),
+            "columns" => cx.dispatch_action(crate::explorer::ViewColumns),
+            _ => cx.dispatch_action(crate::explorer::ViewList),
         }
         cx.run_until_parked();
         let a = name_at(cx, "name:a.txt");

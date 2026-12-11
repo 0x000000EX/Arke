@@ -194,9 +194,10 @@ impl Explorer {
 
     /// The scroll handle of the list under the header (search results or the folder's list).
     /// Whether the list can still scroll sideways toward its start (`toward_start`) or its end:
-    /// only Details columns wider than the pane scroll that way.
+    /// Details columns wider than the pane scroll that way, and the List view's columns. A
+    /// touchpad's sideways swipe scrolls such a list until its end, then goes back or forward.
     pub(crate) fn can_scroll_sideways(&self, toward_start: bool) -> bool {
-        if self.measured.cols.is_none() {
+        if self.measured.cols.is_none() && !self.flow_active() {
             return false;
         }
         let handle = self.header_list();

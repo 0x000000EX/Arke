@@ -8,11 +8,11 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 ## Browse
 
-- Details, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In Details,
-  folders can expand in place, and you can sort by several columns, reorder columns and show link
-  targets or picture dimensions. Items can be grouped by the sort column or another one ("Group
-  by" under Sort), with folders as a group of their own if you like; a click on a group's header
-  collapses it, and its right-click menu collapses or expands them all.
+- Details, List, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In
+  Details, folders can expand in place, and you can sort by several columns, reorder columns and
+  show link targets or picture dimensions. Items can be grouped by the sort column or another one
+  ("Group by" under Sort), with folders as a group of their own if you like; a click on a group's
+  header collapses it, and its right-click menu collapses or expands them all.
 - Shortcuts (`.lnk`, `.url`) are shown by their name alone, even with file extensions shown, as in
   File Explorer.
 - File icons in Arke's style or Windows' (Settings › Browsing, under Show thumbnails). Arke's type
@@ -21,6 +21,11 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   keep Arke's.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
+- The List view (Ctrl+Shift+5), as in File Explorer: small icons and names running down a column
+  and on into the next, so a folder of hundreds of files fits on a few screens side by side. It
+  scrolls sideways, the mouse wheel too; Left and Right move between the columns. Every column is
+  as wide as the folder's longest name needs, up to a limit; a longer name is cut off and shows
+  whole when you point at it.
 - Each folder remembers its view, sort, grouping, where its folders go and its Details columns
   (which ones, their order and widths). A folder you never set takes them from the nearest folder
   above it that you did. Folders that are mostly pictures and videos open in Icons unless you

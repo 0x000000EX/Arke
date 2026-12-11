@@ -1784,8 +1784,8 @@ fn tab_goes_round_the_view_options_flyout(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
 }
 
-/// The View options flyout from the keyboard: Space opens it on the current layout; Down and
-/// Enter pick Icons; the slider's Right makes the icons bigger; Space flips a switch; Esc goes
+/// The View options flyout from the keyboard: Space opens it on the current layout; Down past List
+/// and Enter pick Icons; the slider's Right makes the icons bigger; Space flips a switch; Esc goes
 /// back to the button. Opened with the mouse, it leaves the focus in the list (#322).
 #[gpui::test]
 fn the_view_options_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
@@ -1806,6 +1806,16 @@ fn the_view_options_flyout_works_from_the_keyboard(cx: &mut TestAppContext) {
             "True".to_owned()
         ),
         "the focus is on the current layout"
+    );
+    cx.simulate_keystrokes("down");
+    assert_eq!(
+        choice(cx),
+        (
+            "RadioButton".to_owned(),
+            t!("view.list").into_owned(),
+            "False".to_owned()
+        ),
+        "List comes next"
     );
     cx.simulate_keystrokes("down");
     press(cx, "enter");

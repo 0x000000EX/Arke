@@ -53,8 +53,14 @@ impl Explorer {
     /// group of their own keep them apart from files (#995). Not grouped, the sort as it is.
     pub(crate) fn list_sort(&self) -> SortSpec {
         let grouping = self.group_choice();
-        // The photo wall has no sections: its timeline runs over the list instead (#289).
-        if !grouping.on || matches!(self.view_mode, ViewMode::Columns | ViewMode::Photos) {
+        // The photo wall has no sections: its timeline runs over the list instead (#289). Nor
+        // does the List view, whose columns run through the list's order (#364).
+        if !grouping.on
+            || matches!(
+                self.view_mode,
+                ViewMode::Columns | ViewMode::Photos | ViewMode::List
+            )
+        {
             return self.sort;
         }
         let mut spec = self.sort;
@@ -445,7 +451,7 @@ impl Explorer {
         } else {
             self.ensure_filtered(cx);
             self.resolve_cursor();
-            self.scroll.scroll_to_item(0, ScrollStrategy::Top);
+            self.scroll_to_top();
         }
         cx.notify();
     }
