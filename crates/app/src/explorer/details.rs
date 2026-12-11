@@ -541,16 +541,7 @@ impl Explorer {
             "column widths: {:?}",
             Col::ALL.map(crate::prefs::stored_width)
         );
-        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
-            store.update(
-                |st| {
-                    for col in Col::ALL {
-                        st.column_widths.set(col, crate::prefs::stored_width(col));
-                    }
-                },
-                cx,
-            );
-        });
+        crate::prefs::save_widths(cx);
     }
 
     /// A divider was double-clicked: fit `col` to what the visible rows show in it (and its

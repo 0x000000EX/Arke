@@ -380,6 +380,21 @@ pub(crate) fn stored_width(col: Col) -> Option<u16> {
         .filter(|&w| w != 0)
 }
 
+/// Saves every column's width to settings, which all windows share (after one was dragged, in the
+/// Details view, the search results or the Recycle Bin).
+pub(crate) fn save_widths(cx: &mut App) {
+    crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+        store.update(
+            |st| {
+                for col in Col::ALL {
+                    st.column_widths.set(col, stored_width(col));
+                }
+            },
+            cx,
+        );
+    });
+}
+
 /// Width the preview pane was dragged to (`None`: automatic, follows the window).
 pub(crate) fn preview_width() -> Option<Pixels> {
     match PREVIEW_W.load(Ordering::Relaxed) {
