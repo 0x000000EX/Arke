@@ -149,8 +149,11 @@ pub(crate) fn rename(sources: &[PathBuf], dest: &Path, progress: &OpProgress) ->
             out.cancelled = true;
             break;
         }
+        let began = std::time::Instant::now();
         match rename_one(source, dest, &target, &mut parents, &mut names) {
             Some(done) => {
+                // Counted, not logged: the operation's summary line reads the spread.
+                progress.log.files.record(began.elapsed());
                 progress.done.fetch_add(1, Ordering::Relaxed);
                 renamed.push(done);
             }
@@ -158,6 +161,7 @@ pub(crate) fn rename(sources: &[PathBuf], dest: &Path, progress: &OpProgress) ->
         }
     }
     if !renamed.is_empty() {
+        progress.log.ran("fast move");
         log::info!(
             "fast move: {} renamed, {} left to Windows",
             renamed.len(),

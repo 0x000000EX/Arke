@@ -125,6 +125,9 @@ pub struct ItemFailure {
     pub detail: String,
     /// Programs that have it open; looked up after the operation for in-use failures.
     pub holders: Vec<Holder>,
+    /// The system's error code as it was given (a Win32 error, or an HRESULT), when there was
+    /// one: what the operation's log line groups failures by ([`crate::op_summary`]).
+    pub code: Option<u32>,
 }
 
 impl ItemFailure {
@@ -135,7 +138,15 @@ impl ItemFailure {
             reason,
             detail,
             holders: Vec::new(),
+            code: None,
         }
+    }
+
+    /// This failure, with the system's error code (`code`, a Win32 error or an HRESULT) noted.
+    #[must_use]
+    pub fn with_code(mut self, code: u32) -> Self {
+        self.code = Some(code);
+        self
     }
 
     /// From an I/O error (permanent delete).
@@ -146,7 +157,11 @@ impl ItemFailure {
             .rfind(" (os error")
             .map_or(text.as_str(), |at| text[..at].trim_end())
             .to_owned();
-        Self::new(path, arke_core::failure::from_io(error), detail)
+        let failure = Self::new(path, arke_core::failure::from_io(error), detail);
+        match error.raw_os_error() {
+            Some(code) => failure.with_code(code.cast_unsigned()),
+            None => failure,
+        }
     }
 
     /// File name shown in messages (the whole path when it has none, e.g. a drive).
@@ -761,6 +776,8 @@ pub struct OpProgress {
     /// over, #678): the time it took so far counts for neither the speed nor the time left. Taken
     /// back by whoever shows the progress.
     pub restart: std::sync::atomic::AtomicBool,
+    /// What the operation did, for the one line it leaves in the log when it ends.
+    pub log: crate::op_summary::OpLog,
 }
 
 /// Parameters for connecting to a share, collected by Arke's dialog.

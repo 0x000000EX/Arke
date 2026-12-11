@@ -296,7 +296,10 @@ fn exchange(
                     state.host = Some(host);
                 }
                 Err(err) => {
-                    log::warn!("thumbnail host can't start: {err}");
+                    log::warn!(
+                        "thumbnail host can't start: {err} (code {})",
+                        crate::platform::os_code(&err)
+                    );
                     state.blocked_until = Some(Instant::now() + SPAWN_COOLDOWN);
                     return Err(HostError::Unavailable(err.to_string()));
                 }

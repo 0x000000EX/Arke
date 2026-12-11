@@ -318,6 +318,7 @@ fn copy_watched(
     let network = on_share(dest) || sources.iter().any(|source| on_share(source));
     let (mut failed, denied) = plan.run(progress, threads_for(network, threads()), sources, io);
     failed.extend(plan.linux.iter().map(|path| linux_special_failure(path)));
+    progress.log.ran("fast copy");
     log::info!(
         "fast copy: {} items, {} files, {} folders in {:?}; {} failed, {} refused, {} to Windows",
         plan.items.len(),
@@ -1267,7 +1268,12 @@ impl Plan {
             sent: Cell::new(0),
         };
         let compress = self.compress && worth_compressing(&src);
+        let began = std::time::Instant::now();
         let copied = copy_one(&src, &dst, file.size, compress, &chunks);
+        // Counted, not logged: the operation's summary line reads the spread when it ends.
+        if copied.is_ok() {
+            state.progress.log.files.record(began.elapsed());
+        }
         let left = file.size.saturating_sub(chunks.sent.get());
         match copied {
             Ok(()) => {
@@ -1338,7 +1344,8 @@ impl State<'_> {
             arke_core::path::unverbatim(path),
             arke_core::failure::from_hresult(error.code().0),
             crate::windows::fileops::message(error),
-        );
+        )
+        .with_code(error.code().0.cast_unsigned());
         self.failed.lock().push(Fail {
             item,
             parent,
@@ -1358,6 +1365,7 @@ fn linux_special_failure(path: &Path) -> ItemFailure {
         arke_core::failure::FailReason::Other,
         crate::windows::fileops::message(&error),
     )
+    .with_code(error.code().0.cast_unsigned())
 }
 
 /// Runs `work` on each of `items`, on up to `threads` threads (this one included), each taking

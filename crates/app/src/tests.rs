@@ -560,6 +560,7 @@ impl FakeShell {
             reason,
             detail: String::new(),
             holders,
+            code: None,
         }];
         Some(ShellError::Items { failed })
     }
@@ -858,6 +859,7 @@ impl Shell for FakeShell {
                             reason,
                             detail: String::new(),
                             holders,
+                            code: None,
                         }
                     })
                     .collect();
@@ -1130,6 +1132,7 @@ impl Shell for FakeShell {
                     reason: *reason,
                     detail: String::new(),
                     holders: holders.clone(),
+                    code: None,
                 });
             } else {
                 self.recycled.lock().retain(|kept| kept != item);

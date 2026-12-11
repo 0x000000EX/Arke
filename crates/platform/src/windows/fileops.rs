@@ -223,6 +223,7 @@ fn failures(failed: Vec<(Option<PathBuf>, String, HRESULT)>) -> Vec<ItemFailure>
                 arke_core::failure::from_hresult(hr.0),
                 message(&windows::core::Error::from(hr)),
             )
+            .with_code(hr.0.cast_unsigned())
         })
         .collect()
 }

@@ -716,17 +716,26 @@ impl OpCenter {
             let after_cancel = job.stopping_since.map_or_else(String::new, |since| {
                 format!(", {:?} after cancel", since.elapsed())
             });
+            // What the operation did, from the platform layer: one line, for the copies, moves and
+            // deletes that leave one (`arke_platform::op_summary`).
+            let summary = job.progress.log.take_line();
             // Let go while stuck (`tick`): it stays cancelled, as its card has said since.
             if !job.running() && job.stopping_since.is_some() {
                 log::info!(
                     "op {id} ({verb}): let go before, came back at last: {outcome}{after_cancel}"
                 );
+                if let Some(summary) = summary {
+                    log::info!("op {id} ({verb}): {summary}");
+                }
                 return;
             }
             log::info!(
                 "op {id} ({verb}): {outcome} in {:?}{after_cancel}",
                 job.started.elapsed()
             );
+            if let Some(summary) = summary {
+                log::info!("op {id} ({verb}): {summary}");
+            }
             job.verb = verb;
             // Run as administrator: the card is answered, whatever came of it.
             if job
