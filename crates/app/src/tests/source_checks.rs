@@ -737,6 +737,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("external.rs NEXT", "id counter for list files; never drawn"),
     (
+        "locked_drives.rs LOCKED",
+        "drawn as the lock on drive icons; every change is followed by cx.notify() \
+         (LockedDrivesChanged, DriveLocked, DriveUnlocked)",
+    ),
+    (
         "net_space.rs SLOW",
         "network drives whose free-space read is still running, so it isn't started twice; \
          never drawn (the spaces reach the sidebar through the pane's events)",

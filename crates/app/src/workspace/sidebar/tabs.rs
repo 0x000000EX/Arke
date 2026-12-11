@@ -104,7 +104,7 @@ impl Sidebar {
                 .right(inset)
                 .top(row_h - px(8.))
                 .h(px(8.) + shows)
-                .rounded_b(theme::r_8())
+                .rounded(theme::r_8())
                 .border_1()
                 .border_t_0()
                 .border_color(theme::line_strong())
