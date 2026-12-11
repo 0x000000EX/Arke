@@ -915,7 +915,11 @@ impl Sidebar {
             self.favorites(cx)
         };
         // A folder's own icon (#274) here too, as on its tile (#808).
-        let custom = self.favorite_icons(&favorites, theme::icon(), cx);
+        let custom = self.favorite_icons(
+            favorites.iter().map(|(path, ..)| path.as_path()),
+            theme::icon(),
+            cx,
+        );
         favorites
             .into_iter()
             .zip(custom)

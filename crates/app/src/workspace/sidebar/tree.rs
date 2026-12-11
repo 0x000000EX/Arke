@@ -39,6 +39,23 @@ fn usage_bar_h() -> gpui::Pixels {
     crate::theme::scaled_px(3.)
 }
 
+/// What a tree row shows before its name.
+pub(super) enum TreeIcon {
+    /// A folder, in its colors.
+    Folder,
+    /// A place's glyph (a drive, a known folder, a network place), in the muted text color.
+    Place(Icon),
+    /// The folder's own icon from its desktop.ini (#274), in its own colors: a favorite's row
+    /// shows it as its tile does (#1162).
+    Custom(Arc<gpui::RenderImage>),
+}
+
+impl From<Option<Icon>> for TreeIcon {
+    fn from(icon: Option<Icon>) -> Self {
+        icon.map_or(Self::Folder, Self::Place)
+    }
+}
+
 /// Free space shown on a drive row: the text on the right and the used share for the bar.
 pub(super) struct DriveSpace {
     free: String,
@@ -317,7 +334,7 @@ impl Sidebar {
         path: &Path,
         label: String,
         space: Option<DriveSpace>,
-        icon: Option<Icon>,
+        icon: TreeIcon,
         depth: usize,
         parent: Option<&SharedString>,
         current: Option<&Path>,
@@ -409,14 +426,21 @@ impl Sidebar {
                     cx,
                 ))
                 .child(match icon {
-                    Some(Icon::Drive) => crate::assets::drive_icon(
+                    TreeIcon::Place(Icon::Drive) => crate::assets::drive_icon(
                         Icon::Drive,
                         theme::icon(),
                         theme::text_muted(),
                         path,
                     ),
-                    Some(icon) => crate::assets::tinted(icon, theme::icon(), theme::text_muted()),
-                    None => kind_icon(FileKind::Folder, theme::icon()),
+                    TreeIcon::Place(icon) => {
+                        crate::assets::tinted(icon, theme::icon(), theme::text_muted())
+                    }
+                    TreeIcon::Folder => kind_icon(FileKind::Folder, theme::icon()),
+                    TreeIcon::Custom(image) => gpui::img(image)
+                        .size(theme::icon())
+                        .flex_none()
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .into_any_element(),
                 })
                 .child(match renaming {
                     Some(input) => crate::place_names::rename_box(input),
@@ -541,7 +565,7 @@ impl Sidebar {
                         child,
                         child_name(child),
                         None,
-                        None,
+                        TreeIcon::Folder,
                         depth + 1,
                         Some(&key),
                         current,
@@ -824,7 +848,7 @@ impl Sidebar {
                 &share,
                 label,
                 None,
-                Some(Icon::NetDrive),
+                TreeIcon::Place(Icon::NetDrive),
                 0,
                 None,
                 current,
@@ -838,7 +862,7 @@ impl Sidebar {
                 &url,
                 label,
                 None,
-                Some(Icon::NetDrive),
+                TreeIcon::Place(Icon::NetDrive),
                 0,
                 None,
                 current,
@@ -883,7 +907,7 @@ impl Sidebar {
             &place.path,
             label,
             space,
-            Some(icon),
+            TreeIcon::Place(icon),
             0,
             None,
             current,
