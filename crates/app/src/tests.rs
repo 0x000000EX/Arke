@@ -510,6 +510,13 @@ struct FakeShell {
     pub(crate) locked_drives: Mutex<Vec<PathBuf>>,
     /// The drives `unlock_drive` was asked for.
     pub(crate) unlocks_asked: Mutex<Vec<PathBuf>>,
+    /// Folders whose permissions refuse the user (#1085), and how each stands; any other is
+    /// `NotDenied`.
+    pub(crate) folder_access: Mutex<Vec<(PathBuf, crate::shell::FolderAccess)>>,
+    /// What `grant_folder_access` answers (the system's prompt), and the folders it was asked
+    /// for. Granted, the folder is no longer refused.
+    pub(crate) access_answer: Mutex<Option<crate::shell::AccessGrant>>,
+    pub(crate) access_asked: Mutex<Vec<PathBuf>>,
     /// Drives that can be ejected (USB sticks); ejecting one fails as a drive in use does.
     ejectable: Mutex<Vec<PathBuf>>,
     /// Drives Arke asked to eject itself, in order.
@@ -1658,6 +1665,25 @@ impl Shell for FakeShell {
         self.unlocks_asked.lock().push(root.to_path_buf());
         self.locked_drives.lock().retain(|d| d != root);
         Ok(true)
+    }
+
+    fn folder_access(&self, path: &Path) -> crate::shell::FolderAccess {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.folder_access
+            .lock()
+            .iter()
+            .find(|(p, _)| p == path)
+            .map_or_default(|(_, access)| *access)
+    }
+
+    fn grant_folder_access(&self, path: &Path) -> Result<crate::shell::AccessGrant, ShellError> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.access_asked.lock().push(path.to_path_buf());
+        let answer = (*self.access_answer.lock()).unwrap_or(crate::shell::AccessGrant::Granted);
+        if answer == crate::shell::AccessGrant::Granted {
+            self.folder_access.lock().retain(|(p, _)| p != path);
+        }
+        Ok(answer)
     }
 
     fn is_ejectable(&self, root: &Path) -> bool {

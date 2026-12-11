@@ -1989,6 +1989,33 @@ error.drive_locked:
   fr: "Ce lecteur est verrouillé par BitLocker. Déverrouillez-le pour voir son contenu."
   ko: "이 드라이브는 BitLocker로 잠겨 있습니다. 잠금을 해제하면 내용을 볼 수 있습니다."
   th: "ไดรฟ์นี้ถูกล็อกด้วย BitLocker ปลดล็อกเพื่อดูสิ่งที่อยู่ในไดรฟ์"
+# A folder Windows keeps for itself, whose permissions refuse the user (System Volume
+# Information, WindowsApps, the Windows folder...): no access is offered (#1085).
+error.folder_protected:
+  en: "Windows doesn't allow opening this folder. File Explorer can't open it either."
+  zh-TW: "Windows 不允許開啟這個資料夾，檔案總管也無法開啟。"
+  zh-CN: "Windows 不允许打开此文件夹，文件资源管理器也无法打开。"
+  de: "Windows lässt das Öffnen dieses Ordners nicht zu. Auch der Datei-Explorer kann ihn nicht öffnen."
+  es: "Windows no permite abrir esta carpeta. El Explorador de archivos tampoco puede abrirla."
+  pt-BR: "O Windows não permite abrir esta pasta. O Explorador de Arquivos também não consegue abri-la."
+  ja: "Windows はこのフォルダーを開くことを許可していません。エクスプローラーでも開けません。"
+  ru: "Windows не позволяет открыть эту папку. Проводник тоже не может её открыть."
+  fr: "Windows ne permet pas d'ouvrir ce dossier. L'Explorateur de fichiers ne peut pas l'ouvrir non plus."
+  ko: "Windows에서 이 폴더를 열 수 없게 되어 있습니다. 파일 탐색기에서도 열 수 없습니다."
+  th: "Windows ไม่อนุญาตให้เปิดโฟลเดอร์นี้ และ File Explorer ก็เปิดไม่ได้เช่นกัน"
+# "Get access permanently" failed for another reason than a "no" at the prompt (#1085).
+error.get_access_failed:
+  en: "Couldn't get access to %{name}: %{error}"
+  zh-TW: 無法取得 %{name} 的存取權：%{error}
+  zh-CN: 无法获取 %{name} 的访问权限：%{error}
+  de: "Zugriff auf %{name} konnte nicht erteilt werden: %{error}"
+  es: "No se pudo obtener acceso a %{name}: %{error}"
+  pt-BR: "Não foi possível obter acesso a %{name}: %{error}"
+  ja: "%{name} へのアクセス許可を取得できませんでした: %{error}"
+  ru: "Не удалось получить доступ к %{name}: %{error}"
+  fr: "Impossible d'obtenir l'accès à %{name} : %{error}"
+  ko: "%{name}에 대한 액세스 권한을 얻을 수 없습니다: %{error}"
+  th: "รับสิทธิ์เข้าถึง %{name} ไม่สำเร็จ: %{error}"
 error.auto_retry:
   en: " · Opens automatically when the server is back"
   zh-TW: " · 伺服器恢復連線後會自動開啟"

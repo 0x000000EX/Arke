@@ -2258,6 +2258,20 @@ list.failed_edit:
   fr: "Modifier le chemin (Ctrl+L)"
   ko: "경로 편집 (Ctrl+L)"
   th: "แก้ไขพาธ (Ctrl+L)"
+# A folder whose permissions refuse the user: adds the user to them for good, after the system's
+# permission prompt, as File Explorer's Continue does (#1085). Also the error toast's button.
+list.get_access:
+  en: "Get access permanently…"
+  zh-TW: "永久取得存取權…"
+  zh-CN: "永久获取访问权限…"
+  de: "Dauerhaft Zugriff erhalten…"
+  es: "Obtener acceso permanente…"
+  pt-BR: "Obter acesso permanente…"
+  ja: "永続的にアクセス許可を取得…"
+  ru: "Получить постоянный доступ…"
+  fr: "Obtenir l'accès de façon permanente…"
+  ko: "영구적으로 액세스 권한 얻기…"
+  th: "รับสิทธิ์เข้าถึงแบบถาวร…"
 list.cannot_show:
   en: This location can't be shown
   zh-TW: 無法顯示這個位置

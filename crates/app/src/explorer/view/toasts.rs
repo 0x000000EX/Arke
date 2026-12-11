@@ -409,6 +409,7 @@ impl Explorer {
                     ErrorAction::Login(_) => t!("toast.login"),
                     ErrorAction::Unlock(_) => t!("toast.unlock"),
                     ErrorAction::OpenDefault(_) => t!("toast.open_default"),
+                    ErrorAction::GetAccess { .. } => t!("list.get_access"),
                 };
                 let listener: Listener =
                     Box::new(cx.listener(|this, _: &ClickEvent, window, cx| {

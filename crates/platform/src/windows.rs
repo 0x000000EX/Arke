@@ -19,6 +19,7 @@ pub mod fast_copy;
 pub(crate) mod fast_move;
 pub mod fast_recycle;
 pub mod fileops;
+pub mod folder_access;
 pub mod folder_visit;
 pub mod hotkey;
 pub mod http;

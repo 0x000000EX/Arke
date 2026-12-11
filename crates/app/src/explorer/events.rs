@@ -94,6 +94,8 @@ impl Explorer {
                     self.navigate(path, NavKind::New, cx);
                 }
             }
+            AppEvent::FolderAccess { path, access } => self.folder_access_known(path, access, cx),
+            AppEvent::AccessAsked { path, result } => self.access_asked(path, result, cx),
             AppEvent::OpenFailed { path, error } => {
                 let name = path.file_name().unwrap_or(path.as_os_str());
                 self.error = Some(
@@ -544,6 +546,11 @@ impl Explorer {
             && let Some(back) = self.current_path().map(Path::to_path_buf)
         {
             self.navigate(back, NavKind::Refresh, cx);
+        }
+        // A folder here whose permissions refuse the user may be one an administrator can open
+        // to them for good (#1085): asked in the background, on this error path only.
+        if kind == FailKind::Other && !drive_failed {
+            self.ask_folder_access(path.clone());
         }
         // Server unreachable: reopen automatically when it comes back (e.g. VPN connects).
         if offline {

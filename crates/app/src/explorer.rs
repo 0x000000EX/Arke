@@ -44,6 +44,7 @@ mod filters;
 mod fold;
 mod folder_view;
 mod frame;
+mod get_access;
 pub(crate) mod groups;
 mod icons;
 mod late_files;
@@ -375,6 +376,10 @@ pub(crate) enum ErrorAction {
     OpenDefault(PathBuf),
     /// Windows' dialog that unlocks this BitLocker drive, then open it (#623).
     Unlock(PathBuf),
+    /// "Get access permanently" to this folder, whose permissions refuse the user, as File
+    /// Explorer's Continue does (#1085), then open it. `asking` while the system's permission
+    /// prompt is up and the permissions change.
+    GetAccess { path: PathBuf, asking: bool },
 }
 
 #[derive(Clone)]
@@ -400,6 +405,17 @@ pub(crate) enum AppEvent {
     LockedDrivesChanged,
     /// The locked drive can be listed now: it is opened, if it is still what failed.
     DriveUnlocked(PathBuf),
+    /// How the folder that failed to list stands: refused by its permissions, and whether
+    /// "Get access permanently" can help (#1085).
+    FolderAccess {
+        path: PathBuf,
+        access: crate::shell::FolderAccess,
+    },
+    /// "Get access permanently" for this folder ended.
+    AccessAsked {
+        path: PathBuf,
+        result: Result<crate::shell::AccessGrant, crate::shell::ShellError>,
+    },
     /// The folder shown (`gone`) no longer exists: `to` is the nearest folder above it that does,
     /// which the pane goes to if it still shows `gone`.
     FolderGone {

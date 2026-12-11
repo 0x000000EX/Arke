@@ -125,6 +125,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   to the PC (read-only for now, so nothing on the device changes).
 - A BitLocker drive that is locked has an Unlock button where its contents would be, which shows
   Windows' own dialog and opens the drive once it is unlocked.
+- A folder you have no permission to open offers "Get access permanently…", File Explorer's
+  Continue: after administrator approval your account is added to the folder's permissions and
+  the folder opens. Windows' own folders, which File Explorer can't open either, say so instead.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
   and RAR, compress to zip. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
   libarchive built into it; 23H2 and later reads them all).

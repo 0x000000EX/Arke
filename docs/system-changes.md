@@ -54,6 +54,15 @@ with a Win+E. The same Windows change sends the taskbar's File Explorer icon str
 which Arke does not work around: Settings › Integration says so under the setting, and the way to
 have the icon open Arke is to unpin File Explorer from the taskbar and pin Arke instead.
 
+## Folders you have no permission to open
+
+A folder whose permissions refuse your account says so, with **Get access permanently…**, as File
+Explorer's "Click Continue to permanently get access to this folder" does. After administrator
+approval it adds your account to the folder's permissions with Full control, passed on to its
+subfolders and files: the same change File Explorer makes. It stays after Arke is removed; take it
+back in the folder's Properties › Security. Windows' own folders (System Volume Information,
+WindowsApps, the Windows folder, and other folders that are both hidden and system) get no button.
+
 ## Network access
 
 Arke goes online only to check GitHub for a new version (about once an hour, can be turned off in

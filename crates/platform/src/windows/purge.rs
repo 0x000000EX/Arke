@@ -31,7 +31,9 @@ use crate::types::{ItemFailure, OpOutcome, OpProgress};
 
 use crate::error::PlatformError;
 
-mod access;
+// Also "Get access permanently"'s test of whether a folder's permissions refuse listing it
+// (`folder_access.rs`).
+pub(crate) mod access;
 mod walk;
 
 /// Failures of emptying a bin that get a line of their own in the log; the rest are counted in
