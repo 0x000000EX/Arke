@@ -20,8 +20,9 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
-    ImpersonateNamedPipeClient, PIPE_READMODE_MESSAGE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES,
-    PIPE_WAIT, SetNamedPipeHandleState, WaitNamedPipeW,
+    ImpersonateNamedPipeClient, PIPE_READMODE_MESSAGE, PIPE_REJECT_REMOTE_CLIENTS,
+    PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, SetNamedPipeHandleState,
+    WaitNamedPipeW,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThread, OpenThreadToken};
@@ -249,11 +250,7 @@ fn serve_for<R: Into<Reply>>(
     }
 }
 
-fn handle_connection<R: Into<Reply>>(
-    pipe: &Pipe,
-    allowed: &str,
-    handler: &impl Fn(Request) -> R,
-) {
+fn handle_connection<R: Into<Reply>>(pipe: &Pipe, allowed: &str, handler: &impl Fn(Request) -> R) {
     let mut buf = vec![0u8; MAX_MESSAGE_BYTES];
     let mut read = 0u32;
     // SAFETY: buf is valid and writable for the call; read is a valid out pointer.
@@ -769,7 +766,10 @@ mod tests {
     #[test]
     fn only_the_same_user_is_allowed() {
         assert!(client_allowed("S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1001"));
-        assert!(!client_allowed("S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1002"));
+        assert!(!client_allowed(
+            "S-1-5-21-1-2-3-1001",
+            "S-1-5-21-1-2-3-1002"
+        ));
         assert!(!client_allowed("S-1-5-21-1-2-3-1001", "S-1-5-18"));
     }
 
@@ -789,7 +789,10 @@ mod tests {
             send_to(name, &open_req(7), Duration::from_secs(2)),
             SendOutcome::Delivered
         );
-        assert_eq!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), open_req(7));
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(1)).unwrap(),
+            open_req(7)
+        );
     }
 
     /// A client running as anyone else gets no answer and nothing is handled.
