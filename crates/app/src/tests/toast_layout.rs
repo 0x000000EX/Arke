@@ -63,8 +63,9 @@ fn a_long_error_gets_the_whole_width_and_a_short_notice_stays_on_one_line(cx: &m
 }
 
 /// A progress toast keeps its text on one line, ending in "…" when it is too long for the toast,
-/// with the icon on its middle (#403); Cancel sits on the line below, on the middle of the time
-/// left and speed. It used to wrap to two lines with the icon and Cancel off the text.
+/// with the icon on its middle (#403); the time left and speed have the line below to themselves,
+/// and Cancel sits on the bar's line, at its end. It used to wrap to two lines with the icon and
+/// Cancel off the text.
 #[gpui::test]
 fn the_progress_toast_keeps_its_text_on_one_line(cx: &mut TestAppContext) {
     use std::sync::atomic::Ordering;
@@ -93,12 +94,13 @@ fn the_progress_toast_keeps_its_text_on_one_line(cx: &mut TestAppContext) {
         "one line: {text:?} / {cancel:?}"
     );
     assert!(
-        cancel.top() >= text.bottom() - px(0.5),
-        "Cancel on the line below the text: {text:?} / {cancel:?}"
+        cancel.top() >= under.bottom() - px(0.5),
+        "Cancel below the time left and speed: {under:?} / {cancel:?}"
     );
+    let bar = bounds(cx, "toast-bar");
     assert!(
-        (under.center().y - cancel.center().y).abs() <= px(0.5),
-        "the line under and Cancel on one middle: {under:?} / {cancel:?}"
+        (bar.center().y - cancel.center().y).abs() <= px(1.) && bar.right() < cancel.left(),
+        "Cancel at the end of the bar's line: {bar:?} / {cancel:?}"
     );
 
     // The text opens the list of operations; Cancel only cancels.
@@ -191,7 +193,8 @@ fn the_progress_toast_gives_the_time_left_and_speed_a_line_of_their_own(cx: &mut
         if text.size.height >= cancel.size.height * 2. {
             wrong.push(format!("{locale}: what is done takes two lines"));
         }
-        // Under it, beside Cancel, one line tall; the toast as tall as with three items done.
+        // Under it, a line to itself, one line tall, Cancel lower still by the bar; the toast as
+        // tall as with three items done.
         if under.top() < text.bottom() - px(0.5) || cancel.top() < text.bottom() - px(0.5) {
             wrong.push(format!(
                 "{locale}: not below: {under:?} / {cancel:?} / {text:?}"

@@ -60,7 +60,15 @@ fn the_toast_pauses_and_resumes_a_running_job(cx: &mut TestAppContext) {
 
     click(cx, "toast-ops-pause");
     assert!(progress.pause.is_on(), "paused");
-    assert_eq!(detail(cx), t!("ops.state_paused"));
+    assert!(
+        detail(cx).starts_with(&*t!("ops.state_paused")),
+        "{}",
+        detail(cx)
+    );
+    assert!(
+        cx.debug_bounds("toast-bar-paused").is_some() && cx.debug_bounds("toast-bar").is_none(),
+        "the bar is grey while paused"
+    );
     assert!(
         !view.update(cx, |v, _| v.ops_list.is_open()),
         "the list stays closed"
@@ -74,7 +82,7 @@ fn the_toast_pauses_and_resumes_a_running_job(cx: &mut TestAppContext) {
 
     click(cx, "toast-ops-pause");
     assert!(!progress.pause.is_on(), "resumed");
-    assert_ne!(detail(cx), t!("ops.state_paused"));
+    assert!(!detail(cx).starts_with(&*t!("ops.state_paused")));
 
     release.send(()).unwrap();
     wait_until(cx, &view, "copy done", |v| v.running.count() == 0);
@@ -104,7 +112,7 @@ fn the_ops_list_pauses_a_job_and_cancel_stops_a_paused_one(cx: &mut TestAppConte
     );
     click(cx, "op-center-row-0-pause");
     assert!(progress.pause.is_on(), "paused from its row");
-    assert_eq!(detail(cx), t!("ops.state_paused"));
+    assert!(detail(cx).starts_with(&*t!("ops.state_paused")));
 
     click(cx, "op-center-action-0");
     assert!(progress.cancel.load(std::sync::atomic::Ordering::Relaxed));

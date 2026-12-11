@@ -2286,6 +2286,42 @@ list.get_access:
   fr: "Obtenir l'accès de façon permanente…"
   ko: "영구적으로 액세스 권한 얻기…"
   th: "รับสิทธิ์เข้าถึงแบบถาวร…"
+list.access_reason:
+  en: "You don't currently have permission to access this folder."
+  zh-TW: 你目前沒有這個資料夾的存取權限。
+  zh-CN: 你当前没有访问此文件夹的权限。
+  de: Sie haben derzeit keine Berechtigung für diesen Ordner.
+  es: Actualmente no tienes permiso para acceder a esta carpeta.
+  pt-BR: No momento, você não tem permissão para acessar esta pasta.
+  ja: 現在このフォルダーへのアクセス許可がありません。
+  ru: "Сейчас у вас нет доступа к этой папке."
+  fr: "Vous n'avez actuellement pas l'autorisation d'accéder à ce dossier."
+  ko: 현재 이 폴더에 액세스할 권한이 없습니다.
+  th: ขณะนี้คุณไม่มีสิทธิ์เข้าถึงโฟลเดอร์นี้
+list.access_continue:
+  en: Continue
+  zh-TW: 繼續
+  zh-CN: 继续
+  de: Fortsetzen
+  es: Continuar
+  pt-BR: Continuar
+  ja: 続行
+  ru: Продолжить
+  fr: Continuer
+  ko: 계속
+  th: ดำเนินการต่อ
+list.access_note:
+  en: "You get access to this folder permanently; Windows asks for administrator approval first."
+  zh-TW: 會永久取得這個資料夾的存取權，Windows 會先要求系統管理員權限。
+  zh-CN: 将永久获取此文件夹的访问权限，Windows 会先要求管理员权限。
+  de: "Sie erhalten dauerhaft Zugriff auf diesen Ordner; Windows fragt zuerst nach Administratorrechten."
+  es: "Obtendrás acceso permanente a esta carpeta; Windows pedirá primero permiso de administrador."
+  pt-BR: "Você terá acesso permanente a esta pasta; o Windows pede permissão de administrador antes."
+  ja: このフォルダーへの永続的なアクセス許可を取得します。先に Windows が管理者の承認を求めます。
+  ru: "Вы получите постоянный доступ к этой папке; сначала Windows запросит права администратора."
+  fr: "Vous obtenez un accès permanent à ce dossier ; Windows demande d'abord l'autorisation d'un administrateur."
+  ko: 이 폴더에 대한 액세스 권한을 영구적으로 얻습니다. Windows에서 먼저 관리자 승인을 요청합니다.
+  th: คุณจะได้รับสิทธิ์เข้าถึงโฟลเดอร์นี้แบบถาวร โดย Windows จะขอสิทธิ์ผู้ดูแลระบบก่อน
 list.cannot_show:
   en: This location can't be shown
   zh-TW: 無法顯示這個位置

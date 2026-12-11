@@ -1157,10 +1157,6 @@ impl Explorer {
     }
 
     /// Location that failed to open: say where and why, with retry, go up and edit path.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "the failure page: its text, then each action it may offer"
-    )]
     fn render_failed(
         &self,
         failed: &super::super::FailedNav,
@@ -1180,19 +1176,20 @@ impl Explorer {
             _ => None,
         };
         let first = match get_access {
-            Some(asking) => {
-                crate::components::Button::new("failed-retry", t!("list.get_access").into_owned())
-                    .variant(crate::components::ButtonVariant::Primary)
-                    .uac_shield()
-                    .disabled(asking)
-                    .track_focus(&self.failed_keys[0])
-                    .key_stop()
-                    .selector("failed-get-access")
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.press_failed(0, window, cx);
-                    }))
-                    .into_any_element()
-            }
+            Some(asking) => crate::components::Button::new(
+                "failed-retry",
+                t!("list.access_continue").into_owned(),
+            )
+            .variant(crate::components::ButtonVariant::Primary)
+            .uac_shield()
+            .disabled(asking)
+            .track_focus(&self.failed_keys[0])
+            .key_stop()
+            .selector("failed-get-access")
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.press_failed(0, window, cx);
+            }))
+            .into_any_element(),
             None => outline_button(
                 "failed-retry",
                 Some(&self.failed_keys[0]),
@@ -1229,12 +1226,13 @@ impl Explorer {
                     .font_weight(theme::FW_STRONG)
                     .child(t!("list.failed_title", name = name).into_owned()),
             )
-            .child(
-                div()
-                    .text_color(theme::text_muted())
-                    .text_center()
-                    .child(failed.reason.clone()),
-            )
+            .child(div().text_color(theme::text_muted()).text_center().child(
+                if get_access.is_some() {
+                    t!("list.access_reason").into_owned()
+                } else {
+                    failed.reason.clone()
+                },
+            ))
             .child(
                 div()
                     .max_w_full()
@@ -1245,54 +1243,107 @@ impl Explorer {
                     .text_ellipsis_start()
                     .child(failed.path.display().to_string()),
             )
-            .child(
-                div()
-                    .flex()
-                    .gap(theme::s_8())
-                    .mt(theme::s_8())
-                    .key_context(FAILED_CONTEXT)
-                    .on_action(cx.listener(|this, _: &FailedNext, window, cx| {
-                        this.step_failed_page(true, window, cx);
-                    }))
-                    .on_action(cx.listener(|this, _: &FailedPrev, window, cx| {
-                        this.step_failed_page(false, window, cx);
-                    }))
-                    .on_action(cx.listener(|this, _: &FailedPress, window, cx| {
-                        this.press_focused_failed(window, cx);
-                    }))
-                    .child(first)
-                    // Retry stays beside Get access: the folder may open without it (its
-                    // permissions changed elsewhere, a drive came back).
-                    .when(get_access.is_some(), |d| {
-                        d.child(div().debug_selector(|| "failed-reload".to_owned()).child(
-                            outline_button(
-                                "failed-reload",
-                                Some(&self.failed_keys[3]),
-                                t!("toast.retry"),
-                                cx.listener(|this, _: &ClickEvent, w, cx| {
-                                    this.press_failed(3, w, cx);
-                                }),
-                            ),
-                        ))
-                    })
-                    .when(has_parent, |d| {
-                        d.child(outline_button(
-                            "failed-up",
-                            Some(&self.failed_keys[1]),
-                            t!("nav.up"),
-                            cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(1, w, cx)),
-                        ))
-                    })
-                    .child(outline_button(
-                        "failed-edit",
-                        Some(&self.failed_keys[2]),
-                        t!("list.failed_edit"),
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.press_failed(2, window, cx);
-                        }),
-                    )),
-            )
+            .child(self.failed_actions(first, get_access.is_some(), has_parent, cx))
             .into_any_element()
+    }
+
+    /// The buttons of the page of a folder that can't be opened. In one row: Retry (or Sign in,
+    /// Unlock), Up, Edit path. With Get access (#1085), as File Explorer asks: Continue alone,
+    /// what it does under it, then Retry, Up and Edit path on a row of their own.
+    fn failed_actions(
+        &self,
+        first: AnyElement,
+        get_access: bool,
+        has_parent: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut others: Vec<AnyElement> = Vec::new();
+        // Retry stays with Get access: the folder may open without it (its permissions changed
+        // elsewhere, a drive came back).
+        if get_access {
+            others.push(
+                div()
+                    .debug_selector(|| "failed-reload".to_owned())
+                    .child(outline_button(
+                        "failed-reload",
+                        Some(&self.failed_keys[3]),
+                        t!("toast.retry"),
+                        cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(3, w, cx)),
+                    ))
+                    .into_any_element(),
+            );
+        }
+        if has_parent {
+            others.push(
+                outline_button(
+                    "failed-up",
+                    Some(&self.failed_keys[1]),
+                    t!("nav.up"),
+                    cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(1, w, cx)),
+                )
+                .into_any_element(),
+            );
+        }
+        others.push(
+            outline_button(
+                "failed-edit",
+                Some(&self.failed_keys[2]),
+                t!("list.failed_edit"),
+                cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(2, w, cx)),
+            )
+            .into_any_element(),
+        );
+        let actions = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(theme::s_8())
+            .mt(theme::s_8())
+            .key_context(FAILED_CONTEXT)
+            .on_action(cx.listener(|this, _: &FailedNext, window, cx| {
+                this.step_failed_page(true, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FailedPrev, window, cx| {
+                this.step_failed_page(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &FailedPress, window, cx| {
+                this.press_focused_failed(window, cx);
+            }));
+        if get_access {
+            actions
+                .child(first)
+                .child(
+                    div()
+                        .debug_selector(|| "failed-access-note".to_owned())
+                        .max_w(theme::scaled_px(420.))
+                        .text_center()
+                        .text_size(theme::fs_12())
+                        .text_color(theme::text_subtle())
+                        .child(t!("list.access_note").into_owned()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .justify_center()
+                        .gap(theme::s_8())
+                        .mt(theme::s_8())
+                        .children(others),
+                )
+                .into_any_element()
+        } else {
+            actions
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .justify_center()
+                        .gap(theme::s_8())
+                        .child(first)
+                        .children(others),
+                )
+                .into_any_element()
+        }
     }
 
     /// Empty subfolder search: what typing will search.

@@ -326,6 +326,7 @@ const STAYS_LOCAL: &[&str] = &[
     "explorer/op_view.rs undo_button",
     "explorer/op_view.rs redo_button",
     "explorer/op_view.rs pause_button",
+    "explorer/op_view.rs pause_job_button",
     // Names the › for screen readers and hands it to `chevron`, which draws an IconButton.
     "explorer/path_bar.rs chevron_button",
     // A slide of a presentation, not a control.
@@ -343,6 +344,8 @@ const STAYS_LOCAL: &[&str] = &[
     "page_filter.rs scope_chip",
     // A list of failures in a toast, not a card component.
     "explorer/view/toasts.rs failure_list_card",
+    // Lays a toast's buttons out in a row; each is a components Button (`toast_button`).
+    "explorer/view/toasts.rs toast_buttons",
     // The other pane's button carries that pane's accent edge (signal_line and signal_wash)
     // to say which pane it acts on.
     "explorer/view/context_bar.rs peer_button",

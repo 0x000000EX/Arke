@@ -587,7 +587,12 @@ fn job_row(ix: usize, mut row: Row, cx: &mut Context<Explorer>) -> AnyElement {
                                     div()
                                         .h_full()
                                         .rounded(theme::R_FULL)
-                                        .bg(theme::signal())
+                                        // Paused: grey, standing still where it got to.
+                                        .bg(if row.pause == Some(true) {
+                                            theme::text_subtle()
+                                        } else {
+                                            theme::signal()
+                                        })
                                         .w(gpui::relative(row.fraction.unwrap_or(0.3))),
                                 )
                             }),
@@ -742,31 +747,27 @@ fn cancel_button(ix: usize, row: &Row, cx: &mut Context<Explorer>) -> AnyElement
     .into_any_element()
 }
 
-/// Pause on a running row, before its Cancel, or Resume while it is `paused`: an icon, named by
-/// its tooltip, as on the job's toast.
+/// Pause on a running row, before its Cancel, or Resume while it is `paused`: a word, as Cancel
+/// and Retry are, and as on the job's toast.
 fn pause_job_button(ix: usize, row: &Row, paused: bool, cx: &mut Context<Explorer>) -> AnyElement {
-    use crate::components::{IconButton, IconButtonSize};
     let progress = Arc::clone(&row.progress);
-    let (icon, label) = if paused {
-        (Icon::PlayBadge, t!("ops.resume"))
+    let label = if paused {
+        t!("ops.resume")
     } else {
-        (Icon::Pause, t!("ops.pause"))
+        t!("ops.pause")
     };
-    let label = label.into_owned();
-    // An id of its own for each state, so the tooltip the pointer brought up is made again with
-    // the new name (see the toast's Pause).
     let id = usize::try_from(row.id).unwrap_or(0) * 2 + usize::from(paused);
-    IconButton::new(("op-center-hold", id), icon, label.clone())
-        .size(IconButtonSize::Medium)
-        .quiet()
-        .selector(format!("op-center-row-{ix}-pause"))
-        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+    text_button(
+        ("op-center-hold", id),
+        label.into_owned(),
+        true,
+        cx.listener(move |_, _: &ClickEvent, _, cx| {
             OpCenter::set_paused(cx, &progress, !paused);
             cx.notify();
-        }))
-        .into_div()
-        .tooltip_below(label)
-        .into_any_element()
+        }),
+    )
+    .debug_selector(move || format!("op-center-row-{ix}-pause"))
+    .into_any_element()
 }
 
 /// "Retry" on a failed row: runs the operation again on the items that failed.

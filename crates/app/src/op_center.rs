@@ -361,8 +361,14 @@ impl Job {
             JobState::Running if self.progress.cancel.load(Ordering::Relaxed) => {
                 t!("ops.state_stopping").into_owned()
             }
-            // Paused: the bar keeps showing how far it got.
-            JobState::Running if self.paused() => t!("ops.state_paused").into_owned(),
+            // Paused: said first, with how far it got (the bar, greyed, shows it too).
+            JobState::Running if self.paused() => self.fraction().map_or_else(
+                || t!("ops.state_paused").into_owned(),
+                |f| {
+                    let percent = t!("ops.state_percent", percent = Self::percent(f));
+                    format!("{}{}{percent}", t!("ops.state_paused"), t!("ops.separator"))
+                },
+            ),
             // Extractions and compressions wait in a queue of their own, which doesn't pause.
             JobState::Running if self.queued() => {
                 let paused =
@@ -1630,7 +1636,16 @@ mod tests {
         assert!(job.paused() && job.can_pause(), "Resume is offered");
         assert_eq!(job.remaining(), None);
         assert_eq!(job.speed_text(), None);
-        assert_eq!(job.detail(), t!("ops.state_paused"));
+        // Paused first, then how far it got.
+        assert_eq!(
+            job.detail(),
+            format!(
+                "{}{}{}",
+                t!("ops.state_paused"),
+                t!("ops.separator"),
+                t!("ops.state_percent", percent = 50)
+            )
+        );
         assert_eq!(center.taskbar_progress(), TaskbarProgress::Paused(50));
 
         // Paused for half a minute, then resumed: counted from 30 s later, half done in 30 s.
