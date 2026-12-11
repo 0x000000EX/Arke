@@ -511,8 +511,24 @@ pub(crate) fn memory_use() -> Option<(u64, u64, u64, u64)> {
     None
 }
 
+/// A crash about to end the process, as the Windows layer reports it: never reported here.
+pub(crate) struct Crash<'a> {
+    pub(crate) code: u32,
+    pub(crate) address: usize,
+    pub(crate) module: String,
+    pub(crate) access: Option<(&'static str, usize)>,
+    _context: std::marker::PhantomData<&'a ()>,
+}
+
+impl Crash<'_> {
+    /// The callers on the stack: none known here.
+    pub(crate) const fn stack(&self, _max: usize) -> Vec<String> {
+        Vec::new()
+    }
+}
+
 /// Calls `handler` when a crash is about to end the process: not hooked here.
-pub(crate) fn on_crash(_handler: fn(u32, usize, &str)) {}
+pub(crate) fn on_crash(_handler: fn(&Crash<'_>)) {}
 
 /// Whether the process `pid` still runs: not told here, so it counts as running and nothing of
 /// it is cleaned up.
