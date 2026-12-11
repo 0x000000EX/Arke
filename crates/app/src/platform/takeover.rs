@@ -16,6 +16,24 @@ pub(crate) use super::unported::takeover::Watcher;
 #[cfg(windows)]
 pub(crate) use super::windows::takeover::Watcher;
 
+/// What the system's file manager icon does here, read when Settings opens (one registry read,
+/// never polled): whether it skips the registration, as the key does ([`key_skips_handler`]).
+pub(crate) fn icon_skips_handler(cx: &gpui::App) -> bool {
+    #[cfg(test)]
+    if let Some(forced) = cx.try_global::<DirectLaunchForTest>() {
+        return forced.0;
+    }
+    let _ = cx;
+    key_skips_handler()
+}
+
+/// Tests: what [`icon_skips_handler`] answers, whatever this PC does.
+#[cfg(test)]
+pub(crate) struct DirectLaunchForTest(pub(crate) bool);
+
+#[cfg(test)]
+impl gpui::Global for DirectLaunchForTest {}
+
 // The system's "open the file manager" key, where it skips the registration (Windows: Win+E
 // with File Explorer's direct launch): a hook that takes it, and whether it is needed.
 #[cfg(not(windows))]

@@ -455,6 +455,43 @@ fn admin_programs_line_offers_a_fix_while_the_setting_is_on(cx: &mut TestAppCont
     assert!(cx.debug_bounds("takeover-admin-fix").is_none(), "off again");
 }
 
+/// Opens Settings › Integration with Windows' direct launch `forced` on or off, and says whether
+/// the taskbar icon note shows with "Open folders in Arke" off, then on.
+fn icon_note_shown(cx: &mut TestAppContext, forced: bool) -> (bool, bool) {
+    use crate::platform::takeover::DirectLaunchForTest;
+    use crate::settings::SettingsStore;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1400.)));
+    cx.update(|_, cx| cx.set_global(DirectLaunchForTest(forced)));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.page_integration"));
+    cx.run_until_parked();
+    let off = cx.debug_bounds("takeover-icon-note").is_some();
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(|st| st.open_folders_in_arke = true, cx);
+        });
+    });
+    cx.run_until_parked();
+    (off, cx.debug_bounds("takeover-icon-note").is_some())
+}
+
+/// #1281: where Windows sends the taskbar's File Explorer icon straight to File Explorer, the
+/// setting says so, but only while it is on.
+#[gpui::test]
+fn taskbar_icon_note_shows_only_with_direct_launch(cx: &mut TestAppContext) {
+    assert_eq!(icon_note_shown(cx, true), (false, true));
+}
+
+/// #1281: on a PC without direct launch there is nothing to say.
+#[gpui::test]
+fn taskbar_icon_note_is_absent_without_direct_launch(cx: &mut TestAppContext) {
+    assert_eq!(icon_note_shown(cx, false), (false, false));
+}
+
 /// Settings › About › Show settings file shows the file in Arke, selected, and leaves
 /// File Explorer alone (someone who opens folders in Arke expects Arke there too).
 #[gpui::test]
