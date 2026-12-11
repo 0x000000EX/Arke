@@ -1313,6 +1313,13 @@ impl HomePage {
                 1. - free as f32 / total as f32
             }
         });
+        // A locked BitLocker drive wears a lock (#623).
+        let visual = match (&menu_path, icon) {
+            (Some(root), Icon::Drive) => {
+                crate::assets::drive_icon(icon, card_icon(), theme::text_muted(), root)
+            }
+            _ => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
+        };
         let card = div()
             .id(id)
             .a11y_lazy(gpui::Role::Button, || {
@@ -1330,11 +1337,7 @@ impl HomePage {
             .border_color(theme::line())
             .cursor_pointer()
             .when(!selected, |d| d.hover(|s| s.bg(theme::wash())))
-            .child(crate::assets::tinted(
-                icon,
-                card_icon(),
-                theme::text_muted(),
-            ))
+            .child(visual)
             .child(
                 div()
                     .flex_1()

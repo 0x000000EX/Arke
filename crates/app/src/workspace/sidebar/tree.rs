@@ -404,6 +404,12 @@ impl Sidebar {
                     cx,
                 ))
                 .child(match icon {
+                    Some(Icon::Drive) => crate::assets::drive_icon(
+                        Icon::Drive,
+                        theme::icon(),
+                        theme::text_muted(),
+                        path,
+                    ),
                     Some(icon) => crate::assets::tinted(icon, theme::icon(), theme::text_muted()),
                     None => kind_icon(FileKind::Folder, theme::icon()),
                 })

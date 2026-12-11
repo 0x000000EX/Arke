@@ -6,6 +6,7 @@ use std::path::Path;
 
 use arke_core::wide;
 use windows::Win32::Foundation::PROPERTYKEY;
+use windows::Win32::Storage::FileSystem::GetDriveTypeW;
 use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
 use windows::Win32::UI::Shell::{IShellItem2, SHCreateItemFromParsingName};
 use windows::core::{PCWSTR, w};
@@ -16,6 +17,10 @@ use crate::windows::fileops::Com;
 /// `System.Volume.BitLockerProtection` of a locked drive. It is the value the shell's own
 /// `unlock-bde` verb is shown for (`AppliesTo` under `HKEY_CLASSES_ROOT\Drive\shell\unlock-bde`).
 const LOCKED: u32 = 6;
+
+/// `GetDriveTypeW` results (WinBase.h).
+const DRIVE_REMOVABLE: u32 = 2;
+const DRIVE_FIXED: u32 = 3;
 
 /// The shell's verb that asks for the password or key of a locked drive.
 pub const UNLOCK_VERB: &str = "unlock-bde";
@@ -29,13 +34,20 @@ pub fn is_locked(root: &Path) -> bool {
 
 fn protection(root: &Path) -> Option<u32> {
     let c = letter(root)?;
+    let path = wide(format!("{c}:\\"));
+    // SAFETY: path is NUL-terminated. GetDriveTypeW reads local mount info only.
+    let drive_type = unsafe { GetDriveTypeW(PCWSTR(path.as_ptr())) };
+    // Only disks have BitLocker: a network drive, or a disc, is never asked (a disc drive may spin
+    // up for it).
+    if !matches!(drive_type, DRIVE_REMOVABLE | DRIVE_FIXED) {
+        return None;
+    }
     let _com = Com::init().ok()?;
     let mut key = PROPERTYKEY::default();
     // SAFETY: COM is initialized on this thread; the name is a NUL-terminated literal and the key
     // a valid out pointer.
     unsafe { PSGetPropertyKeyFromName(w!("System.Volume.BitLockerProtection"), &raw mut key) }
         .ok()?;
-    let path = wide(format!("{c}:\\"));
     // SAFETY: as above; path is NUL-terminated and outlives the call.
     let item: IShellItem2 =
         unsafe { SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None) }.ok()?;

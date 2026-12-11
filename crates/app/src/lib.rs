@@ -85,6 +85,7 @@ mod layout;
 #[cfg(windows)]
 mod legacy_tools;
 mod localized;
+mod locked_drives;
 mod media;
 mod media_budget;
 mod menu_order;

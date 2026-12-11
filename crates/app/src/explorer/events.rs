@@ -52,6 +52,7 @@ impl Explorer {
                 }
                 self.places = places.into();
                 self.refresh_network_space();
+                self.refresh_locked_drives();
                 self.folder_view_on_places(cx);
                 cx.notify();
             }
@@ -79,8 +80,11 @@ impl Explorer {
             }
             AppEvent::DriveLocked(path) => self.drive_is_locked(&path, cx),
             AppEvent::DriveNotLocked => self.restore_after_failed_drive(cx),
+            AppEvent::LockedDrivesChanged => cx.notify(),
             AppEvent::FolderGone { gone, to } => self.leave_gone_folder(&gone, to, cx),
             AppEvent::DriveUnlocked(path) => {
+                crate::locked_drives::set(&path, false);
+                cx.notify();
                 // Only while this is still what failed: not after another folder was opened.
                 let waiting = self.failed.as_ref().is_some_and(|f| f.path == path)
                     || self.error_action == Some(ErrorAction::Unlock(path.clone()));
@@ -633,6 +637,7 @@ impl Explorer {
     /// This PC) lands on that page too, as File Explorer lands on its unlock prompt, instead of
     /// staying where it was.
     fn drive_is_locked(&mut self, path: &Path, cx: &mut Context<Self>) {
+        crate::locked_drives::set(path, true);
         if let Some(failed) = self.failed.as_mut().filter(|f| f.path == path) {
             failed.reason = t!("error.drive_locked").into_owned();
         } else if self.pending.is_none()
