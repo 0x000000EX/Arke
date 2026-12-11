@@ -169,7 +169,7 @@ use crate::follow_settings::{
 };
 use crate::instance::{OpenRequest, Page, Request};
 use crate::open_request::{
-    bring_forward_to_search, open_target, search_computer, shell_window, unix_ms_now,
+    bring_forward_to_search, note_launch, open_target, search_computer, shell_window, unix_ms_now,
 };
 use crate::platform::SystemShell;
 use crate::resident_service::{HandOff, hand_off, quit_with_last_window, start_resident_service};
@@ -397,6 +397,7 @@ fn app_main(mut args: Args) {
                 launched_unix_ms,
                 page: args.page,
                 new_window: args.new_window,
+                from_handler: false,
             })
         };
         match hand_off(&request) {
@@ -436,6 +437,7 @@ fn app_main(mut args: Args) {
         .map(|mode| Bench::new(mode, args.bench_out));
     let start_path = args.path;
     let start_page = args.page;
+    let start_new_window = args.new_window;
     let start_search = args.search;
     let resident = listener.is_some();
     // The folder verbs may call the resident Arke over COM (#340).
@@ -612,6 +614,9 @@ fn app_main(mut args: Args) {
         let benchmarking = bench.is_some();
         finish_first::init(services.clone(), cx);
         quit_with_last_window(resident, cx);
+        if !background && bench.is_none() {
+            note_launch(start_path.as_deref(), start_page, start_new_window);
+        }
         let first_window_opened = if background {
             true
         } else if let Some(page) = start_page {

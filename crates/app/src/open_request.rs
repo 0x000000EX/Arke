@@ -14,7 +14,7 @@ use crate::app_windows::{
 use crate::bench::Bench;
 use crate::cli::Args;
 use crate::explorer::Services;
-use crate::instance::{OpenRequest, Request};
+use crate::instance::{OpenRequest, Page, Request};
 use crate::workspace::Workspace;
 use crate::{explorer, instance, platform, settings};
 
@@ -29,6 +29,71 @@ fn instant_from_unix_ms(launched_unix_ms: u64) -> Instant {
     let ago = Duration::from_millis(unix_ms_now().saturating_sub(launched_unix_ms));
     let now = Instant::now();
     now.checked_sub(ago).unwrap_or(now)
+}
+
+/// The log line for a window or tab that came from outside Arke: `from` says how it reached this
+/// process, the rest what it asked for. What started the other program (the taskbar, a shortcut)
+/// isn't known to Arke, so a launch is described by what it carried.
+fn open_line(
+    from: &str,
+    path: Option<&Path>,
+    page: Option<Page>,
+    new_window: bool,
+    from_handler: bool,
+) -> String {
+    let what = match (page, path) {
+        (Some(Page::Home), _) => "Home".to_owned(),
+        (Some(Page::RecycleBin), _) => "the Recycle Bin".to_owned(),
+        (None, Some(path)) => path.display().to_string(),
+        (None, None) => "no folder".to_owned(),
+    };
+    let hint = match (from_handler, path.is_some() || page.is_some()) {
+        (true, _) => "a program or the shell opened a folder",
+        (false, true) => "command line, shortcut, jump list or file association",
+        (false, false) => "taskbar, Start menu or shortcut",
+    };
+    let window = if new_window { ", new window" } else { "" };
+    format!("open from {from} ({hint}): {what}{window}")
+}
+
+/// Logs a window or tab that came from outside Arke: a launch or another `arke.exe` handing over
+/// (`handle_open`), the Win+E hook, File Explorer's folders taken over, the notification area
+/// icon. Tabs opened inside Arke are not logged.
+fn note_open(
+    from: &str,
+    path: Option<&Path>,
+    page: Option<Page>,
+    new_window: bool,
+    from_handler: bool,
+) {
+    log::info!("{}", open_line(from, path, page, new_window, from_handler));
+}
+
+/// [`note_open`] for the request another `arke.exe` handed over.
+pub(crate) fn note_handed_over(open: &OpenRequest) {
+    let from = if open.from_handler {
+        "the folder handler"
+    } else {
+        "second arke.exe"
+    };
+    note_open(
+        from,
+        open.path.as_deref(),
+        open.page,
+        open.new_window,
+        open.from_handler,
+    );
+}
+
+/// [`note_open`] for this process's own launch, before its first window.
+pub(crate) fn note_launch(path: Option<&Path>, page: Option<Page>, new_window: bool) {
+    note_open("first launch", path, page, new_window, false);
+}
+
+/// Logs a window or tab Arke opens for something other than a folder, from `source`: the Win+E
+/// hook, the notification area icon, a search handed over.
+pub(crate) fn note_open_by(source: &str, what: &str) {
+    log::info!("open from {source}: {what}");
 }
 
 /// What the resident Arke was asked to show from outside lately, by any way ("Open folders in
@@ -103,6 +168,14 @@ pub(crate) fn answer_taken_over(
         let _ = request.reply.send(false);
         return;
     }
+    note_open_by(
+        if request.early {
+            "File Explorer takeover (its launcher ended early)"
+        } else {
+            "File Explorer takeover (its window replaced)"
+        },
+        &format!("{:?}", request.target),
+    );
     if !request.unchecked {
         let opened = open_taken_over(cx, services, &request);
         let _ = request.reply.send(opened);
@@ -505,6 +578,30 @@ pub(crate) fn select_items(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_open_line_says_where_it_came_from() {
+        let dir = PathBuf::from(r"C:\work");
+        assert_eq!(
+            open_line("second arke.exe", None, None, false, false),
+            "open from second arke.exe (taskbar, Start menu or shortcut): no folder"
+        );
+        assert_eq!(
+            open_line("first launch", Some(&dir), None, true, false),
+            "open from first launch (command line, shortcut, jump list or file association): \
+             C:\\work, new window"
+        );
+        assert_eq!(
+            open_line(
+                "the folder handler",
+                None,
+                Some(Page::RecycleBin),
+                false,
+                true
+            ),
+            "open from the folder handler (a program or the shell opened a folder): the Recycle Bin"
+        );
+    }
 
     /// Win+E or Arke started again with a window open: the tab goes where "New windows open to"
     /// says, Home when that is the last tabs (they are open already).

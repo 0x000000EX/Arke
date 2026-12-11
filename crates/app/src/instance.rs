@@ -48,6 +48,9 @@ pub(crate) struct OpenRequest {
     /// A window of its own even in single window mode ("Open in new window", the jump list's
     /// New window)
     pub(crate) new_window: bool,
+    /// Asked for by the shell through the folder handler (`folder_com.rs`), not by a launch: only
+    /// for the log, which says where a window came from.
+    pub(crate) from_handler: bool,
 }
 
 /// A page Arke shows instead of a folder.
@@ -167,6 +170,7 @@ pub(crate) fn encode(req: &Request) -> Vec<u8> {
             };
             push_field(&mut w, &utf16(page));
             push_field(&mut w, &utf16(if open.new_window { "new" } else { "" }));
+            push_field(&mut w, &utf16(if open.from_handler { "handler" } else { "" }));
         }
     }
     w.iter().flat_map(|u| u.to_le_bytes()).collect()
@@ -205,6 +209,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<Request> {
             };
             // Absent from older Arkes too.
             let new_window = fields.next().and_then(as_string).as_deref() == Some("new");
+            let from_handler = fields.next().and_then(as_string).as_deref() == Some("handler");
             Some(Request::Open(OpenRequest {
                 path,
                 bench,
@@ -212,6 +217,7 @@ pub(crate) fn decode(bytes: &[u8]) -> Option<Request> {
                 launched_unix_ms,
                 page,
                 new_window,
+                from_handler,
             }))
         }
         "select" => {
@@ -318,6 +324,7 @@ mod tests {
                 launched_unix_ms: 1_762_000_000_123,
                 page: Some(Page::RecycleBin),
                 new_window: false,
+                from_handler: true,
             }),
             Request::Open(OpenRequest {
                 path: None,
@@ -326,6 +333,7 @@ mod tests {
                 launched_unix_ms: 0,
                 page: None,
                 new_window: false,
+                from_handler: false,
             }),
             Request::Open(OpenRequest {
                 path: Some(PathBuf::from(r"C:\work")),
@@ -334,6 +342,7 @@ mod tests {
                 launched_unix_ms: 5,
                 page: None,
                 new_window: true,
+                from_handler: false,
             }),
         ];
         for req in reqs {
@@ -399,6 +408,7 @@ mod tests {
             launched_unix_ms: 1,
             page: None,
             new_window: false,
+            from_handler: false,
         });
         assert_eq!(decode(&encode(&req)), Some(req));
     }
