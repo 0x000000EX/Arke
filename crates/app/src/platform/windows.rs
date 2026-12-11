@@ -489,12 +489,11 @@ pub(crate) fn bring_over_files(
 ) -> Result<crate::shell::BroughtOver, ShellError> {
     use crate::shell::BroughtOver;
     use std::sync::atomic::Ordering;
-    // VMware lists `<its folder>\<a batch of its own>\<name>`; what comes goes into a new batch.
-    let staging = listed
-        .first()
-        .filter(|p| p.is_absolute())
-        .and_then(|p| p.parent()?.parent())
-        .map(Path::to_path_buf);
+    let staging = vmware_staging(
+        listed,
+        &std::env::temp_dir(),
+        &std::env::var("USERNAME").unwrap_or_default(),
+    );
     let before = staging.as_deref().map_or(0, bytes_under);
     let (tx, rx) = flume::bounded(1);
     let folder = dest.to_path_buf();
@@ -520,6 +519,18 @@ pub(crate) fn bring_over_files(
             progress.bytes.store(so_far, Ordering::Relaxed);
         }
     }
+}
+
+/// The folder VMware's tools bring files over into, to count what has come (#678). They list
+/// `<that folder>\<a batch of their own>\<name>` inside a virtual machine; on the host they list
+/// only the names, and the folder is `%TEMP%\vmware-<user>\VMwareDnD` (`temp`, `user`), as inside.
+/// What comes goes into a new batch either way. `None` when there is nothing to go by.
+fn vmware_staging(listed: &[PathBuf], temp: &Path, user: &str) -> Option<PathBuf> {
+    let first = listed.first()?;
+    if first.is_absolute() {
+        return first.parent()?.parent().map(Path::to_path_buf);
+    }
+    (!user.is_empty()).then(|| temp.join(format!("vmware-{user}")).join("VMwareDnD"))
 }
 
 /// The size of all files in `dir` and its subfolders; what can't be read counts as nothing. Asked
@@ -3771,5 +3782,46 @@ mod network_shortcut_tests {
                 space: None,
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod vmware_staging_tests {
+    use super::{bytes_under, vmware_staging};
+    use std::path::{Path, PathBuf};
+
+    /// #678: inside a virtual machine the listed path names VMware's folder (above the batch);
+    /// on the host only names are listed, and the folder is the one in the user's temp folder.
+    #[test]
+    fn vmwares_folder_is_found_from_the_listed_paths_or_the_temp_folder() {
+        let temp = Path::new(r"C:\Users\x\AppData\Local\Temp");
+        let inside = [PathBuf::from(
+            r"C:\Users\tester\AppData\Local\Temp\vmware-tester\VMwareDnD\2bb06846\big.bin",
+        )];
+        assert_eq!(
+            vmware_staging(&inside, temp, "x"),
+            Some(PathBuf::from(
+                r"C:\Users\tester\AppData\Local\Temp\vmware-tester\VMwareDnD"
+            ))
+        );
+        let host = [PathBuf::from("vm-folder"), PathBuf::from("vm-big.bin")];
+        assert_eq!(
+            vmware_staging(&host, temp, "felix"),
+            Some(temp.join("vmware-felix").join("VMwareDnD"))
+        );
+        assert_eq!(vmware_staging(&host, temp, ""), None, "no user to go by");
+        assert_eq!(vmware_staging(&[], temp, "felix"), None);
+    }
+
+    /// What has come is counted in every batch folder below, and a folder not there yet counts
+    /// as nothing.
+    #[test]
+    fn bytes_under_counts_files_in_subfolders() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("a").join("b")).unwrap();
+        std::fs::write(dir.path().join("a").join("one.bin"), [0u8; 300]).unwrap();
+        std::fs::write(dir.path().join("a").join("b").join("two.bin"), [0u8; 45]).unwrap();
+        assert_eq!(bytes_under(dir.path()), 345);
+        assert_eq!(bytes_under(&dir.path().join("not-yet")), 0);
     }
 }

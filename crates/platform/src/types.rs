@@ -757,6 +757,10 @@ pub struct OpProgress {
     pub approved: std::sync::atomic::AtomicBool,
     /// Run as administrator: the user said no at the system's permission prompt, so nothing ran.
     pub refused: std::sync::atomic::AtomicBool,
+    /// The work starts over from here (a paste copying what a virtual machine's tools brought
+    /// over, #678): the time it took so far counts for neither the speed nor the time left. Taken
+    /// back by whoever shows the progress.
+    pub restart: std::sync::atomic::AtomicBool,
 }
 
 /// Parameters for connecting to a share, collected by Arke's dialog.

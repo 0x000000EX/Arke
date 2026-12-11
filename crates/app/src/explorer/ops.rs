@@ -3440,10 +3440,14 @@ fn paste_not_there(
                 sources.len(),
                 started.elapsed()
             );
-            // The bytes brought over were shown as they came; the copy counts its own.
+            // The bytes brought over were shown as they came; the copy counts its own, and its
+            // speed and time left are its own too.
             progress
                 .bytes
                 .store(0, std::sync::atomic::Ordering::Relaxed);
+            progress
+                .restart
+                .store(true, std::sync::atomic::Ordering::Relaxed);
             let op = FileOp::Copy {
                 sources,
                 dest: dest.to_path_buf(),
