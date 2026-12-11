@@ -14,6 +14,7 @@ use rust_i18n::t;
 use super::pin_drag::start_pin_drag;
 use super::sections::{section_id, section_rule};
 use super::tiles::tile_icon_size;
+use super::tree::TreeIcon;
 use super::{DraggedPin, FileDropTarget as _, Sidebar, SidebarAction, display_name, place_icon};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -237,7 +238,11 @@ impl Sidebar {
         let mut tiles: Vec<AnyElement> = Vec::new();
         // Folded away, the tiles aren't drawn, nor their custom icons asked for.
         if !folded {
-            let custom = self.favorite_icons(&favorites, tile_icon_size(layout.large()), cx);
+            let custom = self.favorite_icons(
+                favorites.iter().map(|(path, ..)| path.as_path()),
+                tile_icon_size(layout.large()),
+                cx,
+            );
             for (ix, ((path, label, icon), custom)) in favorites.into_iter().zip(custom).enumerate()
             {
                 let here = current == Some(path.as_path());
@@ -278,7 +283,22 @@ impl Sidebar {
                 .map(|p| settings.is_favorite_file(p))
                 .collect()
         };
-        for (ix, ((path, (label, icon)), file)) in listed.iter().zip(looks).zip(files).enumerate() {
+        // A folder's own icon (#274) on its row too, as on its tile (#1162). Files have none.
+        let customs: Vec<Option<Arc<gpui::RenderImage>>> = {
+            let folders = listed
+                .iter()
+                .zip(&files)
+                .filter(|&(_, &file)| !file)
+                .map(|(path, _)| path.as_path());
+            let mut found = self.favorite_icons(folders, theme::icon(), cx).into_iter();
+            files
+                .iter()
+                .map(|&file| if file { None } else { found.next().flatten() })
+                .collect()
+        };
+        for (ix, (((path, (label, icon)), file), custom)) in
+            listed.iter().zip(looks).zip(files).zip(customs).enumerate()
+        {
             let row_at = pinned_rows.len();
             if file {
                 // A file (#348): a row of its own, which opens it.
@@ -288,7 +308,7 @@ impl Sidebar {
                     path,
                     label.clone(),
                     None,
-                    icon,
+                    custom.map_or_else(|| icon.into(), TreeIcon::Custom),
                     0,
                     None,
                     current,
@@ -400,28 +420,30 @@ impl Sidebar {
         crate::media::icon_source_px(f32::from(size), self.window_scale.get())
     }
 
-    /// The custom icons of the favorite folders that have one (#274), drawn `size` wide: asked of
-    /// the media cache each frame the tiles draw (so it keeps them), and `None` for the rest,
-    /// which keep their own icon. Only on local disks, where the list asks for folder icons too.
-    /// The collapsed sidebar's column asks for them too (#808).
-    pub(in crate::workspace) fn favorite_icons(
+    /// The custom icons of the favorite folders at `paths` that have one (#274), drawn `size`
+    /// wide: asked of the media cache each frame the tiles draw (so it keeps them), and `None` for
+    /// the rest, which keep their own icon. Only on local disks, where the list asks for folder
+    /// icons too. The collapsed sidebar's column (#808) and the favorites' list (#1162) ask for
+    /// them too.
+    pub(in crate::workspace) fn favorite_icons<'a>(
         &self,
-        favorites: &[(PathBuf, String, Icon)],
+        paths: impl IntoIterator<Item = &'a Path>,
         size: Pixels,
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        let paths: Vec<&Path> = paths.into_iter().collect();
         let Some(view) = self.props.view.clone() else {
-            return vec![None; favorites.len()];
+            return vec![None; paths.len()];
         };
         let media = view.read(cx).media.clone();
         let px = self.favorite_icon_px(size);
         let keys: Vec<Option<crate::media::MediaKey>> = media.update(cx, |m, _| {
-            favorites
+            paths
                 .iter()
-                .map(|(path, ..)| {
+                .map(|path| {
                     // Drive roots have no desktop.ini of their own to show.
                     (path.parent().is_some() && m.media_allowed(path))
-                        .then(|| crate::media::MediaKey::favorite_icon(path.clone(), px))
+                        .then(|| crate::media::MediaKey::favorite_icon(path.to_path_buf(), px))
                 })
                 .collect()
         });

@@ -2265,11 +2265,12 @@ fn the_collapsed_sidebar_has_pins_and_drives(cx: &mut TestAppContext) {
     }
 }
 
-/// #122: resting the pointer on the collapsed column opens the full sidebar over the content; it
-/// closes once the pointer moves past it, and a pass straight across opens nothing. Right click
-/// turns it off.
+/// #122: resting the pointer at the window's left edge, beside the collapsed column's buttons,
+/// opens the full sidebar over the content; it closes once the pointer moves past it, and a pass
+/// straight across opens nothing. Resting on the buttons themselves opens nothing (#1154). Right
+/// click turns it off.
 #[gpui::test]
-fn the_collapsed_sidebar_opens_while_the_pointer_rests_on_it(cx: &mut TestAppContext) {
+fn the_collapsed_sidebar_opens_while_the_pointer_rests_at_the_edge(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);
     let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
@@ -2282,35 +2283,50 @@ fn the_collapsed_sidebar_opens_while_the_pointer_rests_on_it(cx: &mut TestAppCon
     let peek =
         |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).peek_open());
     let rail = cx.debug_bounds("sidebar-rail").unwrap().center();
+    // The window's left edge, at the column's middle.
+    let edge = gpui::point(gpui::px(2.), rail.y);
     let content = gpui::point(crate::theme::sidebar_full_width() + gpui::px(200.), rail.y);
     let none = gpui::Modifiers::none();
 
-    // Crossing the column without resting opens nothing.
+    // Resting on the buttons, on the way to one, opens nothing (#1154).
     cx.simulate_mouse_move(rail, None, none);
+    cx.executor().advance_clock(Duration::from_millis(600));
+    cx.run_until_parked();
+    assert!(!peek(cx), "rested on the buttons, not at the edge");
+    // Off the edge again before the moment is up: nothing either.
+    cx.simulate_mouse_move(edge, None, none);
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.simulate_mouse_move(rail, None, none);
+    cx.executor().advance_clock(Duration::from_millis(500));
+    cx.run_until_parked();
+    assert!(!peek(cx), "left the edge for the buttons");
+
+    // Crossing the edge without resting opens nothing.
+    cx.simulate_mouse_move(edge, None, none);
     cx.executor().advance_clock(Duration::from_millis(100));
     cx.simulate_mouse_move(content, None, none);
     cx.executor().advance_clock(Duration::from_millis(500));
     cx.run_until_parked();
     assert!(!peek(cx));
 
-    // Moving over it keeps it from opening: the rest starts over with each move.
-    cx.simulate_mouse_move(rail, None, none);
+    // Moving along it keeps it from opening: the rest starts over with each move.
+    cx.simulate_mouse_move(edge, None, none);
     for step in 1..=4 {
         cx.executor().advance_clock(Duration::from_millis(150));
         let nudge = gpui::point(gpui::px(0.), gpui::px(step as f32));
-        cx.simulate_mouse_move(rail + nudge, None, none);
+        cx.simulate_mouse_move(edge + nudge, None, none);
     }
     cx.run_until_parked();
     assert!(!peek(cx), "never still long enough");
     // A click is a pick, not a rest.
-    cx.simulate_mouse_down(rail, gpui::MouseButton::Left, none);
-    cx.simulate_mouse_up(rail, gpui::MouseButton::Left, none);
+    cx.simulate_mouse_down(edge, gpui::MouseButton::Left, none);
+    cx.simulate_mouse_up(edge, gpui::MouseButton::Left, none);
     cx.executor().advance_clock(Duration::from_millis(700));
     cx.run_until_parked();
     assert!(!peek(cx), "clicked, not rested");
 
-    // Resting, still, opens it over the content.
-    cx.simulate_mouse_move(rail + gpui::point(gpui::px(0.), gpui::px(8.)), None, none);
+    // Resting at the edge, still, opens it over the content.
+    cx.simulate_mouse_move(edge + gpui::point(gpui::px(0.), gpui::px(8.)), None, none);
     cx.executor().advance_clock(Duration::from_millis(600));
     cx.run_until_parked();
     assert!(peek(cx));
@@ -2345,7 +2361,7 @@ fn the_collapsed_sidebar_opens_while_the_pointer_rests_on_it(cx: &mut TestAppCon
 
     // Off: resting does nothing.
     change(cx, |st| st.sidebar_peek = false);
-    cx.simulate_mouse_move(rail, None, none);
+    cx.simulate_mouse_move(edge, None, none);
     cx.executor().advance_clock(Duration::from_millis(400));
     cx.run_until_parked();
     assert!(!peek(cx));
@@ -2376,7 +2392,8 @@ fn the_open_collapsed_sidebar_closes_when_the_pointer_leaves_the_window(cx: &mut
         });
     };
 
-    cx.simulate_mouse_move(rail, None, none);
+    // Rested at the window's edge (#1154).
+    cx.simulate_mouse_move(gpui::point(gpui::px(2.), rail.y), None, none);
     cx.executor().advance_clock(Duration::from_millis(600));
     cx.run_until_parked();
     assert!(peek(cx));

@@ -259,6 +259,12 @@ pub fn sidebar_full_width() -> Pixels {
 // Width of the collapsed sidebar: a column of icons (#91).
 scaled!(rail_w, 52.);
 
+/// Where (at 100%) a drag of the sidebar's edge collapses it to its column of icons, and a drag
+/// of the column's edge expands it again (#772): halfway between the column ([`rail_w`], 52) and
+/// the narrowest sidebar, so neither is reached by a small slip, as Files' sidebar snaps to its
+/// compact pane.
+pub const SIDEBAR_COLLAPSE_BELOW: f32 = (52. + SIDEBAR_MIN) / 2.;
+
 // --- Gaps around the paper (#429) ---
 
 /// How much room the frame leaves around the paper: 0 compact, 1 standard, 2 comfortable. Follows
@@ -1343,12 +1349,34 @@ pub fn frame_solid() -> Rgba {
 
 /// The highlight of the current place in the sidebar (a favorite tile, the active tab): the
 /// paper, as if the list showed through, or the neutral selection when the frame is the paper
-/// already and the paper wouldn't show on it.
+/// already and the paper wouldn't show on it. In the dark theme the paper is only a step above
+/// the frame, so the active tab hardly stood out from the others (#1150): it is lifted a little
+/// toward the ink ([`HERE_LIFT_DARK`]), about as far as the selection is from the paper.
 pub fn here_fill() -> Rgba {
     if frame_is_paper() {
-        selection()
+        return selection();
+    }
+    let paper = paper();
+    if !is_dark() {
+        return paper;
+    }
+    Rgba {
+        a: paper.a,
+        ..mix(paper, p().ink, HERE_LIFT_DARK)
+    }
+}
+
+/// How far [`here_fill`] moves from the paper toward the ink in the dark theme: the near-black
+/// paper #18191b becomes #252628, the gray one's #272727 #353535 (the overlay's gray).
+const HERE_LIFT_DARK: f32 = 0.07;
+
+/// The edge of [`here_fill`]: the hairline in the light theme; a little stronger in the dark one
+/// (12% ink, the hairline's 8%), so the active tab's outline shows on the dark frame (#1150).
+pub fn here_line() -> Rgba {
+    if is_dark() {
+        alpha(p().ink, 0.12)
     } else {
-        paper()
+        line()
     }
 }
 
@@ -1774,9 +1802,10 @@ fn inner_hairline(color: Rgba) -> BoxShadow {
 }
 
 /// Dark theme: the 1 px near-black outline around raised surfaces. Gray-on-gray layers need a
-/// crisp dark edge to separate (WinUI does the same); the light theme doesn't.
+/// crisp dark edge to separate (WinUI does the same); the light theme doesn't. 45%, not 60%: the
+/// darker line read as a pen stroke along the sidebar (#1147).
 fn dark_outline() -> BoxShadow {
-    hairline(alpha(hex(0x000000), 0.6))
+    hairline(alpha(hex(0x000000), 0.45))
 }
 
 /// Dark theme: the light inner edge of floating surfaces (ink at this opacity), so menus and
@@ -1813,11 +1842,17 @@ pub fn elev_1() -> Vec<BoxShadow> {
 /// dark theme the paper gets a near-black outline plus a faint inner line, except under Mica:
 /// drop shadows are painted as full rectangles under the element, and Mica paper is
 /// translucent, so a dark outline there would darken the whole sheet.
+///
+/// The drop is faint and wide (dark 18%, light 6%, 4 px down, sigma 32): the sheet lies on the
+/// frame rather than floating over it, as File Explorer's navigation pane meets its content.
+/// The old one (35% and 10%, 8 px down, sigma 24) laid a dark strip along the sidebar's side
+/// of the sheet (#1147): under the translucent paper only part of the shadow shows, so it
+/// was darker just outside the sheet's edge than under it.
 pub fn elev_2() -> Vec<BoxShadow> {
     let drop = drop_shadow(
-        alpha(p().veil, if is_dark() { 0.35 } else { 0.10 }),
-        8.,
-        24.,
+        alpha(p().veil, if is_dark() { 0.18 } else { 0.06 }),
+        4.,
+        32.,
     );
     if is_dark() && !mica() {
         vec![dark_outline(), drop, inner_hairline(line())]

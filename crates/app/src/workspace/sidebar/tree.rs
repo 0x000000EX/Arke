@@ -33,10 +33,32 @@ use crate::workspace::{Tooltip, TooltipBelowExt as _, Workspace};
 fn tree_indent() -> gpui::Pixels {
     crate::theme::scaled_px(16.)
 }
-/// Drive usage bar: thin, under the label, inside the row (a drive's row is a little taller, so
-/// the bar doesn't sit against the next row's label).
+/// Drive usage bar: a hairline under the label, inside the row (a drive's row is a little taller,
+/// so the bar doesn't sit against the next row's label).
 fn usage_bar_h() -> gpui::Pixels {
-    crate::theme::scaled_px(3.)
+    crate::theme::scaled_px(2.)
+}
+
+/// How much taller a drive's row is than a folder's: room for the usage bar under its name.
+fn drive_row_extra() -> gpui::Pixels {
+    theme::s_6()
+}
+
+/// What a tree row shows before its name.
+pub(super) enum TreeIcon {
+    /// A folder, in its colors.
+    Folder,
+    /// A place's glyph (a drive, a known folder, a network place), in the muted text color.
+    Place(Icon),
+    /// The folder's own icon from its desktop.ini (#274), in its own colors: a favorite's row
+    /// shows it as its tile does (#1162).
+    Custom(Arc<gpui::RenderImage>),
+}
+
+impl From<Option<Icon>> for TreeIcon {
+    fn from(icon: Option<Icon>) -> Self {
+        icon.map_or(Self::Folder, Self::Place)
+    }
 }
 
 /// Free space shown on a drive row: the text on the right and the used share for the bar.
@@ -317,7 +339,7 @@ impl Sidebar {
         path: &Path,
         label: String,
         space: Option<DriveSpace>,
-        icon: Option<Icon>,
+        icon: TreeIcon,
         depth: usize,
         parent: Option<&SharedString>,
         current: Option<&Path>,
@@ -379,7 +401,7 @@ impl Sidebar {
                 .when(!leaf, |d| d.aria_expanded(expanded))
                 .relative()
                 .h(if space.is_some() {
-                    theme::h_row_side() + theme::s_8()
+                    theme::h_row_side() + drive_row_extra()
                 } else {
                     theme::h_row_side()
                 })
@@ -409,14 +431,21 @@ impl Sidebar {
                     cx,
                 ))
                 .child(match icon {
-                    Some(Icon::Drive) => crate::assets::drive_icon(
+                    TreeIcon::Place(Icon::Drive) => crate::assets::drive_icon(
                         Icon::Drive,
                         theme::icon(),
                         theme::text_muted(),
                         path,
                     ),
-                    Some(icon) => crate::assets::tinted(icon, theme::icon(), theme::text_muted()),
-                    None => kind_icon(FileKind::Folder, theme::icon()),
+                    TreeIcon::Place(icon) => {
+                        crate::assets::tinted(icon, theme::icon(), theme::text_muted())
+                    }
+                    TreeIcon::Folder => kind_icon(FileKind::Folder, theme::icon()),
+                    TreeIcon::Custom(image) => gpui::img(image)
+                        .size(theme::icon())
+                        .flex_none()
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .into_any_element(),
                 })
                 .child(match renaming {
                     Some(input) => crate::place_names::rename_box(input),
@@ -541,7 +570,7 @@ impl Sidebar {
                         child,
                         child_name(child),
                         None,
-                        None,
+                        TreeIcon::Folder,
                         depth + 1,
                         Some(&key),
                         current,
@@ -824,7 +853,7 @@ impl Sidebar {
                 &share,
                 label,
                 None,
-                Some(Icon::NetDrive),
+                TreeIcon::Place(Icon::NetDrive),
                 0,
                 None,
                 current,
@@ -838,7 +867,7 @@ impl Sidebar {
                 &url,
                 label,
                 None,
-                Some(Icon::NetDrive),
+                TreeIcon::Place(Icon::NetDrive),
                 0,
                 None,
                 current,
@@ -883,7 +912,7 @@ impl Sidebar {
             &place.path,
             label,
             space,
-            Some(icon),
+            TreeIcon::Place(icon),
             0,
             None,
             current,
@@ -1371,10 +1400,14 @@ impl Sidebar {
 }
 
 /// Tree row label. Drives add their free space on the right and a usage bar under both, which
-/// starts at the label's left edge and fits inside the row (a drive's row is 8 px taller than the
-/// others, so the bar has room above the next row):
-/// a compact row is too short for a full line, the gap and the bar, so its line is tighter, or
-/// the bar of the last drive hung out of the places and was cut off (#673).
+/// starts at the label's left edge and fits inside the row (a drive's row is [`drive_row_extra`]
+/// taller than the others, so the bar has room above the next row; the bar of the last drive hung
+/// out of the places and was cut off when it didn't, #673).
+///
+/// The name's line stays centered in the row, on the icon and the chevron as a folder's is, and
+/// the bar hangs just under it: with the name and the bar centered together, the name sat above
+/// the icon's middle and the drives looked out of step with the folders above them. The line is
+/// the tight one, so the bar sits close under the name, and the bar is a hairline (2 px).
 fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
     let Some(space) = space else {
         // Most rows are folders: one text box, as before. A drive keeps its letter in view.
@@ -1397,29 +1430,26 @@ fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {
         .flex_1()
         .min_w_0()
         .pl(theme::s_4())
+        .relative()
+        .line_height(gpui::relative(theme::LH_TIGHT))
         .flex()
-        .flex_col()
-        .gap(theme::s_2())
-        .when(theme::h_row_side() < theme::s_32(), |d| {
-            d.line_height(gpui::relative(theme::LH_TIGHT))
-        })
+        .items_center()
+        .gap(theme::s_8())
+        .child(crate::place_names::drive_name(label).flex_1())
         .child(
             div()
-                .flex()
-                .items_center()
-                .gap(theme::s_8())
-                .child(crate::place_names::drive_name(label).flex_1())
-                .child(
-                    div()
-                        .flex_none()
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_subtle())
-                        .child(space.free),
-                ),
+                .flex_none()
+                .text_size(theme::fs_12())
+                .text_color(theme::text_subtle())
+                .child(space.free),
         )
         .child(
             div()
                 .debug_selector(|| "drive usage bar".to_owned())
+                .absolute()
+                .left(theme::s_4())
+                .right_0()
+                .bottom(-(theme::s_2() + usage_bar_h()))
                 .h(usage_bar_h())
                 .rounded(theme::R_FULL)
                 .bg(theme::line())

@@ -32,6 +32,7 @@ mod drag_watch;
 mod edit_layout;
 mod events;
 mod follow_rename;
+mod grain;
 mod home_page;
 mod look;
 pub(crate) mod menuprefs;
@@ -334,6 +335,9 @@ enum Startup {
 pub(crate) struct Dividers {
     /// Dragging the sidebar edge: the live width is kept in the theme and saved on release.
     pub(crate) sidebar: bool,
+    /// The sidebar's dragged width (at 100%, 0 for the default) when the drag of its edge began:
+    /// a drag that collapses it keeps that width for when it expands again (#772).
+    sidebar_from: f32,
     /// Dragging the divider between the panes.
     panes: bool,
 }

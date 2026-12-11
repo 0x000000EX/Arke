@@ -59,13 +59,16 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   where you want them and hide what you don't use, Back, Forward and the sidebar's button too (with
   all of them gone, the sidebar's top row goes). It works from the keyboard too, and Reset all puts
   everything back.
-- The sidebar can be made wider by dragging its edge and collapses to a column of icons (Ctrl+B),
-  which can open over the content when you rest the pointer on it (off by default). Its sections
-  collapse with a click on their heading, and the folder tree follows the folder you're in. The
-  Recycle Bin and the Shelf are sections of their own, and network drives show how full they are
-  like local ones. Any drive, the user folder, a cloud folder or a WSL distribution can be hidden
-  on its own from its menu. A favorite removed by mistake comes back with Undo, and the Favorites
-  heading's menu adds back Desktop, Downloads and Windows' other folders, wherever they are kept.
+- The sidebar can be made wider by dragging its edge and collapses to a column of icons (Ctrl+B,
+  or its edge dragged most of the way in; the column's edge drags it open again), which can open
+  over the content when you rest the pointer at the window's left edge (off by default). Its
+  sections collapse with a click on their heading, and the folder tree follows the folder you're
+  in. The Recycle Bin and the Shelf are sections of their own, and network drives show how full
+  they are like local ones. Any drive, the user folder, a cloud folder or a WSL distribution can be
+  hidden on its own from its menu. A favorite removed by mistake comes back with Undo, and the
+  Favorites heading's menu adds back Desktop, Downloads and Windows' other folders, wherever they
+  are kept. In a narrow window Settings' categories turn to icons too, and resting the pointer on
+  them shows their names.
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
 - A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change. "Invert
