@@ -407,7 +407,10 @@ fn fitting_all_columns_at_once(cx: &mut TestAppContext) {
         });
     });
     let labels = menu_labels(&view, cx).unwrap();
-    assert!(labels.contains(&t!("menu.fit_columns").into_owned()), "{labels:?}");
+    assert!(
+        labels.contains(&t!("menu.fit_columns").into_owned()),
+        "{labels:?}"
+    );
     run_command(&view, cx, MenuCommand::FitColumns);
     assert!(crate::prefs::width(Col::Type) < crate::theme::col_type());
     // No Details header, nothing to fit.

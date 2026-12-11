@@ -54,7 +54,8 @@ impl ParentElement for DialogButtons {
 }
 
 impl RenderOnce for DialogButtons {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {        let Self {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        let Self {
             cancel,
             ok,
             danger,

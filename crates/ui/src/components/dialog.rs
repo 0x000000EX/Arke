@@ -232,6 +232,20 @@ impl ParentElement for Dialog {
     }
 }
 
+/// `buttons` of a dialog that waits for an answer, moving the pointer to its default button as it
+/// opens ([`SnapToDefault`]); one fading out (`out`) doesn't. The state lives as long as the
+/// dialog is drawn.
+fn snapping(buttons: AnyElement, out: bool, window: &mut Window, cx: &mut App) -> AnyElement {
+    if out || !cx.has_global::<SnapToDefault>() {
+        return buttons;
+    }
+    let opened = window.use_keyed_state("snap-to-default", cx, |_, _| false);
+    div()
+        .on_children_prepainted(move |_, window, cx| snap_once(&opened, window, cx))
+        .child(buttons)
+        .into_any_element()
+}
+
 impl RenderOnce for Dialog {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -252,17 +266,6 @@ impl RenderOnce for Dialog {
         let out = leaving.is_some();
         // The caller's styles refine the panel's own.
         let refine = std::mem::take(panel.style());
-        // A dialog that waits for an answer moves the pointer to its default button as it opens;
-        // one fading out doesn't. The state lives as long as the dialog is drawn.
-        let opened = (!out && cx.has_global::<SnapToDefault>())
-            .then(|| window.use_keyed_state("snap-to-default", cx, |_, _| false));
-        let buttons = buttons.map(|buttons| match opened {
-            Some(opened) => div()
-                .on_children_prepainted(move |_, window, cx| snap_once(&opened, window, cx))
-                .child(buttons)
-                .into_any_element(),
-            None => buttons,
-        });
         let mut panel = panel
             .a11y(
                 if alert { Role::AlertDialog } else { Role::Dialog },
@@ -303,7 +306,7 @@ impl RenderOnce for Dialog {
                     .child(message)
             }))
             .children(children)
-            .children(buttons);
+            .children(buttons.map(|buttons| snapping(buttons, out, window, cx)));
         panel.style().refine(&refine);
         let veil = div()
             .id(veil_id)
@@ -517,7 +520,7 @@ mod tests {
         let shown = std::rc::Rc::new(std::cell::Cell::new(false));
         let (cancels, oks) = (Count::default(), Count::default());
         let cx = open(cx, {
-            let (shown, ask) = (shown.clone(), ask(&cancels, &oks, None));
+            let (shown, ask) = (std::rc::Rc::clone(&shown), ask(&cancels, &oks, None));
             move || {
                 if shown.get() {
                     ask()
@@ -527,6 +530,8 @@ mod tests {
             }
         });
         cx.update(|window, _| window.activate_window());
+        // The test platform tells the window it is active on a task of its own.
+        cx.run_until_parked();
         shown.set(true);
         redraw(cx);
         // Drawing it again, as it is every frame, doesn't move the pointer again.
