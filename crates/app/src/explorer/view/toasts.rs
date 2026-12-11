@@ -871,7 +871,9 @@ fn toast_keyed(
     keys: Option<&ToastKeys>,
 ) -> AnyElement {
     crate::motion::appear(
-        div().child(toast_body(id, icon, text, None, tone, progress, actions, keys)),
+        div().child(toast_body(
+            id, icon, text, None, tone, progress, actions, keys,
+        )),
         gpui::ElementId::Name(format!("{id}-appear").into()),
         0.,
         crate::motion::NUDGE,
@@ -1036,9 +1038,9 @@ const TOAST_LINES: usize = 6;
 /// on one line, ending in "…" when it is too long, so the icon, the text and Cancel stay lined
 /// up on its middle (the operation center shows the whole line).
 ///
-/// `under` is a smaller, fainter line below the message, under the buttons too, which also stays
-/// on one line (a progress toast's time left and speed): with it the message and the buttons
-/// stay as they are, and the toast is always one line taller.
+/// `under` is a smaller, fainter line below the message, which also stays on one line (a progress
+/// toast's time left and speed): with it the message takes the toast's whole width and the
+/// buttons sit at the end of that line instead, so the toast is always one line taller.
 fn toast_row(
     id: &'static str,
     glyph: impl IntoElement,
@@ -1066,52 +1068,58 @@ fn toast_row(
                     }),
             )
     });
+    // Grows from the message's own width (not `flex_1`'s zero basis), so a message too wide to
+    // sit beside the buttons pushes them to the next line.
+    let lead = div()
+        .flex_auto()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .child(glyph)
+        .child({
+            let message = div().debug_selector(move || format!("{id}-text")).min_w_0();
+            let message = if wrap {
+                message.line_clamp(TOAST_LINES).text_ellipsis()
+            } else {
+                message.truncate()
+            };
+            message.child(text)
+        });
+    if let Some(under) = under {
+        // The message across the whole toast; below it the fainter line and the buttons.
+        return div()
+            .flex()
+            .flex_col()
+            .child(lead)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_x(theme::s_8())
+                    .child(
+                        // Lined up with the message, past the icon.
+                        div()
+                            .debug_selector(move || format!("{id}-under"))
+                            .flex_auto()
+                            .min_w_0()
+                            .pl(theme::icon() + theme::s_8())
+                            .truncate()
+                            .text_size(theme::fs_12())
+                            .text_color(theme::text_muted())
+                            .child(under),
+                    )
+                    .children(buttons),
+            )
+            .into_any_element();
+    }
     let row = div()
         .flex()
         .items_center()
         .gap_x(theme::s_8())
         .gap_y(theme::s_4());
     let row = if wrap { row.flex_wrap() } else { row };
-    let row = row.child(
-        // Grows from the message's own width (not `flex_1`'s zero basis), so a message too wide
-        // to sit beside the buttons pushes them to the next line.
-        div()
-            .flex_auto()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(theme::s_8())
-            .child(glyph)
-            .child({
-                let message = div().debug_selector(move || format!("{id}-text")).min_w_0();
-                let message = if wrap {
-                    message.line_clamp(TOAST_LINES).text_ellipsis()
-                } else {
-                    message.truncate()
-                };
-                message.child(text)
-            }),
-    )
-    .children(buttons);
-    let Some(under) = under else {
-        return row.into_any_element();
-    };
-    div()
-        .flex()
-        .flex_col()
-        .child(row)
-        .child(
-            // Lined up with the message, past the icon.
-            div()
-                .debug_selector(move || format!("{id}-under"))
-                .pl(theme::icon() + theme::s_8())
-                .min_w_0()
-                .truncate()
-                .text_size(theme::fs_12())
-                .text_color(theme::text_muted())
-                .child(under),
-        )
-        .into_any_element()
+    row.child(lead).children(buttons).into_any_element()
 }
 
 /// One of a toast's buttons: quiet text that lights up on hover. With `key` (its focus handle and
