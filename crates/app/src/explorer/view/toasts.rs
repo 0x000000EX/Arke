@@ -174,8 +174,11 @@ impl Explorer {
         let job = crate::op_center::OpCenter::jobs(cx)
             .iter()
             .find(|job| Arc::ptr_eq(&job.progress, progress))
-            .map(|job| (job.toast_lines(), job.fraction()));
-        if let Some(((status, pace), fraction)) = job {
+            .map(|job| {
+                let pause = job.can_pause().then(|| job.paused());
+                (job.toast_lines(), job.fraction(), pause)
+            });
+        if let Some(((status, pace), fraction, pause)) = job {
             let cancel = Arc::clone(progress);
             return progress_toast(
                 "toast-ops",
@@ -183,12 +186,13 @@ impl Explorer {
                 t!("toast.op_detail", op = op, detail = status).into_owned(),
                 pace,
                 fraction.map_or(Progress::Indeterminate, Progress::Fraction),
+                pause.map(|paused| pause_button(progress, paused, cx)),
                 (!cancelling)
                     .then(|| {
                         (
                             t!("toast.cancel"),
                             Box::new(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                                cancel.cancel.store(true, Ordering::Relaxed);
+                                cancel.request_cancel();
                                 cx.notify();
                             })) as Listener,
                         )
@@ -227,7 +231,7 @@ impl Explorer {
                     (
                         t!("toast.cancel"),
                         Box::new(cx.listener(move |_, _: &ClickEvent, _, cx| {
-                            cancel.cancel.store(true, Ordering::Relaxed);
+                            cancel.request_cancel();
                             cx.notify();
                         })) as Listener,
                     )
@@ -652,6 +656,7 @@ impl Explorer {
             None,
             Tone::Normal,
             Progress::None,
+            None,
             actions,
             None,
         );
@@ -872,7 +877,7 @@ fn toast_keyed(
 ) -> AnyElement {
     crate::motion::appear(
         div().child(toast_body(
-            id, icon, text, None, tone, progress, actions, keys,
+            id, icon, text, None, tone, progress, None, actions, keys,
         )),
         gpui::ElementId::Name(format!("{id}-appear").into()),
         0.,
@@ -880,15 +885,45 @@ fn toast_keyed(
     )
 }
 
+/// Pause (or Resume, while `paused`) on a running operation's toast: an icon beside its Cancel,
+/// named by its tooltip. A click pauses or resumes it, and doesn't open the list of operations
+/// as a click elsewhere on the toast does.
+fn pause_button<V: 'static>(
+    progress: &Arc<crate::shell::OpProgress>,
+    paused: bool,
+    cx: &Context<V>,
+) -> AnyElement {
+    use crate::components::{IconButton, IconButtonSize};
+    let (icon, label) = if paused {
+        (Icon::PlayBadge, t!("ops.resume"))
+    } else {
+        (Icon::Pause, t!("ops.pause"))
+    };
+    let label = label.into_owned();
+    let progress = Arc::clone(progress);
+    IconButton::new("toast-ops-pause", icon, label.clone())
+        .size(IconButtonSize::Medium)
+        .quiet()
+        .selector("toast-ops-pause")
+        .tooltip(crate::workspace::tooltip(label))
+        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+            cx.stop_propagation();
+            crate::op_center::OpCenter::set_paused(cx, &progress, !paused);
+            cx.notify();
+        }))
+        .into_any_element()
+}
+
 /// A file operation's progress toast: `text` (the operation and what is done) beside its buttons,
 /// and `pace` (the time left and the speed) on a smaller line under it, kept while it is still
-/// unknown so the toast keeps its height.
+/// unknown so the toast keeps its height. `pause`: its Pause button, before the others.
 fn progress_toast(
     id: &'static str,
     icon: Icon,
     text: String,
     pace: Option<String>,
     progress: Progress,
+    pause: Option<AnyElement>,
     actions: Vec<(std::borrow::Cow<'static, str>, Listener)>,
 ) -> AnyElement {
     // A no-break space holds the line's height.
@@ -901,6 +936,7 @@ fn progress_toast(
             Some(pace),
             Tone::Normal,
             progress,
+            pause,
             actions,
             None,
         )),
@@ -931,8 +967,12 @@ fn failure_list_card(lines: &std::sync::Arc<[String]>) -> AnyElement {
         .into_any_element()
 }
 
-/// A toast's card: its icon, `text` and buttons, `under` (a line under the text, see
-/// [`toast_row`]) and its progress bar.
+/// A toast's card: its icon, `text` and buttons (`lead`, an icon button, before the others),
+/// `under` (a line under the text, see [`toast_row`]) and its progress bar.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a toast's parts, each passed through from its maker"
+)]
 fn toast_body(
     id: &'static str,
     icon: Icon,
@@ -940,6 +980,7 @@ fn toast_body(
     under: Option<String>,
     tone: Tone,
     progress: Progress,
+    lead: Option<AnyElement>,
     actions: Vec<(std::borrow::Cow<'static, str>, Listener)>,
     keys: Option<&ToastKeys>,
 ) -> AnyElement {
@@ -993,6 +1034,7 @@ fn toast_body(
             glyph.size(theme::icon()).flex_none(),
             text,
             under,
+            lead,
             actions,
             // Progress text changes as the job runs: its Cancel stays beside it rather than
             // jumping between lines whenever the text gets a little longer or shorter.
@@ -1046,11 +1088,12 @@ fn toast_row(
     glyph: impl IntoElement,
     text: String,
     under: Option<String>,
+    lead: Option<AnyElement>,
     actions: Vec<(std::borrow::Cow<'static, str>, Listener)>,
     wrap: bool,
     keys: Option<&ToastKeys>,
 ) -> AnyElement {
-    let buttons = (!actions.is_empty()).then(|| {
+    let buttons = (lead.is_some() || !actions.is_empty()).then(|| {
         div()
             .debug_selector(move || format!("{id}-actions"))
             .ml_auto()
@@ -1058,6 +1101,7 @@ fn toast_row(
             .flex_none()
             .items_center()
             .gap(theme::s_8())
+            .children(lead)
             .children(
                 actions
                     .into_iter()

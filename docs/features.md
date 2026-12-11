@@ -96,8 +96,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 ## Files
 
-- Copy and move through the Windows shell engine with progress, undo and redo. Jobs on the same drive
-  queue up and can be paused, with optional verify after copy or hand-off to another copy program
+- Copy and move through the Windows shell engine with progress, undo and redo. Large copies on the
+  same drive queue up, while deletes and small copies go straight ahead; the queue can be paused,
+  and so can each running job and resumed where it stopped, with optional verify after copy or
+  hand-off to another copy program
   such as TeraCopy (experimental). Many small files between local SSDs are copied several at a time,
   much faster than one by one; to and from Windows network shares too, four at a time, asking the
   network to compress files that aren't compressed already (text, code, disk images).

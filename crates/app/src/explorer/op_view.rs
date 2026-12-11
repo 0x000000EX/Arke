@@ -116,6 +116,8 @@ struct Row {
     failures: Option<crate::shell::FailureList>,
     /// Waiting in the queue.
     queued: bool,
+    /// Its card offers Pause, or Resume while `true` ([`crate::op_center::Job::can_pause`]).
+    pause: Option<bool>,
 }
 
 /// The progress center's dropdown: whether it is open and its fade out once dismissed. Only
@@ -211,6 +213,7 @@ impl Explorer {
                     .filter(|a| a.asks() || !job.progress.approved.load(Ordering::Relaxed)),
                 failures: job.failures.clone(),
                 queued: job.queued(),
+                pause: job.can_pause().then(|| job.paused()),
             })
             .collect();
         let running: Vec<&Row> = rows
@@ -475,8 +478,9 @@ fn rule(selector: String) -> gpui::Div {
 }
 
 /// One job (`ix`: its place in the list): the icon, then the title, status line and progress
-/// bar, then its button (Cancel, Retry, Undo or Redo) or a check. The icon and the button are
-/// centered on the text between them, so they sit with the job rather than on its first line.
+/// bar, then its button (Cancel, with Pause before it while it runs; Retry, Undo or Redo) or a
+/// check. The icon and the buttons are centered on the text between them, so they sit with the
+/// job rather than on its first line.
 fn job_row(ix: usize, mut row: Row, cx: &mut Context<Explorer>) -> AnyElement {
     if let Some(ask) = row.admin.take() {
         return admin_row(ix, row, &ask, cx);
@@ -484,7 +488,19 @@ fn job_row(ix: usize, mut row: Row, cx: &mut Context<Explorer>) -> AnyElement {
     let running = row.state == JobState::Running;
     let failed = matches!(row.state, JobState::Failed(_));
     let trailing = match &row.state {
-        JobState::Running if !row.stopping => Some(cancel_button(ix, &row, cx)),
+        JobState::Running if !row.stopping => Some(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(theme::s_4())
+                .children(
+                    row.pause
+                        .map(|paused| pause_job_button(ix, &row, paused, cx)),
+                )
+                .child(cancel_button(ix, &row, cx))
+                .into_any_element(),
+        ),
         // Failed on some items: Retry those (what was done, if anything, stays undoable via
         // Ctrl+Z).
         JobState::Failed(_) if row.retry => Some(retry_button(ix, row.id, cx)),
@@ -710,7 +726,8 @@ fn cancel_button(ix: usize, row: &Row, cx: &mut Context<Explorer>) -> AnyElement
         t!("toast.cancel").into_owned(),
         true,
         cx.listener(move |_, _: &ClickEvent, _, cx| {
-            progress.cancel.store(true, Ordering::Relaxed);
+            // A paused job wakes up to stop.
+            progress.request_cancel();
             // A queued job leaves the line right away.
             crate::op_queue::wake();
             cx.notify();
@@ -718,6 +735,34 @@ fn cancel_button(ix: usize, row: &Row, cx: &mut Context<Explorer>) -> AnyElement
     )
     .debug_selector(move || format!("op-center-action-{ix}"))
     .a11y_button(t!("toast.cancel"))
+    .into_any_element()
+}
+
+/// Pause on a running row, before its Cancel, or Resume while it is `paused`: an icon, named by
+/// its tooltip, as on the job's toast.
+fn pause_job_button(ix: usize, row: &Row, paused: bool, cx: &mut Context<Explorer>) -> AnyElement {
+    use crate::components::{IconButton, IconButtonSize};
+    let progress = Arc::clone(&row.progress);
+    let (icon, label) = if paused {
+        (Icon::PlayBadge, t!("ops.resume"))
+    } else {
+        (Icon::Pause, t!("ops.pause"))
+    };
+    let label = label.into_owned();
+    IconButton::new(
+        ("op-center-hold", usize::try_from(row.id).unwrap_or(0)),
+        icon,
+        label.clone(),
+    )
+    .size(IconButtonSize::Medium)
+    .quiet()
+    .selector(format!("op-center-row-{ix}-pause"))
+    .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+        OpCenter::set_paused(cx, &progress, !paused);
+        cx.notify();
+    }))
+    .into_div()
+    .tooltip_below(label)
     .into_any_element()
 }
 

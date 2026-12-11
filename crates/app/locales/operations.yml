@@ -2938,6 +2938,42 @@ ops.queue_pause_tip:
   fr: "Les tâches qui n'ont pas démarré attendent. Une tâche en cours se termine d'abord."
   ko: "시작하지 않은 작업은 대기합니다. 실행 중인 작업은 먼저 끝납니다."
   th: "งานที่ยังไม่เริ่มจะรอ งานที่กำลังทำงานจะเสร็จก่อน"
+ops.pause:
+  en: "Pause"
+  zh-TW: "暫停"
+  zh-CN: "暂停"
+  de: Anhalten
+  es: Pausar
+  pt-BR: Pausar
+  ja: 一時停止
+  ru: "Приостановить"
+  fr: "Suspendre"
+  ko: "일시 중지"
+  th: "หยุดชั่วคราว"
+ops.resume:
+  en: "Resume"
+  zh-TW: "繼續"
+  zh-CN: "继续"
+  de: Fortsetzen
+  es: Reanudar
+  pt-BR: Retomar
+  ja: 再開
+  ru: "Продолжить"
+  fr: "Reprendre"
+  ko: "다시 시작"
+  th: "ทำต่อ"
+ops.state_paused:
+  en: "Paused"
+  zh-TW: "已暫停"
+  zh-CN: "已暂停"
+  de: Angehalten
+  es: En pausa
+  pt-BR: Pausado
+  ja: 一時停止中
+  ru: "Приостановлено"
+  fr: "Suspendu"
+  ko: "일시 중지됨"
+  th: "หยุดชั่วคราวแล้ว"
 verify.failed_one:
   en: "1 copy doesn't match its original: %{names}"
   zh-TW: "%{count} 個複本與原檔不符：%{names}"
