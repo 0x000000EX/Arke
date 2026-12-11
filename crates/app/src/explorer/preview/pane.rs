@@ -1675,7 +1675,7 @@ pub(super) fn detail_icon(key: &str) -> Option<crate::assets::Icon> {
         ("preview.dimensions", Icon::Dimensions),
         ("preview.duration", Icon::History),
         ("preview.bitrate", Icon::Bolt),
-        ("preview.frame_rate", Icon::FtVideo),
+        ("preview.frame_rate", Icon::KfVideos),
         ("preview.taken", Icon::Image),
         ("preview.camera", Icon::Camera),
         ("preview.lens", Icon::Lens),
