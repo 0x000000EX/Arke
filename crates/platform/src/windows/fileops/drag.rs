@@ -798,7 +798,10 @@ mod drag_tests {
             end_line(End::Dropped, None, 0),
             "drag out: dropped on an unknown program, which refused it (no effect)"
         );
-        assert_eq!(end_line(End::Escape, None, 0), "drag out: cancelled with Esc");
+        assert_eq!(
+            end_line(End::Escape, None, 0),
+            "drag out: cancelled with Esc"
+        );
         assert!(end_line(End::ReleasedEarly, None, 0).contains("released before"));
         assert!(end_line(End::HandedBack, None, 0).contains("back over Arke"));
         assert!(end_line(End::Open, None, 0).contains("capture lost"));

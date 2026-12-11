@@ -157,35 +157,39 @@ pub struct Facts<'a> {
 /// failures of a sharing or lock violation that don't have theirs yet (the Restart Manager on
 /// Windows); it runs at most [`EXAMPLES`] times per error code, and only for those.
 pub fn summary(facts: &Facts<'_>, mut lookup: impl FnMut(&Path) -> Vec<Holder>) -> String {
+    use std::fmt::Write as _;
     let mut line = format!("summary: {}", plural(facts.items, "item"));
+    // Writing to a String can't fail.
     if facts.entries > 0 {
-        line.push_str(&format!(" ({} files and folders)", facts.entries));
+        let _ = write!(line, " ({} files and folders)", facts.entries);
     }
     if facts.bytes > 0 {
-        line.push_str(&format!(", {}", bytes(facts.bytes)));
+        let _ = write!(line, ", {}", bytes(facts.bytes));
     }
-    line.push_str(&format!(" in {}", short(facts.took)));
+    let _ = write!(line, " in {}", short(facts.took));
     if !facts.ran.is_empty() {
-        line.push_str(&format!(" via {}", facts.ran.join(" + ")));
+        let _ = write!(line, " via {}", facts.ran.join(" + "));
     }
     if let (Some(p50), Some(p99)) = (facts.files.quantile(500), facts.files.quantile(990)) {
-        line.push_str(&format!(
+        let _ = write!(
+            line,
             "; per file p50 {}, p99 {}, max {}, {} over {}",
             short(p50),
             short(p99),
             short(facts.files.longest()),
             facts.files.slow(),
             short(SLOW)
-        ));
+        );
     }
     if !facts.failed.is_empty() {
         let groups = group(facts.failed, &mut lookup);
         let groups: Vec<String> = groups.iter().map(Group::text).collect();
-        line.push_str(&format!(
+        let _ = write!(
+            line,
             "; {} failed: {}",
             facts.failed.len(),
             groups.join(", ")
-        ));
+        );
     }
     line
 }
@@ -423,10 +427,10 @@ mod tests {
     fn an_extreme_time_lands_in_the_last_bucket() {
         let hist = TimeHist::default();
         hist.record(Duration::ZERO);
-        hist.record(Duration::from_secs(86_400));
+        hist.record(Duration::from_hours(24));
         assert_eq!(hist.count(), 2);
         assert_eq!(hist.slow(), 1);
-        assert_eq!(hist.quantile(1000), Some(Duration::from_secs(86_400)));
+        assert_eq!(hist.quantile(1000), Some(Duration::from_hours(24)));
     }
 
     #[test]
@@ -446,7 +450,10 @@ mod tests {
     fn a_clean_operation_is_a_short_line() {
         let hist = TimeHist::default();
         let line = summary(&facts(&hist, &[], &[]), |_| unreachable!());
-        assert_eq!(line, "summary: 2 items (12 files and folders), 3.2 GB in 41.3s");
+        assert_eq!(
+            line,
+            "summary: 2 items (12 files and folders), 3.2 GB in 41.3s"
+        );
     }
 
     #[test]

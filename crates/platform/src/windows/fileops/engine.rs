@@ -151,9 +151,11 @@ pub(super) fn perform_recorded(
         _ => None,
     });
     if let Some(progress) = &progress {
-        progress
-            .log
-            .ran(if elevate { "copy engine (admin)" } else { "copy engine" });
+        progress.log.ran(if elevate {
+            "copy engine (admin)"
+        } else {
+            "copy engine"
+        });
     }
     let cancel = progress.clone();
     let recorder: IFileOperationProgressSink = Recorder {
@@ -433,12 +435,14 @@ fn direct_rename(
                 p.done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
         }
-        Err(error) => failed.push(ItemFailure::new(
-            path.to_path_buf(),
-            arke_core::failure::from_hresult(error.code().0),
-            message(&error),
-        )
-        .with_code(error.code().0.cast_unsigned())),
+        Err(error) => failed.push(
+            ItemFailure::new(
+                path.to_path_buf(),
+                arke_core::failure::from_hresult(error.code().0),
+                message(&error),
+            )
+            .with_code(error.code().0.cast_unsigned()),
+        ),
     }
 }
 
@@ -515,16 +519,18 @@ fn unqueued(path: &Path, error: &windows::core::Error) -> Option<ItemFailure> {
         || reason == FailReason::Gone
         || error.code() == windows::Win32::Foundation::ERROR_BAD_DEVICE.to_hresult()
         || error.code() == windows::Win32::Foundation::ERROR_INVALID_NAME.to_hresult();
-    Some(ItemFailure::new(
-        path.to_path_buf(),
-        if bad_name {
-            FailReason::BadName
-        } else {
-            reason
-        },
-        message(error),
+    Some(
+        ItemFailure::new(
+            path.to_path_buf(),
+            if bad_name {
+                FailReason::BadName
+            } else {
+                reason
+            },
+            message(error),
+        )
+        .with_code(error.code().0.cast_unsigned()),
     )
-    .with_code(error.code().0.cast_unsigned()))
 }
 
 /// Runs `op` through the copy engine. Items to delete that the engine can't even take (their

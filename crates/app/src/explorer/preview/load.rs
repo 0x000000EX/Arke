@@ -605,7 +605,11 @@ pub(super) fn load(
             // binary-looking files.
             let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
             let decoded = decode_text(&bytes, &decode);
-            note_decoding(path, &bytes, decoded.as_ref().map(|(_, encoding)| *encoding));
+            note_decoding(
+                path,
+                &bytes,
+                decoded.as_ref().map(|(_, encoding)| *encoding),
+            );
             let Some((text, encoding)) = decoded else {
                 return PreviewData::Nothing;
             };
@@ -656,10 +660,7 @@ fn decoding_note(
             let (label, route) = (encoding.label(), decode_route(bytes, encoding));
             Some((
                 format!("{label}: {route}"),
-                format!(
-                    "preview: {} decoded as {label} ({route})",
-                    path.display()
-                ),
+                format!("preview: {} decoded as {label} ({route})", path.display()),
             ))
         }
         None => Some((

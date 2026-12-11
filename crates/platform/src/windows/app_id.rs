@@ -394,7 +394,8 @@ mod tests {
 
     #[test]
     fn a_taskbar_step_is_logged_once_per_outcome() {
-        let denied = windows::core::Error::from(windows::core::HRESULT(0x8007_0005_u32.cast_signed()));
+        let denied =
+            windows::core::Error::from(windows::core::HRESULT(0x8007_0005_u32.cast_signed()));
         let (case, line) = step_line("window RelaunchCommand", &Err(denied));
         assert_eq!(case, "window RelaunchCommand 0x80070005");
         assert!(line.starts_with("taskbar: window RelaunchCommand not set, HRESULT 0x80070005"));

@@ -170,7 +170,10 @@ pub(crate) fn encode(req: &Request) -> Vec<u8> {
             };
             push_field(&mut w, &utf16(page));
             push_field(&mut w, &utf16(if open.new_window { "new" } else { "" }));
-            push_field(&mut w, &utf16(if open.from_handler { "handler" } else { "" }));
+            push_field(
+                &mut w,
+                &utf16(if open.from_handler { "handler" } else { "" }),
+            );
         }
     }
     w.iter().flat_map(|u| u.to_le_bytes()).collect()

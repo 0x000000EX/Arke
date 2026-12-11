@@ -616,6 +616,12 @@ Zed's GPUI (Apache-2.0), unchanged except for:
   `Window::new`: right after `a11y_init` the platform window is asked to show a window it kept
   hidden until then (gpui-pre-windows does, see there), and only after that are its activation,
   visibility and maximized or fullscreen state read and applied, so they are the shown window's.
+- `src/window.rs` `Window::new` (`on_input`): input Windows still delivers to a window that was
+  just closed (the release of the middle click that closed its last tab) is dropped with a debug
+  line instead of logged as an error. (#1283)
+- `src/window.rs` `Window::dispatch_event` (`last_input_modality`): a drag from another program
+  entering, moving over or dropping on the window counts as mouse input, as a mouse move does.
+  Without it a drop right after typing hovered nothing and landed nowhere.
 
 The test platform, which only builds with the `test-support` feature:
 

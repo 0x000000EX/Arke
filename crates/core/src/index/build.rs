@@ -570,29 +570,30 @@ impl Index {
         // Set once the index reaches `rules.max_items`: queued folders are no longer listed.
         let full = AtomicBool::new(false);
         let mut published: Option<(std::time::Instant, usize)> = None;
-        // One lister thread: lists `lane`'s folders until the lane is closed.
-        let lister = |lane: usize,
-                      work_rx: flume::Receiver<Folder>,
-                      done_tx: flume::Sender<(usize, u32, Listing, usize)>| {
-            thread_init();
-            while let Ok((id, path)) = work_rx.recv() {
-                let listed = if cancel.load(Ordering::Relaxed) || full.load(Ordering::Relaxed) {
-                    Listing::Complete(Vec::new())
-                } else {
-                    Listing::of(fs.read_dir(&path))
-                };
-                if done_tx.send((lane, id, listed, path_bytes(&path))).is_err() {
-                    return;
+        // One reading thread: lists `lane`'s folders until the lane is closed.
+        let read_lane =
+            |lane: usize,
+             work_rx: flume::Receiver<Folder>,
+             done_tx: flume::Sender<(usize, u32, Listing, usize)>| {
+                thread_init();
+                while let Ok((id, path)) = work_rx.recv() {
+                    let listed = if cancel.load(Ordering::Relaxed) || full.load(Ordering::Relaxed) {
+                        Listing::Complete(Vec::new())
+                    } else {
+                        Listing::of(fs.read_dir(&path))
+                    };
+                    if done_tx.send((lane, id, listed, path_bytes(&path))).is_err() {
+                        return;
+                    }
                 }
-            }
-        };
-        let lister = &lister;
+            };
+        let read_lane = &read_lane;
         std::thread::scope(|scope| {
             for (lane, work_rx, count) in receivers {
                 for _ in 0..count {
                     let work_rx = work_rx.clone();
                     let done_tx = done_tx.clone();
-                    scope.spawn(move || lister(lane, work_rx, done_tx));
+                    scope.spawn(move || read_lane(lane, work_rx, done_tx));
                 }
             }
             drop(done_tx);

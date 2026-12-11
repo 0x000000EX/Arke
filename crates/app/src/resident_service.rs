@@ -112,7 +112,10 @@ pub(crate) fn start_resident_service(
                     true
                 }
                 Request::Select { folder, items } => {
-                    note_open_by("shell window (Show in folder)", &folder.display().to_string());
+                    note_open_by(
+                        "shell window (Show in folder)",
+                        &folder.display().to_string(),
+                    );
                     select_items(cx, &services, &folder, &items)
                 }
                 Request::Open(open) => {

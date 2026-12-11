@@ -152,8 +152,7 @@ pub(super) fn install_method(
 /// The install line of the Environment section.
 fn install_line() -> String {
     let exe = std::env::current_exe()
-        .map(|exe| exe.to_string_lossy().into_owned())
-        .unwrap_or_default();
+        .map_or_else(|_| String::new(), |exe| exe.to_string_lossy().into_owned());
     let (place, path) = exe_place(&exe, &exe_roots());
     format!(
         "- Install: {} ({}: {path})\n",

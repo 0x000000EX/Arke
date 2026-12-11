@@ -1408,6 +1408,7 @@ fn a_pasted_agile_source_is_still_read_by_a_thread_of_its_own() {
     let contents = seen.contents.lock();
     assert_eq!(contents.len(), 1);
     assert!(contents.iter().all(|(_, t)| *t != pasting));
+    drop(contents);
 }
 
 /// A read too big for a source only the paste's thread can call is given up on there too (#456):

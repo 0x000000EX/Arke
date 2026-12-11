@@ -11,6 +11,7 @@ const MAX_CASES: usize = 64;
 pub struct Seen(Mutex<Vec<String>>);
 
 impl Seen {
+    /// No case seen yet.
     pub const fn new() -> Self {
         Self(Mutex::new(Vec::new()))
     }

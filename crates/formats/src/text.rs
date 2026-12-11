@@ -184,10 +184,7 @@ mod tests {
     fn names_the_route_to_the_encoding() {
         let mut bom = vec![0xFF, 0xFE];
         bom.extend(le("hi"));
-        assert_eq!(
-            decode_route(&bom, TextEncoding::Utf16Le),
-            "byte order mark"
-        );
+        assert_eq!(decode_route(&bom, TextEncoding::Utf16Le), "byte order mark");
         assert_eq!(
             decode_route(&le("plain ascii text"), TextEncoding::Utf16Le),
             "UTF-16 guessed from its zero bytes"

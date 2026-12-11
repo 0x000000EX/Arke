@@ -81,9 +81,7 @@ fn antivirus_products() -> Option<Vec<SecurityProduct>> {
         };
         // SAFETY: as above; a product the list just gave.
         let name = unsafe { product.ProductName() }
-            .ok()
-            .map(|name| name.to_string().trim().to_owned())
-            .unwrap_or_default();
+            .map_or_else(|_| String::new(), |name| name.to_string().trim().to_owned());
         // SAFETY: as above.
         let state = unsafe { product.ProductState() }
             .map_or(ProductState::Unknown, |state| product_state(state.0));
