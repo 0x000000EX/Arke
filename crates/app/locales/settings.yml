@@ -929,29 +929,29 @@ menupref.more_note:
   ko: "원래 Windows 메뉴"
   th: "เมนู Windows ดั้งเดิม"
 report.title:
-  en: Report a problem
-  zh-TW: 回報問題
-  zh-CN: 反馈问题
-  de: Problem melden
-  es: Informar de un problema
-  pt-BR: Relatar um problema
-  ja: 問題を報告
-  ru: "Сообщить о проблеме"
-  fr: "Signaler un problème"
-  ko: "문제 보고"
-  th: "รายงานปัญหา"
+  en: Report a problem or suggest an idea
+  zh-TW: 回報問題與建議
+  zh-CN: 反馈问题与建议
+  de: Problem melden oder Idee vorschlagen
+  es: Informar de un problema o sugerir una idea
+  pt-BR: Relatar um problema ou sugerir uma ideia
+  ja: 問題の報告と提案
+  ru: "Сообщить о проблеме или предложить идею"
+  fr: "Signaler un problème ou proposer une idée"
+  ko: "문제 보고 및 제안"
+  th: "รายงานปัญหาและเสนอไอเดีย"
 report.desc:
-  en: "Includes the version and recent log"
-  zh-TW: "附上版本與最近的記錄"
-  zh-CN: "附上版本和最近的日志"
-  de: Enthält die Version und das aktuelle Protokoll
-  es: Incluye la versión y el registro reciente
-  pt-BR: Inclui a versão e o log recente
-  ja: バージョンと最近のログを含みます
-  ru: "Включает версию и последние записи журнала"
-  fr: "Inclut la version et le journal récent"
-  ko: "버전과 최근 로그가 포함됩니다"
-  th: "รวมเวอร์ชันและบันทึกล่าสุด"
+  en: "A problem report includes the version and recent log"
+  zh-TW: "回報問題時附上版本與最近的記錄"
+  zh-CN: "报告问题时附上版本和最近的日志"
+  de: Eine Problemmeldung enthält die Version und das aktuelle Protokoll
+  es: Un informe de problema incluye la versión y el registro reciente
+  pt-BR: Um relato de problema inclui a versão e o log recente
+  ja: 問題の報告にはバージョンと最近のログを含みます
+  ru: "Сообщение о проблеме включает версию и последние записи журнала"
+  fr: "Un signalement inclut la version et le journal récent"
+  ko: "문제 보고에는 버전과 최근 로그가 포함됩니다"
+  th: "การรายงานปัญหาจะรวมเวอร์ชันและบันทึกล่าสุด"
 report.what:
   en: "Exactly this is copied or saved. Your account name, profile folder and server names are replaced; save it as a file to edit it before sending."
   zh-TW: "複製或儲存的就是下面這些內容。帳戶名稱、個人資料夾和伺服器名稱都已替換；想先修改的話可以存成檔案再編輯。"
