@@ -1709,17 +1709,17 @@ settings.portable:
   ko: "포터블 모드: 모든 파일이 arke.exe 옆의 data 폴더에 저장되므로 Windows에 기록하는 옵션(시작 메뉴, 시작 프로그램, 폴더 처리, 검색 서비스)은 꺼져 있습니다."
   th: "โหมดพกพา: ทุกอย่างอยู่ในโฟลเดอร์ข้อมูลข้าง arke.exe ดังนั้นตัวเลือกที่จะเขียนลง Windows (เมนูเริ่ม การเริ่มต้นระบบ การจัดการโฟลเดอร์ บริการค้นหา) จึงปิดอยู่"
 settings.sidebar_peek:
-  en: Open the collapsed sidebar when the pointer rests on it
-  zh-TW: 收起的側邊欄在滑鼠停住時展開
-  zh-CN: 收起的侧边栏在鼠标停住时展开
-  de: Eingeklappte Seitenleiste öffnen, wenn der Zeiger darauf verweilt
-  es: Abrir la barra lateral contraída al dejar el puntero sobre ella
-  pt-BR: Abrir a barra lateral recolhida ao pausar o ponteiro sobre ela
-  ja: 折りたたんだサイドバーをポインターを置いたときに開く
-  ru: "Открывать свернутую боковую панель при наведении указателя"
-  fr: "Ouvrir la barre latérale réduite quand le pointeur reste dessus"
-  ko: "포인터를 올리면 접힌 사이드바 열기"
-  th: "เปิดแถบด้านข้างที่ยุบไว้เมื่อวางเมาส์ค้างบนแถบ"
+  en: Open the collapsed sidebar when the pointer rests at the window's left edge
+  zh-TW: 滑鼠停在視窗左緣時展開收起的側邊欄
+  zh-CN: 鼠标停在窗口左边缘时展开收起的侧边栏
+  de: Eingeklappte Seitenleiste öffnen, wenn der Zeiger am linken Fensterrand verweilt
+  es: Abrir la barra lateral contraída al dejar el puntero en el borde izquierdo de la ventana
+  pt-BR: Abrir a barra lateral recolhida ao pausar o ponteiro na borda esquerda da janela
+  ja: ポインターをウィンドウの左端に置いたときに折りたたんだサイドバーを開く
+  ru: "Открывать свернутую боковую панель, когда указатель у левого края окна"
+  fr: "Ouvrir la barre latérale réduite quand le pointeur reste au bord gauche de la fenêtre"
+  ko: "포인터를 창 왼쪽 가장자리에 두면 접힌 사이드바 열기"
+  th: "เปิดแถบด้านข้างที่ยุบไว้เมื่อวางเมาส์ค้างที่ขอบซ้ายของหน้าต่าง"
 settings.sidebar_follow:
   en: Open This PC to the current folder
   zh-TW: 此電腦跟著目前資料夾展開
