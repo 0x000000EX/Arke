@@ -210,17 +210,20 @@ pub fn drag_object_out(
     let home = drag_home();
     let source = drag_source::ReturnAware::new(home, after_lost_press);
     let returned = Rc::clone(&source.returned);
+    let (end, target) = (Rc::clone(&source.end), Rc::clone(&source.target));
     let source: windows::Win32::System::Ole::IDropSource = source.into();
     // SAFETY: SHDoDragDrop runs on the UI thread, which is OLE-initialized.
-    let effect = unsafe { SHDoDragDrop(None, data, &source, effects) }?;
-    log::info!(
-        "drag out: ended, effect {:#x}{}",
-        effect.0,
-        if returned.get() {
-            ", back to Arke's own drag"
-        } else {
-            ""
+    let effect = unsafe { SHDoDragDrop(None, data, &source, effects) };
+    let effect = match effect {
+        Ok(effect) => effect,
+        Err(err) => {
+            log::info!("drag out: failed to run: {err}");
+            return Err(err.into());
         }
+    };
+    log::info!(
+        "{}",
+        end_line(end.get(), target.borrow().as_deref(), effect.0)
     );
     if returned.get() {
         // Arke's drag goes on: it takes the mouse back, so it still sees the pointer when it
@@ -241,6 +244,99 @@ pub fn drag_object_out(
     } else {
         None
     })
+}
+
+/// How a drag out ended, as far as the drop source could tell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum End {
+    /// Windows ended it without asking the source to: the drag lost capture, or another program
+    /// took the mouse.
+    Open,
+    /// Esc.
+    Escape,
+    /// The button was released before the hand-over was seen.
+    ReleasedEarly,
+    /// Dropped on a window.
+    Dropped,
+    /// The pointer came back over Arke, whose own drag goes on.
+    HandedBack,
+}
+
+/// The one log line a drag out ends with: where it was dropped (the program's file name) and what
+/// the target answered, or why it didn't end in a drop. `effect` is the target's answer.
+fn end_line(end: End, target: Option<&str>, effect: u32) -> String {
+    match end {
+        End::Dropped if effect == 0 => format!(
+            "drag out: dropped on {}, which refused it (no effect)",
+            target.unwrap_or("an unknown program")
+        ),
+        End::Dropped => format!(
+            "drag out: dropped on {}, effect {effect:#x}",
+            target.unwrap_or("an unknown program")
+        ),
+        End::Escape => "drag out: cancelled with Esc".to_owned(),
+        End::ReleasedEarly => {
+            "drag out: cancelled, the button was released before the hand-over was seen".to_owned()
+        }
+        End::HandedBack => "drag out: back over Arke, its own drag goes on".to_owned(),
+        End::Open => format!(
+            "drag out: ended by Windows with no drop (capture lost or another program took the \
+             mouse), effect {effect:#x}"
+        ),
+    }
+}
+
+/// The file name of the program that owns the window `hwnd` ("notepad.exe"), `None` when it can't
+/// be told (a protected process).
+fn exe_of_window(hwnd: HWND) -> Option<String> {
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        QueryFullProcessImageNameW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+    use windows::core::{Owned, PWSTR};
+    let mut pid = 0u32;
+    // SAFETY: a plain window query with a valid out pointer.
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
+    if pid == 0 {
+        return None;
+    }
+    // SAFETY: query-only access; no pointers.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    // SAFETY: OpenProcess returned a new handle that only this function holds.
+    let process = unsafe { Owned::new(process) };
+    let mut buf = [0u16; 1024];
+    let mut len = u32::try_from(buf.len()).unwrap_or(0);
+    // SAFETY: buf is writable for `len` characters; the handle is open with query access.
+    unsafe {
+        QueryFullProcessImageNameW(
+            *process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &raw mut len,
+        )
+    }
+    .ok()?;
+    let full = PathBuf::from(String::from_utf16_lossy(&buf[..len as usize]));
+    full.file_name().map(|n| n.to_string_lossy().into_owned())
+}
+
+/// The program under the cursor, for the log of a drop: the top-level window there.
+fn program_at_cursor() -> Option<String> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GA_ROOT, GetAncestor, GetCursorPos, WindowFromPoint,
+    };
+    let mut cursor = POINT::default();
+    // SAFETY: a plain query with a valid out pointer.
+    unsafe { GetCursorPos(&raw mut cursor) }.ok()?;
+    // SAFETY: a plain window query.
+    let hit = unsafe { WindowFromPoint(cursor) };
+    if hit.is_invalid() {
+        return None;
+    }
+    // SAFETY: a plain window query; hit is a valid window handle.
+    let root = unsafe { GetAncestor(hit, GA_ROOT) };
+    exe_of_window(if root.is_invalid() { hit } else { root })
 }
 
 /// The Arke window the drag started in: the one holding the mouse since the press. A press on a
@@ -509,7 +605,7 @@ pub enum DragOutcome {
     reason = "code generated by #[implement]"
 )]
 mod drag_source {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
     use windows::Win32::Foundation::{
@@ -548,12 +644,18 @@ mod drag_source {
         been_away: Cell<bool>,
         /// Windows has asked whether to go on at least once (for the log).
         asked: Cell<bool>,
+        /// How the drag ended, for the log line it ends with.
+        pub(super) end: Rc<Cell<super::End>>,
+        /// The program a drop went to (its file name), for the same line.
+        pub(super) target: Rc<RefCell<Option<String>>>,
     }
 
     impl ReturnAware {
         pub(super) fn new(home: HWND, after_lost_press: bool) -> Self {
             Self {
                 home,
+                end: Rc::new(Cell::new(super::End::Open)),
+                target: Rc::default(),
                 returned: Rc::default(),
                 after_lost_press,
                 seen_down: Cell::new(false),
@@ -623,6 +725,7 @@ mod drag_source {
     impl IDropSource_Impl for ReturnAware_Impl {
         fn QueryContinueDrag(&self, escape: BOOL, keys: MODIFIERKEYS_FLAGS) -> HRESULT {
             if escape.as_bool() {
+                self.end.set(super::End::Escape);
                 return DRAGDROP_S_CANCEL;
             }
             let down = keys.0 & (MK_LBUTTON.0 | MK_RBUTTON.0) != 0;
@@ -641,9 +744,14 @@ mod drag_source {
                 );
             }
             match answer {
-                Answer::Drop => DRAGDROP_S_DROP,
+                Answer::Drop => {
+                    // The program under the pointer now is the one the drop goes to.
+                    self.end.set(super::End::Dropped);
+                    *self.target.borrow_mut() = super::program_at_cursor();
+                    DRAGDROP_S_DROP
+                }
                 Answer::Cancel => {
-                    log::info!("drag out: released before the hand-over was seen, cancelled");
+                    self.end.set(super::End::ReleasedEarly);
                     DRAGDROP_S_CANCEL
                 }
                 Answer::Home => {
@@ -651,6 +759,7 @@ mod drag_source {
                         "drag out: the pointer is back over Arke ({}), handing back",
                         super::cursor_window_note(self.home)
                     );
+                    self.end.set(super::End::HandedBack);
                     self.returned.set(true);
                     DRAGDROP_S_CANCEL
                 }
@@ -677,6 +786,23 @@ mod drag_tests {
 
     use crate::windows::fileops::Com;
     use crate::windows::fileops::clipboard::parse_hdrop;
+
+    /// Each way a drag out can end has its own line, naming the program a drop went to.
+    #[test]
+    fn a_drag_ends_with_one_line_saying_why() {
+        assert_eq!(
+            end_line(End::Dropped, Some("notepad.exe"), 1),
+            "drag out: dropped on notepad.exe, effect 0x1"
+        );
+        assert_eq!(
+            end_line(End::Dropped, None, 0),
+            "drag out: dropped on an unknown program, which refused it (no effect)"
+        );
+        assert_eq!(end_line(End::Escape, None, 0), "drag out: cancelled with Esc");
+        assert!(end_line(End::ReleasedEarly, None, 0).contains("released before"));
+        assert!(end_line(End::HandedBack, None, 0).contains("back over Arke"));
+        assert!(end_line(End::Open, None, 0).contains("capture lost"));
+    }
 
     fn format(cf: u16) -> FORMATETC {
         FORMATETC {
