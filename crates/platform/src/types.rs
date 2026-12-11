@@ -855,6 +855,91 @@ pub struct VolumeInfo {
     pub cluster: u64,
 }
 
+/// What a problem report says about the security software (Settings > About > Report a problem).
+/// Read when the report is prepared, never kept.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SecurityReport {
+    /// The antivirus products the system's security center knows. `None` when it couldn't be
+    /// asked (a server edition has none, or its service is stopped).
+    pub antivirus: Option<Vec<SecurityProduct>>,
+    /// File system filter drivers in the antivirus range, by service name.
+    pub filters: Vec<FilterDriver>,
+}
+
+/// An antivirus product as the system's security center lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecurityProduct {
+    /// Its name, as the product registered it.
+    pub name: String,
+    /// Whether it is on.
+    pub state: ProductState,
+}
+
+/// Whether a security product is on, as the system's security center reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProductState {
+    /// Protecting.
+    On,
+    /// Turned off.
+    Off,
+    /// Paused for a while.
+    Snoozed,
+    /// Its license ran out.
+    Expired,
+    /// A state this version doesn't know.
+    Unknown,
+}
+
+/// A file system filter driver that loads where antivirus filters do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilterDriver {
+    /// Its service name.
+    pub name: String,
+    /// Its service is set not to start.
+    pub disabled: bool,
+}
+
+/// A drive letter, as a problem report describes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DriveReport {
+    /// `C` for `C:`.
+    pub letter: char,
+    /// What kind of drive it is.
+    pub kind: DriveKind,
+    /// "NTFS", "ReFS", "exFAT"...; `None` when it wasn't read (locked, no medium, a network or
+    /// optical drive).
+    pub file_system: Option<String>,
+    /// Volume label; empty when it has none or it wasn't read.
+    pub label: String,
+    /// A Dev Drive (a ReFS volume Windows trusts for development work).
+    pub dev_drive: bool,
+    /// A BitLocker drive that is locked now.
+    pub locked: bool,
+    /// Total and free bytes; `None` when they weren't read.
+    pub space: Option<(u64, u64)>,
+    /// For a network drive, the network provider that connected it ("Microsoft Windows Network").
+    pub provider: Option<String>,
+}
+
+/// The kind of a drive letter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DriveKind {
+    /// A disk inside the PC.
+    Fixed,
+    /// A USB stick, a memory card.
+    Removable,
+    /// A mapped network share.
+    Network,
+    /// A disc drive.
+    Optical,
+    /// A mounted virtual hard disk file (VHD, VHDX).
+    VirtualDisk,
+    /// A drive in memory.
+    RamDisk,
+    /// What the system doesn't say.
+    Unknown,
+}
+
 /// An app Windows offers for a file's type under "Open with" (#821), as the menu host reads it
 /// (`windows::open_with::recommended_apps`) and sends it to Arke.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

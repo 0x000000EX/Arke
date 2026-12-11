@@ -1096,6 +1096,30 @@ report.shell:
   fr: "Ouvrir les dossiers dans Arke et Win+E"
   ko: "Arke로 폴더 열기 / Win+E"
   th: "เปิดโฟลเดอร์ใน Arke และ Win+E"
+report.security:
+  en: Security software
+  zh-TW: 安全性軟體
+  zh-CN: 安全软件
+  de: Sicherheitssoftware
+  es: Software de seguridad
+  pt-BR: Software de segurança
+  ja: セキュリティ ソフトウェア
+  ru: "Защитное ПО"
+  fr: "Logiciels de sécurité"
+  ko: "보안 소프트웨어"
+  th: "ซอฟต์แวร์ความปลอดภัย"
+report.disks:
+  en: Disks
+  zh-TW: 磁碟
+  zh-CN: 磁盘
+  de: Laufwerke
+  es: Discos
+  pt-BR: Discos
+  ja: ディスク
+  ru: "Диски"
+  fr: "Disques"
+  ko: "디스크"
+  th: "ดิสก์"
 report.log:
   en: Recent log
   zh-TW: 最近的記錄

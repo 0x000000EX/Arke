@@ -26,7 +26,7 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
 use windows::Win32::Foundation::{GENERIC_READ, HANDLE, HWND};
 use windows::Win32::Storage::FileSystem::{
     BusType1394, BusTypeMmc, BusTypeSd, BusTypeUsb, CreateFileW, FILE_FLAGS_AND_ATTRIBUTES,
-    FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW, OPEN_EXISTING,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW, OPEN_EXISTING, STORAGE_BUS_TYPE,
 };
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::{
@@ -106,6 +106,13 @@ fn device_number(handle: &Handle) -> Option<STORAGE_DEVICE_NUMBER> {
 
 /// External bus (USB, 1394, SD/MMC). Explorer offers Eject for fixed disks on these too.
 fn on_external_bus(handle: &Handle) -> bool {
+    bus_type(handle)
+        .is_some_and(|bus| [BusTypeUsb, BusType1394, BusTypeSd, BusTypeMmc].contains(&bus))
+}
+
+/// The bus the disk behind a volume handle is on (`BusTypeFileBackedVirtual` for a mounted VHD).
+/// `None` when the device doesn't say.
+pub(crate) fn bus_type(handle: &Handle) -> Option<STORAGE_BUS_TYPE> {
     let query = STORAGE_PROPERTY_QUERY {
         PropertyId: StorageDeviceProperty,
         QueryType: PropertyStandardQuery,
@@ -130,12 +137,12 @@ fn on_external_bus(handle: &Handle) -> bool {
     }
     .is_ok();
     if !ok || (returned as usize) < size_of::<STORAGE_DEVICE_DESCRIPTOR>() - 1 {
-        return false;
+        return None;
     }
     // SAFETY: the buffer is 8-aligned and holds a full STORAGE_DEVICE_DESCRIPTOR (length
     // checked above).
     let desc = unsafe { &*buf.as_ptr().cast::<STORAGE_DEVICE_DESCRIPTOR>() };
-    [BusTypeUsb, BusType1394, BusTypeSd, BusTypeMmc].contains(&desc.BusType)
+    Some(desc.BusType)
 }
 
 /// Whether the drive is a spinning disk (reading two places at once makes it seek back and forth).

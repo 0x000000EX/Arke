@@ -259,6 +259,18 @@ fn masked(name: &str) -> String {
     ext.map_or_else(|| HIDDEN.to_owned(), |ext| format!("{HIDDEN}.{ext}"))
 }
 
+/// A file or folder name as `mask_names` shows it: a well-known folder or one of Arke's own files
+/// stays, any other name becomes `***` (a file keeps its extension, `***.pdf`). For a path the
+/// report builds itself, which it masks name by name instead of leaving it to [`scrub`].
+#[must_use]
+pub fn mask_name(name: &str) -> String {
+    if known(name) {
+        name.to_owned()
+    } else {
+        masked(name)
+    }
+}
+
 /// Whether a name stays when names are masked.
 fn known(name: &str) -> bool {
     name.is_empty()
@@ -537,6 +549,16 @@ mod tests {
             r"\\.\pipe\arke.1.x"
         );
         assert_eq!(scrub(r"\\?\C:\x", &who, false), r"\\?\C:\x");
+    }
+
+    /// One name at a time: well-known folders and Arke's files stay, the rest is hidden.
+    #[test]
+    fn masks_a_single_name() {
+        assert_eq!(mask_name("Programs"), "Programs");
+        assert_eq!(mask_name("arke.exe"), "arke.exe");
+        assert_eq!(mask_name("My Tools"), HIDDEN);
+        assert_eq!(mask_name("arke-0.13.0.exe"), "***.exe");
+        assert_eq!(mask_name(""), "");
     }
 
     #[test]

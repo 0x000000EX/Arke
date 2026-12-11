@@ -1,6 +1,9 @@
-//! Settings > About > Report a problem: collects version, Windows build, main settings and recent log
-//! lines into text that can be copied, saved, or used to open a prefilled GitHub issue.
+//! Settings > About > Report a problem: collects version, Windows build, how Arke is installed, its
+//! memory, main settings, the security software, the drives and recent log lines into text that
+//! can be copied, saved, or used to open a prefilled GitHub issue.
 //!
+//! - What describes the PC (install, memory, security software, drives) is read only while the
+//!   report is prepared, see `diagnostics`.
 //! - Opening an issue needs a GitHub account; without one, copy or save and send it another way.
 //! - Personal details are taken out first (`arke_core::scrub`): the profile folder becomes
 //!   `%USERPROFILE%`, the account and computer names `<user>` and `<pc>`, servers `<server>`, and
@@ -23,6 +26,8 @@ use crate::assets::Icon;
 use crate::build_info;
 use crate::settings::{Settings, SettingsStore};
 use crate::theme;
+
+mod diagnostics;
 
 /// Most bytes of recent log to include (a few minutes of a busy session; the issue URL keeps
 /// fewer, see `issue_url`). The log files hold 512 KB each.
@@ -78,7 +83,11 @@ fn identity() -> arke_core::scrub::Identity {
 
 /// The report as sent: composed, then scrubbed. Runs on a background thread.
 fn prepare(s: &Settings, with_log: bool, mask_names: bool) -> String {
-    arke_core::scrub::scrub(&compose(s, with_log, true), &identity(), mask_names)
+    arke_core::scrub::scrub(
+        &compose(s, with_log, true, mask_names),
+        &identity(),
+        mask_names,
+    )
 }
 
 /// Why copying or saving the report failed.
@@ -196,20 +205,35 @@ fn recent_log() -> String {
     log_tail(&previous, &current, LOG_BYTES)
 }
 
-/// Full report text. Runs on a background thread, except for the issue URL, which leaves out what
-/// needs reading (`with_registry`).
-fn compose(s: &Settings, with_log: bool, with_registry: bool) -> String {
+/// Full report text. Runs on a background thread; `with_registry` false leaves out what needs
+/// reading the system (the registry, the drives, the security software), as the tests do.
+/// `mask_names` hides volume labels, as the scrub that follows hides file names.
+fn compose(s: &Settings, with_log: bool, with_registry: bool, mask_names: bool) -> String {
+    use std::fmt::Write as _;
+    let mut environment = environment();
+    if with_registry {
+        environment.push_str(&diagnostics::environment_lines());
+    }
     let mut out = format!(
         "## {}\n\n{}\n## {}\n\n{}\n## {}\n\n{}",
         t!("report.environment"),
-        environment(),
+        environment,
         t!("report.settings"),
         settings_summary(s),
         t!("report.shell"),
         shell_integration(s, with_registry)
     );
+    if with_registry {
+        let _ = write!(
+            out,
+            "\n## {}\n\n{}\n## {}\n\n{}",
+            t!("report.security"),
+            diagnostics::security_section(),
+            t!("report.disks"),
+            diagnostics::disks_section(mask_names)
+        );
+    }
     if with_log {
-        use std::fmt::Write as _;
         let _ = write!(
             out,
             "\n## {}\n\n```\n{}\n```\n",
@@ -692,7 +716,7 @@ mod tests {
     fn issue_urls_are_encoded_and_short_enough() {
         // Multi-byte UTF-8 is percent-encoded byte by byte.
         assert_eq!(encode("a b/中"), "a%20b%2F%E4%B8%AD");
-        let report = compose(&crate::settings::Settings::default(), false, false);
+        let report = compose(&crate::settings::Settings::default(), false, false, true);
         assert!(
             report.contains(", start Home\n"),
             "the start location (#116)"
