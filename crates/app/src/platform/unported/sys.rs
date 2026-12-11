@@ -147,6 +147,14 @@ pub(crate) fn mouse_hover_time() -> Duration {
     Duration::from_millis(400)
 }
 
+/// Whether the pointer moves to a dialog's default button: not here.
+pub(crate) fn snap_to_default_button() -> bool {
+    false
+}
+
+/// Puts the pointer at a point on the screen: not here.
+pub(crate) fn move_cursor_to(_x: i32, _y: i32) {}
+
 /// Whether the mouse event being handled came from a finger or a pen: not told here.
 pub(crate) fn pointer_is_touch_or_pen() -> bool {
     false

@@ -227,6 +227,34 @@ pub fn animations_enabled() -> bool {
     asked.is_err() || on.as_bool()
 }
 
+/// Whether Windows moves the pointer to a dialog's default button as it opens (Control Panel >
+/// Mouse > Pointer Options > "Automatically move pointer to the default button in a dialog box";
+/// `SPI_GETSNAPTODEFBUTTON`). Off if the query fails. Reads one system parameter, fine on the UI
+/// thread; ask it each time, the user can change it while Arke runs.
+pub fn snap_to_default_button() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SPI_GETSNAPTODEFBUTTON, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    };
+    let mut on = windows::core::BOOL::from(false);
+    // SAFETY: on is a correctly sized out param.
+    let asked = unsafe {
+        SystemParametersInfoW(
+            SPI_GETSNAPTODEFBUTTON,
+            0,
+            Some((&raw mut on).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    asked.is_ok() && on.as_bool()
+}
+
+/// Puts the pointer at (`x`, `y`) on the screen, in physical pixels. A failure (a locked desktop)
+/// is ignored: the pointer just stays where it is.
+pub fn move_cursor_to(x: i32, y: i32) {
+    // SAFETY: no pointers; the call only moves the cursor.
+    let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetCursorPos(x, y) };
+}
+
 /// The system double-click time (Settings > Bluetooth & devices > Mouse); 500 ms by default.
 pub fn double_click_time() -> std::time::Duration {
     // SAFETY: no arguments, no side effects.

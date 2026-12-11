@@ -461,6 +461,14 @@ fn app_main(mut args: Args) {
         }
         start_type_names(cx);
         platform::sys::sync_ui_settings(cx);
+        // Dialogs follow Windows' "move the pointer to the default button" setting.
+        components::set_snap_to_default(
+            cx,
+            components::SnapToDefault {
+                enabled: platform::sys::snap_to_default_button,
+                move_to: platform::sys::move_cursor_to,
+            },
+        );
         frame_probe::init();
         // Settings load in the background; benchmarks neither read nor write, so test folders don't
         // land in Recent.
