@@ -776,8 +776,71 @@ pub struct OpProgress {
     /// over, #678): the time it took so far counts for neither the speed nor the time left. Taken
     /// back by whoever shows the progress.
     pub restart: std::sync::atomic::AtomicBool,
+    /// Paused from its card: the operation starts no new work until resumed (see [`Pause`]).
+    pub pause: Pause,
     /// What the operation did, for the one line it leaves in the log when it ends.
     pub log: crate::op_summary::OpLog,
+}
+
+impl OpProgress {
+    /// Waits here while the operation is paused, until it is resumed or cancelled. Called where
+    /// the operation already looks at `cancel` (before each item, between the chunks of a big
+    /// file), and costs one atomic load when it isn't paused. Background thread.
+    pub fn wait_if_paused(&self) {
+        self.pause.wait(&self.cancel);
+    }
+
+    /// Cancels the operation: it stops before its next item, and a paused one wakes up to stop.
+    pub fn request_cancel(&self) {
+        use std::sync::atomic::Ordering;
+        self.cancel.store(true, Ordering::Relaxed);
+        self.pause.set(false);
+    }
+}
+
+/// Pause and resume of a running operation (from its card in the operation center or its toast).
+/// The operation's threads wait in [`Self::wait`] where they look at its cancel, so a paused one
+/// starts no new item and, inside a big file, no new chunk; what it has open stays open. No thread
+/// polls: they sleep until [`Self::set`] resumes them or the operation is cancelled
+/// ([`OpProgress::request_cancel`]).
+#[derive(Default)]
+pub struct Pause {
+    /// Paused, read without the lock on every look ([`Self::wait`] while running).
+    fast: std::sync::atomic::AtomicBool,
+    /// Paused, under the lock the waiting threads sleep on.
+    on: parking_lot::Mutex<bool>,
+    resumed: parking_lot::Condvar,
+}
+
+impl Pause {
+    /// Whether the operation is paused.
+    pub fn is_on(&self) -> bool {
+        self.fast.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// Pauses (`true`) or resumes the operation; resuming wakes its waiting threads.
+    pub fn set(&self, paused: bool) {
+        let mut on = self.on.lock();
+        self.fast
+            .store(paused, std::sync::atomic::Ordering::Release);
+        *on = paused;
+        drop(on);
+        if !paused {
+            self.resumed.notify_all();
+        }
+    }
+
+    /// Blocks the calling thread while paused, until resumed or `cancel` is set (a cancel resumes
+    /// it too, see [`OpProgress::request_cancel`]). Returns at once when not paused.
+    pub fn wait(&self, cancel: &std::sync::atomic::AtomicBool) {
+        if !self.is_on() {
+            return;
+        }
+        let mut on = self.on.lock();
+        while *on && !cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            self.resumed.wait(&mut on);
+        }
+    }
 }
 
 /// Parameters for connecting to a share, collected by Arke's dialog.
@@ -1035,6 +1098,39 @@ pub struct PickRequest {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// A paused operation's thread sleeps where it looks at the pause until it is resumed, and a
+    /// cancel wakes it too; not paused, it goes straight on.
+    #[test]
+    fn a_paused_operation_waits_until_resumed_or_cancelled() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let progress = Arc::new(OpProgress::default());
+        progress.wait_if_paused();
+
+        for cancel in [false, true] {
+            progress.pause.set(true);
+            assert!(progress.pause.is_on());
+            let passed = Arc::new(AtomicBool::new(false));
+            let worker = {
+                let (progress, passed) = (Arc::clone(&progress), Arc::clone(&passed));
+                std::thread::spawn(move || {
+                    progress.wait_if_paused();
+                    passed.store(true, Ordering::Relaxed);
+                })
+            };
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(!passed.load(Ordering::Relaxed), "held while paused");
+            if cancel {
+                progress.request_cancel();
+            } else {
+                progress.pause.set(false);
+            }
+            worker.join().unwrap();
+            assert!(passed.load(Ordering::Relaxed));
+            assert!(!progress.pause.is_on(), "running again (or stopping)");
+        }
+        assert!(progress.cancel.load(Ordering::Relaxed));
+    }
 
     fn placed(source: &str, folder: &str, landing: Landing) -> Placed {
         Placed {

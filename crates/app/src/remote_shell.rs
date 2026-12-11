@@ -46,7 +46,9 @@ fn remote(path: &Path) -> Option<RemoteUrl> {
 struct Sink<'a>(&'a OpProgress);
 
 impl TransferSink for Sink<'_> {
+    /// Asked before each item and between the pieces of a transfer: a paused job waits here.
     fn cancelled(&self) -> bool {
+        self.0.wait_if_paused();
         self.0.cancel.load(Ordering::Relaxed)
     }
     fn add_bytes(&self, n: u64) {

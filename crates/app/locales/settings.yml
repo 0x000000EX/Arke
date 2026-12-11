@@ -3786,17 +3786,17 @@ settings.queue_same_drive:
   ko: "드라이브당 한 번에 작업 1개"
   th: "ทีละงานต่อไดรฟ์"
 settings.queue_same_drive_desc:
-  en: "Copies and moves on the same drive wait their turn instead of running at once"
-  zh-TW: "同一個磁碟上的複製和移動會依序進行，不會同時搶著跑"
-  zh-CN: "同一个磁盘上的复制和移动会依次进行，不会同时抢着跑"
-  de: Kopieren und Verschieben auf demselben Laufwerk warten, bis sie an der Reihe sind, statt gleichzeitig zu laufen
-  es: Las copias y los movimientos en la misma unidad esperan su turno en lugar de ejecutarse a la vez
-  pt-BR: Cópias e movimentações na mesma unidade esperam a vez em vez de rodar ao mesmo tempo
-  ja: 同じドライブ上のコピーと移動は、同時に実行せず順番を待ちます
-  ru: "Копирование и перемещение на одном диске ждут своей очереди, а не идут одновременно"
-  fr: "Les copies et déplacements sur le même lecteur attendent leur tour au lieu de s'exécuter en même temps"
-  ko: "같은 드라이브에서의 복사와 이동은 동시에 실행하지 않고 차례를 기다립니다"
-  th: "การคัดลอกและย้ายในไดรฟ์เดียวกันจะรอตามลำดับ แทนที่จะทำพร้อมกัน"
+  en: "Large copies and moves on the same drive wait their turn instead of running at once"
+  zh-TW: "同一個磁碟上的大量複製和移動會依序進行，不會同時搶著跑"
+  zh-CN: "同一个磁盘上的大量复制和移动会依次进行，不会同时抢着跑"
+  de: Große Kopier- und Verschiebevorgänge auf demselben Laufwerk warten, bis sie an der Reihe sind, statt gleichzeitig zu laufen
+  es: Las copias y los movimientos grandes en la misma unidad esperan su turno en lugar de ejecutarse a la vez
+  pt-BR: Cópias e movimentações grandes na mesma unidade esperam a vez em vez de rodar ao mesmo tempo
+  ja: 同じドライブ上の大きなコピーと移動は、同時に実行せず順番を待ちます
+  ru: "Большие операции копирования и перемещения на одном диске ждут своей очереди, а не идут одновременно"
+  fr: "Les grosses copies et les gros déplacements sur le même lecteur attendent leur tour au lieu de s'exécuter en même temps"
+  ko: "같은 드라이브에서의 큰 복사와 이동은 동시에 실행하지 않고 차례를 기다립니다"
+  th: "การคัดลอกและย้ายขนาดใหญ่ในไดรฟ์เดียวกันจะรอตามลำดับ แทนที่จะทำพร้อมกัน"
 settings.verify_copies:
   en: "Verify after copy"
   zh-TW: "複製後驗證"

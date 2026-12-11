@@ -68,6 +68,7 @@ mod menu_customize;
 mod menu_parts;
 mod motion;
 mod notice_timeout;
+mod op_pause;
 mod open_many;
 mod ops_panel;
 mod page_filter;

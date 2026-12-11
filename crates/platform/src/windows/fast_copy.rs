@@ -62,7 +62,9 @@
 //! of a total: the bytes plus a fixed share per item, so a copy of many small files still moves
 //! steadily. Big files report their bytes as they go. Cancel stops before the next file and in the
 //! middle of a big one, whose half-written copy `CopyFile2` removes; what is copied stays, as with
-//! Windows. A file that fails is reported with the others at the end while the rest go on. One that
+//! Windows. Pause holds at the same places: no file starts, and a big one under way waits between
+//! two chunks with its files open, until resumed. A file that fails is reported with the others at
+//! the end while the rest go on. One that
 //! is refused with "access denied" ([`Denied`]) is tried once more by the engine before that is
 //! reported (`perform.rs`): security software on managed PCs can refuse `CopyFile2` and let the
 //! engine through (#993). Undo removes the top-level copies, like the engine's undo.
@@ -1227,6 +1229,7 @@ impl Plan {
     }
 
     fn make_folder(&self, at: usize, state: &State<'_>) {
+        state.progress.wait_if_paused();
         if state.stopped() {
             return;
         }
@@ -1251,6 +1254,8 @@ impl Plan {
     }
 
     fn copy_file(&self, at: usize, state: &State<'_>) {
+        // Paused: no new file starts (the files under way stop at their next chunk).
+        state.progress.wait_if_paused();
         if state.stopped() {
             return;
         }
@@ -1616,8 +1621,9 @@ fn copy_one(
     unsafe { CopyFile2(&src, &dst, Some(&raw const params)) }
 }
 
-/// `CopyFile2`'s progress callback for big files: adds the bytes of each finished chunk, and
-/// cancels the copy when asked to (`CopyFile2` then removes what it wrote).
+/// `CopyFile2`'s progress callback for big files: adds the bytes of each finished chunk, waits
+/// here while the operation is paused (the copy holds its files open and goes on from the same
+/// place), and cancels the copy when asked to (`CopyFile2` then removes what it wrote).
 ///
 /// # Safety
 /// `message` points to a valid message and `context` to the [`Chunks`] given with the call;
@@ -1630,6 +1636,7 @@ unsafe extern "system" fn on_chunk(
     let message = unsafe { &*message };
     // SAFETY: as the function's contract says, `context` points to the call's `Chunks`.
     let chunks = unsafe { &*context.cast::<Chunks<'_>>() };
+    chunks.progress.wait_if_paused();
     if chunks.progress.cancel.load(Ordering::Relaxed) {
         return COPYFILE2_PROGRESS_CANCEL;
     }

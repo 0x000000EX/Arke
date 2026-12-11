@@ -145,6 +145,7 @@ pub(crate) fn rename(sources: &[PathBuf], dest: &Path, progress: &OpProgress) ->
     let mut names = HashSet::new();
     let mut renamed = Vec::new();
     for source in sources {
+        progress.wait_if_paused();
         if progress.cancel.load(Ordering::Relaxed) {
             out.cancelled = true;
             break;

@@ -477,6 +477,7 @@ fn remove_tree(
 ) -> Walked {
     const FILE: Walked = Walked::Done { is_dir: false };
     const FOLDER: Walked = Walked::Done { is_dir: true };
+    progress.wait_if_paused();
     if progress.cancel.load(Ordering::Relaxed) {
         return Walked::Cancelled;
     }
