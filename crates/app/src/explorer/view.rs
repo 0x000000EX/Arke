@@ -457,6 +457,12 @@ impl Explorer {
         layout::bare_list(&self.fit_input(self.measured.paper_width, self.measured.screen.0.width))
     }
 
+    /// This pane's list at the width that shows all its columns: a split tab's shared preview
+    /// narrows to its minimum to leave the panes this much before they shrink (#1006).
+    pub(crate) fn comfy_list_width(&self) -> Pixels {
+        layout::comfy_list(&self.fit_input(self.measured.paper_width, self.measured.screen.0.width))
+    }
+
     /// What [`layout::fit`] needs to know about this pane.
     pub(super) fn fit_input(&self, bar: Pixels, window: Pixels) -> layout::FitInput {
         let mut input = layout::FitInput {
@@ -483,6 +489,7 @@ impl Explorer {
                 };
                 on.then(|| self.col_width(col))
             }),
+            name_w: self.col_user_width(crate::prefs::Col::Name),
         };
         // The parent column's width is shared by all panes: never more than this one leaves it.
         input.parent_w = input.parent_w.min(layout::parent_room(&input));

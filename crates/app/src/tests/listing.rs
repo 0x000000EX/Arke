@@ -1152,7 +1152,7 @@ fn column_chips_wrap_in_a_narrow_window(cx: &mut TestAppContext) {
 }
 
 /// In a narrow window the Details columns keep their widths, like Explorer: the list scrolls
-/// sideways (the header with it) instead of dropping any. Only the preview pane gives way,
+/// sideways (the header with it) instead of dropping any. The preview pane gives way first,
 /// narrowing and then hiding, and it comes back when the window grows.
 #[gpui::test]
 fn narrow_window_scrolls_columns_and_squeezes_the_preview(cx: &mut TestAppContext) {
@@ -1185,7 +1185,7 @@ fn narrow_window_scrolls_columns_and_squeezes_the_preview(cx: &mut TestAppContex
     assert_eq!(at(cx, 1800.), (true, 380.));
     // A Name column sized wider than the pane has room for: the list scrolls, nothing drops.
     cx.update(|_, cx| crate::prefs::set_width(crate::prefs::Col::Name, Some(px(560.)), cx));
-    assert_eq!(at(cx, 1000.), (true, 280.));
+    assert_eq!(at(cx, 1000.), (true, 220.));
     let (list, row) = view.update(cx, |v, _| {
         (v.list_bounds_for_test(), v.row_width_for_test())
     });
@@ -1208,8 +1208,8 @@ fn narrow_window_scrolls_columns_and_squeezes_the_preview(cx: &mut TestAppContex
         view.update(cx, |v, _| v.header_offset_for_test()),
         Some(scrolled)
     );
-    // 228 depends on the standard-density paper gap (theme::paper_gap, 4 px).
-    assert_eq!(at(cx, 880.), (true, 228.), "then the preview pane narrows");
+    // The preview pane is already at its minimum, so the list is what shrinks now (#1006).
+    assert_eq!(at(cx, 880.), (true, 220.), "the preview pane stays narrow");
     // It hides below 872 (bare list 404 + preview minimum 220 + sidebar 248): 800 is well past.
     assert!(!at(cx, 800.).0, "and finally hides");
     assert_eq!(at(cx, 1800.), (true, 380.), "it comes back");
