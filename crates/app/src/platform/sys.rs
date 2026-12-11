@@ -226,6 +226,16 @@ pub(crate) use super::unported::sys::free_space;
 #[cfg(windows)]
 pub(crate) use super::windows::free_space;
 
+// What a problem report says about the system, read only while it is prepared: the drive
+// letters (kind, file system, Dev Drive, locked, space, a network drive's provider), and the
+// antivirus products and file system filter drivers in the antivirus range
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::{report_drives, report_security};
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::diagnostics::{
+    drives as report_drives, security as report_security,
+};
+
 // Tests: a temp folder whose path is longer than `MAX_PATH`, and the profile folder's label.
 #[cfg(all(windows, test))]
 pub(crate) use super::windows::{long_tempdir, profile_label};

@@ -301,6 +301,16 @@ pub(crate) fn free_space(_dir: &Path) -> Option<u64> {
     None
 }
 
+/// The drive letters, for a problem report: none here.
+pub(crate) fn report_drives() -> Vec<crate::platform::types::DriveReport> {
+    Vec::new()
+}
+
+/// The security software, for a problem report: there is no security center to ask here.
+pub(crate) fn report_security() -> crate::platform::types::SecurityReport {
+    crate::platform::types::SecurityReport::default()
+}
+
 /// Network paths: no mapped drives to resolve, and whether a server answers isn't known.
 pub(crate) struct SystemNetProbe;
 

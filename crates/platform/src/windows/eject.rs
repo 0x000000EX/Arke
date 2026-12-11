@@ -108,9 +108,10 @@ fn device_number(handle: &Handle) -> Option<STORAGE_DEVICE_NUMBER> {
     Some(number)
 }
 
-/// The bus the volume's disk sits on, from the storage device descriptor. One query on the open
-/// volume, no admin rights.
-fn bus_type(handle: &Handle) -> Option<STORAGE_BUS_TYPE> {
+/// The bus the volume's disk sits on, from the storage device descriptor
+/// (`BusTypeFileBackedVirtual` for a mounted VHD). One query on the open volume, no admin rights;
+/// `None` when the device doesn't say. Also read for the report's disks (`diagnostics.rs`).
+pub(crate) fn bus_type(handle: &Handle) -> Option<STORAGE_BUS_TYPE> {
     let query = STORAGE_PROPERTY_QUERY {
         PropertyId: StorageDeviceProperty,
         QueryType: PropertyStandardQuery,
