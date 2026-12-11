@@ -639,6 +639,50 @@ fn sections_hide_from_their_heading_and_come_back(cx: &mut TestAppContext) {
     );
 }
 
+/// "Show hidden items ›" opens its list when the pointer rests on it, as a submenu of the file
+/// list's menu does, and not before the short wait; another row cancels it.
+#[gpui::test]
+fn show_hidden_items_opens_on_hover(cx: &mut TestAppContext) {
+    use std::time::Duration;
+    let (ws, cx) = window(cx);
+    change(cx, |st| st.hidden_sections = vec![SidebarSection::ThisPc]);
+    refresh(cx);
+    let show = t!("layout.show_hidden").into_owned();
+    let this_pc = t!("sidebar.this_pc").into_owned();
+
+    let at = bounds(cx, "tab-list-end").center();
+    right_click(cx, at);
+    let before = menu(&ws, cx).expect("the empty space's menu is open");
+    assert_eq!(before.first(), Some(&show), "{before:?}");
+
+    // Not at once.
+    side_menus::hover_row(cx, 0, Duration::from_millis(50));
+    assert_eq!(
+        labels(cx).map(|l| l.contains(&this_pc)),
+        Some(false),
+        "not before the wait"
+    );
+    side_menus::hover_row(cx, 0, Duration::from_millis(300));
+    let opened = labels(cx).expect("the menu stays open");
+    assert!(opened.contains(&this_pc), "its list opened: {opened:?}");
+    assert_eq!(
+        opened.first(),
+        Some(&show),
+        "under the way back: {opened:?}"
+    );
+
+    // Another row before the wait is over: nothing opens.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(menu(&ws, cx).is_none(), "the menu closed");
+    let at = bounds(cx, "tab-list-end").center();
+    right_click(cx, at);
+    side_menus::hover_row(cx, 0, Duration::from_millis(50));
+    side_menus::hover_row(cx, 1, Duration::from_millis(300));
+    let kept = labels(cx).expect("the menu is open");
+    assert!(!kept.contains(&this_pc), "{kept:?}");
+}
+
 /// Home hides from its row's menu, and only its row: the tiles and the list under Favorites stay
 /// (#463). The sidebar's empty space brings Home back.
 #[gpui::test]
