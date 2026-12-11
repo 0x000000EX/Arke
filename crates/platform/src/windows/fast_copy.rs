@@ -2138,4 +2138,119 @@ mod tests {
             assert_eq!(fs::read_dir(sb.dst(r"bench\d099")).unwrap().count(), 100);
         }
     }
+
+    /// An exclusive oplock held on `path` whose break is never acknowledged: anyone else opening
+    /// the file waits in the kernel, as on a drive that doesn't answer. Let go when dropped.
+    struct HeldOplock(
+        windows::Win32::Foundation::HANDLE,
+        #[expect(
+            dead_code,
+            reason = "held: the request completes into it when the oplock breaks"
+        )]
+        Box<windows::Win32::System::IO::OVERLAPPED>,
+    );
+
+    impl HeldOplock {
+        fn hold(path: &Path) -> Self {
+            use windows::Win32::Storage::FileSystem::{
+                CreateFileW, FILE_FLAG_OVERLAPPED, FILE_GENERIC_READ, FILE_SHARE_DELETE,
+                FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+            };
+            use windows::Win32::System::IO::DeviceIoControl;
+            let name = HSTRING::from(path.as_os_str());
+            // SAFETY: name is NUL-terminated; the handle is closed on drop.
+            let handle = unsafe {
+                CreateFileW(
+                    &name,
+                    FILE_GENERIC_READ.0,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    None,
+                    OPEN_EXISTING,
+                    FILE_FLAG_OVERLAPPED,
+                    None,
+                )
+            }
+            .unwrap();
+            // REQUEST_OPLOCK_INPUT_BUFFER: version 1, length 12, read|write|handle, request.
+            let mut input = [0u8; 12];
+            input[0..2].copy_from_slice(&1u16.to_le_bytes());
+            input[2..4].copy_from_slice(&12u16.to_le_bytes());
+            input[4..8].copy_from_slice(&7u32.to_le_bytes());
+            input[8..12].copy_from_slice(&1u32.to_le_bytes());
+            let mut output = [0u8; 24];
+            output[0..2].copy_from_slice(&1u16.to_le_bytes());
+            output[2..4].copy_from_slice(&24u16.to_le_bytes());
+            let mut overlapped = Box::<windows::Win32::System::IO::OVERLAPPED>::default();
+            // SAFETY: the buffers outlive the call; `overlapped` lives as long as the handle (the
+            // request completes into it when the oplock breaks). `output` is only written then,
+            // after this returns: leaked so it outlives that too.
+            let granted = unsafe {
+                DeviceIoControl(
+                    handle,
+                    0x0009_0240,
+                    Some(input.as_ptr().cast()),
+                    12,
+                    Some(Box::leak(Box::new(output)).as_mut_ptr().cast()),
+                    24,
+                    None,
+                    Some(&raw mut *overlapped),
+                )
+            };
+            assert_eq!(
+                granted.map_err(|e| e.code()),
+                Err(windows::Win32::Foundation::ERROR_IO_PENDING.to_hresult()),
+                "oplock granted"
+            );
+            Self(handle, overlapped)
+        }
+    }
+
+    impl Drop for HeldOplock {
+        fn drop(&mut self) {
+            // SAFETY: opened in `hold`, closed once.
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(self.0) };
+        }
+    }
+
+    // SAFETY: the handle and the request's OVERLAPPED are only used to let go, from any thread.
+    unsafe impl Send for HeldOplock {}
+
+    /// A copy stuck opening a file (an oplock nobody lets go, like a drive that doesn't answer) is
+    /// cut short by Cancel: the open is cancelled and the copy returns at once. Run by hand: it
+    /// depends on how `CopyFile2` opens its source, which differs between builds. Passed on x64
+    /// Windows 11 build 26300 (back within 1 s of the cancel; 15 s without it); failed on the ARM
+    /// test machine (build 28000, x64 emulated), where a plain open is cut short but
+    /// `CopyFile2`'s isn't, so the app lets go of the job instead (`op_center.rs`).
+    #[test]
+    #[ignore = "depends on the Windows build's CopyFile2: run by hand"]
+    fn a_copy_stuck_opening_a_file_returns_once_cancelled() {
+        let sb = Scratch::new("stuck");
+        // Big enough to report its progress as it goes, as a big file does (another way through
+        // `CopyFile2`).
+        let held = sb.file(r"in\held.bin", &vec![7u8; 4 << 20]);
+        sb.file(r"in\a.txt", b"a");
+        let holder = HeldOplock::hold(&held);
+        let progress = OpProgress::default();
+        let started = std::time::Instant::now();
+        let took = std::thread::scope(|scope| {
+            // Let go after a while in any case, so a failure doesn't hang the test run.
+            let release = scope.spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(15));
+                drop(holder);
+            });
+            scope.spawn(|| {
+                std::thread::sleep(std::time::Duration::from_millis(800));
+                progress.cancel.store(true, Ordering::Relaxed);
+            });
+            let copied = copy_with(&[sb.src("in")], &sb.dst(""), &progress, false, true);
+            let took = started.elapsed();
+            assert!(copied.cancelled || !copied.failed.is_empty(), "{copied:?}");
+            drop(release);
+            took
+        });
+        assert!(
+            took < std::time::Duration::from_secs(4),
+            "returned {took:?} after the start, cancelled at 0.8 s"
+        );
+    }
 }
