@@ -1118,9 +1118,12 @@ impl MediaStore {
                     }),
                     _ => match key.type_icon_extension() {
                         Some(ext) => shell.type_icon(ext, key.px),
-                        None if is_url_path(&key.path) => {
-                            url_look(fs.as_ref(), shell.as_ref(), &key.path, icon_request_px(key.px))
-                        }
+                        None if is_url_path(&key.path) => url_look(
+                            fs.as_ref(),
+                            shell.as_ref(),
+                            &key.path,
+                            icon_request_px(key.px),
+                        ),
                         None => shell.file_icon(&key.path, icon_request_px(key.px)),
                     },
                 }

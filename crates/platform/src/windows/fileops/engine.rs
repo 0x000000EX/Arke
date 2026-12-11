@@ -769,8 +769,7 @@ impl EngineWatch {
             .spawn(move || {
                 let started = std::time::Instant::now();
                 let mut wait = Self::FIRST;
-                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = rx.recv_timeout(wait)
-                {
+                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = rx.recv_timeout(wait) {
                     log::info!(
                         "copy engine: still running after {:?} (flags {:#x})",
                         started.elapsed(),

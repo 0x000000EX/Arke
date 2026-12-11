@@ -218,20 +218,11 @@ pub(crate) fn copy_with(
         out.rest = everything();
         return out;
     }
-    let mut volumes = Volumes {
-        ssd_only,
-        known: HashMap::new(),
-    };
+    let mut volumes = Volumes::new(ssd_only);
     // From WSL the destination may be any local drive: the engine can't copy those items at
     // all, so a hard disk is no reason to leave them to it.
     let target = if wsl && ssd_only {
-        Target::find(
-            dest,
-            &mut Volumes {
-                ssd_only: false,
-                known: HashMap::new(),
-            },
-        )
+        Target::find(dest, &mut Volumes::new(false))
     } else {
         Target::find(dest, &mut volumes)
     };
@@ -272,9 +263,10 @@ pub(crate) fn copy_with(
         }
     }
     if plan.items.is_empty() && plan.linux.is_empty() {
-        if !out.rest.is_empty() {
-            log::info!("fast copy: none of {} items taken; left to Windows", out.rest.len());
-        }
+        log::info!(
+            "fast copy: none of {} items taken; left to Windows",
+            out.rest.len()
+        );
         return out;
     }
     if plan.space() > target.free {
@@ -418,6 +410,14 @@ struct Volumes {
 }
 
 impl Volumes {
+    /// None known yet; `ssd_only`: drives with a seek penalty are left out.
+    fn new(ssd_only: bool) -> Self {
+        Self {
+            ssd_only,
+            known: HashMap::new(),
+        }
+    }
+
     /// The volume holding `real` (a path with links resolved), if it is local and fast to write to
     /// in parallel.
     fn usable(&mut self, real: &Path) -> Option<Volume> {
