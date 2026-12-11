@@ -455,7 +455,7 @@ pub const TILE_LARGE: Tile = Tile {
     w: px(116.),
     h: px(140.),
     image: px(88.),
-    icon: px(64.),
+    icon: px(80.),
 };
 /// Extra large icons.
 pub const TILE_XL: Tile = Tile {

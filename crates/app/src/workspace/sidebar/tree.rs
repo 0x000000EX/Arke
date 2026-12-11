@@ -33,7 +33,8 @@ use crate::workspace::{Tooltip, TooltipBelowExt as _, Workspace};
 fn tree_indent() -> gpui::Pixels {
     crate::theme::scaled_px(16.)
 }
-/// Drive usage bar: thin, under the label, inside the row (the row keeps its height).
+/// Drive usage bar: thin, under the label, inside the row (a drive's row is a little taller, so
+/// the bar doesn't sit against the next row's label).
 fn usage_bar_h() -> gpui::Pixels {
     crate::theme::scaled_px(3.)
 }
@@ -377,7 +378,11 @@ impl Sidebar {
                 .when(here, |d| d.aria_selected(true))
                 .when(!leaf, |d| d.aria_expanded(expanded))
                 .relative()
-                .h(theme::h_row_side())
+                .h(if space.is_some() {
+                    theme::h_row_side() + theme::s_8()
+                } else {
+                    theme::h_row_side()
+                })
                 .flex()
                 .flex_none()
                 .items_center()
@@ -1366,7 +1371,8 @@ impl Sidebar {
 }
 
 /// Tree row label. Drives add their free space on the right and a usage bar under both, which
-/// starts at the label's left edge and fits inside the row (its height matches the other rows):
+/// starts at the label's left edge and fits inside the row (a drive's row is 8 px taller than the
+/// others, so the bar has room above the next row):
 /// a compact row is too short for a full line, the gap and the bar, so its line is tighter, or
 /// the bar of the last drive hung out of the places and was cut off (#673).
 fn tree_label(label: String, space: Option<DriveSpace>) -> impl IntoElement {

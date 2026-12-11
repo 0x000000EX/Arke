@@ -449,13 +449,22 @@ const APP_BADGE_SHARE: f32 = 0.5;
 const APP_BADGE_MIN: f32 = 10.;
 /// Icons drawn smaller than this (at 100% interface scale) get no badge.
 const APP_BADGE_MIN_ICON: f32 = 16.;
+/// The badge's largest side up to large icons (at 100% interface scale): their icons grew from 64
+/// to 80 (#1301) and the badge stayed as it was. Extra large icons keep their share.
+const APP_BADGE_LARGE_MAX: f32 = 32.;
 
 /// How big the default app's badge is on a type icon drawn `icon` wide (#280); `None` for an
 /// icon too small to carry one. Sizes: [`APP_BADGE_SHARE`], [`APP_BADGE_MIN`],
-/// [`APP_BADGE_MIN_ICON`].
+/// [`APP_BADGE_MIN_ICON`], [`APP_BADGE_LARGE_MAX`].
 pub(crate) fn app_badge_side(icon: Pixels) -> Option<Pixels> {
-    (icon >= theme::scaled_px(APP_BADGE_MIN_ICON))
-        .then(|| (icon * APP_BADGE_SHARE).max(theme::scaled_px(APP_BADGE_MIN)))
+    (icon >= theme::scaled_px(APP_BADGE_MIN_ICON)).then(|| {
+        let side = (icon * APP_BADGE_SHARE).max(theme::scaled_px(APP_BADGE_MIN));
+        if icon <= theme::scaled_px(f32::from(theme::TILE_LARGE.icon)) {
+            side.min(theme::scaled_px(APP_BADGE_LARGE_MAX))
+        } else {
+            side
+        }
+    })
 }
 
 /// `visual`, an item's icon `icon` wide, with the icon of the app that opens it (`badge`, see
