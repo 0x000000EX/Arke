@@ -821,9 +821,9 @@ impl Pause {
     /// Pauses (`true`) or resumes the operation; resuming wakes its waiting threads.
     pub fn set(&self, paused: bool) {
         let mut on = self.on.lock();
-        *on = paused;
         self.fast
             .store(paused, std::sync::atomic::Ordering::Release);
+        *on = paused;
         drop(on);
         if !paused {
             self.resumed.notify_all();
