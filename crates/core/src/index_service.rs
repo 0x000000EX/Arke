@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 
 use crate::dirsize::Usage;
 use crate::fs::Fs;
-use crate::index::{BuildProgress, BuildRules, Index, Overlay, SKIPPED_CLUSTER};
+use crate::index::{BuildProgress, BuildRules, Index, Overlay, RootDrive, SKIPPED_CLUSTER};
 use crate::journal::{Cursor, Journal};
 use hot::HotFolders;
 pub use hot::RootStatus;
@@ -192,9 +192,13 @@ pub type ThreadInit = Arc<dyn Fn() + Send + Sync>;
 pub struct IndexOptions {
     /// Roots to index (e.g. `C:\`, `D:\`).
     pub roots: Vec<PathBuf>,
+    /// The drive each root is on (same order as `roots`; empty or shorter: the rest are
+    /// [`RootDrive::Parallel`]). A root walked on a hard disk gets one thread of its own instead
+    /// of `threads` (#1329).
+    pub drives: Vec<RootDrive>,
     /// Where to save the index; `None` to not save.
     pub cache: Option<PathBuf>,
-    /// Number of threads listing directories in parallel.
+    /// Number of threads listing directories in parallel (on drives without a seek penalty).
     pub threads: usize,
     /// Called at the start of every background thread (the app lowers I/O priority there).
     pub thread_init: ThreadInit,

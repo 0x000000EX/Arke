@@ -5,7 +5,8 @@
 //! rights. Instead:
 //! - **Build**: several background threads walk directories (`Fs::read_dir` returns name, size,
 //!   mtime and attributes without opening files). Symlinks and junctions are not followed
-//!   (cycles), and a few system folders are skipped.
+//!   (cycles), and a few system folders are skipped. A hard disk is walked by one thread of its
+//!   own, depth first ([`RootDrive`]).
 //! - **Storage**: each node holds its parent with the flags in its top bits and a name offset in
 //!   a string pool (8 bytes); size and mtime live in separate columns (8 bytes; the few sizes
 //!   of 4 GiB and more in a small table of their own). The pool is one big string holding each
@@ -467,6 +468,20 @@ impl BuildRules {
 
 /// Lists a whole root in one go (see [`crate::journal::Journal::list`]).
 pub type Lister<'a> = &'a (dyn Fn(&Path, ListSink) -> io::Result<()> + Sync);
+
+/// The drive a root is on, which decides how a walk lists its folders (#1329).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum RootDrive {
+    /// No seek penalty (an SSD), or not known: its folders go to the threads all such roots
+    /// share, several listed at once.
+    #[default]
+    Parallel,
+    /// A drive with a seek penalty (a hard disk), named by its physical disk (`disk2`): one thread
+    /// of its own lists its folders one at a time, depth first, so the heads move along instead
+    /// of back and forth between folders far apart. Roots on the same disk (two partitions) are
+    /// walked one after the other, never at once.
+    Seeking(String),
+}
 
 /// A built index. Immutable once built; changes go into the [`Overlay`].
 #[derive(Default, Debug)]

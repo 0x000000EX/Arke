@@ -227,9 +227,10 @@ impl Shared {
                 &move || init(),
                 &rules,
             ),
-            None => Index::build_listed(
+            None => Index::build_on_drives(
                 self.fs.as_ref(),
                 &self.opts.roots,
+                &self.opts.drives,
                 self.opts.threads,
                 &self.stopped,
                 &self.progress,
