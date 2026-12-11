@@ -815,7 +815,6 @@ mod tests {
     #[test]
     fn a_copy_is_measured_only_when_it_would_wait() {
         use std::sync::atomic::AtomicUsize;
-        let queue = Arc::new(Queue::default());
         /// Says `small`, counting the times it is asked in `measured`.
         fn measure(measured: &AtomicUsize, small: bool) -> impl FnOnce() -> bool + '_ {
             move || {
@@ -823,6 +822,7 @@ mod tests {
                 small
             }
         }
+        let queue = Arc::new(Queue::default());
         let measured = AtomicUsize::new(0);
         let sized = || claim(&["disk1"], &[], Load::Sized);
         let first = OpProgress::default();

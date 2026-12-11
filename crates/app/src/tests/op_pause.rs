@@ -65,7 +65,11 @@ fn the_toast_pauses_and_resumes_a_running_job(cx: &mut TestAppContext) {
         !view.update(cx, |v, _| v.ops_list.is_open()),
         "the list stays closed"
     );
-    let job_paused = cx.update(|_, cx| OpCenter::jobs(cx).last().is_some_and(|j| j.paused()));
+    let job_paused = cx.update(|_, cx| {
+        OpCenter::jobs(cx)
+            .last()
+            .is_some_and(crate::op_center::Job::paused)
+    });
     assert!(job_paused);
 
     click(cx, "toast-ops-pause");

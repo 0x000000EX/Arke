@@ -628,15 +628,16 @@ impl TextInput {
         let position = match (self.last_bounds, self.last_layout.as_ref()) {
             (Some(bounds), _) if self.last_wrap.is_some() => {
                 let cursor = self.display_offset(self.cursor_offset());
-                self.last_wrap
-                    .as_ref()
-                    .map_or(bounds.bottom_left(), |wrapped| {
+                self.last_wrap.as_ref().map_or_else(
+                    || bounds.bottom_left(),
+                    |wrapped| {
                         let at = wrapped.caret_at(cursor, self.caret_side(), self.pinned_row());
                         point(
                             bounds.left() + at.x,
                             bounds.top() + at.y + wrapped.line_height,
                         )
-                    })
+                    },
+                )
             }
             (Some(bounds), Some(line)) => {
                 let cursor = self.display_offset(self.cursor_offset());

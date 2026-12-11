@@ -481,6 +481,10 @@ fn rule(selector: String) -> gpui::Div {
 /// bar, then its button (Cancel, with Pause before it while it runs; Retry, Undo or Redo) or a
 /// check. The icon and the buttons are centered on the text between them, so they sit with the
 /// job rather than on its first line.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one job row: icon, text, bar and each button, read top to bottom"
+)]
 fn job_row(ix: usize, mut row: Row, cx: &mut Context<Explorer>) -> AnyElement {
     if let Some(ask) = row.admin.take() {
         return admin_row(ix, row, &ask, cx);

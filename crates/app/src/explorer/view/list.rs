@@ -1153,6 +1153,10 @@ impl Explorer {
     }
 
     /// Location that failed to open: say where and why, with retry, go up and edit path.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the failure page: its text, then each action it may offer"
+    )]
     fn render_failed(
         &self,
         failed: &super::super::FailedNav,
