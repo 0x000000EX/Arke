@@ -18,6 +18,7 @@ mod platform;
 mod system_notifications;
 mod system_settings;
 mod touch;
+mod ui_activity;
 mod util;
 mod virtual_drop;
 mod vsync;
@@ -61,5 +62,7 @@ pub use window::{ModalDragGuard, begin_modal_drag};
 // Arke: the integration API's `WM_COPYDATA` channel and window classes (see `window.rs`), and
 // the app's cleanup as a window is destroyed.
 pub use window::{COPYDATA_ID, set_copydata_handler, set_destroy_handler};
+// Arke: what the UI thread is busy with, for the app's stall log (see `ui_activity.rs`).
+pub use ui_activity::{UiActivity, UiWork, message_name, ui_activity};
 
 pub(crate) use windows::Win32::Foundation::HWND;

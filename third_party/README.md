@@ -452,6 +452,18 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   renderer sets its rasterizer state when it is made and binds everything else every frame. The
   log says how long it took (`GPU memory released`). Test:
   `releasing_idle_memory_keeps_the_device`. Worth offering upstream. (#658)
+- What the UI thread is busy with (`src/ui_activity.rs`, new; `src/window.rs` and
+  `src/platform.rs` `window_procedure`, `src/platform.rs` `translate_accelerator`,
+  `run_foreground_task` and `run_marked`, `src/window.rs` `begin_modal_drag` and the
+  `IDropTarget` methods of `WindowsDragDropHandler`; `src/gpui_windows.rs` exports): the UI
+  thread marks each window message, key press the message loop translates, foreground task (by
+  where it was spawned) and OLE call to a drop target as it starts it, and marks itself idle as
+  it returns; `ui_activity` reads the mark from any thread, and `message_name` names a message.
+  Starting work is three atomic stores, a release fence and a `GetTickCount64` (a single-writer
+  seqlock; no lock, read-modify-write or system call), ending it one store and the tick count. Marks don't nest: work inside a modal loop replaces the outer mark and its end
+  marks the thread idle, since a thread pumping messages is answering; Windows' modal drag loop
+  marks it idle as it starts. Arke logs work that kept the thread over half a second
+  (`crates/app/src/ui_stall.rs`).
 
 ## accesskit_windows 0.34.0
 

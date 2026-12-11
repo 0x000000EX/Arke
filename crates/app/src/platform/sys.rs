@@ -81,6 +81,12 @@ pub(crate) use super::windows::windows_front_to_back;
 pub(crate) use super::windows::{bring_to_front, move_window, restore_window};
 #[cfg(windows)]
 pub(crate) use gpui_windows::set_copydata_handler as serve_window_requests;
+// What the UI thread is busy with, as the message loop marks it, for the stall log (`ui_stall.rs`;
+// `None` while the mark is being changed, or always where no mark is kept)
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::ui_activity;
+#[cfg(windows)]
+pub(crate) use super::windows::ui_activity;
 // The progress bar on a window's taskbar button, for file operations under way (#895)
 #[cfg(not(windows))]
 pub(crate) use super::unported::sys::set_taskbar_progress;
