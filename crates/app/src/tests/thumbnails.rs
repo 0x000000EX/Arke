@@ -882,6 +882,71 @@ fn customized_folders_show_their_own_icon(cx: &mut TestAppContext) {
     assert_eq!(ini, utf16(cover), "desktop.ini is left as it was");
 }
 
+/// An Internet shortcut shows the icon its `[InternetShortcut]` section names (#1286): `IconFile`
+/// and `IconIndex`, a relative file taken from the shortcut's folder, in UTF-8 or UTF-16 files.
+/// One that names none, or none that can be read, is not asked about anything it doesn't name.
+#[gpui::test]
+fn internet_shortcuts_show_the_icon_they_name(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\url1286",
+        vec![
+            file("Steam.url", 100),
+            file("Relative.url", 100),
+            file("Plain.url", 100),
+        ],
+    );
+    let mut utf16 = vec![0xFF, 0xFE];
+    utf16.extend(
+        "[InternetShortcut]\r\nURL=steam://rungameid/730\r\nIconFile=D:\\steam\\games\\abc.ico\r\nIconIndex=1\r\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes),
+    );
+    fs.set_content(r"C:\url1286\Steam.url", utf16);
+    fs.set_content(
+        r"C:\url1286\Relative.url",
+        b"[InternetShortcut]\r\nURL=https://a.example/\r\nICONFILE=icons\\rel.ico\r\n".to_vec(),
+    );
+    fs.set_content(
+        r"C:\url1286\Plain.url",
+        b"[InternetShortcut]\r\nURL=https://a.example/\r\n".to_vec(),
+    );
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\url1286");
+    wait_until(cx, &view, "load", loaded(r"C:\url1286"));
+
+    let wanted = [
+        (PathBuf::from(r"D:\steam\games\abc.ico"), 1),
+        (PathBuf::from(r"C:\url1286\icons\rel.ico"), 0),
+    ];
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !wanted.iter().all(|(file, index)| {
+        shell
+            .resource_icons
+            .lock()
+            .iter()
+            .any(|(f, i, _)| f == file && i == index)
+    }) {
+        assert!(
+            Instant::now() < deadline,
+            "{:?}",
+            shell.resource_icons.lock()
+        );
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        shell
+            .resource_icons
+            .lock()
+            .iter()
+            .all(|(f, ..)| wanted.iter().any(|(file, _)| f == file)),
+        "a shortcut without an icon asks for none: {:?}",
+        shell.resource_icons.lock()
+    );
+}
+
 /// Network locations get no thumbnails and no system icons (local disks only).
 #[gpui::test]
 fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {

@@ -44,6 +44,7 @@ use arke_core::filetype::{
     can_device_thumbnail, can_handler_thumbnail, can_office_thumbnail, can_oversized_thumbnail,
     can_pdf_thumbnail, can_raw_thumbnail, can_thumbnail, can_video_thumbnail, design_file,
     is_svg_extension, maybe_transport_stream, sniffed_kind, wants_system_icon, wants_type_icon,
+    wants_url_icon,
 };
 use arke_core::loader::Loader;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
@@ -374,7 +375,9 @@ impl MediaKey {
         if let Some(key) = Self::type_icon(entry) {
             return Some(key);
         }
-        let (kind, px) = if wants_system_icon(entry) {
+        // An Internet shortcut may name an icon of its own (#1286): read from the file by the
+        // icon loader, which leaves the type's icon when it names none.
+        let (kind, px) = if wants_system_icon(entry) || wants_url_icon(entry) {
             (MediaKind::SystemIcon, 0)
         } else if can_video_thumbnail(entry)
             || can_audio_thumbnail(entry)
@@ -691,6 +694,32 @@ fn folder_look(
             )
         })
         .map(FolderLook::Icon)
+}
+
+/// A `.url` file is a few lines; anything far larger isn't one.
+const MAX_URL_FILE: u64 = 64 * 1024;
+
+/// Whether `path` is an Internet shortcut (`.url`, any case).
+fn is_url_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("url"))
+}
+
+/// The icon the Internet shortcut at `path` names (`IconFile` and `IconIndex`, #1286), `px` wide:
+/// environment variables expanded, a relative file taken from the shortcut's folder, and read as
+/// data as a folder's custom icon is. `None` when it names none or the icon can't be read: the
+/// shortcut keeps its type's icon. Reads the disk: background thread.
+fn url_look(
+    fs: &dyn arke_core::Fs,
+    shell: &dyn crate::shell::Shell,
+    path: &Path,
+    px: u32,
+) -> Option<Thumbnail> {
+    let bytes = fs.read(path, MAX_URL_FILE).ok()?;
+    let spec = arke_core::url_shortcut::icon_of(&bytes, &|b| shell.decode_ansi(b))?;
+    let dir = path.parent()?;
+    let file = crate::localized::icon_file(dir, &spec.file, |text| shell.expand_env(text));
+    shell.icon_resource(&file, spec.index, px)
 }
 
 /// The pictures on the icon of the folder `dir`, at `px`: one read of its listing, then the
@@ -1089,6 +1118,9 @@ impl MediaStore {
                     }),
                     _ => match key.type_icon_extension() {
                         Some(ext) => shell.type_icon(ext, key.px),
+                        None if is_url_path(&key.path) => {
+                            url_look(fs.as_ref(), shell.as_ref(), &key.path, icon_request_px(key.px))
+                        }
                         None => shell.file_icon(&key.path, icon_request_px(key.px)),
                     },
                 }

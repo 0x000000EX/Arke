@@ -143,6 +143,7 @@ pub mod time;
 pub mod timeline;
 pub mod tree;
 pub mod typeahead;
+pub mod url_shortcut;
 pub mod verify;
 pub mod watches;
 #[cfg(windows)]

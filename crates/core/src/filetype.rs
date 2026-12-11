@@ -142,6 +142,12 @@ pub fn wants_system_icon(entry: &Entry) -> bool {
         && matches!(entry.extension(), "exe" | "lnk" | "ico")
 }
 
+/// Internet shortcuts (`.url`), which may name an icon of their own (`IconFile` in the file,
+/// [`crate::url_shortcut`]). Their icon is read from the file, so not for a cloud placeholder.
+pub fn wants_url_icon(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File && !entry.is_cloud_placeholder() && entry.extension() == "url"
+}
+
 /// Files of a type the theme has no icon for (CAD drawings, project files, anything not in
 /// [`kind_for_extension`]) get the icon Windows has for the type, from the program registered
 /// for it, as in File Explorer. Looked up by extension only, so it reads nothing (cloud
