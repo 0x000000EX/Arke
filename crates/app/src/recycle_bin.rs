@@ -2204,11 +2204,9 @@ impl RecycleBin {
                         )
                     })
                     .child(
-                        div()
-                            .w(crate::prefs::modified_width())
-                            .flex_none()
-                            .text_color(theme::text_muted())
-                            .child(deleted),
+                        // The file list's date cell: one line, ending in "…" when the column is
+                        // narrower than the date (#1304: it wrapped to two lines).
+                        crate::explorer::date_cell(deleted.into(), crate::prefs::modified_width()),
                     )
                     .child(
                         div()
