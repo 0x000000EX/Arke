@@ -212,7 +212,7 @@ fn rename_one(
     }
     let to = target.real.join(&stored);
     if let Err(error) = move_one(&real, &to) {
-        log::debug!("fast move: {} left to Windows: {error}", source.display());
+        log::info!("fast move: {} left to Windows: {error}", source.display());
         return None;
     }
     Some(Renamed {

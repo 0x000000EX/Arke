@@ -752,6 +752,45 @@ fn settled_flags(settled: &SettledOp) -> FILEOPERATION_FLAGS {
     }
 }
 
+/// Logs while the copy engine is still in `PerformOperations` after [`EngineWatch::FIRST`] and
+/// then every [`EngineWatch::EVERY`], so an operation that hangs inside it (a lock, a shell
+/// extension, a dialog nobody sees) shows in the log while it hangs, not only once it ends.
+/// Dropping it stops the watch.
+struct EngineWatch(Option<std::sync::mpsc::Sender<()>>);
+
+impl EngineWatch {
+    const FIRST: std::time::Duration = std::time::Duration::from_secs(10);
+    const EVERY: std::time::Duration = std::time::Duration::from_secs(30);
+
+    fn start(flags: FILEOPERATION_FLAGS) -> Self {
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let spawned = std::thread::Builder::new()
+            .name("copy engine watch".into())
+            .spawn(move || {
+                let started = std::time::Instant::now();
+                let mut wait = Self::FIRST;
+                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = rx.recv_timeout(wait)
+                {
+                    log::info!(
+                        "copy engine: still running after {:?} (flags {:#x})",
+                        started.elapsed(),
+                        flags.0
+                    );
+                    wait = Self::EVERY;
+                }
+            });
+        Self(spawned.is_ok().then_some(tx))
+    }
+}
+
+impl Drop for EngineWatch {
+    fn drop(&mut self) {
+        if let Some(tx) = self.0.take() {
+            let _ = tx.send(());
+        }
+    }
+}
+
 /// With Arke's progress, lets a cancel stop the engine in the middle of an item ([`CancelWindow`]).
 ///
 /// # Safety
@@ -807,10 +846,23 @@ pub(super) unsafe fn finish(
         // SAFETY: guaranteed by the caller; the window handle is only a parent for dialogs.
         let _ = unsafe { fo.SetOwnerWindow(HWND(hwnd.raw() as *mut _)) };
     }
+    let started = std::time::Instant::now();
+    let watch = EngineWatch::start(flags);
     // SAFETY: guaranteed by the caller, see `# Safety`.
     let result = unsafe { fo.PerformOperations() };
+    drop(watch);
     // SAFETY: guaranteed by the caller, see `# Safety`.
     let aborted = unsafe { fo.GetAnyOperationsAborted() }.is_ok_and(windows::core::BOOL::as_bool);
+    log::info!(
+        "copy engine: {} in {:?} (flags {:#x})",
+        match &result {
+            Ok(()) if aborted => "aborted".to_owned(),
+            Ok(()) => "done".to_owned(),
+            Err(e) => format!("failed {:#010x}", e.code().0),
+        },
+        started.elapsed(),
+        flags.0
+    );
     match result {
         Ok(()) if aborted => Ok(OpOutcome::Cancelled),
         Ok(()) => Ok(OpOutcome::Done),

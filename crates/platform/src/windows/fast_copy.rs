@@ -236,6 +236,7 @@ pub(crate) fn copy_with(
         Target::find(dest, &mut volumes)
     };
     let Some(target) = target else {
+        log::info!("fast copy: the destination doesn't take fast copies; left to Windows");
         out.rest = everything();
         return out;
     };
@@ -271,6 +272,9 @@ pub(crate) fn copy_with(
         }
     }
     if plan.items.is_empty() && plan.linux.is_empty() {
+        if !out.rest.is_empty() {
+            log::info!("fast copy: none of {} items taken; left to Windows", out.rest.len());
+        }
         return out;
     }
     if plan.space() > target.free {
