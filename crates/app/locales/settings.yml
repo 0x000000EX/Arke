@@ -2765,6 +2765,17 @@ settings.language_ko:
   ru: "한국어"
   fr: "한국어"
   ko: "한국어"
+settings.language_th:
+  en: "ภาษาไทย"
+  zh-TW: "ภาษาไทย"
+  zh-CN: "ภาษาไทย"
+  ja: "ภาษาไทย"
+  de: "ภาษาไทย"
+  es: "ภาษาไทย"
+  pt-BR: "ภาษาไทย"
+  ru: "ภาษาไทย"
+  fr: "ภาษาไทย"
+  ko: "ภาษาไทย"
 settings.start_session:
   en: "Last tabs"
   zh-TW: "上次的分頁"

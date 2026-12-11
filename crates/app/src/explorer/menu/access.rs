@@ -9,7 +9,9 @@ use crate::shell::Access;
 
 /// Whether `locale` writes the key after the text, as `(C)`, not under a letter of it.
 fn writes_key_after(locale: &str) -> bool {
-    locale.starts_with("zh") || locale.starts_with("ja") || locale.starts_with("ko")
+    ["zh", "ja", "ko", "th"]
+        .iter()
+        .any(|prefix| locale.starts_with(prefix))
 }
 
 /// The access key for `letter` in `label`: its first occurrence there, compared without case and
@@ -220,8 +222,8 @@ mod access_tests {
     use super::super::{MenuItem, action, decorate, item};
     use super::*;
 
-    const LOCALES: [&str; 10] = [
-        "en", "zh-TW", "zh-CN", "de", "es", "pt-BR", "ja", "ru", "fr", "ko",
+    const LOCALES: [&str; 11] = [
+        "en", "zh-TW", "zh-CN", "de", "es", "pt-BR", "ja", "ru", "fr", "ko", "th",
     ];
 
     /// No key for these: every letter of their words was taken by something they share a menu
@@ -496,7 +498,7 @@ mod access_tests {
     #[test]
     fn every_letter_of_a_western_language_is_in_its_label() {
         // Russian is one too: its keys are Cyrillic letters of its words, not Latin ones after
-        // the text. Korean is written after the text, as Japanese is.
+        // the text. Korean and Thai are written after the text, as Japanese is.
         for locale in ["en", "de", "es", "pt-BR", "ru", "fr"] {
             for pair in LABELS.split_whitespace() {
                 let (name, label_key) = pair.split_once('=').expect("name=key");
@@ -549,8 +551,8 @@ mod access_tests {
     }
 
     #[test]
-    fn chinese_japanese_and_korean_write_the_key_after_the_text() {
-        for locale in ["zh-TW", "zh-CN", "ja", "ko"] {
+    fn chinese_japanese_korean_and_thai_write_the_key_after_the_text() {
+        for locale in ["zh-TW", "zh-CN", "ja", "ko", "th"] {
             for pair in LABELS.split_whitespace() {
                 let (name, label_key) = pair.split_once('=').expect("name=key");
                 let label = t!(label_key, locale = locale, name = "", dest = "", op = "");

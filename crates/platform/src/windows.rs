@@ -479,8 +479,8 @@ pub fn supports_mica() -> bool {
 
 /// UI language: `ARKE_LANG` wins, otherwise Windows' display language. Traditional Chinese locales
 /// (TW, HK, MO, Hant) map to zh-TW, other Chinese ones (CN, SG, Hans, plain zh) to zh-CN,
-/// Japanese, German, Spanish and Portuguese ones to ja, de, es and pt-BR, Russian, French and
-/// Korean ones to ru, fr and ko, everything else to English.
+/// Japanese, German, Spanish and Portuguese ones to ja, de, es and pt-BR, Russian, French,
+/// Korean and Thai ones to ru, fr, ko and th, everything else to English.
 pub fn ui_locale() -> String {
     if let Ok(lang) = std::env::var("ARKE_LANG") {
         return lang;
@@ -606,6 +606,8 @@ fn locale_for(system: &str) -> &'static str {
         "fr"
     } else if is_language(&lower, "ko") {
         "ko"
+    } else if is_language(&lower, "th") {
+        "th"
     } else {
         "en"
     }
@@ -931,7 +933,7 @@ mod locale_tests {
         ] {
             assert_eq!(text_locale(ui, system), None, "{ui} on {system}");
         }
-        for ui in ["en", "de", "es", "pt-BR", "ru", "fr", ""] {
+        for ui in ["en", "de", "es", "pt-BR", "ru", "fr", "th", ""] {
             for system in ["en-US", "zh-TW", "zh-CN", "ja-JP", "ko-KR"] {
                 assert_eq!(text_locale(ui, system), None, "{ui} on {system}");
             }
@@ -980,10 +982,15 @@ mod locale_tests {
             ("FR", "fr"),
             ("ko-KR", "ko"),
             ("ko", "ko"),
+            ("th-TH", "th"),
+            ("th", "th"),
+            ("TH", "th"),
         ] {
             assert_eq!(locale_for(system), ui, "{system}");
         }
-        for en in ["en-US", "", "zhx", "dex", "jav", "frx", "rus", "kok-IN"] {
+        for en in [
+            "en-US", "", "zhx", "dex", "jav", "frx", "rus", "kok-IN", "thx",
+        ] {
             assert_eq!(locale_for(en), "en", "{en}");
         }
     }
