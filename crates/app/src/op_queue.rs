@@ -35,8 +35,9 @@ struct State {
     next_ticket: u64,
     /// Not started yet, in arrival order.
     waiting: Vec<Waiter>,
-    /// Running jobs and their drive keys.
-    running: Vec<(u64, Vec<String>)>,
+    /// Running jobs: ticket, drive keys, and the address of the job's progress, which tells it
+    /// apart when it is let go ([`Queue::let_go`]).
+    running: Vec<(u64, Vec<String>, usize)>,
 }
 
 impl State {
@@ -55,7 +56,7 @@ impl State {
             return true;
         }
         let clash = |keys: &[String]| keys.iter().any(|k| me.keys.contains(k));
-        !self.running.iter().any(|(_, keys)| clash(keys))
+        !self.running.iter().any(|(_, keys, _)| clash(keys))
             && !self.waiting[..pos].iter().any(|w| clash(&w.keys))
     }
 
@@ -84,9 +85,14 @@ impl Drop for Turn<'_> {
             .state
             .lock()
             .running
-            .retain(|(t, _)| *t != self.ticket);
+            .retain(|(t, _, _)| *t != self.ticket);
         self.queue.changed.notify_all();
     }
+}
+
+/// What tells a job's progress apart in the queue: its address, compared, never followed.
+fn address(progress: &OpProgress) -> usize {
+    std::ptr::from_ref(progress).addr()
 }
 
 impl Queue {
@@ -123,7 +129,7 @@ impl Queue {
             }
             if state.may_start(ticket) {
                 let me = state.take_waiter(ticket)?;
-                state.running.push((ticket, me.keys));
+                state.running.push((ticket, me.keys, address(progress)));
                 drop(state);
                 progress.queued.store(false, Ordering::Relaxed);
                 self.changed.notify_all();
@@ -162,6 +168,21 @@ impl Queue {
     pub(crate) fn wake(&self) {
         self.changed.notify_all();
     }
+
+    /// The running job with `progress` no longer holds its drives: it was cancelled and is stuck
+    /// in Windows (a drive that doesn't answer), so the jobs behind it go on. Its thread still
+    /// lets go of its turn when it comes back, which then does nothing.
+    pub(crate) fn let_go(&self, progress: &OpProgress) {
+        let at = address(progress);
+        let mut state = self.state.lock();
+        let before = state.running.len();
+        state.running.retain(|(_, _, of)| *of != at);
+        let freed = before != state.running.len();
+        drop(state);
+        if freed {
+            self.changed.notify_all();
+        }
+    }
 }
 
 fn queue() -> &'static Queue {
@@ -191,6 +212,12 @@ pub(crate) fn paused() -> bool {
 pub(crate) fn wake() {
     queue().wake();
     archive_queue().wake();
+}
+
+/// See [`Queue::let_go`]; in the archive queue too.
+pub(crate) fn let_go(progress: &OpProgress) {
+    queue().let_go(progress);
+    archive_queue().let_go(progress);
 }
 
 /// Extractions and compressions (#407): one at a time per tab, the next waiting in line. Apart
@@ -258,7 +285,7 @@ mod tests {
     #[test]
     fn same_drive_waits_other_drives_run() {
         let state = State {
-            running: vec![(1, vec!["disk1".into()])],
+            running: vec![(1, vec!["disk1".into()], 0)],
             waiting: vec![waiter(2, &["disk1"]), waiter(3, &["disk2"])],
             ..State::default()
         };
@@ -270,7 +297,7 @@ mod tests {
     fn later_jobs_keep_their_place_in_line() {
         // Job 2 needs disk1 and disk2; job 3 only disk2. Job 3 must not jump ahead of 2.
         let state = State {
-            running: vec![(1, vec!["disk1".into()])],
+            running: vec![(1, vec!["disk1".into()], 0)],
             waiting: vec![waiter(2, &["disk1", "disk2"]), waiter(3, &["disk2"])],
             ..State::default()
         };
@@ -280,7 +307,7 @@ mod tests {
     #[test]
     fn pause_holds_everything_and_the_setting_off_runs_side_by_side() {
         let mut state = State {
-            running: vec![(1, vec!["disk1".into()])],
+            running: vec![(1, vec!["disk1".into()], 0)],
             waiting: vec![Waiter {
                 serialize: false,
                 ..waiter(2, &["disk1"])
@@ -328,6 +355,31 @@ mod tests {
         third.cancel.store(true, Ordering::Relaxed);
         queue.wake();
         assert!(cancelled.join().unwrap());
+    }
+
+    /// A cancelled job stuck in Windows is let go: the job behind it on the same drive starts,
+    /// and its turn, given back when it does come back at last, changes nothing.
+    #[test]
+    fn a_stuck_job_let_go_lets_the_next_one_start() {
+        let queue = Arc::new(Queue::default());
+        let stuck = OpProgress::default();
+        let turn = queue.enter(vec!["disk1".into()], true, &stuck);
+        assert!(turn.is_some());
+        let next = Arc::new(OpProgress::default());
+        let started = {
+            let (queue, next) = (Arc::clone(&queue), Arc::clone(&next));
+            std::thread::spawn(move || queue.enter(vec!["disk1".into()], true, &next).map(|_| ()))
+        };
+        while !next.queued.load(Ordering::Relaxed) {
+            std::thread::yield_now();
+        }
+        queue.let_go(&stuck);
+        assert!(
+            started.join().unwrap().is_some(),
+            "runs though the first never ended"
+        );
+        drop(turn);
+        assert!(queue.state.lock().running.is_empty());
     }
 
     #[test]

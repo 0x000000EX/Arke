@@ -85,6 +85,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::core::{HSTRING, Owned};
 
 use crate::types::{ItemFailure, OpProgress, Undo};
+use crate::windows::stuck_io::IoThreads;
 
 /// The setting, mirrored for the file operation threads.
 static ENABLED: AtomicBool = AtomicBool::new(false);
@@ -207,6 +208,24 @@ pub(crate) fn copy_with(
     ssd_only: bool,
     local: bool,
 ) -> Copied {
+    // A cancel cuts short the I/O a thread is stuck in (`stuck_io.rs`): listing the tree on this
+    // one, copying on the workers.
+    let io = IoThreads::default();
+    crate::windows::stuck_io::watch(&progress.cancel, &io, || {
+        let _entered = io.enter();
+        copy_watched(sources, dest, progress, ssd_only, local, &io)
+    })
+}
+
+/// [`copy_with`], with the threads doing its I/O counted in `io`.
+fn copy_watched(
+    sources: &[PathBuf],
+    dest: &Path,
+    progress: &OpProgress,
+    ssd_only: bool,
+    local: bool,
+    io: &IoThreads,
+) -> Copied {
     let mut out = Copied::default();
     let everything = || sources.iter().cloned().enumerate().collect::<Vec<_>>();
     if progress.cancel.load(Ordering::Relaxed) {
@@ -280,7 +299,7 @@ pub(crate) fn copy_with(
         progress.bytes_total.store(plan.bytes, Ordering::Relaxed);
     }
     let started = std::time::Instant::now();
-    let (mut failed, denied) = plan.run(progress, threads(), sources);
+    let (mut failed, denied) = plan.run(progress, threads(), sources, io);
     failed.extend(plan.linux.iter().map(|path| linux_special_failure(path)));
     log::info!(
         "fast copy: {} items, {} files, {} folders in {:?}; {} failed, {} refused, {} to Windows",
@@ -1074,12 +1093,13 @@ impl Plan {
 
     /// Makes the folders, copies the files, then dates the folders; returns what failed, and
     /// apart from that what the engine should try ([`Denied`]). `sources`: what the items were
-    /// given as.
+    /// given as. The threads doing it are counted in `io` while they work.
     fn run(
         &self,
         progress: &OpProgress,
         threads: usize,
         sources: &[PathBuf],
+        io: &IoThreads,
     ) -> (Vec<ItemFailure>, Vec<Denied>) {
         let state = State {
             progress,
@@ -1093,14 +1113,16 @@ impl Plan {
         progress.work_in_bytes.store(true, Ordering::Relaxed);
         progress.work_total.store(self.work(), Ordering::Relaxed);
         for level in self.levels() {
-            parallel(&level, threads, |&at| self.make_folder(at, &state));
+            parallel(&level, threads, io, |&at| self.make_folder(at, &state));
         }
-        parallel(&self.job_order(), threads, |&at| self.copy_file(at, &state));
+        parallel(&self.job_order(), threads, io, |&at| {
+            self.copy_file(at, &state);
+        });
         if !state.cancelled() {
             let made: Vec<usize> = (0..self.folders.len())
                 .filter(|&at| state.ready[at].load(Ordering::Relaxed))
                 .collect();
-            parallel(&made, threads, |&at| {
+            parallel(&made, threads, io, |&at| {
                 let folder = &self.folders[at];
                 if let Err(err) = stamp(&folder.dst, folder.written) {
                     log::debug!(
@@ -1286,8 +1308,9 @@ fn linux_special_failure(path: &Path) -> ItemFailure {
 }
 
 /// Runs `work` on each of `items`, on up to `threads` threads (this one included), each taking
-/// the next item when it is done with one.
-fn parallel<T: Sync>(items: &[T], threads: usize, work: impl Fn(&T) + Sync) {
+/// the next item when it is done with one. The threads it starts are counted in `io` while they
+/// work (this one is already).
+fn parallel<T: Sync>(items: &[T], threads: usize, io: &IoThreads, work: impl Fn(&T) + Sync) {
     let counter = AtomicUsize::new(0);
     let (next, work) = (&counter, &work);
     let run = move || {
@@ -1304,7 +1327,10 @@ fn parallel<T: Sync>(items: &[T], threads: usize, work: impl Fn(&T) + Sync) {
         for _ in 0..helpers {
             let spawned = std::thread::Builder::new()
                 .name("fast-copy".to_owned())
-                .spawn_scoped(scope, run);
+                .spawn_scoped(scope, move || {
+                    let _entered = io.enter();
+                    run();
+                });
             if let Err(err) = spawned {
                 log::warn!("fast copy: no more threads: {err}");
                 break;
