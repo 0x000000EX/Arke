@@ -221,6 +221,9 @@ pub(crate) struct SettingsPanel {
     #[cfg(windows)]
     pub(super) uninstall_closing:
         Option<crate::motion::Leaving<super::uninstall_page::UninstallAsk>>,
+    /// Whether Windows sends the taskbar's File Explorer icon straight to File Explorer, read once
+    /// when the page opens (#1281); Integration says so under "Open folders in Arke".
+    pub(super) direct_launch: bool,
     /// The search box in the title bar and what it found (#400).
     search: search::Search,
     /// Each modified row's "↺" focus, made the first time the row is modified (`reset.rs`).
@@ -789,6 +792,7 @@ impl SettingsPanel {
             uninstall: None,
             #[cfg(windows)]
             uninstall_closing: None,
+            direct_launch: crate::platform::takeover::icon_skips_handler(cx),
             search,
             reset_keys: RefCell::default(),
             row_bounds: Rc::default(),

@@ -2752,6 +2752,18 @@ settings.takeover_admin_fix:
   fr: "Corriger"
   ko: "해결"
   th: "แก้ไข"
+settings.takeover_icon:
+  en: "On this PC the taskbar's File Explorer icon still opens File Explorer; unpin it and pin Arke instead"
+  zh-TW: "這台電腦工作列上的檔案總管圖示仍會開啟檔案總管；可取消釘選它，改把 Arke 釘選到工作列"
+  zh-CN: "这台电脑任务栏上的文件资源管理器图标仍会打开文件资源管理器；可取消固定它，改把 Arke 固定到任务栏"
+  de: "Auf diesem PC öffnet das Datei-Explorer-Symbol der Taskleiste weiterhin den Datei-Explorer; lösen Sie es und heften Sie stattdessen Arke an"
+  es: "En este equipo el icono del Explorador de archivos de la barra de tareas sigue abriendo el Explorador de archivos; desancle ese icono y ancle Arke en su lugar"
+  pt-BR: "Neste PC, o ícone do Explorador de Arquivos na barra de tarefas ainda abre o Explorador de Arquivos; desafixe-o e fixe o Arke no lugar"
+  ja: "この PC では、タスク バーのエクスプローラーのアイコンは引き続きエクスプローラーを開きます。ピン留めを外し、代わりに Arke をピン留めしてください"
+  ru: "На этом ПК значок Проводника на панели задач по-прежнему открывает Проводник; открепите его и закрепите вместо него Arke"
+  fr: "Sur ce PC, l'icône de l'Explorateur de fichiers de la barre des tâches ouvre toujours l'Explorateur de fichiers ; détachez-la et épinglez Arke à la place"
+  ko: "이 PC에서는 작업 표시줄의 파일 탐색기 아이콘이 여전히 파일 탐색기를 엽니다. 고정을 해제하고 대신 Arke를 고정하세요"
+  th: "บนเครื่องนี้ ไอคอน File Explorer บนแถบงานยังเปิด File Explorer อยู่ ให้เลิกปักหมุดแล้วปักหมุด Arke แทน"
 settings.single_window:
   en: "Single window"
   zh-TW: "單一視窗"
