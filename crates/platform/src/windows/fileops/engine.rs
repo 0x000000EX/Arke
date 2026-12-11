@@ -28,6 +28,7 @@ use super::{
 use crate::error::PlatformError;
 use crate::types::WindowRef;
 use crate::types::{FileOp, ItemFailure, Landing, OpOutcome, PutBack, SettledOp, Undo};
+use crate::windows::stuck_io::{Cutter, IoThreads};
 use crate::windows::{long_path, shell_notify};
 
 /// Turns completed items into undo steps.
@@ -826,32 +827,53 @@ fn settled_flags(settled: &SettledOp) -> FILEOPERATION_FLAGS {
 
 /// Logs while the copy engine is still in `PerformOperations` after [`EngineWatch::FIRST`] and
 /// then every [`EngineWatch::EVERY`], so an operation that hangs inside it (a lock, a shell
-/// extension, a dialog nobody sees) shows in the log while it hangs, not only once it ends.
-/// Dropping it stops the watch.
+/// extension, a dialog nobody sees) shows in the log while it hangs, not only once it ends. Once
+/// the operation is cancelled (`progress`), cuts short the I/O the engine's thread (`io`) is stuck
+/// in (`stuck_io.rs`): the engine looks at a cancel only between two reads or writes. Dropping it
+/// stops the watch.
 struct EngineWatch(Option<std::sync::mpsc::Sender<()>>);
 
 impl EngineWatch {
     const FIRST: std::time::Duration = std::time::Duration::from_secs(10);
     const EVERY: std::time::Duration = std::time::Duration::from_secs(30);
 
-    fn start(flags: FILEOPERATION_FLAGS) -> Self {
+    fn start(
+        flags: FILEOPERATION_FLAGS,
+        progress: Option<std::sync::Arc<crate::types::OpProgress>>,
+        io: std::sync::Arc<IoThreads>,
+    ) -> Self {
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         let spawned = std::thread::Builder::new()
             .name("copy engine watch".into())
             .spawn(move || {
                 let started = std::time::Instant::now();
-                let mut wait = Self::FIRST;
-                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) = rx.recv_timeout(wait) {
-                    log::info!(
-                        "copy engine: still running after {:?} (flags {:#x})",
-                        started.elapsed(),
-                        flags.0
-                    );
-                    wait = Self::EVERY;
+                let mut log_at = Self::FIRST;
+                let mut cutter = Cutter::default();
+                while let Err(std::sync::mpsc::RecvTimeoutError::Timeout) =
+                    rx.recv_timeout(Cutter::EVERY)
+                {
+                    if let Some(progress) = &progress {
+                        cutter.look(&progress.cancel, &io);
+                    }
+                    if started.elapsed() >= log_at {
+                        log::info!(
+                            "copy engine: still running after {:?} (flags {:#x})",
+                            started.elapsed(),
+                            flags.0
+                        );
+                        log_at += Self::EVERY;
+                    }
                 }
             });
         Self(spawned.is_ok().then_some(tx))
     }
+}
+
+thread_local! {
+    /// The progress of the operation about to run on this thread, from its sink
+    /// ([`cancel_anytime`]), for [`finish`]'s watch.
+    static WATCHED: std::cell::RefCell<Option<std::sync::Arc<crate::types::OpProgress>>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 impl Drop for EngineWatch {
@@ -867,6 +889,9 @@ impl Drop for EngineWatch {
 /// # Safety
 /// `fo` must be valid on this thread and `sink` wrap a [`Recorder`] of this process.
 pub(super) unsafe fn cancel_anytime(fo: &IFileOperation, sink: &IFileOperationProgressSink) {
+    // SAFETY: guaranteed by the caller.
+    let progress = unsafe { CancelWindow::progress_of(sink) };
+    WATCHED.with(|watched| *watched.borrow_mut() = progress);
     if !HIDE_PROGRESS.get() {
         return;
     }
@@ -918,10 +943,14 @@ pub(super) unsafe fn finish(
         let _ = unsafe { fo.SetOwnerWindow(HWND(hwnd.raw() as *mut _)) };
     }
     let started = std::time::Instant::now();
-    let watch = EngineWatch::start(flags);
+    let io = std::sync::Arc::new(IoThreads::default());
+    let entered = io.enter();
+    let progress = WATCHED.with(|watched| watched.borrow_mut().take());
+    let watch = EngineWatch::start(flags, progress, std::sync::Arc::clone(&io));
     // SAFETY: guaranteed by the caller, see `# Safety`.
     let result = unsafe { fo.PerformOperations() };
     drop(watch);
+    drop(entered);
     // SAFETY: guaranteed by the caller, see `# Safety`.
     let aborted = unsafe { fo.GetAnyOperationsAborted() }.is_ok_and(windows::core::BOOL::as_bool);
     log::info!(

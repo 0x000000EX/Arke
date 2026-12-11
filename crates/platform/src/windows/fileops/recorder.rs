@@ -49,6 +49,18 @@ impl CancelWindow {
         let progress = recorder.progress.as_ref()?;
         Some(Self(std::sync::Arc::clone(progress)).into())
     }
+
+    /// The progress `sink` (a [`Recorder`]) reports to, when Arke draws its progress.
+    ///
+    /// # Safety
+    /// `sink` must wrap a [`Recorder`] made in this process.
+    pub(super) unsafe fn progress_of(
+        sink: &IFileOperationProgressSink,
+    ) -> Option<std::sync::Arc<crate::types::OpProgress>> {
+        // SAFETY: guaranteed by the caller.
+        let recorder = unsafe { windows::core::AsImpl::<Recorder>::as_impl(sink) };
+        recorder.progress.clone()
+    }
 }
 
 impl IOperationsProgressDialog_Impl for CancelWindow_Impl {
