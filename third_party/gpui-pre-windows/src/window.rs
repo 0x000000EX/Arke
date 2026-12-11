@@ -1548,6 +1548,8 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
+        // Arke: OLE calls the drop target outside any message GPUI sees (see `ui_activity.rs`).
+        let _busy = crate::ui_activity::event(&crate::ui_activity::DRAG_ENTER);
         unsafe {
             let idata_obj = pdataobj.ok()?;
             let cursor_position = POINT { x: pt.x, y: pt.y };
@@ -1592,6 +1594,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
+        let _busy = crate::ui_activity::event(&crate::ui_activity::DRAG_OVER);
         let screen_position = POINT { x: pt.x, y: pt.y };
         let mut cursor_position = screen_position;
         unsafe {
@@ -1624,6 +1627,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
     }
 
     fn DragLeave(&self) -> windows::core::Result<()> {
+        let _busy = crate::ui_activity::event(&crate::ui_activity::DRAG_LEAVE);
         unsafe {
             self.0.drop_target_helper.DragLeave().log_err();
         }
@@ -1642,6 +1646,7 @@ impl IDropTarget_Impl for WindowsDragDropHandler_Impl {
         pt: &POINTL,
         pdweffect: *mut DROPEFFECT,
     ) -> windows::core::Result<()> {
+        let _busy = crate::ui_activity::event(&crate::ui_activity::DROP);
         let idata_obj = pdataobj.ok()?;
         let mut cursor_position = POINT { x: pt.x, y: pt.y };
         // Arke: what the source allows, for the app to keep to (`drop_effect.rs`).
@@ -1968,6 +1973,8 @@ unsafe extern "system" fn window_procedure(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    // Arke: the UI thread is busy with this message until it returns (see `ui_activity.rs`).
+    let _busy = crate::ui_activity::message(msg);
     if msg == WM_NCCREATE {
         let window_params = unsafe { &*(lparam.0 as *const CREATESTRUCTW) };
         let window_creation_context = window_params.lpCreateParams as *mut WindowCreateContext;
@@ -2064,6 +2071,9 @@ thread_local! {
 /// test answers without asking; nothing during a drag is a title bar or a caption button.
 pub fn begin_modal_drag() -> ModalDragGuard {
     IN_MODAL_DRAG.with(|d| d.set(true));
+    // The loop waits for the mouse, which may be over another program the whole time: the UI
+    // thread is answering, not stuck in the message that started the drag (see `ui_activity.rs`).
+    crate::ui_activity::idle();
     ModalDragGuard(())
 }
 

@@ -294,6 +294,24 @@ pub(crate) fn take_taskbar_identity() {
     gpui_windows::set_destroy_handler(app_id::forget_window);
 }
 
+/// What the UI thread is busy with, as GPUI's message loop marks it
+/// (`third_party/gpui-pre-windows/src/ui_activity.rs`); `None` while the mark is being changed.
+/// Any thread.
+pub(crate) fn ui_activity() -> Option<crate::ui_stall::UiSample> {
+    use crate::ui_stall::UiWork;
+    let read = gpui_windows::ui_activity()?;
+    Some(crate::ui_stall::UiSample {
+        now_ms: read.now_ms,
+        since_ms: read.since_ms,
+        busy: read.work.map(|work| match work {
+            gpui_windows::UiWork::Message(message) => gpui_windows::message_name(message)
+                .map_or(UiWork::EventNumber(message), UiWork::Event),
+            gpui_windows::UiWork::Task(at) => UiWork::Task(at),
+            gpui_windows::UiWork::Event(name) => UiWork::Event(name),
+        }),
+    })
+}
+
 /// Marks `window` as Arke's on the taskbar, so that pinned it starts a plain `arke.exe` (#589),
 /// whatever the process that opened it was started with (`--background`). UI thread, as the window
 /// opens. Not in tests, whose windows aren't the system's.
