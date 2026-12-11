@@ -604,7 +604,9 @@ pub(super) fn load(
             // Detect the encoding (legacy code pages like Big5 go to the system decoder); skip
             // binary-looking files.
             let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
-            let Some((text, encoding)) = decode_text(&bytes, &decode) else {
+            let decoded = decode_text(&bytes, &decode);
+            note_decoding(path, &bytes, decoded.as_ref().map(|(_, encoding)| *encoding));
+            let Some((text, encoding)) = decoded else {
                 return PreviewData::Nothing;
             };
             if is_markdown(path) {
@@ -633,6 +635,50 @@ pub(super) fn load(
             })
         }
         _ => PreviewData::Nothing,
+    }
+}
+
+/// Cases of [`note_decoding`] already logged in this run.
+static DECODINGS_LOGGED: arke_core::once::Seen = arke_core::once::Seen::new();
+
+/// The case and the log line for how a text preview was decoded, when it is worth a line: the
+/// encoding isn't UTF-8 (which way it was found, or that the system's decoder was the fallback),
+/// or no text came out of the file. `None` for UTF-8, the usual case.
+fn decoding_note(
+    path: &Path,
+    bytes: &[u8],
+    found: Option<arke_core::text::TextEncoding>,
+) -> Option<(String, String)> {
+    use arke_core::text::{TextEncoding, decode_route};
+    match found {
+        Some(TextEncoding::Utf8) => None,
+        Some(encoding) => {
+            let (label, route) = (encoding.label(), decode_route(bytes, encoding));
+            Some((
+                format!("{label}: {route}"),
+                format!(
+                    "preview: {} decoded as {label} ({route})",
+                    path.display()
+                ),
+            ))
+        }
+        None => Some((
+            "undecodable".to_owned(),
+            format!(
+                "preview: {} not decoded as text (it looks binary); no text shown",
+                path.display()
+            ),
+        )),
+    }
+}
+
+/// Logs how a text or Markdown preview was decoded ([`decoding_note`]), once per run for each
+/// case: previews come as fast as the selection moves.
+fn note_decoding(path: &Path, bytes: &[u8], found: Option<arke_core::text::TextEncoding>) {
+    if let Some((case, line)) = decoding_note(path, bytes, found)
+        && DECODINGS_LOGGED.first(&case)
+    {
+        log::info!("{line}");
     }
 }
 
@@ -1314,6 +1360,20 @@ mod svg_guard_tests {
         ));
         assert!(!ok(b"<svg><svg:feImage href=\"x.png\"/></svg>"));
         assert!(ok(b"<svg><imageset/><s:images href=\"x\"/></svg>"));
+    }
+
+    #[test]
+    fn only_odd_decodings_are_noted() {
+        use arke_core::text::TextEncoding;
+        let path = std::path::Path::new(r"C:\a\b.txt");
+        assert!(super::decoding_note(path, b"abc", Some(TextEncoding::Utf8)).is_none());
+        let (case, line) =
+            super::decoding_note(path, &[b'a', 0xA4, 0xA4], Some(TextEncoding::Legacy)).unwrap();
+        assert_eq!(case, "ANSI: fallback: system code page decoder");
+        assert!(line.contains("decoded as ANSI"));
+        assert!(line.contains(r"C:\a\b.txt"));
+        let (case, _) = super::decoding_note(path, &[0, 1, 2], None).unwrap();
+        assert_eq!(case, "undecodable");
     }
 
     #[test]

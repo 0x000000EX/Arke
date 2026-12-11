@@ -719,8 +719,21 @@ fn url_look(
     let spec = arke_core::url_shortcut::icon_of(&bytes, &|b| shell.decode_ansi(b))?;
     let dir = path.parent()?;
     let file = crate::localized::icon_file(dir, &spec.file, |text| shell.expand_env(text));
-    shell.icon_resource(&file, spec.index, px)
+    let icon = shell.icon_resource(&file, spec.index, px);
+    if icon.is_none() && URL_ICONS_LOGGED.first("unusable") {
+        log::info!(
+            "{}: IconFile {} (index {}) can't be used, the type's default icon is shown instead",
+            path.display(),
+            file.display(),
+            spec.index
+        );
+    }
+    icon
 }
+
+/// Cases of [`url_look`]'s log line already logged in this run: the grid asks for every shortcut
+/// in a folder.
+static URL_ICONS_LOGGED: arke_core::once::Seen = arke_core::once::Seen::new();
 
 /// The pictures on the icon of the folder `dir`, at `px`: one read of its listing, then the
 /// thumbnails of its first pictures, or of its videos (#1001; a frame Windows makes in the
