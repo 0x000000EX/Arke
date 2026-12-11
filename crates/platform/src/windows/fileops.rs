@@ -53,7 +53,10 @@ pub use drag::{
 };
 pub(crate) use engine::long_form;
 use engine::recycled_key;
-pub use perform::{perform, perform_elevated, perform_settled, perform_tracked, perform_undoable};
+pub use perform::{
+    perform, perform_clipboard_paste, perform_elevated, perform_settled, perform_tracked,
+    perform_undoable,
+};
 pub(crate) use recycle_bin::in_recycle_bin;
 pub use recycle_bin::purge_recycled;
 pub use undo::{undo, undo_tracked};

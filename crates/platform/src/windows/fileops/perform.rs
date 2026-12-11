@@ -37,6 +37,32 @@ pub fn perform_undoable(
     (result, undo.recorded())
 }
 
+/// Pastes the clipboard's own data object into `dest` through the copy engine, with progress
+/// reported to `progress` and no window of the engine's own (#678): for files the clipboard lists
+/// that aren't there, which their program (a virtual machine's tools) brings over only then
+/// ([`perform_data_object`](super::engine::perform_data_object)). OLE must be up on this thread
+/// (`ComThread::ole`).
+pub fn perform_clipboard_paste(
+    dest: &Path,
+    owner: Option<WindowRef>,
+    progress: &Arc<crate::types::OpProgress>,
+) -> (Result<OpOutcome, PlatformError>, Option<Undo>) {
+    // SAFETY: plain call; OLE is initialized on this thread by the caller.
+    let data = match unsafe { windows::Win32::System::Ole::OleGetClipboard() } {
+        Ok(data) => data,
+        Err(e) => return (Err(e.into()), None),
+    };
+    let started = std::time::Instant::now();
+    let (result, undo) =
+        super::engine::perform_data_object(&data, dest, owner, Arc::clone(progress));
+    log::info!(
+        "paste: the clipboard's data object copied by the engine in {:?}: {}",
+        started.elapsed(),
+        if result.is_ok() { "done" } else { "failed" }
+    );
+    (result, undo.recorded())
+}
+
 /// Runs a file operation with progress reported to `progress` instead of Windows'
 /// progress window. A copy or move Arke hasn't settled goes under the items' own names, and one
 /// whose name is taken is refused ([`SettledOp::unchecked`]); Windows shows no conflict dialog.
