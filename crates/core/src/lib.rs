@@ -125,6 +125,7 @@ pub mod loader;
 pub mod media_info;
 pub mod model;
 pub mod net;
+pub mod once;
 pub mod path;
 pub mod pdf_text;
 pub mod photo_meta;

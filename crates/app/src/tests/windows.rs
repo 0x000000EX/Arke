@@ -85,6 +85,7 @@ fn request(path: Option<&str>, new_window: bool) -> OpenRequest {
         launched_unix_ms: 0,
         page: None,
         new_window,
+        from_handler: false,
     }
 }
 
