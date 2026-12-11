@@ -1192,14 +1192,16 @@ fn drawn_rows(keys: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// The folder actions after the favorites' rows, the same for every folder on this PC.
-const FOLDER_TAIL: [&str; 6] = [
+/// The folder actions after the favorites' rows, the same for every folder on this PC; the last
+/// is the Windows menu, which a folder of the tree and a favorite have as a drive does.
+const FOLDER_TAIL: [&str; 7] = [
     "-",
     "menu.open_terminal",
     "menu.open_in_explorer",
     "menu.copy",
     "menu.copy_path",
     "menu.properties",
+    "menu.more_options",
 ];
 
 /// A favorite has the same menu wherever it is, in the same order: a tile and a list row differ

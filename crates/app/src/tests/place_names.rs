@@ -492,6 +492,22 @@ fn a_drive_menu_has_drive_things(cx: &mut TestAppContext) {
     assert!(!folder.contains(&format), "{folder:?}");
 }
 
+/// A folder of the tree ends with "More options" too, as a drive does, and it opens the file
+/// list's menu for that folder with Windows' items in it, with no need to open its parent first.
+#[gpui::test]
+fn a_tree_folders_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx);
+    open_drive_c(cx);
+    let more = t!("menu.more_options").to_string();
+    let folder = row_menu(cx, "a");
+    assert_eq!(folder.last(), Some(&more), "{folder:?}");
+    side_menus::pick(cx, &more);
+    cx.run_until_parked();
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    let labels = menu_labels(&view, cx).expect("the file list's menu opened");
+    assert!(labels.contains(&t!("menu.open").to_string()), "{labels:?}");
+}
+
 /// An optical drive (a disc or a mounted image) has no Format or Disk Cleanup, as in File
 /// Explorer.
 #[gpui::test]

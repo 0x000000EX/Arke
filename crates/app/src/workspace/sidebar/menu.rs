@@ -544,13 +544,13 @@ impl Workspace {
                 SidebarAction::Properties(place.clone(), true),
             ));
         }
-        // A local drive's Windows menu, after the rows above, as the file list's menu ends with
-        // it (#1056).
-        if top
-            && places
-                .iter()
-                .any(|p| p.path == path && matches!(p.kind, PlaceKind::Drive { .. }))
-        {
+        // The Windows menu, after the rows above, as the file list's menu ends with it (#1056):
+        // for a drive, and for a folder of the tree or a favorite, so it isn't needed to open the
+        // parent folder first. Not for places Windows has no menu for (remote, a bare server).
+        let drive = places
+            .iter()
+            .any(|p| p.path == path && matches!(p.kind, PlaceKind::Drive { .. }));
+        if !remote && !server && (drive || !top || favorite) {
             items.push(row(
                 t!("menu.more_options"),
                 SidebarAction::MoreOptions(place),
