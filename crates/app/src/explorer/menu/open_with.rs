@@ -137,7 +137,7 @@ fn give_added_app_icon(entries: &mut [MenuEntry], ix: usize, icon: &MenuIcon) {
 impl Explorer {
     /// The menu just shown has rows for apps added in Settings: reads their programs' own icons,
     /// off the UI thread, and the rows keep Arke's generic glyph until (and unless) they come in.
-    pub(super) fn request_added_app_icons(&self, cx: &gpui::App) {
+    pub(super) fn request_added_app_icons(&self, cx: &mut gpui::App) {
         let Some(menu) = self.context_menu.open.as_ref() else {
             return;
         };

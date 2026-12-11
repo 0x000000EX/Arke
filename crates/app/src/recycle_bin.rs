@@ -2199,8 +2199,8 @@ impl RecycleBin {
                             crate::explorer::location_box(crate::prefs::width(
                                 crate::prefs::Col::Location,
                             ))
-                                .text_color(theme::text_muted())
-                                .child(SharedString::from(item.from.display().to_string())),
+                            .text_color(theme::text_muted())
+                            .child(SharedString::from(item.from.display().to_string())),
                         )
                     })
                     .child(

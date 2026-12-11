@@ -570,6 +570,8 @@ fn the_bins_columns_can_be_resized(cx: &mut TestAppContext) {
         is_dir: false,
     }];
     let (_page, cx) = open_bin_page(cx, &shell);
+    // Wide enough for the Original location column.
+    cx.simulate_resize(gpui::size(px(1600.), px(900.)));
     cx.run_until_parked();
     let header = cx
         .debug_bounds("recycle-header-From")

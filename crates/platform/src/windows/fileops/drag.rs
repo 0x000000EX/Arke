@@ -213,6 +213,15 @@ pub fn drag_object_out(
     let source: windows::Win32::System::Ole::IDropSource = source.into();
     // SAFETY: SHDoDragDrop runs on the UI thread, which is OLE-initialized.
     let effect = unsafe { SHDoDragDrop(None, data, &source, effects) }?;
+    log::info!(
+        "drag out: ended, effect {:#x}{}",
+        effect.0,
+        if returned.get() {
+            ", back to Arke's own drag"
+        } else {
+            ""
+        }
+    );
     if returned.get() {
         return Ok(Some(DragOutcome::Returned));
     }
@@ -564,8 +573,12 @@ mod drag_source {
             let down = keys.0 & (MK_LBUTTON.0 | MK_RBUTTON.0) != 0;
             match self.answer(down, || self.cursor_home()) {
                 Answer::Drop => DRAGDROP_S_DROP,
-                Answer::Cancel => DRAGDROP_S_CANCEL,
+                Answer::Cancel => {
+                    log::info!("drag out: released before the hand-over was seen, cancelled");
+                    DRAGDROP_S_CANCEL
+                }
                 Answer::Home => {
+                    log::info!("drag out: the pointer is back over Arke, handing back");
                     self.returned.set(true);
                     DRAGDROP_S_CANCEL
                 }

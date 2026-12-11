@@ -717,7 +717,9 @@ fn a_locked_drive_opened_from_a_folder_lands_on_its_page(cx: &mut TestAppContext
     shell.locked_drives.lock().push(PathBuf::from(r"E:\"));
     let (view, cx) = setup(cx, Arc::clone(&fs), shell, r"C:\home");
     wait_until(cx, &view, "load", loaded(r"C:\home"));
-    view.update(cx, |v, cx| v.navigate(PathBuf::from(r"E:\"), NavKind::New, cx));
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"E:\"), NavKind::New, cx);
+    });
     wait_until(cx, &view, "unlock offered", |v| {
         v.failed.is_some()
             && matches!(
@@ -744,7 +746,9 @@ fn a_drive_that_is_not_locked_keeps_the_folder_shown(cx: &mut TestAppContext) {
     fs.insert_many(r"C:\home", 1);
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\home");
     wait_until(cx, &view, "load", loaded(r"C:\home"));
-    view.update(cx, |v, cx| v.navigate(PathBuf::from(r"E:\"), NavKind::New, cx));
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"E:\"), NavKind::New, cx);
+    });
     wait_until(cx, &view, "message", |v| v.error.is_some());
     wait_until(cx, &view, "folder listed again", loaded(r"C:\home"));
     view.update(cx, |v, _| {
