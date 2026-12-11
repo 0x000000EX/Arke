@@ -127,7 +127,7 @@ impl Explorer {
     }
 
     /// The width the user gave `col` here (`None`: its default).
-    fn col_user_width(&self, col: Col) -> Option<Pixels> {
+    pub(super) fn col_user_width(&self, col: Col) -> Option<Pixels> {
         self.folder_columns()
             .map_or_else(|| crate::prefs::user_width(col), |own| own.user_width(col))
     }
