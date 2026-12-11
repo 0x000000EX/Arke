@@ -5,8 +5,8 @@ use std::path::Path;
 
 use arke_core::filetype::FileKind;
 use gpui::{
-    AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent, Pixels,
-    Point, SharedString, Window, div, prelude::*, px, svg,
+    AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
+    MouseMoveEvent, Pixels, Point, SharedString, Window, div, prelude::*, px, svg,
 };
 use rust_i18n::t;
 
@@ -339,7 +339,24 @@ pub(in crate::workspace) struct SidebarMenu {
     /// The letter that picks each row (#795), and whether the underlines are drawn.
     access: Vec<Option<Access>>,
     cues: Cues,
+    /// While the pointer rests on a row that opens a list: the short wait before it opens, as a
+    /// submenu of the file list's menu opens on hover. Dropped (so cancelled) when the pointer
+    /// moves to another row.
+    hover_task: Option<gpui::Task<()>>,
+    /// Where the menu opened on the screen (physical pixels), and whether the pointer has left that
+    /// spot: Windows tells a window that opens under a resting pointer that it moved, which must
+    /// not open a list by itself (as for the file list's menu, #601).
+    at: (i32, i32),
+    pointer_moved: bool,
 }
+
+/// How far (physical pixels) the pointer may drift from where a menu opened and still count as
+/// resting there.
+const SPAWN_SLACK: i32 = 2;
+
+/// Hover delay before a row that opens a list does, as the file list's menu's submenus have
+/// (`explorer/menu/keys.rs`).
+const SUBMENU_DELAY: std::time::Duration = std::time::Duration::from_millis(180);
 
 /// The second, dimmer text of a menu row: the folder a history entry is in.
 fn menu_detail(action: &SidebarAction) -> Option<SharedString> {
@@ -544,13 +561,13 @@ impl Workspace {
                 SidebarAction::Properties(place.clone(), true),
             ));
         }
-        // A local drive's Windows menu, after the rows above, as the file list's menu ends with
-        // it (#1056).
-        if top
-            && places
-                .iter()
-                .any(|p| p.path == path && matches!(p.kind, PlaceKind::Drive { .. }))
-        {
+        // The Windows menu, after the rows above, as the file list's menu ends with it (#1056):
+        // for a drive, and for a folder of the tree or a favorite, so it isn't needed to open the
+        // parent folder first. Not for places Windows has no menu for (remote, a bare server).
+        let drive = places
+            .iter()
+            .any(|p| p.path == path && matches!(p.kind, PlaceKind::Drive { .. }));
+        if !remote && !server && (drive || !top || favorite) {
             items.push(row(
                 t!("menu.more_options"),
                 SidebarAction::MoreOptions(place),
@@ -609,9 +626,54 @@ impl Workspace {
             has_keys: false,
             highlighted: None,
             parent: None,
+            hover_task: None,
+            at: (i32::MIN, i32::MIN),
+            pointer_moved: false,
         });
         cx.stop_propagation();
         cx.notify();
+    }
+
+    /// The pointer moved over row `ix` of the open menu: a row that opens a list ("Show hidden
+    /// items ›") opens it after a short wait, as a submenu of the file list's menu does; any other
+    /// row cancels a wait that was running. Only a real move counts, so a menu that opens with the
+    /// pointer resting on that row doesn't open it by itself.
+    pub(in crate::workspace) fn hover_menu_row(
+        &mut self,
+        ix: usize,
+        screen: (i32, i32),
+        cx: &mut Context<Self>,
+    ) {
+        let Some(menu) = self.menu.as_mut() else {
+            return;
+        };
+        if !menu.pointer_moved {
+            menu.pointer_moved = (screen.0 - menu.at.0).abs() > SPAWN_SLACK
+                || (screen.1 - menu.at.1).abs() > SPAWN_SLACK;
+        }
+        if !menu.pointer_moved {
+            return;
+        }
+        let opens = match menu.items.get(ix) {
+            Some((_, SidebarAction::Layout(layout))) if layout.opens_list() => Some(layout.clone()),
+            _ => None,
+        };
+        let Some(layout) = opens.filter(|_| menu.parent.is_none()) else {
+            menu.hover_task = None;
+            return;
+        };
+        if menu.hover_task.is_some() {
+            return;
+        }
+        menu.hover_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SUBMENU_DELAY).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(menu) = this.menu.as_mut() {
+                    menu.hover_task = None;
+                }
+                this.open_menu_level(&layout, cx);
+            });
+        }));
     }
 
     /// "Show hidden items ›" (`action`): the open menu lists the area's hidden items in its place,
@@ -971,6 +1033,7 @@ impl Workspace {
         let menu = self.menu.as_mut()?;
         let focus = menu.focus.clone();
         let at = crate::popup::to_screen(window, menu.position);
+        menu.at = at;
         menu.popup.ensure(
             || crate::popup::Anchor::At(at.0, at.1),
             |this: &mut Self| this.menu.as_mut().map(|m| &mut m.popup),
@@ -1153,6 +1216,7 @@ impl Workspace {
             rows.push(
                 div()
                     .id(("sidebar-menu-item", ix))
+                    .debug_selector(move || format!("sidebar-menu-item-{ix}"))
                     .a11y_menu_item(label.clone(), enabled, checked, false)
                     .when_some(
                         shortcut.clone(),
@@ -1218,6 +1282,17 @@ impl Workspace {
                             )
                         },
                     )
+                    .on_mouse_move({
+                        let hover = crate::popup::listener_in(
+                            owner,
+                            cx,
+                            move |this, at: &(i32, i32), _, cx| this.hover_menu_row(ix, *at, cx),
+                        );
+                        // The pointer's place on the screen: the popup is its own window.
+                        move |event: &MouseMoveEvent, window, cx| {
+                            hover(&crate::popup::to_screen(window, event.position), window, cx);
+                        }
+                    })
                     .on_click(crate::popup::listener_in(
                         owner,
                         cx,
