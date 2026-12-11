@@ -99,10 +99,11 @@ impl Explorer {
             return Vec::new();
         };
         let [action, up, edit, retry] = &self.failed_keys;
-        let mut out = vec![action.clone()];
+        // Asking for access (#1085): Continue and Retry only.
         if matches!(self.error_action, Some(ErrorAction::GetAccess { .. })) {
-            out.push(retry.clone());
+            return vec![action.clone(), retry.clone()];
         }
+        let mut out = vec![action.clone()];
         if arke_core::path::parent(&failed.path).is_some() {
             out.push(up.clone());
         }
@@ -1166,46 +1167,28 @@ impl Explorer {
             || failed.path.display().to_string(),
             |n| n.to_string_lossy().into_owned(),
         );
+        // A folder the user may get into (#1085) isn't a failure: a page of its own.
+        if let Some(ErrorAction::GetAccess { asking, .. }) = &self.error_action {
+            return self.render_access_page(&name, *asking, cx);
+        }
         let has_parent = arke_core::path::parent(&failed.path).is_some();
         let login = matches!(self.error_action, Some(ErrorAction::Login(_)));
         let unlock = matches!(self.error_action, Some(ErrorAction::Unlock(_)));
-        // "Get access permanently…" (#1085): the page's main action, with the UAC shield, as it
-        // asks for administrator approval; greyed out while the system's prompt is up.
-        let get_access = match &self.error_action {
-            Some(ErrorAction::GetAccess { asking, .. }) => Some(*asking),
-            _ => None,
-        };
-        let first = match get_access {
-            Some(asking) => crate::components::Button::new(
-                "failed-retry",
-                t!("list.access_continue").into_owned(),
-            )
-            .variant(crate::components::ButtonVariant::Primary)
-            .uac_shield()
-            .disabled(asking)
-            .track_focus(&self.failed_keys[0])
-            .key_stop()
-            .selector("failed-get-access")
-            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+        let first = outline_button(
+            "failed-retry",
+            Some(&self.failed_keys[0]),
+            if login {
+                t!("toast.login")
+            } else if unlock {
+                t!("toast.unlock")
+            } else {
+                t!("toast.retry")
+            },
+            cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.press_failed(0, window, cx);
-            }))
-            .into_any_element(),
-            None => outline_button(
-                "failed-retry",
-                Some(&self.failed_keys[0]),
-                if login {
-                    t!("toast.login")
-                } else if unlock {
-                    t!("toast.unlock")
-                } else {
-                    t!("toast.retry")
-                },
-                cx.listener(|this, _: &ClickEvent, window, cx| {
-                    this.press_failed(0, window, cx);
-                }),
-            )
-            .into_any_element(),
-        };
+            }),
+        )
+        .into_any_element();
         div()
             .flex_1()
             .flex()
@@ -1226,13 +1209,12 @@ impl Explorer {
                     .font_weight(theme::FW_STRONG)
                     .child(t!("list.failed_title", name = name).into_owned()),
             )
-            .child(div().text_color(theme::text_muted()).text_center().child(
-                if get_access.is_some() {
-                    t!("list.access_reason").into_owned()
-                } else {
-                    failed.reason.clone()
-                },
-            ))
+            .child(
+                div()
+                    .text_color(theme::text_muted())
+                    .text_center()
+                    .child(failed.reason.clone()),
+            )
             .child(
                 div()
                     .max_w_full()
@@ -1243,36 +1225,108 @@ impl Explorer {
                     .text_ellipsis_start()
                     .child(failed.path.display().to_string()),
             )
-            .child(self.failed_actions(first, get_access.is_some(), has_parent, cx))
+            .child(self.failed_actions(first, has_parent, cx))
             .into_any_element()
     }
 
-    /// The buttons of the page of a folder that can't be opened. In one row: Retry (or Sign in,
-    /// Unlock), Up, Edit path. With Get access (#1085), as File Explorer asks: Continue alone,
-    /// what it does under it, then Retry, Up and Edit path on a row of their own.
+    /// The page of a folder the user may get into (#1085), as File Explorer asks: not an error
+    /// but a permission to ask for. A lock on a tile, what is needed, what Continue does, and
+    /// two buttons: Continue (with the UAC shield; greyed out while the system's prompt is up)
+    /// and Retry. Up and Edit path are on the bar above already.
+    fn render_access_page(&self, name: &str, asking: bool, cx: &mut Context<Self>) -> AnyElement {
+        let tile = div()
+            .size(theme::scaled_px(56.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(theme::r_12())
+            .bg(theme::card())
+            .border_1()
+            .border_color(theme::line())
+            .shadow(theme::elev_1())
+            .child(
+                svg()
+                    .path(Icon::Lock.path())
+                    .size(theme::s_24())
+                    .text_color(theme::text_muted()),
+            );
+        let continue_button =
+            crate::components::Button::new("failed-retry", t!("list.access_continue").into_owned())
+                .variant(crate::components::ButtonVariant::Primary)
+                .uac_shield()
+                .disabled(asking)
+                .track_focus(&self.failed_keys[0])
+                .key_stop()
+                .selector("failed-get-access")
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.press_failed(0, window, cx);
+                }));
+        // Retry: the folder may open without it (its permissions changed elsewhere).
+        let retry = div()
+            .debug_selector(|| "failed-reload".to_owned())
+            .child(outline_button(
+                "failed-reload",
+                Some(&self.failed_keys[3]),
+                t!("toast.retry"),
+                cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(3, w, cx)),
+            ));
+        div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .px(theme::s_32())
+            .child(tile)
+            .child(
+                div()
+                    .mt(theme::s_16())
+                    .text_size(theme::fs_15())
+                    .font_weight(theme::FW_STRONG)
+                    .text_center()
+                    .child(t!("list.access_title", name = name).into_owned()),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "failed-access-note".to_owned())
+                    .mt(theme::s_8())
+                    .max_w(theme::scaled_px(400.))
+                    .text_center()
+                    .text_color(theme::text_muted())
+                    .child(t!("list.access_body").into_owned()),
+            )
+            .child(
+                div()
+                    .mt(theme::s_20())
+                    .flex()
+                    .flex_wrap()
+                    .justify_center()
+                    .gap(theme::s_8())
+                    .key_context(FAILED_CONTEXT)
+                    .on_action(cx.listener(|this, _: &FailedNext, window, cx| {
+                        this.step_failed_page(true, window, cx);
+                    }))
+                    .on_action(cx.listener(|this, _: &FailedPrev, window, cx| {
+                        this.step_failed_page(false, window, cx);
+                    }))
+                    .on_action(cx.listener(|this, _: &FailedPress, window, cx| {
+                        this.press_focused_failed(window, cx);
+                    }))
+                    .child(continue_button)
+                    .child(retry),
+            )
+            .into_any_element()
+    }
+
+    /// The buttons of the page of a folder that can't be opened, in one row: Retry (or Sign in,
+    /// Unlock), Up, Edit path.
     fn failed_actions(
         &self,
         first: AnyElement,
-        get_access: bool,
         has_parent: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut others: Vec<AnyElement> = Vec::new();
-        // Retry stays with Get access: the folder may open without it (its permissions changed
-        // elsewhere, a drive came back).
-        if get_access {
-            others.push(
-                div()
-                    .debug_selector(|| "failed-reload".to_owned())
-                    .child(outline_button(
-                        "failed-reload",
-                        Some(&self.failed_keys[3]),
-                        t!("toast.retry"),
-                        cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(3, w, cx)),
-                    ))
-                    .into_any_element(),
-            );
-        }
         if has_parent {
             others.push(
                 outline_button(
@@ -1293,10 +1347,10 @@ impl Explorer {
             )
             .into_any_element(),
         );
-        let actions = div()
+        div()
             .flex()
-            .flex_col()
-            .items_center()
+            .flex_wrap()
+            .justify_center()
             .gap(theme::s_8())
             .mt(theme::s_8())
             .key_context(FAILED_CONTEXT)
@@ -1308,42 +1362,10 @@ impl Explorer {
             }))
             .on_action(cx.listener(|this, _: &FailedPress, window, cx| {
                 this.press_focused_failed(window, cx);
-            }));
-        if get_access {
-            actions
-                .child(first)
-                .child(
-                    div()
-                        .debug_selector(|| "failed-access-note".to_owned())
-                        .max_w(theme::scaled_px(420.))
-                        .text_center()
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_subtle())
-                        .child(t!("list.access_note").into_owned()),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .justify_center()
-                        .gap(theme::s_8())
-                        .mt(theme::s_8())
-                        .children(others),
-                )
-                .into_any_element()
-        } else {
-            actions
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .justify_center()
-                        .gap(theme::s_8())
-                        .child(first)
-                        .children(others),
-                )
-                .into_any_element()
-        }
+            }))
+            .child(first)
+            .children(others)
+            .into_any_element()
     }
 
     /// Empty subfolder search: what typing will search.

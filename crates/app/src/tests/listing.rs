@@ -822,8 +822,8 @@ fn a_refused_folder_page_keeps_retry(cx: &mut TestAppContext) {
         .expect("what it does, under it");
     let retry = cx.debug_bounds("failed-reload").expect("Retry drawn");
     assert!(
-        note.top() >= access.bottom() && retry.top() >= note.bottom(),
-        "Continue alone, its note under it, then Retry: {access:?} {note:?} {retry:?}"
+        note.bottom() <= access.top() && retry.left() > access.right(),
+        "what is needed above, then Continue and Retry side by side: {note:?} {access:?} {retry:?}"
     );
     fs.insert_many(r"C:\home\locked", 2);
     cx.simulate_click(retry.center(), gpui::Modifiers::none());

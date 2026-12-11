@@ -137,6 +137,20 @@ impl OpsList {
 }
 
 impl Explorer {
+    /// The top bar's ring for the jobs `running`: its start and length, and whether all of them
+    /// are paused. Then it stands still, grey, where they got to, as their bars do.
+    fn header_ring(
+        &self,
+        running: &[&Row],
+        overall: Option<f32>,
+        cx: &mut Context<Self>,
+    ) -> (f32, f32, bool) {
+        let paused = running.iter().all(|row| row.pause == Some(true));
+        let overall = overall.or_else(|| paused.then_some(0.));
+        let (start, sweep) = self.ring_frame(overall, cx);
+        (start, sweep, paused)
+    }
+
     /// The ring's start and length for this frame (`overall`: progress, `None` while unknown),
     /// scheduling the next frame while it moves.
     fn ring_frame(&self, overall: Option<f32>, cx: &mut Context<Self>) -> (f32, f32) {
@@ -241,7 +255,7 @@ impl Explorer {
             .rev()
             .filter(|job| job.running())
             .find_map(crate::op_center::Job::speed_text);
-        let ring = busy.then(|| self.ring_frame(overall, cx));
+        let ring = busy.then(|| self.header_ring(&running, overall, cx));
         let button = button(ring, unseen, open, tip, speed, cx);
         let viewport = window.viewport_size();
         // A short window: the list ends above the window's edge (and scrolls) rather than being
@@ -319,10 +333,11 @@ impl Explorer {
     }
 }
 
-/// Top bar button: a ring while running (`ring`: its start and length in turns), a check when
-/// done, and a dot if something finished while the list was closed.
+/// Top bar button: a ring while running (`ring`: its start and length in turns, and whether every
+/// job running is paused, which greys it as their bars are), a check when done, and a dot if
+/// something finished while the list was closed.
 fn button(
-    ring: Option<(f32, f32)>,
+    ring: Option<(f32, f32, bool)>,
     unseen: Option<bool>,
     open: bool,
     tip: String,
@@ -356,8 +371,8 @@ fn button(
                 .text_color(theme::text_muted())
                 .child(speed)
         }))
-        .child(if let Some((start, sweep)) = ring {
-            self::ring(start, sweep).into_any_element()
+        .child(if let Some((start, sweep, paused)) = ring {
+            self::ring(start, sweep, paused).into_any_element()
         } else {
             svg()
                 .path(Icon::History.path())
@@ -951,7 +966,7 @@ fn pause_button(enabled: bool, paused: bool, cx: &mut Context<Explorer>) -> AnyE
 /// Ring: a thin track with the done portion on top, or a short spinning arc while the total is
 /// unknown. Both are SVG layers (see `assets::ring_arc`), drawn as sprites: vector paths would
 /// need a window-sized multisampled texture each frame.
-fn ring(start: f32, sweep: f32) -> impl IntoElement {
+fn ring(start: f32, sweep: f32, paused: bool) -> impl IntoElement {
     let layer = |path: SharedString| {
         svg()
             .absolute()
@@ -967,7 +982,11 @@ fn ring(start: f32, sweep: f32) -> impl IntoElement {
         .child(layer(crate::assets::RING_TRACK.into()).text_color(theme::line_strong()))
         .child(
             layer(crate::assets::ring_arc(sweep).into())
-                .text_color(theme::signal())
+                .text_color(if paused {
+                    theme::text_subtle()
+                } else {
+                    theme::signal()
+                })
                 .with_transformation(Transformation::rotate(radians(
                     start * std::f32::consts::TAU,
                 ))),

@@ -343,6 +343,25 @@ impl Job {
         (status, pace)
     }
 
+    /// How much of how much is done: "5.6 GB / 15 GB" while bytes are counted, "3 / 10" for
+    /// items; `None` before a total is known.
+    fn amount_text(&self) -> Option<String> {
+        let total = self.progress.work_total.load(Ordering::Relaxed);
+        if total == 0 {
+            return None;
+        }
+        let done = self.progress.work_done.load(Ordering::Relaxed).min(total);
+        Some(if self.progress.work_in_bytes.load(Ordering::Relaxed) {
+            format!(
+                "{} / {}",
+                arke_core::format::format_size(done),
+                arke_core::format::format_size(total)
+            )
+        } else {
+            format!("{done} / {total}")
+        })
+    }
+
     /// `done` (the percent or the items so far) with the speed and the time left, as far as they
     /// are known.
     fn pace(&self, done: String) -> Detail {
@@ -361,14 +380,22 @@ impl Job {
             JobState::Running if self.progress.cancel.load(Ordering::Relaxed) => {
                 t!("ops.state_stopping").into_owned()
             }
-            // Paused: said first, with how far it got (the bar, greyed, shows it too).
-            JobState::Running if self.paused() => self.fraction().map_or_else(
-                || t!("ops.state_paused").into_owned(),
-                |f| {
-                    let percent = t!("ops.state_percent", percent = Self::percent(f));
-                    format!("{}{}{percent}", t!("ops.state_paused"), t!("ops.separator"))
-                },
-            ),
+            // Paused: said first, with how far it got (the bar, greyed, shows it too); under it,
+            // where the speed was, how much of how much is done.
+            JobState::Running if self.paused() => {
+                let status = self.fraction().map_or_else(
+                    || t!("ops.state_paused").into_owned(),
+                    |f| {
+                        let percent = t!("ops.state_percent", percent = Self::percent(f));
+                        format!("{}{}{percent}", t!("ops.state_paused"), t!("ops.separator"))
+                    },
+                );
+                return Detail {
+                    status,
+                    left: None,
+                    speed: self.amount_text(),
+                };
+            }
             // Extractions and compressions wait in a queue of their own, which doesn't pause.
             JobState::Running if self.queued() => {
                 let paused =
@@ -1636,15 +1663,18 @@ mod tests {
         assert!(job.paused() && job.can_pause(), "Resume is offered");
         assert_eq!(job.remaining(), None);
         assert_eq!(job.speed_text(), None);
-        // Paused first, then how far it got.
-        assert_eq!(
-            job.detail(),
-            format!(
-                "{}{}{}",
-                t!("ops.state_paused"),
-                t!("ops.separator"),
-                t!("ops.state_percent", percent = 50)
-            )
+        // Paused first, then how far it got, then how much of how much.
+        let paused = format!(
+            "{}{}{}",
+            t!("ops.state_paused"),
+            t!("ops.separator"),
+            t!("ops.state_percent", percent = 50)
+        );
+        assert!(job.detail().starts_with(&paused), "{}", job.detail());
+        let (_, under) = job.toast_lines();
+        assert!(
+            under.is_some_and(|u| u.contains(" / ")),
+            "the amount under it"
         );
         assert_eq!(center.taskbar_progress(), TaskbarProgress::Paused(50));
 
