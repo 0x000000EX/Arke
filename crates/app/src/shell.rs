@@ -705,6 +705,15 @@ fn menu_verbs(entries: &[ShellMenuEntry]) -> Vec<String> {
         .collect()
 }
 
+/// The one item a verb can be run on by its path alone ([`Shell::run_path_verb`]): a selection of
+/// several items has no such way, as the verb must see them together.
+fn direct_verb_target(paths: &[PathBuf]) -> Option<&Path> {
+    match paths {
+        [one] => Some(one.as_path()),
+        _ => None,
+    }
+}
+
 /// Runs the item with `verb` ("properties", ...) from the classic Windows menu of `paths`. The
 /// menu process reads the menu, finds the item (including in submenus) and runs it, so third-party
 /// code stays in that process. `Ok(false)` when the menu has no such item. Background thread.
@@ -790,7 +799,27 @@ pub(crate) trait Shell: Send + Sync + 'static {
         paths: &[PathBuf],
         owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
-        run_menu_verb(self, paths, "properties", owner).map(|_| ())
+        let from_menu = run_menu_verb(self, paths, "properties", owner);
+        if matches!(from_menu, Ok(true)) {
+            return Ok(());
+        }
+        // The item's menu had no Properties item or could not be read (a folder some extension
+        // breaks the menu of, #1188): the shell is asked for the verb by the path instead, which
+        // reads no menu.
+        let Some(path) = direct_verb_target(paths) else {
+            return from_menu.map(|_| ());
+        };
+        match self.run_path_verb(path, "properties") {
+            Err(ShellError::Unsupported) => from_menu.map(|_| ()),
+            other => other,
+        }
+    }
+    /// Runs the shell's canonical `verb` on `path` by the path alone, with no context menu read
+    /// (`ShellExecuteEx`), in the menu host where third-party code stays. Returns once the verb was
+    /// started. Background thread.
+    fn run_path_verb(&self, path: &Path, verb: &str) -> Result<(), ShellError> {
+        let _ = (path, verb);
+        Err(ShellError::Unsupported)
     }
     /// Known folders and drive letters. Background thread; must not probe network drives.
     fn load_places(&self) -> Vec<Place>;
@@ -1648,4 +1677,21 @@ pub(crate) fn shortcut_path_named(
         n += 1;
     }
     path
+}
+
+#[cfg(test)]
+mod direct_verb_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_single_item_is_run_by_its_path() {
+        let one = [PathBuf::from(r"C:\Users\someone")];
+        assert_eq!(
+            direct_verb_target(&one),
+            Some(Path::new(r"C:\Users\someone"))
+        );
+        assert_eq!(direct_verb_target(&[]), None);
+        let two = [PathBuf::from(r"C:\a"), PathBuf::from(r"C:\b")];
+        assert_eq!(direct_verb_target(&two), None);
+    }
 }

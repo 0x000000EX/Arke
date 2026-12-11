@@ -1695,6 +1695,19 @@ impl Shell for WinShell {
         bitlocker::is_locked(root)
     }
 
+    fn run_path_verb(&self, path: &Path, verb: &str) -> Result<(), ShellError> {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "run_path_verb must not run on the UI thread"
+        );
+        // Run in the menu host, which the item's own shell code is kept in.
+        match crate::shell_host::run_drive_verb(path, verb) {
+            None => Err(ShellError::HostGone),
+            Some(Err(reason)) => Err(ShellError::Host(reason)),
+            Some(Ok(())) => Ok(()),
+        }
+    }
+
     fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
         use std::time::{Duration, Instant};
         /// How long Arke waits for the unlock dialog's work to show, and how often it looks.

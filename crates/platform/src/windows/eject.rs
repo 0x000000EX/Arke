@@ -37,7 +37,10 @@ use windows::Win32::System::Ioctl::{
     STORAGE_PROPERTY_QUERY, StorageDeviceProperty, StorageDeviceSeekPenaltyProperty,
 };
 use windows::Win32::System::Ole::OleInitialize;
-use windows::Win32::UI::Shell::{CMF_NORMAL, CMINVOKECOMMANDINFO, IContextMenu};
+use windows::Win32::UI::Shell::{
+    CMF_NORMAL, CMINVOKECOMMANDINFO, IContextMenu, SEE_MASK_INVOKEIDLIST, SEE_MASK_NOASYNC,
+    SHELLEXECUTEINFOW, ShellExecuteExW,
+};
 use windows::Win32::UI::WindowsAndMessaging::{CreatePopupMenu, DestroyMenu, SW_SHOWNORMAL};
 use windows::core::{Owned, PCSTR, PCWSTR};
 
@@ -449,7 +452,9 @@ pub fn run_shell_verb(root: std::path::PathBuf, verb: String) -> Result<(), Plat
 }
 
 fn invoke_verb(root: &Path, verb: &std::ffi::CStr) -> Result<(), PlatformError> {
-    let menu: IContextMenu = ui_object_of(root, HWND::default())?;
+    let Ok(menu) = ui_object_of::<IContextMenu>(root, HWND::default()) else {
+        return execute_verb(root, verb).map_err(PlatformError::from);
+    };
     // SAFETY: creates an empty popup menu; destroyed below.
     let hmenu = unsafe { CreatePopupMenu() }?;
     // The drive's handlers set themselves up in QueryContextMenu; the verb is only known to
@@ -470,7 +475,31 @@ fn invoke_verb(root: &Path, verb: &std::ffi::CStr) -> Result<(), PlatformError> 
     // Ignored: it fails only for a menu that is already gone.
     // SAFETY: hmenu was created above and not yet destroyed.
     let _ = unsafe { DestroyMenu(hmenu) };
-    result.map_err(PlatformError::from)
+    // The item's own menu did not run the verb (it has no such command, or its extensions broke
+    // the menu, #1188): the shell is asked for the verb by the path, as `ShellExecuteEx` does for
+    // File Explorer's Alt+Enter, with no context menu read at all.
+    result
+        .or_else(|_menu_failed| execute_verb(root, verb))
+        .map_err(PlatformError::from)
+}
+
+/// Runs `verb` on `path` through `ShellExecuteExW`, which finds the verb in the item's class
+/// without a context menu. Returns once the verb was started.
+fn execute_verb(path: &Path, verb: &std::ffi::CStr) -> windows::core::Result<()> {
+    let verb = wide(verb.to_string_lossy().as_ref());
+    // Past `MAX_PATH`, by a form short enough (#645).
+    let file = wide(crate::windows::long_path::shell_form(path).as_os_str());
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        // NOASYNC: this thread keeps pumping messages, but the caller waits for the start.
+        fMask: SEE_MASK_INVOKEIDLIST | SEE_MASK_NOASYNC,
+        lpVerb: PCWSTR(verb.as_ptr()),
+        lpFile: PCWSTR(file.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    // SAFETY: the strings outlive the call.
+    unsafe { ShellExecuteExW(&raw mut info) }
 }
 
 /// Asks Windows to eject the device holding `root`. When vetoed, returns the program or
