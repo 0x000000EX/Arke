@@ -259,6 +259,12 @@ pub fn sidebar_full_width() -> Pixels {
 // Width of the collapsed sidebar: a column of icons (#91).
 scaled!(rail_w, 52.);
 
+/// Where (at 100%) a drag of the sidebar's edge collapses it to its column of icons, and a drag
+/// of the column's edge expands it again (#772): halfway between the column ([`rail_w`], 52) and
+/// the narrowest sidebar, so neither is reached by a small slip, as Files' sidebar snaps to its
+/// compact pane.
+pub const SIDEBAR_COLLAPSE_BELOW: f32 = (52. + SIDEBAR_MIN) / 2.;
+
 // --- Gaps around the paper (#429) ---
 
 /// How much room the frame leaves around the paper: 0 compact, 1 standard, 2 comfortable. Follows

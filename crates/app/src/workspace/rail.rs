@@ -48,6 +48,11 @@ impl Peek {
         self.open
     }
 
+    /// The full sidebar is over the column, open or fading out.
+    pub(super) const fn covers(&self) -> bool {
+        self.open || self.ghost.is_some()
+    }
+
     /// A hover change: a pending open or close from before it drops. Returns the change's
     /// ticket, which a pending open or close checks with [`Self::is_current`].
     const fn bump(&mut self) -> u64 {
@@ -81,14 +86,14 @@ fn buttons_h(n: f32) -> gpui::Pixels {
 /// content. Moving restarts it and a click cancels it: someone heading for a drive or a tab gets
 /// there and clicks without the sidebar opening under the pointer. A quarter of a second: half a
 /// second felt like waiting for it (#511, #520).
-const PEEK_OPEN: Duration = Duration::from_millis(250);
+pub(super) const PEEK_OPEN: Duration = Duration::from_millis(250);
 /// The strip along the window's left edge where resting opens the sidebar (#1154), at 100%:
 /// narrower than the margin left of the column's buttons (8 px), so it never takes a pointer
 /// heading for one of them. Maximized, the screen's edge stops the pointer in it.
 const PEEK_EDGE: f32 = 6.;
 /// How long the pointer can be outside the open sidebar before it closes (a slip past its edge
 /// doesn't close it).
-const PEEK_CLOSE: Duration = Duration::from_millis(200);
+pub(super) const PEEK_CLOSE: Duration = Duration::from_millis(200);
 
 /// One square button of the rail: an icon, its name on hover.
 fn rail_button(
@@ -157,17 +162,36 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let collapsing = !theme::sidebar_collapsed();
+        self.collapse_sidebar(collapsing, true, window, cx);
+    }
+
+    /// Collapses the sidebar to its column of icons or expands it (`collapse`), keeping the
+    /// setting. `slide`: expanding, the full sidebar slides out of the column, as for Ctrl+B; a
+    /// drag of its edge (#772) has it follow the pointer instead.
+    pub(super) fn collapse_sidebar(
+        &mut self,
+        collapse: bool,
+        slide: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let peeking = self.sidebar.update(cx, |s, _| {
             s.peek.held = false;
             std::mem::take(&mut s.peek.open)
         });
-        let collapsing = !theme::sidebar_collapsed();
         // The keyboard in the sidebar would go with it: it moves to the folder (#795).
-        let had_keys = collapsing && self.sidebar.read(cx).focus.contains_focused(window, cx);
+        let had_keys = collapse && self.sidebar.read(cx).focus.contains_focused(window, cx);
         SettingsStore::global(cx).update(cx, |s, cx| {
-            s.update(|st| st.sidebar_collapsed = collapsing, cx);
+            s.update(|st| st.sidebar_collapsed = collapse, cx);
         });
-        self.slide_sidebar(collapsing, peeking, cx);
+        if slide {
+            self.slide_sidebar(collapse, peeking, cx);
+        } else {
+            // Now rather than when the settings are next applied: a drag's next move reads it.
+            theme::set_sidebar_collapsed(collapse);
+            cx.notify();
+        }
         if had_keys {
             self.focus_active(window, cx);
         }
