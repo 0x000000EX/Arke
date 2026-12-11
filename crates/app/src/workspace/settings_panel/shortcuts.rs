@@ -1,14 +1,20 @@
 //! Settings > Keyboard shortcuts: every command with its keys. Click a key to record a new one,
 //! Esc cancels, and Backspace is a key like any other (#881 #891); a row's "×" takes its keys away.
+//! The commands are a list for a screen reader (#881): each row is an item named by the command and
+//! its keys, Up and Down move between the rows, and Enter on a row starts recording.
 //! A key another command has is shown with a choice to swap the two.
 //! A command whose keys were changed has the "modified" bar and "↺" every changed setting has.
 //!
 //! Only changes are stored (`Settings::shortcuts`); `commands.rs` rebinds the keys when they
 //! change, so a new shortcut works at once.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, App, ClickEvent, Context, Entity, Keystroke, SharedString, Subscription, Window,
-    div, prelude::*,
+    AnyElement, App, ClickEvent, Context, Entity, FocusHandle, KeyDownEvent, Keystroke, Role,
+    SharedString, Subscription, Window, div, prelude::*,
 };
 use rust_i18n::t;
 
@@ -27,6 +33,16 @@ pub(super) struct Page {
     search: Entity<TextInput>,
     _search: Subscription,
     recording: Option<Recording>,
+    /// The keyboard's stop on each command's row, by command: the rows are a list the arrow keys
+    /// move along (#881), so each keeps its focus from one frame to the next.
+    rows: Rc<RefCell<HashMap<&'static str, FocusHandle>>>,
+}
+
+/// Where the keyboard stands on a command's row, and the rows the arrow keys go to from it.
+struct RowFocus {
+    this: FocusHandle,
+    above: Option<FocusHandle>,
+    below: Option<FocusHandle>,
 }
 
 struct Recording {
@@ -50,6 +66,7 @@ impl Page {
             search,
             _search: subscription,
             recording: None,
+            rows: Rc::default(),
         }
     }
 }
@@ -195,12 +212,33 @@ pub(super) fn section(
         .into_any_element();
 
     let recording = page.recording.as_ref();
+    let stops: Vec<FocusHandle> = {
+        let mut known = page.rows.borrow_mut();
+        shown
+            .iter()
+            .map(|(_, command)| {
+                known
+                    .entry(command.id)
+                    .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true))
+                    .clone()
+            })
+            .collect()
+    };
     let rows: Vec<AnyElement> = shown
         .iter()
         .enumerate()
-        .map(|(row, (ix, command))| command_row(row, *ix, command, overrides, recording, cx))
+        .map(|(row, (ix, command))| {
+            let focus = RowFocus {
+                this: stops[row].clone(),
+                above: row.checked_sub(1).map(|above| stops[above].clone()),
+                below: stops.get(row + 1).cloned(),
+            };
+            command_row(row, *ix, command, (overrides, recording), focus, cx)
+        })
         .collect();
     let list = div()
+        .id("shortcuts-list")
+        .a11y(Role::List, t!("settings.shortcuts").into_owned())
         .flex()
         .flex_col()
         .rounded(theme::r_8())
@@ -232,8 +270,8 @@ fn command_row(
     row: usize,
     ix: usize,
     command: &'static Command,
-    overrides: &Overrides,
-    recording: Option<&Recording>,
+    (overrides, recording): (&Overrides, Option<&Recording>),
+    focus: RowFocus,
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
     let id = command.id;
@@ -273,23 +311,25 @@ fn command_row(
         })
     });
 
+    // The row's name for a screen reader: the command and its keys, or that new keys are being
+    // waited for (#322, #881).
+    let name = || {
+        let keys = if mine.is_some() {
+            t!("shortcuts.press").into_owned()
+        } else if keys.is_empty() {
+            t!("shortcuts.none").into_owned()
+        } else {
+            shown.join(", ")
+        };
+        format!("{}, {keys}", command.label())
+    };
+
     // Keys as filled labels, the button around them a ghost: no outlines at rest, only while
-    // waiting for new keys.
+    // waiting for new keys. The row is what the keyboard and a screen reader meet (Enter on it
+    // records), so this is for the pointer.
     let key_button = div()
         .id(("shortcut-key", ix))
         .debug_selector(move || format!("shortcut-key-{id}"))
-        .key_stop()
-        // The command and its keys, or that new keys are being waited for (#322).
-        .a11y_lazy(gpui::Role::Button, || {
-            let keys = if mine.is_some() {
-                t!("shortcuts.press").into_owned()
-            } else if keys.is_empty() {
-                t!("shortcuts.none").into_owned()
-            } else {
-                shown.join(", ")
-            };
-            format!("{}, {keys}", command.label())
-        })
         .min_h(theme::h_ctl_sm())
         .px(theme::s_8())
         .flex()
@@ -305,7 +345,8 @@ fn command_row(
                 .bg(theme::signal_wash())
         })
         .when(mine.is_none(), |d| {
-            d.border_color(theme::clear()).hover(|s| s.bg(theme::wash()))
+            d.border_color(theme::clear())
+                .hover(|s| s.bg(theme::wash()))
         })
         .when(mine.is_some(), |d| {
             d.child(t!("shortcuts.press").to_string())
@@ -403,7 +444,41 @@ fn command_row(
             .focus(|s| s.opacity(1.))
     });
 
+    let RowFocus {
+        this: row_focus,
+        above,
+        below,
+    } = focus;
+    let on_keys = {
+        let row_focus = row_focus.clone();
+        cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+            let key = &event.keystroke;
+            // Only the row's own keys: a button in it has its own Enter.
+            if !row_focus.is_focused(window) || key.modifiers.modified() {
+                return;
+            }
+            match key.key.as_str() {
+                "enter" => this.record_shortcut(id, cx),
+                "down" | "up" => {
+                    let to = if key.key == "down" { &below } else { &above };
+                    if let Some(to) = to {
+                        crate::keynav::focus(to, window, cx);
+                    }
+                }
+                _ => return,
+            }
+            cx.stop_propagation();
+        })
+    };
+
     div()
+        .id(("shortcut-row", ix))
+        // One item of the list, named by the command and its keys.
+        .a11y_lazy(Role::ListItem, name)
+        .track_focus(&row_focus)
+        .key_stop_plain()
+        .focus_visible(|s| s.bg(theme::wash()))
+        .on_key_down(on_keys)
         .relative()
         .group(group)
         .min_h(theme::s_32() + theme::s_16())
