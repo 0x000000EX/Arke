@@ -18,7 +18,7 @@ use windows::Win32::UI::Shell::{
     FileOperation, IFileOperation, IFileOperationProgressSink, IShellItem,
     SHCreateItemFromParsingName,
 };
-use windows::core::PCWSTR;
+use windows::core::{Interface as _, PCWSTR};
 
 use super::recorder::{CancelWindow, Done, Recorder};
 use super::{
@@ -202,6 +202,78 @@ pub(super) fn perform_recorded(
     let result = match result {
         Ok(_) if !failed.is_empty() => Err(PlatformError::Items { failed }),
         Err(_) if refused => Err(PlatformError::Items { failed }),
+        other => other,
+    };
+    if unrecorded {
+        return (result, EngineUndo::Unrecorded);
+    }
+    (result, EngineUndo::Recorded(undo_from(done)))
+}
+
+/// Copies the items of `data`, the clipboard's data object, into `dest` through the copy engine,
+/// with the [`Recorder`] as its progress sink, as File Explorer's paste does (#678).
+///
+/// For the files a virtual machine's tools put on the clipboard: they list paths that aren't
+/// there (just a name, or a folder of theirs that is still empty), and bring the files over only
+/// once the copy engine takes the data object itself. Nothing else does it: reading the list,
+/// asking for the data, saying the paste happened or copying the listed paths (fast copy, or the
+/// engine given the paths). Handed the data object, the engine gets them, and runs as any copy
+/// here does: Arke's progress, no window of its own. A name already taken gets a new one, as
+/// Arke can't settle names it only learns as they land.
+pub(super) fn perform_data_object(
+    data: &windows::Win32::System::Com::IDataObject,
+    dest: &Path,
+    owner: Option<WindowRef>,
+    progress: std::sync::Arc<crate::types::OpProgress>,
+) -> (Result<OpOutcome, PlatformError>, EngineUndo) {
+    let recorder: IFileOperationProgressSink = Recorder {
+        done: std::cell::RefCell::new(Vec::new()),
+        progress: Some(progress),
+        failed: std::cell::RefCell::new(Vec::new()),
+        top: None,
+        guard: None,
+    }
+    .into();
+    let mut unrecorded = false;
+    let result = (|| {
+        let _com = Com::init()?;
+        // SAFETY: COM is initialized on this thread.
+        let fo: IFileOperation = unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_ALL) }?;
+        let items: windows::core::IUnknown = data.cast()?;
+        // SAFETY: valid interfaces that outlive the call.
+        unsafe { fo.CopyItems(&items, &shell_item(dest)?) }?;
+        // SAFETY: valid interfaces; the sink stays registered until Unadvise below.
+        let cookie = unsafe { fo.Advise(&recorder) }
+            .inspect_err(|e| {
+                log::warn!("copy engine didn't take the progress sink: {e}");
+                unrecorded = true;
+            })
+            .ok();
+        // SAFETY: the sink is a Recorder of this process.
+        unsafe { cancel_anytime(&fo, &recorder) };
+        // SAFETY: COM is initialized on this thread and fo was created on it.
+        let result = unsafe {
+            finish(
+                &fo,
+                FOF_RENAMEONCOLLISION | FOF_NOCONFIRMMKDIR,
+                owner,
+                false,
+                false,
+            )
+        };
+        if let Some(cookie) = cookie {
+            // SAFETY: the cookie came from Advise on this operation.
+            let _ = unsafe { fo.Unadvise(cookie) };
+        }
+        result
+    })();
+    // SAFETY: recorder wraps the Recorder created above on this thread; as_impl returns it.
+    let sink = unsafe { windows::core::AsImpl::<Recorder>::as_impl(&recorder) };
+    let done = sink.done.take();
+    let mut failed = failures(sink.failed.take());
+    explain(&mut failed);
+    let result = match result {
+        Ok(_) if !failed.is_empty() => Err(PlatformError::Items { failed }),
         other => other,
     };
     if unrecorded {

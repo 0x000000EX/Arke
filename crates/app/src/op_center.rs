@@ -120,6 +120,9 @@ pub(crate) struct Job {
     answers: crate::explorer::Answers,
     /// Was waiting in the queue at the last poll; the clock restarts when it starts for real.
     was_queued: bool,
+    /// Where the time left is counted from: when it started, or when its work started over
+    /// ([`OpProgress::restart`]). `started` keeps the time it took in all.
+    pace_from: Instant,
     /// Recent (time, items done, bytes done) samples for speed
     samples: VecDeque<(Instant, u64, u64)>,
 }
@@ -265,7 +268,7 @@ impl Job {
 
     /// Estimated time left.
     pub(crate) fn remaining(&self) -> Option<Duration> {
-        remaining(f64::from(self.fraction()?), self.started.elapsed())
+        remaining(f64::from(self.fraction()?), self.pace_from.elapsed())
     }
 
     /// Title: what is done to what, as one string (the list draws it from [`Self::title_parts`]).
@@ -371,10 +374,17 @@ impl Job {
                     let percent = Self::percent(f);
                     return self.pace(t!("ops.state_percent", percent = percent).into_owned());
                 }
+                let total = self.progress.work_total.load(Ordering::Relaxed);
+                // Bytes coming with no total known before (a virtual machine's tools bringing
+                // files over, #678): how much has come, and how fast.
+                let received = self.progress.bytes.load(Ordering::Relaxed);
+                if received > 0 && total == 0 {
+                    let size = arke_core::format::format_size(received);
+                    return self.pace(t!("ops.state_received", size = size).into_owned());
+                }
                 // The copy engine counted the items but reports nothing until one finishes (a big
                 // folder going to the Recycle Bin is a single item): say how many. A total of
                 // bytes isn't a count (a file dragged out of a zip, before any arrived).
-                let total = self.progress.work_total.load(Ordering::Relaxed);
                 if total == 0 || self.progress.work_in_bytes.load(Ordering::Relaxed) {
                     t!("ops.state_preparing").into_owned()
                 } else {
@@ -587,6 +597,7 @@ impl OpCenter {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         });
         // Notify views watching this global that a job was added.
@@ -808,6 +819,7 @@ impl OpCenter {
             job.progress = Arc::clone(&progress);
             job.state = JobState::Running;
             job.started = Instant::now();
+            job.pace_from = job.started;
             job.samples.clear();
             job.was_queued = false;
             Some((op, progress, job.answers.clone()))
@@ -947,6 +959,13 @@ impl OpCenter {
             let was_queued = std::mem::replace(&mut job.was_queued, queued);
             if queued || was_queued {
                 job.started = now;
+                job.pace_from = now;
+                job.samples.clear();
+                continue;
+            }
+            // Its work starts over (#678): what came before counts for neither speed nor time left.
+            if job.progress.restart.swap(false, Ordering::Relaxed) {
+                job.pace_from = now;
                 job.samples.clear();
                 continue;
             }
@@ -1094,6 +1113,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         };
         assert_eq!(job.detail(), t!("ops.state_preparing"));
@@ -1120,6 +1140,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         };
         progress.work_in_bytes.store(true, Ordering::Relaxed);
@@ -1138,6 +1159,34 @@ mod tests {
         );
         progress.work_done.store(1_572_864_000, Ordering::Relaxed);
         assert_eq!(job.detail(), t!("ops.state_finishing"));
+    }
+
+    /// #678: bytes coming with no total known (a virtual machine's tools bringing files over
+    /// before Arke copies them) show how much has come instead of "Getting ready".
+    #[test]
+    fn bytes_coming_with_no_total_show_how_much_has_come() {
+        let progress = Arc::new(OpProgress::default());
+        let job = Job {
+            id: 1,
+            verb: "op.copy",
+            subject: Some(("big.bin".into(), 1)),
+            progress: Arc::clone(&progress),
+            started: Instant::now(),
+            state: JobState::Running,
+            undo: None,
+            redo: None,
+            retry: None,
+            admin: None,
+            failures: None,
+            answers: Vec::new(),
+            was_queued: false,
+            pace_from: Instant::now(),
+            samples: VecDeque::new(),
+        };
+        assert_eq!(job.detail(), t!("ops.state_preparing"));
+        progress.bytes.store(947 << 20, Ordering::Relaxed);
+        let size = arke_core::format::format_size(947 << 20);
+        assert_eq!(job.detail(), t!("ops.state_received", size = size));
     }
 
     /// The toast's text in two lines: what is done, then the time left and the speed under it,
@@ -1160,6 +1209,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: now.checked_sub(Duration::from_secs(20)).unwrap(),
             samples: VecDeque::new(),
         };
         progress.done.store(226, Ordering::Relaxed);
@@ -1260,6 +1310,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         };
         let mut center = OpCenter::default();
@@ -1294,6 +1345,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         });
         assert!(center.jobs[0].queued());
@@ -1309,6 +1361,54 @@ mod tests {
         );
         center.tick();
         assert_eq!(center.jobs[0].samples.len(), 1, "now measured");
+    }
+
+    /// #678: once the work starts over (a paste copying what a virtual machine brought over),
+    /// the time left counts from then, while the time it took in all still counts from the start.
+    #[test]
+    fn the_time_left_counts_from_where_the_work_started_over() {
+        let mut center = OpCenter::default();
+        let progress = Arc::new(OpProgress::default());
+        let long_ago = Instant::now().checked_sub(Duration::from_secs(60)).unwrap();
+        center.jobs.push(Job {
+            id: 1,
+            verb: "op.paste",
+            subject: None,
+            progress: Arc::clone(&progress),
+            started: long_ago,
+            state: JobState::Running,
+            undo: None,
+            redo: None,
+            retry: None,
+            admin: None,
+            failures: None,
+            answers: Vec::new(),
+            was_queued: false,
+            pace_from: long_ago,
+            samples: VecDeque::new(),
+        });
+        progress.work_total.store(100, Ordering::Relaxed);
+        progress.work_done.store(50, Ordering::Relaxed);
+        center.tick();
+        let before = center.jobs[0].remaining().unwrap();
+        assert!(
+            before >= Duration::from_secs(50),
+            "half in a minute: {before:?}"
+        );
+        progress.restart.store(true, Ordering::Relaxed);
+        center.tick();
+        assert!(!progress.restart.load(Ordering::Relaxed), "taken back");
+        // Counted from now: too soon to tell, as at any job's start.
+        assert_eq!(center.jobs[0].remaining(), None);
+        assert!(center.jobs[0].pace_from > long_ago);
+        assert_eq!(
+            center.jobs[0].started, long_ago,
+            "the time it took counts it all"
+        );
+        assert!(
+            center.jobs[0].samples.is_empty(),
+            "the speed starts over too"
+        );
     }
 
     /// A job waiting behind others says where it stands in the line.
@@ -1330,6 +1430,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         };
         assert_eq!(job.detail(), t!("ops.state_queued"), "no count yet");
@@ -1362,6 +1463,7 @@ mod tests {
             failures: None,
             answers: Vec::new(),
             was_queued: false,
+            pace_from: Instant::now(),
             samples: VecDeque::new(),
         };
         let mut center = OpCenter::default();
@@ -1404,6 +1506,7 @@ mod tests {
                 failures: None,
                 answers: Vec::new(),
                 was_queued: false,
+                pace_from: Instant::now(),
                 samples: VecDeque::new(),
             });
         }

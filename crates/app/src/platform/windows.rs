@@ -464,6 +464,91 @@ pub(crate) fn ask_for_clipboard_files() -> Option<virtual_drop::AskedFiles> {
     virtual_drop::ask_for_files()
 }
 
+/// Pastes the clipboard's data object itself into `dest` through the copy engine (#678, see
+/// [`fileops::perform_clipboard_paste`]). On a [`clipboard_thread`].
+pub(crate) fn paste_clipboard_object(
+    dest: &std::path::Path,
+    owner: Option<WindowRef>,
+    progress: &std::sync::Arc<crate::shell::OpProgress>,
+) -> (Result<OpOutcome, ShellError>, Option<crate::shell::Undo>) {
+    let (result, undo) = fileops::perform_clipboard_paste(dest, owner, progress);
+    (result.map_err(ShellError::from), undo)
+}
+
+/// Has a virtual machine's tools bring over the files the clipboard lists (`listed`, not there
+/// yet) for a paste into `dest` (#678): only the shell's own copy makes VMware's do it, so the
+/// clipboard goes to `dest`'s drop target in the menu host
+/// ([`crate::shell_host::bring_over_clipboard`]), which gives that copy up once they are there.
+/// Meanwhile what has come so far is shown as bytes (no total is known before), and a cancel
+/// stops waiting at once: the tools finish in their own folder, and nothing reaches `dest`.
+/// Background thread.
+pub(crate) fn bring_over_files(
+    listed: &[PathBuf],
+    dest: &Path,
+    progress: &Arc<crate::shell::OpProgress>,
+) -> Result<crate::shell::BroughtOver, ShellError> {
+    use crate::shell::BroughtOver;
+    use std::sync::atomic::Ordering;
+    let staging = vmware_staging(
+        listed,
+        &std::env::temp_dir(),
+        &std::env::var("USERNAME").unwrap_or_default(),
+    );
+    let before = staging.as_deref().map_or(0, bytes_under);
+    let (tx, rx) = flume::bounded(1);
+    let folder = dest.to_path_buf();
+    std::thread::Builder::new()
+        .name("bring-over".into())
+        .spawn(move || {
+            let _ = tx.send(crate::shell_host::bring_over_clipboard(&folder));
+        })?;
+    loop {
+        match rx.recv_timeout(std::time::Duration::from_millis(250)) {
+            Ok(brought) => {
+                return brought.map(|paths| paths.map_or(BroughtOver::Copied, BroughtOver::Here));
+            }
+            Err(flume::RecvTimeoutError::Disconnected) => return Err(ShellError::HostGone),
+            Err(flume::RecvTimeoutError::Timeout) => {}
+        }
+        if progress.cancel.load(Ordering::Relaxed) {
+            log::info!("paste: cancelled while a virtual machine's tools bring the files over");
+            return Ok(BroughtOver::Cancelled);
+        }
+        if let Some(dir) = &staging {
+            let so_far = bytes_under(dir).saturating_sub(before);
+            progress.bytes.store(so_far, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The folder VMware's tools bring files over into, to count what has come (#678). They list
+/// `<that folder>\<a batch of their own>\<name>` inside a virtual machine; on the host they list
+/// only the names, and the folder is `%TEMP%\vmware-<user>\VMwareDnD` (`temp`, `user`), as inside.
+/// What comes goes into a new batch either way. `None` when there is nothing to go by.
+fn vmware_staging(listed: &[PathBuf], temp: &Path, user: &str) -> Option<PathBuf> {
+    let first = listed.first()?;
+    if first.is_absolute() {
+        return first.parent()?.parent().map(Path::to_path_buf);
+    }
+    (!user.is_empty()).then(|| temp.join(format!("vmware-{user}")).join("VMwareDnD"))
+}
+
+/// The size of all files in `dir` and its subfolders; what can't be read counts as nothing. Asked
+/// of each file itself: the size its folder lists for it stays put while it is being written
+/// (until it is closed), which is all the while a virtual machine's tools bring it over.
+fn bytes_under(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).map_or(0, |entries| {
+        entries
+            .flatten()
+            .map(|entry| match entry.file_type() {
+                Ok(kind) if kind.is_dir() => bytes_under(&entry.path()),
+                Ok(_) => std::fs::metadata(entry.path()).map_or(0, |m| m.len()),
+                Err(_) => 0,
+            })
+            .sum()
+    })
+}
+
 /// The one-shot helper commands of arke.exe that only Windows has, run before anything else:
 /// `--pick-file`, a Browse button's file dialog in its own process (`picker.rs`), and
 /// `--com-check`, whether the shell reaches Arke's folder-open COM class (`folder_com.rs`), and
@@ -3697,5 +3782,46 @@ mod network_shortcut_tests {
                 space: None,
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod vmware_staging_tests {
+    use super::{bytes_under, vmware_staging};
+    use std::path::{Path, PathBuf};
+
+    /// #678: inside a virtual machine the listed path names VMware's folder (above the batch);
+    /// on the host only names are listed, and the folder is the one in the user's temp folder.
+    #[test]
+    fn vmwares_folder_is_found_from_the_listed_paths_or_the_temp_folder() {
+        let temp = Path::new(r"C:\Users\x\AppData\Local\Temp");
+        let inside = [PathBuf::from(
+            r"C:\Users\tester\AppData\Local\Temp\vmware-tester\VMwareDnD\2bb06846\big.bin",
+        )];
+        assert_eq!(
+            vmware_staging(&inside, temp, "x"),
+            Some(PathBuf::from(
+                r"C:\Users\tester\AppData\Local\Temp\vmware-tester\VMwareDnD"
+            ))
+        );
+        let host = [PathBuf::from("vm-folder"), PathBuf::from("vm-big.bin")];
+        assert_eq!(
+            vmware_staging(&host, temp, "felix"),
+            Some(temp.join("vmware-felix").join("VMwareDnD"))
+        );
+        assert_eq!(vmware_staging(&host, temp, ""), None, "no user to go by");
+        assert_eq!(vmware_staging(&[], temp, "felix"), None);
+    }
+
+    /// What has come is counted in every batch folder below, and a folder not there yet counts
+    /// as nothing.
+    #[test]
+    fn bytes_under_counts_files_in_subfolders() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("a").join("b")).unwrap();
+        std::fs::write(dir.path().join("a").join("one.bin"), [0u8; 300]).unwrap();
+        std::fs::write(dir.path().join("a").join("b").join("two.bin"), [0u8; 45]).unwrap();
+        assert_eq!(bytes_under(dir.path()), 345);
+        assert_eq!(bytes_under(&dir.path().join("not-yet")), 0);
     }
 }

@@ -360,6 +360,29 @@ pub(crate) fn ask_for_clipboard_files() -> Option<ThreadSetup> {
     None
 }
 
+/// Pastes the clipboard's data object through the copy engine (#678): no such engine here, so
+/// files the clipboard lists that aren't there can't be pasted.
+pub(crate) fn paste_clipboard_object(
+    _dest: &std::path::Path,
+    _owner: Option<crate::platform::WindowRef>,
+    _progress: &std::sync::Arc<crate::shell::OpProgress>,
+) -> (
+    Result<crate::shell::OpOutcome, crate::shell::ShellError>,
+    Option<crate::shell::Undo>,
+) {
+    (Err(crate::shell::ShellError::ClipboardEmpty), None)
+}
+
+/// Has a virtual machine's tools bring over the files the clipboard lists (#678): there is no
+/// shell here to make them do it.
+pub(crate) fn bring_over_files(
+    _listed: &[std::path::PathBuf],
+    _dest: &std::path::Path,
+    _progress: &std::sync::Arc<crate::shell::OpProgress>,
+) -> Result<crate::shell::BroughtOver, crate::shell::ShellError> {
+    Err(crate::shell::ShellError::ClipboardEmpty)
+}
+
 /// Sets this thread up for a drop's data: nothing to set up here.
 pub(crate) fn drop_thread() -> ThreadSetup {
     ThreadSetup

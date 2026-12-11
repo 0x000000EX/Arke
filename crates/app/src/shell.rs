@@ -688,6 +688,17 @@ pub(crate) enum DragOutEnd {
     Returned,
 }
 
+/// How asking a virtual machine's tools to bring over the files the clipboard lists ended (#678).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum BroughtOver {
+    /// They are here now, for Arke to copy.
+    Here(Vec<PathBuf>),
+    /// The shell copied them itself after all.
+    Copied,
+    /// The user cancelled while they were coming; the tools finish in their own folder.
+    Cancelled,
+}
+
 /// `FILE_ATTRIBUTE_READONLY`.
 pub(crate) const ATTR_READONLY: u32 = 0x1;
 /// `FILE_ATTRIBUTE_HIDDEN`.
