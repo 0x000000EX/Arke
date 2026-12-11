@@ -244,6 +244,18 @@ tint.paper:
   fr: "Barre latérale comme les fichiers"
   ko: "사이드바를 파일 영역과 같은 색으로"
   th: "แถบด้านข้างเหมือนพื้นที่ไฟล์"
+tint.white:
+  en: White files area
+  zh-TW: 檔案區純白
+  zh-CN: 文件区纯白
+  de: Dateibereich in Weiß
+  es: Área de archivos en blanco
+  pt-BR: Área de arquivos em branco
+  ja: ファイル領域を白に
+  ru: "Белая область файлов"
+  fr: "Zone des fichiers en blanc"
+  ko: "파일 영역을 흰색으로"
+  th: "พื้นที่ไฟล์สีขาว"
 settings.theme_gray:
   en: Dark gray
   zh-TW: 深灰
