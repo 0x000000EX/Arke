@@ -59,6 +59,47 @@ pub(crate) struct PreviewProps {
     pub(crate) sort: arke_core::SortSpec,
     /// The cursor's place in the list and the list's length, for Quick Look's bottom bar.
     pub(crate) position: (Option<usize>, usize),
+    /// The item's own icon, for an item with nothing to preview (#1138).
+    pub(crate) icon: PreviewIcon,
+}
+
+/// What the side preview shows for an item it has nothing else to show of (#1138): the icon the
+/// list draws for it (a program's or a shortcut's own, Windows' icon for its type), at the
+/// preview's size, from the shared media cache, which the pane asks for it after its list.
+/// Compared by the pictures' identity, so the props stay cheap to compare.
+#[derive(Clone, Default)]
+pub(crate) struct PreviewIcon {
+    /// The item it is for.
+    pub(crate) path: Option<PathBuf>,
+    /// The item's icon, once loaded.
+    pub(crate) image: Option<Arc<gpui::RenderImage>>,
+    /// With Arke's icons, the default app's icon that the type icon wears in a corner (#280).
+    pub(crate) badge: Option<Arc<gpui::RenderImage>>,
+}
+
+impl PartialEq for PreviewIcon {
+    fn eq(&self, other: &Self) -> bool {
+        let same =
+            |a: &Option<Arc<gpui::RenderImage>>, b: &Option<Arc<gpui::RenderImage>>| match (a, b) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            };
+        self.path == other.path
+            && same(&self.image, &other.image)
+            && same(&self.badge, &other.badge)
+    }
+}
+
+/// How big the preview draws an item's own icon (#1138): about File Explorer's preview, which
+/// shows a program's largest icon.
+pub(in crate::explorer) fn preview_icon_size() -> Pixels {
+    crate::theme::scaled_px(128.)
+}
+
+/// How big the preview draws Arke's icon for an item with nothing to preview.
+pub(in crate::explorer) fn nothing_icon_size() -> Pixels {
+    crate::theme::scaled_px(64.)
 }
 
 /// What the preview asks of the pane it belongs to: the list, navigation and the item's commands
@@ -830,6 +871,46 @@ impl PreviewPane {
             .into_any_element()
     }
 
+    /// For an item with nothing to preview, the icon the list draws for it (#1138), once the
+    /// pane handed it over ([`PreviewProps::icon`]): a program's own icon, Windows' icon for its
+    /// type, or Arke's with the default app's in its corner. `None` to draw the plain body.
+    fn own_icon(&self, preview: &Preview) -> Option<AnyElement> {
+        let icon = &self.props.icon;
+        if !matches!(preview.body, PreviewBody::Nothing)
+            || icon.path.as_deref() != Some(preview.path.as_path())
+        {
+            return None;
+        }
+        let visual = match (&icon.image, &icon.badge) {
+            (Some(image), _) => img(Arc::clone(image))
+                .size(preview_icon_size())
+                .max_w_full()
+                .max_h_full()
+                .flex_none()
+                .object_fit(ObjectFit::Contain)
+                .into_any_element(),
+            (None, Some(badge)) => super::super::view::cells::with_app_badge(
+                kind_icon(
+                    known_kind(&preview.path, &preview.entry),
+                    nothing_icon_size(),
+                ),
+                Some(Arc::clone(badge)),
+                nothing_icon_size(),
+            ),
+            (None, None) => return None,
+        };
+        Some(
+            div()
+                .debug_selector(|| "preview-own-icon".to_owned())
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(visual)
+                .into_any_element(),
+        )
+    }
+
     /// `frame_ratio`: width over height of the frame the body is drawn in. Text is selectable on
     /// `select`'s surface.
     pub(super) fn preview_body(
@@ -936,7 +1017,7 @@ impl PreviewPane {
                 .justify_center()
                 .child(kind_icon(
                     known_kind(&preview.path, &preview.entry),
-                    crate::theme::scaled_px(64.),
+                    nothing_icon_size(),
                 ))
                 .into_any_element(),
         }
@@ -1479,6 +1560,8 @@ impl PreviewPane {
                                 &self.previewer.scroll,
                                 &self.previewer.scrollbar,
                             )
+                        } else if let Some(icon) = self.own_icon(preview) {
+                            icon
                         } else {
                             let body = Self::preview_body(
                                 preview,

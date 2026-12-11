@@ -24,7 +24,9 @@
 //!   (Quick Look switches sheets), PowerPoint's embedded thumbnail and every slide's text in the
 //!   pane, slide text cards in Quick Look (page keys turn slides). Parsed by Arke itself; no
 //!   Office or preview handlers.
-//! - Anything else: large icon and details.
+//! - Anything else: large icon and details. The icon is the list's for it, as in File Explorer
+//!   (#1138): a program's own, or with Windows' icon style Windows' icon for its type, asked of
+//!   the shared media cache at the preview's size.
 //!
 //! Quick Look is a card over the dimmed window, sized from the window: a title bar (name, details,
 //! Open, Open with, Close), the content on a stage (images and PDF pages edge to edge, text like an
@@ -43,7 +45,7 @@
 //! lands. This file is the pane's side: which item to show, Quick Look opening and closing, the
 //! pane's edge, and a multiple selection's summary.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -76,7 +78,7 @@ mod zoom;
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 pub(super) use pane::preview_frame;
-pub(crate) use pane::{PreviewEvent, PreviewPane, PreviewProps};
+pub(crate) use pane::{PreviewEvent, PreviewIcon, PreviewPane, PreviewProps};
 pub(crate) use pdf_pane::RenderedPage;
 pub(super) use select::{TextSelect, select_runs, text_piece};
 use text::TextHead;
@@ -476,19 +478,78 @@ impl Explorer {
             show_hidden: self.display.show_hidden,
             sort: self.sort,
             position: (self.current_cursor(), self.list_len()),
+            icon: PreviewIcon::default(),
         }
     }
 
-    /// Hands the preview this pane's state; it redraws only if that changed.
+    /// Hands the preview this pane's state; it redraws only if that changed. The item's icon is
+    /// asked for while drawing ([`Self::sync_preview`]): here the one handed over last stays.
     pub(super) fn push_preview_props(&mut self, cx: &mut Context<Self>) {
-        let props = self.preview_props();
+        let mut props = self.preview_props();
+        props.icon = self.preview.read(cx).props.icon.clone();
         self.preview.update(cx, |p, cx| p.set_props(props, cx));
+    }
+
+    /// The icon the side preview shows for an item it has nothing to preview of (#1138): what the
+    /// list draws for it, at the preview's size. A program shows its own icon as in File
+    /// Explorer, and with Windows' icon style a file shows Windows' icon for its type; with
+    /// Arke's, its type icon wears the default app's. Asked of the shared media cache after the
+    /// list's own pictures (read on the icon thread, kept by size), only while such an item is
+    /// shown.
+    fn preview_icon(&mut self, cx: &mut Context<Self>) -> PreviewIcon {
+        if self.quick_look.open || !(self.preview_shown() || self.hosts_shared_preview()) {
+            return PreviewIcon::default();
+        }
+        let Some((path, entry)) = self
+            .preview
+            .read(cx)
+            .preview
+            .as_ref()
+            .filter(|p| matches!(p.body, PreviewBody::Nothing) && !p.entry.is_dir_like())
+            .map(|p| (p.path.clone(), p.entry.clone()))
+        else {
+            return PreviewIcon::default();
+        };
+        let Some(dir) = path.parent().map(Path::to_path_buf) else {
+            return PreviewIcon::default();
+        };
+        let style = self.display.icon_style;
+        let px = crate::media::icon_source_px(
+            f32::from(pane::preview_icon_size()),
+            self.measured.ui_scale,
+        );
+        let key = if self.media_ok(&dir, cx) {
+            crate::media::MediaKey::at(path.clone(), &entry, None)
+        } else {
+            crate::media::MediaKey::unread(&dir, &entry, false)
+        };
+        let key = crate::media::MediaKey::styled(key, &entry, style).map(|k| k.with_icon_px(px));
+        let badge_px = super::view::cells::app_badge_side(pane::nothing_icon_size())
+            .map(|side| crate::media::icon_source_px(f32::from(side), self.measured.ui_scale));
+        let badge = badge_px
+            .filter(|_| key.is_none() && style == crate::settings::IconStyle::Arke)
+            .and_then(|px| crate::media::MediaKey::app_badge(&entry, px));
+        let wanted: Vec<crate::media::MediaKey> = key.iter().chain(&badge).cloned().collect();
+        if wanted.is_empty() {
+            return PreviewIcon::default();
+        }
+        let view = cx.entity_id();
+        self.media.update(cx, |m, cx| m.want_side(view, wanted, cx));
+        let media = self.media.read(cx);
+        PreviewIcon {
+            image: key.as_ref().and_then(|k| media.get(k)),
+            badge: badge.as_ref().and_then(|k| media.get(k)),
+            path: Some(path),
+        }
     }
 
     /// Called on every render: when the preview is open and the cursor moved to another item,
     /// the preview reads it.
     pub(super) fn sync_preview(&mut self, cx: &mut Context<Self>) {
-        self.push_preview_props(cx);
+        let mut props = self.preview_props();
+        // Asked of the media cache while drawing, with the list's own pictures.
+        props.icon = self.preview_icon(cx);
+        self.preview.update(cx, |p, cx| p.set_props(props, cx));
         self.follow_external_preview(cx);
         if !(self.quick_look.open || self.preview_shown() || self.hosts_shared_preview()) {
             return;

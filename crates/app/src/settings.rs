@@ -300,8 +300,9 @@ impl From<Accent> for String {
 }
 
 /// Tint applied to the frame (sidebar, top bar). Stored as a string: `"none"` (neutral gray),
-/// `"accent"` (follow accent), `"paper"` (the file list's color, #576) or `"#rrggbb"`. A version
-/// that doesn't know a value reads it as `"none"`.
+/// `"accent"` (follow accent), `"paper"` (the file list's color, #576), `"white"` (the frame
+/// untinted, the file list opaque white in the light theme) or `"#rrggbb"`. A version that doesn't
+/// know a value reads it as `"none"`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub(crate) enum Tint {
@@ -311,6 +312,9 @@ pub(crate) enum Tint {
     /// The paper's color, as the file list: its white in the light theme, its dark in the dark
     /// one (#576).
     Paper,
+    /// No tint, and the file list in pure white in the light theme instead of its near-white over
+    /// the material; the dark theme is as `None`.
+    White,
     Color(u32),
 }
 
@@ -319,6 +323,7 @@ impl From<String> for Tint {
         match text.trim().to_ascii_lowercase().as_str() {
             "accent" => Self::Accent,
             "paper" => Self::Paper,
+            "white" => Self::White,
             other => Accent::parse_hex(other).map_or(Self::None, Self::Color),
         }
     }
@@ -330,6 +335,7 @@ impl From<Tint> for String {
             Tint::None => "none".into(),
             Tint::Accent => "accent".into(),
             Tint::Paper => "paper".into(),
+            Tint::White => "white".into(),
             Tint::Color(color) => Accent::hex(color).to_ascii_lowercase(),
         }
     }
@@ -3346,6 +3352,16 @@ mod tests {
         // The file list's color for the frame (#576) is read back as it was chosen.
         std::fs::write(&path, br#"{"tint":"paper"}"#).unwrap();
         assert_eq!(load(&path).unwrap().tint, Tint::Paper);
+        // So is the white file list.
+        save(
+            &path,
+            &Settings {
+                tint: Tint::White,
+                ..Settings::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(load(&path).unwrap().tint, Tint::White);
         assert_eq!(Accent::parse_hex("#0af"), Some(0x00aaff));
         assert_eq!(Accent::parse_hex("0078d4"), Some(0x0078d4));
         assert_eq!(Accent::parse_hex("#0078d"), None);

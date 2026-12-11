@@ -781,6 +781,8 @@ static MICA: AtomicBool = AtomicBool::new(false);
 static ACRYLIC: AtomicBool = AtomicBool::new(false);
 /// The frame (sidebar, top bar) takes the paper's color, as the file list (#576).
 static FRAME_PAPER: AtomicBool = AtomicBool::new(false);
+/// The light theme's paper (the file list, the preview) is opaque white, whatever the material.
+static WHITE_PAPER: AtomicBool = AtomicBool::new(false);
 /// Bumped on every mode or accent change. Each window remembers the version it drew and repaints fully on mismatch.
 static LOOK: AtomicU32 = AtomicU32::new(0);
 
@@ -1054,6 +1056,8 @@ const TINT_CHROMA: f32 = 0.035;
 const PAPER_TINT_CHROMA: f32 = 0.016;
 /// Base color of the translucent paper under Mica in the light theme (dark: [`DarkShade`]).
 const MICA_PAPER_LIGHT: u32 = 0x00ff_ffff;
+/// The light theme's paper with "White files area" chosen: opaque, over any material.
+const WHITE: u32 = 0x00ff_ffff;
 /// Opacity of the paper over Mica: light, dark.
 const PAPER_OVER_MICA: [f32; 2] = [0.7, 0.45];
 /// Opacity of the frame over Mica in the light theme (dark: [`DarkShade`]).
@@ -1153,7 +1157,11 @@ pub fn mode_preview(dark: bool, gray: bool) -> ModePreview {
         } else {
             tinted(TINT[slot].load(Ordering::Relaxed)).unwrap_or(palette.ground)
         },
-        paper: tinted(PAPER_TINT[slot].load(Ordering::Relaxed)).unwrap_or(palette.surface),
+        paper: if !dark && WHITE_PAPER.load(Ordering::Relaxed) {
+            hex(WHITE)
+        } else {
+            tinted(PAPER_TINT[slot].load(Ordering::Relaxed)).unwrap_or(palette.surface)
+        },
         ink: alpha(palette.ink, palette.a_muted),
         ink_faint: alpha(palette.ink, palette.a_disabled),
         accent: stored(ACCENT[slot * 2].load(Ordering::Relaxed)).unwrap_or(palette.signal),
@@ -1199,6 +1207,21 @@ pub fn set_frame_paper(on: bool) -> bool {
 /// Whether the frame is drawn in the paper's color ([`set_frame_paper`]).
 pub fn frame_is_paper() -> bool {
     FRAME_PAPER.load(Ordering::Relaxed)
+}
+
+/// Draws the light theme's paper in opaque white instead of its near-white over the material;
+/// the dark theme is unchanged. Returns whether it changed.
+pub fn set_white_paper(on: bool) -> bool {
+    let changed = WHITE_PAPER.swap(on, Ordering::Relaxed) != on;
+    if changed {
+        LOOK.fetch_add(1, Ordering::Relaxed);
+    }
+    changed
+}
+
+/// The paper is opaque white now: [`set_white_paper`] in the light theme.
+fn white_paper() -> bool {
+    !is_dark() && WHITE_PAPER.load(Ordering::Relaxed)
 }
 
 /// Window ground, tinted when a background tint is set.
@@ -1331,6 +1354,9 @@ pub fn here_fill() -> Rgba {
 
 /// Paper (list, preview): a translucent layer over the material under Mica (like WinUI's Layer), solid surface otherwise.
 pub fn paper() -> Rgba {
+    if white_paper() {
+        return hex(WHITE);
+    }
     if !mica() {
         return surface();
     }
