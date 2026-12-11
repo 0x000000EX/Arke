@@ -315,7 +315,7 @@ mod access_tests {
             "copy_address copy_as_path edit_address clear_history",
         ),
         ("drop", "drop_move drop_copy drop_shortcut drop_cancel"),
-        ("header", "reset_cols"),
+        ("header", "fit_cols reset_cols"),
         (
             "background_op",
             "new paste redo_op view sort_by refresh copy_path open_explorer terminal fav_add \
@@ -393,6 +393,7 @@ mod access_tests {
          asc=settings.ascending desc=settings.descending copy_address=menu.copy_address \
          copy_as_path=menu.copy_as_path edit_address=menu.edit_address \
          clear_history=menu.clear_history reset_cols=menu.reset_column_order \
+         fit_cols=menu.fit_columns \
          drop_move=dnd.menu_move drop_copy=dnd.menu_copy drop_shortcut=dnd.menu_shortcut \
          drop_cancel=dnd.menu_cancel sync=compare.sync_tip compare=compare.compare_tip \
          move_list=sidebar.move_to_list move_tiles=sidebar.move_to_tiles \

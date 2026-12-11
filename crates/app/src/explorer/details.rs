@@ -562,6 +562,46 @@ impl Explorer {
         self.save_column_widths(cx);
     }
 
+    /// Ctrl+numpad plus: fit every column of the Details view (or of the search results) to its
+    /// content. Elsewhere the key passes on.
+    pub(super) fn fit_columns(
+        &mut self,
+        _: &super::FitColumns,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.fit_all_columns(window, cx) {
+            cx.propagate();
+        }
+    }
+
+    /// Fits each shown column as a double-click on its divider does (the same measuring, so
+    /// bounded to the rows on screen), saving the widths once. Returns false where there is no
+    /// header to fit.
+    pub(crate) fn fit_all_columns(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        if self.failed.is_some() || !(self.search.mode || self.view_mode == ViewMode::Details) {
+            return false;
+        }
+        let cols: Vec<Col> = if self.search.mode {
+            vec![Col::Name, Col::Location, Col::Modified, Col::Size]
+        } else {
+            std::iter::once(Col::Name)
+                .chain(self.detail_columns())
+                .collect()
+        };
+        // Without rows nothing is measured: the columns stay as they are.
+        let fitted: Vec<(Col, Pixels)> = cols
+            .into_iter()
+            .filter_map(|col| Some((col, self.content_width(col, window)?)))
+            .collect();
+        log::info!("column fit all: {fitted:?}");
+        for (col, width) in fitted {
+            self.size_column(col, Some(width), cx);
+        }
+        self.save_column_widths(cx);
+        true
+    }
+
     /// The width `col` needs for its header and the rows on screen (`None` without rows).
     fn content_width(&self, col: Col, window: &Window) -> Option<Pixels> {
         let measure = |text: &str, size: Pixels, weight: gpui::FontWeight| {

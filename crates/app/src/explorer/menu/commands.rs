@@ -300,6 +300,9 @@ impl Explorer {
                     });
                 }
             }
+            C::FitColumns => {
+                self.fit_all_columns(window, cx);
+            }
             C::ResetColumnOrder => {
                 if let Some(columns) = self.own_columns_mut() {
                     columns.set_order(crate::prefs::Col::MOVABLE);

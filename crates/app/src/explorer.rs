@@ -205,6 +205,8 @@ actions!(
         CollapseAllGroups,
         /// Expands every group of the list (no key by default, #489).
         ExpandAllGroups,
+        /// Ctrl+numpad plus: sizes every Details column to fit what it shows, as Explorer does.
+        FitColumns,
         /// Ctrl+Shift+C: quoted paths of the selection, one per line, or the current folder if
         /// nothing is selected.
         CopyAsPath,
@@ -298,6 +300,9 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-=", LookZoomIn, list),
         KeyBinding::new("ctrl--", LookZoomOut, list),
         KeyBinding::new("ctrl-0", LookZoomReset, list),
+        // Explorer's Ctrl+numpad plus: the numpad key reports "+", and so does Ctrl+Shift+= (the
+        // shift is taken up by producing the character).
+        KeyBinding::new("ctrl-+", FitColumns, list),
         KeyBinding::new("ctrl-shift-enter", LookOpenWith, list),
         // Down in the filter box moves focus to the list.
         KeyBinding::new("down", SelectNext, filter),

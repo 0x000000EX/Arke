@@ -1920,6 +1920,17 @@ cmd.select_all:
   ru: "Выделить все"
   fr: "Tout sélectionner"
   ko: "모두 선택"
+cmd.fit_columns:
+  en: Size all columns to fit
+  zh-TW: 調整所有欄位寬度以符合內容
+  zh-CN: 调整所有列宽以适应内容
+  de: Alle Spalten an Inhalt anpassen
+  es: Ajustar todas las columnas al contenido
+  pt-BR: Ajustar todas as colunas ao conteúdo
+  ja: すべての列の幅を内容に合わせる
+  ru: "Подогнать ширину всех столбцов под содержимое"
+  fr: "Ajuster toutes les colonnes au contenu"
+  ko: "모든 열 너비를 내용에 맞추기"
 cmd.invert_selection:
   en: Invert selection
   zh-TW: 反向選取

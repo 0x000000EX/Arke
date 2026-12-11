@@ -241,6 +241,8 @@ pub(crate) enum MenuCommand {
     GoToLinkTarget,
     /// Column header menu: show or hide a Details column.
     ToggleColumn(crate::prefs::Col),
+    /// Column header menu: size every column to fit its content.
+    FitColumns,
     /// Column header menu: put the columns back in their default order.
     ResetColumnOrder,
     /// Folder on the network: add to or remove from whole-PC search. Local folder: exclude or

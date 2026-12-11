@@ -365,6 +365,61 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
     );
 }
 
+/// Ctrl+numpad plus (the `FitColumns` action, also the header menu's "Size all columns to fit")
+/// fits every shown column at once, like a double-click on each divider, and saves the widths; in
+/// the grid view it does nothing.
+#[gpui::test]
+fn fitting_all_columns_at_once(cx: &mut TestAppContext) {
+    let long = "a-rather-long-file-name-to-fit-the-column-to.txt";
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\f", vec![file(long, 1), file("b.txt", 2)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\f");
+    wait_until(cx, &view, "load", loaded(r"C:\f"));
+    cx.simulate_resize(gpui::size(px(1600.), px(800.)));
+    app_wide_columns(cx);
+    apply_prefs(cx);
+    cx.dispatch_action(crate::explorer::FitColumns);
+    cx.run_until_parked();
+    let chars = f32::from(u16::try_from(long.len()).unwrap());
+    let want =
+        (crate::theme::icon() + crate::theme::s_12() + px(chars * 14. * 0.6) + px(4.)).ceil();
+    let all = columns(&view, cx);
+    assert_eq!(all[0].2, want, "Name fits its longest name");
+    assert_eq!(saved_width(cx, Col::Name), Some(f32::from(want) as u16));
+    for col in [Col::Modified, Col::Type, Col::Size] {
+        let fitted = crate::prefs::width(col);
+        assert_eq!(
+            saved_width(cx, col).map(|w| px(f32::from(w))),
+            Some(fitted),
+            "{col:?} is saved as fitted"
+        );
+    }
+    assert!(
+        crate::prefs::width(Col::Type) < crate::theme::col_type(),
+        "Type is narrower than its default"
+    );
+    // The same from the header's menu, after sizing a column by hand.
+    drag_divider(&view, cx, Col::Type, px(80.));
+    assert!(crate::prefs::width(Col::Type) > crate::theme::col_type());
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.open_header_menu(point(px(300.), px(60.)), window, cx);
+        });
+    });
+    let labels = menu_labels(&view, cx).unwrap();
+    assert!(labels.contains(&t!("menu.fit_columns").into_owned()), "{labels:?}");
+    run_command(&view, cx, MenuCommand::FitColumns);
+    assert!(crate::prefs::width(Col::Type) < crate::theme::col_type());
+    // No Details header, nothing to fit.
+    drag_divider(&view, cx, Col::Type, px(80.));
+    let wide = crate::prefs::width(Col::Type);
+    cx.dispatch_action(crate::explorer::ViewIcons);
+    cx.run_until_parked();
+    cx.dispatch_action(crate::explorer::FitColumns);
+    cx.run_until_parked();
+    assert_eq!(crate::prefs::width(Col::Type), wide);
+}
+
 /// Painted bounds of `selector`, which must be drawn.
 fn drawn(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<Pixels> {
     cx.debug_bounds(selector)

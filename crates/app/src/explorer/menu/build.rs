@@ -1067,6 +1067,11 @@ impl Explorer {
             })
             .collect();
         entries.push(MenuEntry::Separator);
+        entries.push(item(
+            lab("fit_cols", t!("menu.fit_columns")),
+            None,
+            MenuCommand::FitColumns,
+        ));
         entries.push(item_if(
             self.col_order() != Col::MOVABLE,
             lab("reset_cols", t!("menu.reset_column_order")),

@@ -387,6 +387,7 @@ impl Explorer {
             .on_action(cx.listener(Self::toggle_preview_details))
             .on_action(cx.listener(Self::collapse_all_groups_action))
             .on_action(cx.listener(Self::expand_all_groups_action))
+            .on_action(cx.listener(Self::fit_columns))
             .on_action(cx.listener(Self::copy_files))
             .on_action(cx.listener(Self::cut_files))
             .on_action(cx.listener(Self::paste_files))

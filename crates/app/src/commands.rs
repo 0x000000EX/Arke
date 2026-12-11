@@ -421,6 +421,8 @@ pub(crate) static COMMANDS: &[Command] = &[
     ),
     command!("toggle_tree", EXPLORER, [], crate::explorer::ToggleTree),
     command!("select_all", LIST, ["ctrl-a"], crate::explorer::SelectAll),
+    // Ctrl+numpad plus, as in Explorer: every Details column to fit its content.
+    command!("fit_columns", LIST, ["ctrl-+"], crate::explorer::FitColumns),
     command!(
         "invert_selection",
         LIST,
