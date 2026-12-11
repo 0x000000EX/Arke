@@ -24,6 +24,12 @@ const NOTICE_UNDO_TTL: Duration = Duration::from_secs(10);
 const OPS_TOAST: &str = "ops";
 const EXTRACT_TOAST: &str = "extract";
 
+/// The width of the toasts in the bottom right corner: room for the time left and speed of a job
+/// on one line beside its Pause and Cancel, in the longer languages too.
+pub(crate) fn toast_width() -> gpui::Pixels {
+    crate::theme::scaled_px(400.)
+}
+
 gpui::actions!(
     explorer,
     [
@@ -492,7 +498,7 @@ impl Explorer {
                 .absolute()
                 .right(theme::s_16())
                 .bottom(theme::s_16())
-                .w(crate::theme::scaled_px(360.))
+                .w(toast_width())
                 .flex()
                 .flex_col()
                 .gap(theme::s_8())
@@ -666,7 +672,7 @@ impl Explorer {
                 .absolute()
                 .right(theme::s_16())
                 .bottom(theme::s_16())
-                .w(crate::theme::scaled_px(360.))
+                .w(toast_width())
                 .flex()
                 .flex_col()
                 .child(crate::motion::leave(

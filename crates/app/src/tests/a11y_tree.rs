@@ -783,6 +783,8 @@ const KEYED: &[&str] = &[
     "CheckBox",
     "ComboBox",
     "Link",
+    // A row of the keyboard shortcuts list is a stop of its own (#881).
+    "ListItem",
     "RadioButton",
     "Slider",
     "Switch",

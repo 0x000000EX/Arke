@@ -132,7 +132,7 @@ pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;
 pub(crate) use view::cells::{entry_visual, kind_icon};
-pub(crate) use view::toasts::error_toast_keyed;
+pub(crate) use view::toasts::{error_toast_keyed, toast_width};
 
 use crate::bench::Bench;
 use crate::media::MediaStore;

@@ -366,7 +366,8 @@ fn the_preview_boundary_can_be_dragged(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\p", vec![file("a.bin", 5)]);
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\p");
     wait_until(cx, &view, "load", loaded(r"C:\p"));
-    open_pane(&view, cx, (1200., 900.));
+    // Wide enough that the list's columns leave the preview its own width (#1006).
+    open_pane(&view, cx, (1800., 900.));
     cx.simulate_keystrokes("down");
     wait_until_app(cx, &view, "previewed", previewed);
     // The preview arrived after the last frame: draw until the boundary is on screen.

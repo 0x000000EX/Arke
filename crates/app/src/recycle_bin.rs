@@ -1836,7 +1836,7 @@ impl RecycleBin {
                 .absolute()
                 .right(theme::s_16())
                 .bottom(theme::s_16())
-                .w(crate::theme::scaled_px(360.))
+                .w(crate::explorer::toast_width())
                 .flex()
                 .flex_col()
                 .gap(theme::s_8())

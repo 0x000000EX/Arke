@@ -363,9 +363,14 @@ fn command_row(
                 )
             }
         })
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            this.record_shortcut(id, cx);
-        }));
+        .on_click({
+            // The keys cap isn't a stop of its own: a click on it puts the keyboard on its row.
+            let row_focus = focus.this.clone();
+            cx.listener(move |this, _: &ClickEvent, window, cx| {
+                window.focus(&row_focus, cx);
+                this.record_shortcut(id, cx);
+            })
+        });
 
     let conflict = mine.and_then(|r| r.conflict.clone());
     let choices = conflict.map(|(chord, _)| {
