@@ -717,6 +717,12 @@ impl PreviewPane {
                     arke_core::media_info::format_bitrate(bitrate),
                 ));
             }
+            if let Some(rate) = media.frame_rate {
+                rows.push((
+                    t!("preview.frame_rate").to_string(),
+                    arke_core::media_info::format_frame_rate(rate),
+                ));
+            }
         }
         if let PreviewBody::Gzip(inner)
         | PreviewBody::Text {
@@ -1669,6 +1675,7 @@ pub(super) fn detail_icon(key: &str) -> Option<crate::assets::Icon> {
         ("preview.dimensions", Icon::Dimensions),
         ("preview.duration", Icon::History),
         ("preview.bitrate", Icon::Bolt),
+        ("preview.frame_rate", Icon::FtVideo),
         ("preview.taken", Icon::Image),
         ("preview.camera", Icon::Camera),
         ("preview.lens", Icon::Lens),

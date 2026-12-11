@@ -3399,6 +3399,18 @@ preview.bitrate:
   fr: "Débit"
   ko: "비트 전송률"
   th: "บิตเรต"
+preview.frame_rate:
+  en: Frame rate
+  zh-TW: 畫面播放速率
+  zh-CN: 帧速率
+  de: Bildrate
+  es: Velocidad de fotogramas
+  pt-BR: Taxa de quadros
+  ja: フレーム率
+  ru: "Частота кадров"
+  fr: "Fréquence d'images"
+  ko: "프레임 속도"
+  th: "อัตราเฟรม"
 preview.nothing_selected:
   en: Select an item to preview it
   zh-TW: "選取要預覽的項目"

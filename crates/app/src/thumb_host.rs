@@ -156,7 +156,8 @@ fn details_of(path: &Path) -> Option<MediaDetails> {
             std::thread::sleep(Duration::from_secs(60));
         }
     }
-    (!name.starts_with("none")).then(|| MediaDetails::from_raw(1920, 1080, 600_000_000, 5_000_000))
+    (!name.starts_with("none"))
+        .then(|| MediaDetails::from_raw(1920, 1080, 600_000_000, 5_000_000, 29_970))
 }
 
 /// In tests the host is the test binary itself, and file names choose what happens: `hang*` never
@@ -500,6 +501,7 @@ pub(crate) mod tests {
         let details = clip("trip.mp4").unwrap().expect("details");
         assert_eq!(details.resolution(), Some((1920, 1080)));
         assert_eq!(details.duration_ms, Some(60_000));
+        assert_eq!(details.frame_rate, Some(29_970), "read with the rest");
         assert!(
             ask_for("trip.mp4").unwrap().is_some(),
             "thumbnails still work"
