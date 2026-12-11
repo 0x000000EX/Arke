@@ -304,8 +304,10 @@ fn disk_devinst(number: &STORAGE_DEVICE_NUMBER) -> Option<u32> {
 enum EjectPlan {
     /// Optical: eject the media, as Explorer does; the device stays.
     Media,
-    /// A mounted VHD or VHDX: the shell's `eject` verb detaches it, as in File Explorer, with no
-    /// admin rights. It has no device to remove (#1326).
+    /// A mounted VHD or VHDX: the shell's `eject` verb detaches it, as in File Explorer. It has
+    /// no device to remove (#1326). The verb returns once started, and it may first ask for
+    /// administrator rights (a disk an administrator attached), so the drive is only ejected
+    /// once its letter is gone ([`wait_gone`]).
     Shell,
     /// Everything else: ask Plug and Play to remove the device.
     Device,
@@ -449,6 +451,39 @@ fn decide(
     }
 }
 
+/// How long a mounted VHD may take to go after the shell's verb started: long enough to answer
+/// an administrator prompt.
+const VERB_WAIT: std::time::Duration = std::time::Duration::from_mins(1);
+/// How often the drive letters are read meanwhile.
+const VERB_POLL: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Whether drive `c` still has its letter.
+fn drive_letter_present(c: char) -> bool {
+    use windows::Win32::Storage::FileSystem::GetLogicalDrives;
+    let index = u32::from(c.to_ascii_uppercase()) - u32::from('A');
+    // SAFETY: no arguments; returns a bit mask of the drive letters in use.
+    let mask = unsafe { GetLogicalDrives() };
+    index < 26 && mask & (1 << index) != 0
+}
+
+/// Whether `gone` turns true within `wait`, asked every `poll`.
+fn wait_gone(
+    mut gone: impl FnMut() -> bool,
+    wait: std::time::Duration,
+    poll: std::time::Duration,
+) -> bool {
+    let start = std::time::Instant::now();
+    loop {
+        if gone() {
+            return true;
+        }
+        if start.elapsed() >= wait {
+            return false;
+        }
+        std::thread::sleep(poll);
+    }
+}
+
 /// Runs the shell's canonical `eject` verb on drive root `root`, as File Explorer's context menu
 /// does: it releases a mounted image for a standard user, who can't open its volume. Loads the
 /// drive's context menu extensions, so run it in the menu host, not in Arke. Runs on a thread of
@@ -550,11 +585,19 @@ pub fn eject_drive(
         && open(&format!(r"\\.\{c}:"))
             .and_then(|h| bus_type(&h))
             .is_some_and(is_virtual_disk_bus);
+    let plan = eject_plan(drive_type, virtual_disk);
     match decide(
-        eject_plan(drive_type, virtual_disk),
+        plan,
         || eject_media(c),
         || shell_verb(Path::new(&format!("{c}:\\"))),
     ) {
+        Step::Done if plan == EjectPlan::Shell => {
+            return if wait_gone(|| !drive_letter_present(c), VERB_WAIT, VERB_POLL) {
+                Ok(())
+            } else {
+                Err(EjectError::StillThere)
+            };
+        }
         Step::Done => return Ok(()),
         Step::Failed(reason) => return Err(EjectError::Shell(reason)),
         Step::Device => {}
@@ -635,6 +678,36 @@ mod tests {
             decide(vhd, || panic!("media must not be tried"), || None),
             Step::Device
         );
+    }
+
+    #[test]
+    fn a_vhd_counts_as_ejected_only_once_its_letter_is_gone() {
+        use std::time::Duration;
+        // Gone on the third look: ejected.
+        let mut looks = 0;
+        assert!(wait_gone(
+            || {
+                looks += 1;
+                looks == 3
+            },
+            Duration::from_secs(5),
+            Duration::from_millis(1)
+        ));
+        assert_eq!(looks, 3);
+        // Never gone (the administrator prompt was cancelled): not ejected, once the wait is up.
+        assert!(!wait_gone(
+            || false,
+            Duration::from_millis(20),
+            Duration::from_millis(5)
+        ));
+    }
+
+    #[test]
+    fn the_system_drive_has_its_letter() {
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        let c = system.chars().next().unwrap();
+        assert!(drive_letter_present(c));
+        assert!(drive_letter_present(c.to_ascii_lowercase()));
     }
 
     #[test]

@@ -124,6 +124,8 @@ pub(crate) fn eject_error_text(error: &EjectError) -> String {
         EjectError::Busy => t!("eject.busy").into_owned(),
         EjectError::BusyBy { name } => t!("eject.busy_by", name = name).into_owned(),
         EjectError::Shell(reason) => reason.clone(),
+        // Not shown: the sidebar says nothing for it (`eject_drive_by`).
+        EjectError::StillThere => String::new(),
     }
 }
 

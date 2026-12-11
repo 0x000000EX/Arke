@@ -405,36 +405,42 @@ impl Workspace {
                 .await
                 .unwrap_or(Err(crate::shell::ShellError::Unsupported));
             let name = drive.display().to_string();
-            let _ = this.update(cx, |this, cx| {
-                let busy = matches!(
-                    &result,
-                    Err(crate::shell::ShellError::Eject(
-                        crate::shell::EjectError::Busy | crate::shell::EjectError::BusyBy { .. }
-                    ))
-                );
-                let notice = match result {
-                    Ok(true) => {
-                        this.reload_all_places(cx);
-                        t!("eject.done", name = name).into_owned()
-                    }
-                    // Windows' own dialog was cancelled: nothing happened.
-                    Ok(false) => return,
-                    Err(error) => {
-                        log::info!("eject {name} failed: {error}");
-                        t!("eject.failed", name = name, error = error).into_owned()
-                    }
-                };
-                let actions = if busy && !windows {
-                    Self::eject_actions(&drive, &notice, cx)
-                } else {
-                    Vec::new()
-                };
-                view.update(cx, |v, cx| {
-                    v.notice.text = Some(notice);
-                    v.notice.actions = actions;
-                    cx.notify();
+            let _ =
+                this.update(cx, |this, cx| {
+                    let busy = matches!(
+                        &result,
+                        Err(crate::shell::ShellError::Eject(
+                            crate::shell::EjectError::Busy
+                                | crate::shell::EjectError::BusyBy { .. }
+                        ))
+                    );
+                    let notice = match result {
+                        Ok(true) => {
+                            this.reload_all_places(cx);
+                            t!("eject.done", name = name).into_owned()
+                        }
+                        // Windows' own dialog (or the administrator prompt for a mounted VHD) was
+                        // cancelled: nothing happened.
+                        Ok(false)
+                        | Err(crate::shell::ShellError::Eject(
+                            crate::shell::EjectError::StillThere,
+                        )) => return,
+                        Err(error) => {
+                            log::info!("eject {name} failed: {error}");
+                            t!("eject.failed", name = name, error = error).into_owned()
+                        }
+                    };
+                    let actions = if busy && !windows {
+                        Self::eject_actions(&drive, &notice, cx)
+                    } else {
+                        Vec::new()
+                    };
+                    view.update(cx, |v, cx| {
+                        v.notice.text = Some(notice);
+                        v.notice.actions = actions;
+                        cx.notify();
+                    });
                 });
-            });
         })
         .detach();
     }
