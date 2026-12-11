@@ -908,17 +908,23 @@ fn pause_button<V: 'static>(
     };
     let label = label.into_owned();
     let progress = Arc::clone(progress);
-    IconButton::new("toast-ops-pause", icon, label.clone())
-        .size(IconButtonSize::Medium)
-        .quiet()
-        .selector("toast-ops-pause")
-        .tooltip(crate::workspace::tooltip(label))
-        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-            cx.stop_propagation();
-            crate::op_center::OpCenter::set_paused(cx, &progress, !paused);
-            cx.notify();
-        }))
-        .into_any_element()
+    // An id of its own for each state: a tooltip shown while the pointer rests on the button is
+    // only made again for a new element, so Pause's would stay up once it is Resume.
+    IconButton::new(
+        ("toast-ops-pause", usize::from(paused)),
+        icon,
+        label.clone(),
+    )
+    .size(IconButtonSize::Medium)
+    .quiet()
+    .selector("toast-ops-pause")
+    .tooltip(crate::workspace::tooltip(label))
+    .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+        cx.stop_propagation();
+        crate::op_center::OpCenter::set_paused(cx, &progress, !paused);
+        cx.notify();
+    }))
+    .into_any_element()
 }
 
 /// A file operation's progress toast: `text` (the operation and what is done) beside its buttons,

@@ -562,12 +562,17 @@ impl Workspace {
             ));
         }
         // The Windows menu, after the rows above, as the file list's menu ends with it (#1056):
-        // for a drive, and for a folder of the tree or a favorite, so it isn't needed to open the
-        // parent folder first. Not for places Windows has no menu for (remote, a bare server).
-        let drive = places
-            .iter()
-            .any(|p| p.path == path && matches!(p.kind, PlaceKind::Drive { .. }));
-        if !remote && !server && (drive || !top || favorite) {
+        // for a drive or a folder of This PC (the user's folder, a cloud folder), and for a folder
+        // of the tree or a favorite, so it isn't needed to open the parent folder first. Not for
+        // places Windows has no menu for (remote, a bare server) or a share at the top.
+        let local_place = places.iter().any(|p| {
+            p.path == path
+                && matches!(
+                    p.kind,
+                    PlaceKind::Drive { .. } | PlaceKind::Folder(_) | PlaceKind::Cloud
+                )
+        });
+        if !remote && !server && (local_place || !top || favorite) {
             items.push(row(
                 t!("menu.more_options"),
                 SidebarAction::MoreOptions(place),

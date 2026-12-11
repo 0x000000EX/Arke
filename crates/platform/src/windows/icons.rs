@@ -186,7 +186,18 @@ pub fn default_app_icon(ext: &str, px: u32) -> Option<Thumbnail> {
     }
     let (file, index) = split_icon_reference(&reference);
     let file = crate::windows::shell_new::expand(file);
+    if is_file_explorer(Path::new(&file)) {
+        return None;
+    }
     resource_icon(Path::new(&file), index, px)
+}
+
+/// The app is File Explorer itself (its compressed folders open .zip, and on recent Windows .7z
+/// and .rar too): its folder on an archive's icon says nothing and only crowds it, so such types
+/// get no badge.
+fn is_file_explorer(app: &Path) -> bool {
+    app.file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe"))
 }
 
 /// `"C:\app\app.exe",-101` as its file (unquoted) and index; a reference without an index is
@@ -640,5 +651,35 @@ mod tests {
             split_icon_reference(r"C:\a,b\app.exe"),
             (r"C:\a,b\app.exe", 0)
         );
+    }
+
+    /// Archives File Explorer opens as compressed folders get no badge: its folder on them says
+    /// nothing. Other apps keep theirs.
+    #[test]
+    fn file_explorer_as_the_app_gives_no_badge() {
+        use super::is_file_explorer;
+        use std::path::Path;
+        assert!(is_file_explorer(Path::new(r"C:\Windows\explorer.exe")));
+        assert!(is_file_explorer(Path::new(r"C:\WINDOWS\Explorer.EXE")));
+        assert!(!is_file_explorer(Path::new(
+            r"C:\Program Files\7-Zip\7zFM.exe"
+        )));
+        assert!(!is_file_explorer(Path::new(r"C:\Tools\explorer.exe.bak")));
+    }
+
+    /// On this machine, whatever opens .zip: when it is File Explorer (Windows' own), no badge.
+    #[test]
+    fn a_zip_opened_by_file_explorer_has_no_badge() {
+        let opener =
+            super::association_string("zip", windows::Win32::UI::Shell::ASSOCSTR_APPICONREFERENCE);
+        let explorer = opener.as_deref().is_some_and(|r| {
+            let (file, _) = super::split_icon_reference(r);
+            super::is_file_explorer(std::path::Path::new(&crate::windows::shell_new::expand(
+                file,
+            )))
+        });
+        if explorer {
+            assert!(super::default_app_icon("zip", 16).is_none());
+        }
     }
 }

@@ -1134,8 +1134,9 @@ pub(crate) struct Explorer {
     /// The error toast's buttons for the keyboard (`view/toasts.rs`, #795).
     error_keys: view::toasts::ErrorKeys,
     /// The buttons of the page shown when a folder can't be opened, for the keyboard
-    /// (`view/list.rs`, #795): Retry or Sign in, Up, Edit path.
-    failed_keys: [FocusHandle; 3],
+    /// (`view/list.rs`, #795): Retry or Sign in (or Get access), Up, Edit path, and Retry beside
+    /// Get access (#1085).
+    failed_keys: [FocusHandle; 4],
     /// Showing the last cached contents of a network folder (fresh listing pending, or the server
     /// is unreachable).
     pub(crate) showing_cached: bool,
@@ -1459,7 +1460,7 @@ impl Explorer {
             error_action: None,
             error_failures: None,
             error_keys: view::toasts::ErrorKeys::new(cx),
-            failed_keys: [cx.focus_handle(), cx.focus_handle(), cx.focus_handle()],
+            failed_keys: std::array::from_fn(|_| cx.focus_handle()),
             showing_cached: false,
             retry_token: 0,
             shortcut_targets: Vec::new(),

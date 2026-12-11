@@ -98,8 +98,11 @@ impl Explorer {
         let Some(failed) = &self.failed else {
             return Vec::new();
         };
-        let [action, up, edit] = &self.failed_keys;
+        let [action, up, edit, retry] = &self.failed_keys;
         let mut out = vec![action.clone()];
+        if matches!(self.error_action, Some(ErrorAction::GetAccess { .. })) {
+            out.push(retry.clone());
+        }
         if arke_core::path::parent(&failed.path).is_some() {
             out.push(up.clone());
         }
@@ -107,12 +110,12 @@ impl Explorer {
         out
     }
 
-    /// What that page's button `ix` does (0 Retry or Sign in, 1 Up, 2 Edit path), clicked or
-    /// pressed from the keyboard.
+    /// What that page's button `ix` does (0 Retry, Sign in or Get access, 1 Up, 2 Edit path, 3
+    /// Retry beside Get access), clicked or pressed from the keyboard.
     fn press_failed(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         match ix {
             0 if self.error_action.is_some() => self.run_error_action(window, cx),
-            0 => {
+            0 | 3 => {
                 if let Some(path) = self.failed.as_ref().map(|f| f.path.clone()) {
                     self.navigate(path, NavKind::New, cx);
                 }
@@ -1258,6 +1261,20 @@ impl Explorer {
                         this.press_focused_failed(window, cx);
                     }))
                     .child(first)
+                    // Retry stays beside Get access: the folder may open without it (its
+                    // permissions changed elsewhere, a drive came back).
+                    .when(get_access.is_some(), |d| {
+                        d.child(div().debug_selector(|| "failed-reload".to_owned()).child(
+                            outline_button(
+                                "failed-reload",
+                                Some(&self.failed_keys[3]),
+                                t!("toast.retry"),
+                                cx.listener(|this, _: &ClickEvent, w, cx| {
+                                    this.press_failed(3, w, cx);
+                                }),
+                            ),
+                        ))
+                    })
                     .when(has_parent, |d| {
                         d.child(outline_button(
                             "failed-up",

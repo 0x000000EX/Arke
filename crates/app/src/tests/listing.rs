@@ -803,6 +803,28 @@ fn a_refused_folder_page_offers_permanent_access(cx: &mut TestAppContext) {
     });
 }
 
+/// Retry stays beside "Get access permanently…": a folder whose permissions changed elsewhere
+/// opens with it, and nothing is asked of the system.
+#[gpui::test]
+fn a_refused_folder_page_keeps_retry(cx: &mut TestAppContext) {
+    let (fs, shell) = refused_folder(crate::shell::FolderAccess::Grantable, None);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\home\locked");
+    wait_until(cx, &view, "access offered", |v| {
+        v.failed.is_some() && offers_access(v, false)
+    });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let access = cx
+        .debug_bounds("failed-get-access")
+        .expect("Get access drawn");
+    let retry = cx.debug_bounds("failed-reload").expect("Retry drawn");
+    assert!(retry.left() > access.right(), "Retry after Get access");
+    fs.insert_many(r"C:\home\locked", 2);
+    cx.simulate_click(retry.center(), gpui::Modifiers::none());
+    wait_until(cx, &view, "the folder opens", loaded(r"C:\home\locked"));
+    assert!(shell.access_asked.lock().is_empty(), "nothing asked");
+}
+
 /// A "no" at the system's prompt changes nothing: the page stays, and so does the button, to be
 /// pressed again.
 #[gpui::test]

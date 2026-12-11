@@ -753,21 +753,20 @@ fn pause_job_button(ix: usize, row: &Row, paused: bool, cx: &mut Context<Explore
         (Icon::Pause, t!("ops.pause"))
     };
     let label = label.into_owned();
-    IconButton::new(
-        ("op-center-hold", usize::try_from(row.id).unwrap_or(0)),
-        icon,
-        label.clone(),
-    )
-    .size(IconButtonSize::Medium)
-    .quiet()
-    .selector(format!("op-center-row-{ix}-pause"))
-    .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
-        OpCenter::set_paused(cx, &progress, !paused);
-        cx.notify();
-    }))
-    .into_div()
-    .tooltip_below(label)
-    .into_any_element()
+    // An id of its own for each state, so the tooltip the pointer brought up is made again with
+    // the new name (see the toast's Pause).
+    let id = usize::try_from(row.id).unwrap_or(0) * 2 + usize::from(paused);
+    IconButton::new(("op-center-hold", id), icon, label.clone())
+        .size(IconButtonSize::Medium)
+        .quiet()
+        .selector(format!("op-center-row-{ix}-pause"))
+        .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+            OpCenter::set_paused(cx, &progress, !paused);
+            cx.notify();
+        }))
+        .into_div()
+        .tooltip_below(label)
+        .into_any_element()
 }
 
 /// "Retry" on a failed row: runs the operation again on the items that failed.

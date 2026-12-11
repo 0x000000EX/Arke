@@ -508,6 +508,34 @@ fn a_tree_folders_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
     assert!(labels.contains(&t!("menu.open").to_string()), "{labels:?}");
 }
 
+/// The user's folder under This PC has the Windows menu too, as drives and the folders in the
+/// tree do: it is a folder of this PC, not a share.
+#[gpui::test]
+fn the_users_folder_has_more_options(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\a", 1);
+    fs.insert_dir(r"C:\Users\me", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(Place {
+        label: "me".into(),
+        path: PathBuf::from(r"C:\Users\me"),
+        kind: PlaceKind::Folder(crate::shell::KnownFolder::Profile),
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\a");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", |v| {
+        loaded(r"C:\a")(v) && v.places.len() > 1
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    refresh(cx);
+    let menu = row_menu(cx, "me");
+    assert_eq!(
+        menu.last(),
+        Some(&t!("menu.more_options").to_string()),
+        "{menu:?}"
+    );
+}
+
 /// An optical drive (a disc or a mounted image) has no Format or Disk Cleanup, as in File
 /// Explorer.
 #[gpui::test]
