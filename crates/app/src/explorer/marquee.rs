@@ -1,10 +1,11 @@
 //! Marquee selection: drag from empty list space (below or right of the rows, gaps in the grid) to
 //! select everything inside the box, in a folder's list or in search results. Ctrl adds to the
 //! selection; dragging past the edge auto-scrolls.
-//! Pressing on an item still starts a file drag, like Explorer. In the Details view and the column
-//! view's current column the blank space of a row that isn't selected counts as empty space, as in
-//! File Explorer (#917): only its icon and the text of its cells drag the item. A selected row
-//! drags from anywhere on it (#973).
+//! Pressing on an item still starts a file drag, like Explorer. In the Details view, the column
+//! view's current column and the List view the blank space of a row that isn't selected counts as
+//! empty space, as in File Explorer (#917): only its icon and the text of its cells drag the item.
+//! A selected row drags from anywhere on it (#973). The List view scrolls sideways, so a box
+//! dragged past its left or right edge scrolls it that way.
 //!
 //! The start point is kept in content coordinates (window minus scroll) so the box grows while
 //! scrolling. Drag events are registered with the window during paint so they arrive outside the
@@ -174,7 +175,8 @@ impl Explorer {
     ) -> bool {
         let columns = self.columns_active();
         let details = self.view_mode == ViewMode::Details && !self.search.mode;
-        if on_name || !(columns || details) {
+        let flow = self.list_flow.laid().filter(|_| self.flow_active());
+        if on_name || !(columns || details || flow.is_some()) {
             return false;
         }
         let Some(view) = self.view() else {
@@ -184,12 +186,17 @@ impl Explorer {
             return false;
         };
         // Rows start after the list's left inset, moved by its sideways scroll; their content
-        // after the row's padding, which is blank.
-        let x = position.x
-            - self.marquee_origin().x
-            - theme::list_inset()
-            - self.scroll_offset().x
-            - layout::row_pad_l();
+        // after the row's padding, which is blank. In the List view each column's rows start
+        // their own cell; the gap between two columns is blank.
+        let in_list = position.x - self.marquee_origin().x - self.scroll_offset().x;
+        let row_x = match flow {
+            Some(flow) => match flow.in_cell(in_list) {
+                Some(x) => x,
+                None => return true,
+            },
+            None => in_list - theme::list_inset(),
+        };
+        let x = row_x - layout::row_pad_l();
         if x < px(0.) {
             return true;
         }
@@ -244,6 +251,7 @@ impl Explorer {
         let handle = self.marquee_list().0.borrow().base_handle.clone();
         let offset = handle.offset();
         let view = self.list_bounds.get();
+        let sideways = self.flow_active();
         let Some(marquee) = self.marquee.as_mut() else {
             return;
         };
@@ -254,18 +262,30 @@ impl Explorer {
             return;
         }
         marquee.dragging = true;
-        // Dragged outside the list: scroll that way.
-        let over = if position.y > view.bottom() {
-            position.y - view.bottom()
-        } else if position.y < view.top() {
-            position.y - view.top()
+        // Dragged outside the list: scroll that way (sideways in the List view, which scrolls
+        // only that way).
+        let (at, start, end) = if sideways {
+            (position.x, view.left(), view.right())
+        } else {
+            (position.y, view.top(), view.bottom())
+        };
+        let over = if at > end {
+            at - end
+        } else if at < start {
+            at - start
         } else {
             px(0.)
         };
         if over != px(0.) {
-            let max = handle.max_offset().y;
-            let y = (offset.y - over * EDGE_SCROLL).min(px(0.)).max(-max);
-            handle.set_offset(point(offset.x, y));
+            if sideways {
+                let max = handle.max_offset().x;
+                let x = (offset.x - over * EDGE_SCROLL).min(px(0.)).max(-max);
+                handle.set_offset(point(x, offset.y));
+            } else {
+                let max = handle.max_offset().y;
+                let y = (offset.y - over * EDGE_SCROLL).min(px(0.)).max(-max);
+                handle.set_offset(point(offset.x, y));
+            }
         }
         self.apply_marquee();
         cx.notify();
@@ -311,6 +331,8 @@ impl Explorer {
         let len = view.len();
         let hits = if self.photos_active() {
             self.photo_marquee(area)
+        } else if self.flow_active() {
+            self.flow_marquee(area, len)
         } else if self.view_mode == ViewMode::Icons {
             self.marquee_tiles(area, len)
         } else {

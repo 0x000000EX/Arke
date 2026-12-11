@@ -180,6 +180,8 @@ pub(crate) enum MenuCommand {
     ClearHistory,
     Refresh,
     ViewDetails,
+    /// The List view (#364).
+    ViewList,
     /// Icons view at the folder's icon size.
     ViewIcons,
     ViewColumns,
@@ -311,6 +313,7 @@ const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Compress => Icon::Zip,
         C::Refresh => Icon::Refresh,
         C::ViewDetails => Icon::ViewList,
+        C::ViewList => Icon::ViewFlow,
         C::ViewIcons => Icon::ViewGrid,
         C::ViewColumns => Icon::ViewColumns,
         C::ViewPhotos => Icon::ViewPhotos,

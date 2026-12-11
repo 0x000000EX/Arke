@@ -113,12 +113,17 @@ keyboard starts on Continue:
 | --- | --- |
 | Ctrl+Shift+6 | Details view |
 | Ctrl+Shift+1, 2, 3, 4 | Icons: extra large, large, medium, small |
+| Ctrl+Shift+5 | List view |
 | Ctrl+Shift+9 | Photos: the photo wall |
 | Ctrl+= , Ctrl+- , Ctrl+0 | Zoom the list in, out, reset |
 
 On the photo wall, Up and Down move within a column of pictures, Left and Right to the previous
 and next item in the folder's order, Page Up and Page Down a screen within the column, and
 Ctrl+mouse wheel changes the pictures' size.
+
+In the List view, Up and Down move to the previous and next item (on into the next column), Left
+and Right to the item beside in the column before or after, and Page Up and Page Down a screen of
+columns. The mouse wheel scrolls the columns sideways.
 
 Columns view, "Expand folders in the list", "Collapse all groups" and "Expand all groups" have no
 key by default; use the command palette or assign a key in Settings.

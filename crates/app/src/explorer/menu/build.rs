@@ -428,8 +428,8 @@ impl Explorer {
         cx.notify();
     }
 
-    /// Background menu "View" submenu: the three layouts, the current one checked, as in
-    /// Explorer's and Files' menus.
+    /// Background menu "View" submenu: the layouts, the current one checked, as in Explorer's and
+    /// Files' menus.
     fn view_submenu(&self) -> MenuEntry {
         use MenuCommand as C;
         let mode = self.view_mode;
@@ -447,6 +447,12 @@ impl Explorer {
                     Some("Ctrl+Shift+6"),
                     C::ViewDetails,
                     mode == ViewMode::Details,
+                ),
+                checked_item(
+                    lab("view_list", t!("view.list")),
+                    Some("Ctrl+Shift+5"),
+                    C::ViewList,
+                    mode == ViewMode::List,
                 ),
                 checked_item(
                     lab("view_icons", t!("view.icons")),
@@ -1219,6 +1225,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::SetBackground => Some("set_background"),
             C::ImportSettings => Some("import_settings"),
             C::ViewDetails
+            | C::ViewList
             | C::ViewIcons
             | C::ViewColumns
             | C::ViewPhotos

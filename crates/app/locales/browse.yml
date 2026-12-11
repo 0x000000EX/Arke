@@ -1040,6 +1040,20 @@ view.photo_size:
   fr: "Taille des photos"
   ko: "사진 크기"
   th: "ขนาดรูปภาพ"
+# ─── List view (#364): small icons and names in columns, scrolled sideways, as File Explorer's
+# "List" (the view switcher, the View menu, Settings' default view).
+view.list:
+  en: "List"
+  zh-TW: "清單"
+  zh-CN: "列表"
+  de: "Liste"
+  es: "Lista"
+  pt-BR: "Lista"
+  ja: "一覧"
+  ru: "Список"
+  fr: "Liste"
+  ko: "목록"
+  th: "รายการ"
 # A month on the photo wall's timeline: %{month} from photos.months.
 photos.month_year:
   en: "%{month} %{year}"

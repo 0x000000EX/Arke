@@ -639,6 +639,7 @@ impl Explorer {
             Choice::Layout(ViewMode::Photos) => {
                 self.view_photos(&super::ViewPhotos, window, cx);
             }
+            Choice::Layout(ViewMode::List) => self.view_list(&super::ViewList, window, cx),
             // The arrows move it.
             Choice::IconSize => {}
             Choice::Density(density) => change(cx, |s| s.density = density),

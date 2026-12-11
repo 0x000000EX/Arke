@@ -303,7 +303,7 @@ mod access_tests {
         ),
         (
             "view_sub",
-            "view_details view_icons view_columns view_photos",
+            "view_details view_list view_icons view_columns view_photos",
         ),
         // A file's "Open with" (#821): the apps come with their own names, without a key.
         ("open_with_sub", "choose_other"),
@@ -390,7 +390,8 @@ mod access_tests {
          rename=menu.rename delete=menu.delete paste=menu.paste undo=menu.undo \
          undo_op=menu.undo_op redo_op=menu.redo_op refresh=menu.refresh \
          open_explorer=menu.open_in_explorer view=menu.view view_details=menu.view_details \
-         view_icons=view.icons view_columns=settings.view_columns view_photos=view.photos \
+         view_list=view.list view_icons=view.icons view_columns=settings.view_columns \
+         view_photos=view.photos \
          sort_by=settings.sort_by \
          asc=settings.ascending desc=settings.descending copy_address=menu.copy_address \
          copy_as_path=menu.copy_as_path edit_address=menu.edit_address \

@@ -2033,6 +2033,18 @@ cmd.view_icons_small:
   fr: "Affichage Petites icônes"
   ko: "작은 아이콘 보기"
   th: "มุมมองไอคอนขนาดเล็ก"
+cmd.view_list:
+  en: "List view"
+  zh-TW: "清單檢視"
+  zh-CN: "列表视图"
+  de: "Ansicht „Liste“"
+  es: "Vista Lista"
+  pt-BR: "Exibição de lista"
+  ja: "一覧表示"
+  ru: "Вид «Список»"
+  fr: "Affichage Liste"
+  ko: "목록 보기"
+  th: "มุมมองรายการ"
 cmd.view_columns:
   en: Columns view
   zh-TW: 欄位檢視
