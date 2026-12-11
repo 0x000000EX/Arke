@@ -1190,6 +1190,17 @@ enum SpawnError {
     Thread(#[source] std::io::Error),
 }
 
+impl SpawnError {
+    /// The system's error code behind it, for the log line a host that fails to start leaves
+    /// ("5" for access denied): the message the user sees names the failure, not the code.
+    fn code(&self) -> String {
+        match self {
+            Self::Exe(e) | Self::Spawn(e) | Self::Thread(e) => crate::platform::os_code(e),
+            Self::TestBlocked | Self::Stdio => "none".to_owned(),
+        }
+    }
+}
+
 /// The reply on a line of the host's output. What an extension printed without ending its line
 /// comes before it; a line with only such output has none.
 fn parse_reply(line: &[u8]) -> Option<HostReply> {
@@ -1403,7 +1414,9 @@ fn ensure_spare() {
                         *next = Some(host);
                     }
                 }
-                Err(e) => log::warn!("spare menu host failed to start: {e}"),
+                Err(e) => {
+                    log::warn!("spare menu host failed to start: {e} (code {})", e.code());
+                }
             }
             SPARE_STARTING.store(false, Ordering::Release);
         });
@@ -1461,7 +1474,7 @@ fn with_host<T>(f: impl FnOnce(&mut Host) -> Result<T, ShellError>) -> Result<T,
                 *slot = Some(host);
             }
             Err(e) => {
-                log::warn!("menu host failed to start: {e}");
+                log::warn!("menu host failed to start: {e} (code {})", e.code());
                 // The menu has room for one line; details go to the log.
                 *SPAWN_FAILED.lock() = Some(std::time::Instant::now());
                 return Err(ShellError::HostBlocked);

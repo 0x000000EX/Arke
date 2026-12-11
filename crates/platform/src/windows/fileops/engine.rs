@@ -150,6 +150,11 @@ pub(super) fn perform_recorded(
         _ if elevate && !settled.renames_on_collision() => Some(Guard::new(Vec::new())),
         _ => None,
     });
+    if let Some(progress) = &progress {
+        progress
+            .log
+            .ran(if elevate { "copy engine (admin)" } else { "copy engine" });
+    }
     let cancel = progress.clone();
     let recorder: IFileOperationProgressSink = Recorder {
         done: std::cell::RefCell::new(Vec::new()),
@@ -432,7 +437,8 @@ fn direct_rename(
             path.to_path_buf(),
             arke_core::failure::from_hresult(error.code().0),
             message(&error),
-        )),
+        )
+        .with_code(error.code().0.cast_unsigned())),
     }
 }
 
@@ -517,7 +523,8 @@ fn unqueued(path: &Path, error: &windows::core::Error) -> Option<ItemFailure> {
             reason
         },
         message(error),
-    ))
+    )
+    .with_code(error.code().0.cast_unsigned()))
 }
 
 /// Runs `op` through the copy engine. Items to delete that the engine can't even take (their
