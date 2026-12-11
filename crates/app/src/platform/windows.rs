@@ -3,6 +3,7 @@
 //! `windows` module, re-exported here so the app names it as before.
 
 pub(crate) mod folder_com;
+pub(crate) mod folder_continue;
 pub(crate) mod folder_handler;
 pub(crate) mod machine_class;
 pub(crate) mod pipe;
@@ -575,6 +576,9 @@ fn bytes_under(dir: &Path) -> u64 {
 /// line.
 pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
     if let Some(code) = machine_class::run_cli(args) {
+        return Some(code);
+    }
+    if let Some(code) = folder_continue::run_cli(args) {
         return Some(code);
     }
     match args.get(1).map(String::as_str) {
@@ -1252,6 +1256,39 @@ impl Shell for WinShell {
             "file_op_elevated must not run on the UI thread"
         );
         fileops::perform_elevated(op, owner, progress).map_err(ShellError::from)
+    }
+
+    fn folder_access(&self, path: &Path) -> crate::shell::FolderAccess {
+        use crate::shell::FolderAccess;
+        use arke_platform::windows::folder_access::{Access, check};
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "folder_access must not run on the UI thread"
+        );
+        // Not on a network share (its server's permissions), nor when Arke already runs as
+        // administrator (there is nothing more to ask for); not a drive's root either.
+        if !self.can_elevate(&[path.to_path_buf()]) || arke_core::path::parent(path).is_none() {
+            return FolderAccess::NotDenied;
+        }
+        match check(path) {
+            Access::NotDenied => FolderAccess::NotDenied,
+            Access::Grantable => FolderAccess::Grantable,
+            Access::Protected(why) => {
+                log::info!(
+                    "{} is Windows' own ({why:?}): no access offered",
+                    path.display()
+                );
+                FolderAccess::Protected
+            }
+        }
+    }
+
+    fn grant_folder_access(&self, path: &Path) -> Result<crate::shell::AccessGrant, ShellError> {
+        debug_assert!(
+            !arke_core::fs::is_ui_thread(),
+            "grant_folder_access must not run on the UI thread"
+        );
+        folder_continue::grant(path)
     }
 
     fn drag_out(

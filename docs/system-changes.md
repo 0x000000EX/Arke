@@ -52,6 +52,15 @@ never records what you type. When File Explorer opens at Home or This PC anyway,
 saying how long ago a key and a Windows key reached the hook, and whether Shift, Ctrl or Alt was held
 with a Win+E.
 
+## Folders you have no permission to open
+
+A folder whose permissions refuse your account says so, with **Get access permanently…**, as File
+Explorer's "Click Continue to permanently get access to this folder" does. After administrator
+approval it adds your account to the folder's permissions with Full control, passed on to its
+subfolders and files: the same change File Explorer makes. It stays after Arke is removed; take it
+back in the folder's Properties › Security. Windows' own folders (System Volume Information,
+WindowsApps, the Windows folder, and other folders that are both hidden and system) get no button.
+
 ## Network access
 
 Arke goes online only to check GitHub for a new version (about once an hour, can be turned off in

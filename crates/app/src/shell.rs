@@ -701,6 +701,33 @@ pub(crate) enum BroughtOver {
     Cancelled,
 }
 
+/// How a folder on this computer that couldn't be listed stands (#1069, #1085).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum FolderAccess {
+    /// Not refused by its permissions (it failed for another reason), or nothing can be done
+    /// about it here (a network folder, Arke already runs as administrator): nothing to offer.
+    #[default]
+    NotDenied,
+    /// Its permissions refuse the user, and an administrator can add the user to them for good,
+    /// as File Explorer's Continue does.
+    Grantable,
+    /// Its permissions refuse the user, and it is one of Windows' own folders: File Explorer
+    /// can't open it either.
+    Protected,
+}
+
+/// How "Get access permanently" ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AccessGrant {
+    /// The user can open the folder now.
+    Granted,
+    /// The system's permission prompt was answered no: nothing changed.
+    Declined,
+    /// Windows refused even as administrator, or it is one of Windows' own folders: nothing
+    /// changed.
+    Protected,
+}
+
 /// `FILE_ATTRIBUTE_READONLY`.
 pub(crate) const ATTR_READONLY: u32 = 0x1;
 /// `FILE_ATTRIBUTE_HIDDEN`.
@@ -1446,6 +1473,22 @@ pub(crate) trait Shell: Send + Sync + 'static {
     /// dialog was closed, or is still open). Background thread.
     fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
         let _ = root;
+        Err(ShellError::Unsupported)
+    }
+    /// How the folder at `path`, which couldn't be listed, stands: whether its permissions refuse
+    /// the user and, if so, whether "Get access permanently" can help (#1085). Asked only after a
+    /// listing failed; opens the folder once and reads its attributes and owner. Background
+    /// thread.
+    fn folder_access(&self, path: &Path) -> FolderAccess {
+        let _ = path;
+        FolderAccess::NotDenied
+    }
+    /// "Get access permanently" (#1085): after the system's permission prompt, adds the user to
+    /// the permissions of the folder at `path`, and of what is inside it, as File Explorer's
+    /// Continue does. Blocks until the prompt is answered and the change is done. Background
+    /// thread.
+    fn grant_folder_access(&self, path: &Path) -> Result<AccessGrant, ShellError> {
+        let _ = path;
         Err(ShellError::Unsupported)
     }
     /// Ejects a drive (Safely Remove Hardware). Returns the reason if it is in use. Background thread.

@@ -1679,6 +1679,19 @@ impl Shell for RemoteShell {
         }
         self.inner.unlock_drive(root)
     }
+    fn folder_access(&self, path: &Path) -> crate::shell::FolderAccess {
+        // Servers and phones have permissions of their own.
+        if remote(path).is_some() {
+            return crate::shell::FolderAccess::NotDenied;
+        }
+        self.inner.folder_access(path)
+    }
+    fn grant_folder_access(&self, path: &Path) -> Result<crate::shell::AccessGrant, ShellError> {
+        if remote(path).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.grant_folder_access(path)
+    }
     fn format_drive(&self, root: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
         if remote(root).is_some() {
             return Err(ShellError::NotOnRemote);

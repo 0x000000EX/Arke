@@ -1164,6 +1164,42 @@ impl Explorer {
         let has_parent = arke_core::path::parent(&failed.path).is_some();
         let login = matches!(self.error_action, Some(ErrorAction::Login(_)));
         let unlock = matches!(self.error_action, Some(ErrorAction::Unlock(_)));
+        // "Get access permanently…" (#1085): the page's main action, with the UAC shield, as it
+        // asks for administrator approval; greyed out while the system's prompt is up.
+        let get_access = match &self.error_action {
+            Some(ErrorAction::GetAccess { asking, .. }) => Some(*asking),
+            _ => None,
+        };
+        let first = match get_access {
+            Some(asking) => {
+                crate::components::Button::new("failed-retry", t!("list.get_access").into_owned())
+                    .variant(crate::components::ButtonVariant::Primary)
+                    .uac_shield()
+                    .disabled(asking)
+                    .track_focus(&self.failed_keys[0])
+                    .key_stop()
+                    .selector("failed-get-access")
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.press_failed(0, window, cx);
+                    }))
+                    .into_any_element()
+            }
+            None => outline_button(
+                "failed-retry",
+                Some(&self.failed_keys[0]),
+                if login {
+                    t!("toast.login")
+                } else if unlock {
+                    t!("toast.unlock")
+                } else {
+                    t!("toast.retry")
+                },
+                cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.press_failed(0, window, cx);
+                }),
+            )
+            .into_any_element(),
+        };
         div()
             .flex_1()
             .flex()
@@ -1215,20 +1251,7 @@ impl Explorer {
                     .on_action(cx.listener(|this, _: &FailedPress, window, cx| {
                         this.press_focused_failed(window, cx);
                     }))
-                    .child(outline_button(
-                        "failed-retry",
-                        Some(&self.failed_keys[0]),
-                        if login {
-                            t!("toast.login")
-                        } else if unlock {
-                            t!("toast.unlock")
-                        } else {
-                            t!("toast.retry")
-                        },
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.press_failed(0, window, cx);
-                        }),
-                    ))
+                    .child(first)
                     .when(has_parent, |d| {
                         d.child(outline_button(
                             "failed-up",

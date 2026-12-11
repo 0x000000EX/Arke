@@ -333,6 +333,18 @@ impl Explorer {
                 self.error_action = Some(ErrorAction::Unlock(path.clone()));
                 self.unlock_drive(path);
             }
+            ErrorAction::GetAccess { path, asking } => {
+                // Kept, as for Unlock: the prompt may be answered no. Pressed again while it is
+                // up, nothing more is asked.
+                self.error = shown;
+                self.error_action = Some(ErrorAction::GetAccess {
+                    path: path.clone(),
+                    asking: true,
+                });
+                if !asking {
+                    self.get_access(path);
+                }
+            }
         }
         cx.notify();
     }

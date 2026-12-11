@@ -757,6 +757,104 @@ fn a_drive_that_is_not_locked_keeps_the_folder_shown(cx: &mut TestAppContext) {
     });
 }
 
+/// A folder whose permissions refuse the user, set up in the fake shell; the fake file system
+/// doesn't have it until the test says it is open (#1085).
+fn refused_folder(
+    access: crate::shell::FolderAccess,
+    answer: Option<crate::shell::AccessGrant>,
+) -> (Arc<FakeFs>, Arc<FakeShell>) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\home", 1);
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .folder_access
+        .lock()
+        .push((PathBuf::from(r"C:\home\locked"), access));
+    *shell.access_answer.lock() = answer;
+    (fs, shell)
+}
+
+fn offers_access(v: &crate::explorer::Explorer, asking: bool) -> bool {
+    matches!(
+        &v.error_action,
+        Some(crate::explorer::ErrorAction::GetAccess { asking: a, .. }) if *a == asking
+    )
+}
+
+/// #1085: the page of a folder whose permissions refuse the user offers "Get access
+/// permanently…"; approved, the folder opens.
+#[gpui::test]
+fn a_refused_folder_page_offers_permanent_access(cx: &mut TestAppContext) {
+    let (fs, shell) = refused_folder(crate::shell::FolderAccess::Grantable, None);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\home\locked");
+    wait_until(cx, &view, "access offered", |v| {
+        v.failed.is_some() && offers_access(v, false)
+    });
+    // Its permissions let the user in once approved.
+    fs.insert_many(r"C:\home\locked", 2);
+    cx.update(|window, cx| view.update(cx, |v, cx| v.run_error_action(window, cx)));
+    wait_until(cx, &view, "the folder opens", loaded(r"C:\home\locked"));
+    assert_eq!(
+        *shell.access_asked.lock(),
+        [PathBuf::from(r"C:\home\locked")]
+    );
+    view.update(cx, |v, _| {
+        assert!(v.failed.is_none() && v.error_action.is_none());
+    });
+}
+
+/// A "no" at the system's prompt changes nothing: the page stays, and so does the button, to be
+/// pressed again.
+#[gpui::test]
+fn a_no_at_the_prompt_keeps_the_offer(cx: &mut TestAppContext) {
+    let (fs, shell) = refused_folder(
+        crate::shell::FolderAccess::Grantable,
+        Some(crate::shell::AccessGrant::Declined),
+    );
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\home\locked");
+    wait_until(cx, &view, "access offered", |v| offers_access(v, false));
+    cx.update(|window, cx| view.update(cx, |v, cx| v.run_error_action(window, cx)));
+    wait_until(cx, &view, "offered again", |v| {
+        offers_access(v, false) && v.notice.text.is_some()
+    });
+    view.update(cx, |v, _| assert!(v.failed.is_some()));
+    assert_eq!(shell.access_asked.lock().len(), 1);
+}
+
+/// One of Windows' own folders gets no button: its page says Windows doesn't allow opening it,
+/// and that File Explorer can't either.
+#[gpui::test]
+fn windows_own_folder_says_so_without_a_button(cx: &mut TestAppContext) {
+    let (fs, shell) = refused_folder(crate::shell::FolderAccess::Protected, None);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\home\locked");
+    wait_until(cx, &view, "says so", |v| {
+        v.failed
+            .as_ref()
+            .is_some_and(|f| f.reason == t!("error.folder_protected"))
+    });
+    view.update(cx, |v, _| assert!(v.error_action.is_none()));
+    assert!(shell.access_asked.lock().is_empty());
+}
+
+/// Opened from another folder, the error toast offers it; the pane stays on its folder until it
+/// is pressed.
+#[gpui::test]
+fn a_refused_folder_opened_from_a_folder_offers_access_in_the_toast(cx: &mut TestAppContext) {
+    let (fs, shell) = refused_folder(crate::shell::FolderAccess::Grantable, None);
+    let (view, cx) = setup(cx, Arc::clone(&fs), shell, r"C:\home");
+    wait_until(cx, &view, "load", loaded(r"C:\home"));
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\home\locked"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "offered in the toast", |v| {
+        v.error.is_some() && offers_access(v, false)
+    });
+    wait_until(cx, &view, "folder listed again", loaded(r"C:\home"));
+    fs.insert_many(r"C:\home\locked", 1);
+    cx.update(|window, cx| view.update(cx, |v, cx| v.run_error_action(window, cx)));
+    wait_until(cx, &view, "the folder opens", loaded(r"C:\home\locked"));
+}
+
 /// Double-clicking empty space goes up a level when the setting is on.
 #[gpui::test]
 fn double_click_on_empty_space_goes_up_when_enabled(cx: &mut TestAppContext) {
