@@ -12,11 +12,12 @@
 //! engine afterwards, exactly as before (`perform_tracked` in `windows/fileops.rs` splits the copy and
 //! merges failures and undo). An item is copied here when:
 //!
-//! - Source and destination are on local drive letters (fixed or removable; not network, subst,
-//!   shell namespace or server paths), on solid-state drives. Parallel writes to a disk with a seek
-//!   penalty would be slower than the engine, so that is read from the drive
-//!   (`IOCTL_STORAGE_QUERY_PROPERTY`, cached per volume) and an answer that can't be read counts as
-//!   a hard disk.
+//! - Source and destination are on local drive letters (fixed or removable; not subst, shell
+//!   namespace or server paths), on solid-state drives, or on Windows (SMB) shares, by UNC path or
+//!   mapped drive. Parallel writes to a disk with a seek penalty would be slower than the engine,
+//!   so that is read from the drive (`IOCTL_STORAGE_QUERY_PROPERTY`, cached per volume) and an
+//!   answer that can't be read counts as a hard disk; a share isn't asked (its disks are the
+//!   server's). WSL has its own rules (below); WebDAV stays with the engine.
 //! - The destination keeps alternate data streams (NTFS, ReFS), and encryption when the item holds
 //!   encrypted files or folders. Where those would be lost Windows asks first, so that stays with it.
 //! - Nothing in the destination has the item's name, and no earlier item of the same copy takes it.
@@ -48,10 +49,14 @@
 //! paths), and the Linux special files, which Windows can't read, are reported as failed while
 //! everything else is copied.
 //!
-//! A copy with an end on the network (a UNC path or a mapped drive) asks for SMB compression
-//! (`COPY_FILE_REQUEST_COMPRESSED_TRAFFIC`) on Windows 11 22H2 and later only; older builds never
-//! get the flag. The checks above keep network paths out for now, so this only matters if they are
-//! ever let in; for now this stays dormant, by decision (no network copies in fast copy).
+//! A copy with an end on a share runs at most [`NETWORK_THREADS`] files at once, and asks for SMB
+//! compression (`COPY_FILE_REQUEST_COMPRESSED_TRAFFIC`, Windows 11 22H2 and later only) for each
+//! file not already compressed (by its extension). The engine never asks for it, so to a share
+//! that doesn't compress on its own, 1 GB of text took it about 40 s where this takes under 1;
+//! files that don't compress took the same time either way (measured to the ARM test machine,
+//! 12-11). A server that doesn't do SMB compression (Samba may not) ignores the request.
+//! A network error fails the file and is reported with the others at the end, where the engine
+//! would have asked to retry; "access denied" still goes to the engine, as for local copies.
 //!
 //! Progress counts files and folders done (`done`, as the engine counts items) and work done out
 //! of a total: the bytes plus a fixed share per item, so a copy of many small files still moves
@@ -100,6 +105,17 @@ pub(crate) fn enabled() -> bool {
 
 /// Most threads copying at once. Past this they mostly wait on the drive and on antivirus.
 const MAX_THREADS: usize = 8;
+/// Most threads copying at once when an end is on the network: four took 2,000 small files to a
+/// share in 14 s against the engine's 72 to 76 (one at a time: 55), and a server that may be a
+/// small NAS isn't asked for more (measured to the ARM test machine, 12-11).
+const NETWORK_THREADS: usize = 4;
+/// Extensions of files already compressed, which SMB compression would only spend time on.
+const PACKED_EXTENSIONS: [&str; 47] = [
+    "7z", "aac", "apk", "avi", "avif", "br", "bz2", "cab", "docx", "epub", "flac", "gif", "gz",
+    "heic", "heif", "jar", "jpeg", "jpg", "jxl", "lz4", "lzma", "m4a", "m4v", "mkv", "mov", "mp3",
+    "mp4", "msi", "odp", "ods", "odt", "ogg", "opus", "pdf", "png", "pptx", "rar", "tgz", "webm",
+    "webp", "whl", "wma", "wmv", "xlsx", "xz", "zip", "zst",
+];
 /// Files from this size on are jobs of their own, started first, and report progress as they go.
 const BIG_FILE: u64 = 1 << 20;
 /// Files from this size on are copied past the cache (`COPY_FILE_NO_BUFFERING`), so one huge file
@@ -280,7 +296,8 @@ pub(crate) fn copy_with(
         progress.bytes_total.store(plan.bytes, Ordering::Relaxed);
     }
     let started = std::time::Instant::now();
-    let (mut failed, denied) = plan.run(progress, threads(), sources);
+    let network = on_share(dest) || sources.iter().any(|source| on_share(source));
+    let (mut failed, denied) = plan.run(progress, threads_for(network, threads()), sources);
     failed.extend(plan.linux.iter().map(|path| linux_special_failure(path)));
     log::info!(
         "fast copy: {} items, {} files, {} folders in {:?}; {} failed, {} refused, {} to Windows",
@@ -442,10 +459,13 @@ struct Target {
 
 impl Target {
     fn find(dest: &Path, volumes: &mut Volumes) -> Option<Self> {
-        if !local_letter(dest) {
+        let real = if local_letter(dest) {
+            real_path(dest)?
+        } else if on_share(dest) {
+            real_share_path(dest)?
+        } else {
             return None;
-        }
-        let real = real_path(dest)?;
+        };
         if !std::fs::metadata(&real).is_ok_and(|m| m.is_dir()) {
             return None;
         }
@@ -521,11 +541,12 @@ impl Admit {
         // can list has none to resolve.
         let real = if from_wsl(folder) {
             Some(arke_core::path::verbatim(folder))
+        } else if local_letter(folder) {
+            real_path(folder).filter(|real| self.volumes.usable(real).is_some())
+        } else if on_share(folder) {
+            real_share_path(folder).filter(|real| self.volumes.usable(real).is_some())
         } else {
-            local_letter(folder)
-                .then(|| real_path(folder))
-                .flatten()
-                .filter(|real| self.volumes.usable(real).is_some())
+            None
         };
         self.parents.insert(folder.to_path_buf(), real.clone());
         real
@@ -545,6 +566,36 @@ pub(crate) fn real_path(path: &Path) -> Option<PathBuf> {
             matches!(real.components().next(), Some(Component::Prefix(p))
                 if matches!(p.kind(), Prefix::VerbatimDisk(_)))
         })
+}
+
+/// `path` (on a share, see [`on_share`]) with every link resolved, `\\?\UNC\server\share\...`;
+/// a mapped drive comes out as the share it maps. `None` when it can't be reached.
+fn real_share_path(path: &Path) -> Option<PathBuf> {
+    std::fs::canonicalize(arke_core::path::verbatim(path))
+        .ok()
+        .filter(|real| {
+            matches!(real.components().next(), Some(Component::Prefix(p))
+                if matches!(p.kind(), Prefix::VerbatimUNC(..)))
+        })
+}
+
+/// A path on a Windows (SMB) share: a UNC path or a mapped drive. Not WSL, which isn't SMB and has
+/// its own handling, nor WebDAV (`\\server@SSL\...`, `DavWWWRoot`), which keeps no named streams
+/// and is left to the engine; a mapped WebDAV drive is told apart by that later
+/// ([`Target::find`]). Path text and the drive type only.
+fn on_share(path: &Path) -> bool {
+    if !is_network_path(path, drive_type_of) || from_wsl(path) {
+        return false;
+    }
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return true;
+    };
+    match prefix.kind() {
+        Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+            !server.to_string_lossy().contains('@') && !share.eq_ignore_ascii_case("DavWWWRoot")
+        }
+        _ => true,
+    }
 }
 
 /// A path on a fixed or removable drive letter that isn't a subst drive. Local mount information
@@ -586,18 +637,19 @@ pub(crate) fn volume_root(path: &Path) -> Option<PathBuf> {
 }
 
 /// The volume mounted at `root` when it is a fixed or removable drive (and solid state, with
-/// `ssd_only`). Local volume information only.
+/// `ssd_only`), or a share. A share isn't asked about seeks: what is behind it is the server's,
+/// and its writes wait on the network more than on its disks.
 fn read_volume(root: &Path, ssd_only: bool) -> Option<Volume> {
     let wide = HSTRING::from(root.as_os_str());
     // SAFETY: wide is NUL-terminated.
     let kind = unsafe { GetDriveTypeW(&wide) };
-    if !matches!(kind, DRIVE_FIXED | DRIVE_REMOVABLE) {
+    if !matches!(kind, DRIVE_FIXED | DRIVE_REMOVABLE | DRIVE_REMOTE) {
         return None;
     }
     let mut flags = 0u32;
     // SAFETY: wide is NUL-terminated; the flags pointer is valid for the call.
     unsafe { GetVolumeInformationW(&wide, None, None, None, Some(&raw mut flags), None) }.ok()?;
-    if ssd_only {
+    if ssd_only && kind != DRIVE_REMOTE {
         let mut name = [0u16; 64];
         // SAFETY: wide is NUL-terminated; the buffer and its length are passed together.
         unsafe { GetVolumeNameForVolumeMountPointW(&wide, &mut name) }.ok()?;
@@ -1192,7 +1244,8 @@ impl Plan {
             size: file.size,
             sent: Cell::new(0),
         };
-        let copied = copy_one(&src, &dst, file.size, self.compress, &chunks);
+        let compress = self.compress && worth_compressing(&src);
+        let copied = copy_one(&src, &dst, file.size, compress, &chunks);
         let left = file.size.saturating_sub(chunks.sent.get());
         match copied {
             Ok(()) => {
@@ -1318,6 +1371,25 @@ fn threads() -> usize {
     std::thread::available_parallelism()
         .map_or(1, std::num::NonZero::get)
         .min(MAX_THREADS)
+}
+
+/// The threads of a copy that may copy `local` at once: fewer when an end is on the `network`.
+const fn threads_for(network: bool, local: usize) -> usize {
+    if network && local > NETWORK_THREADS {
+        NETWORK_THREADS
+    } else {
+        local
+    }
+}
+
+/// Whether SMB compression is worth asking for `path`: not for a file already compressed (by its
+/// extension), which it would only spend the server's time on.
+fn worth_compressing(path: &Path) -> bool {
+    !path.extension().is_some_and(|ext| {
+        PACKED_EXTENSIONS
+            .iter()
+            .any(|packed| ext.eq_ignore_ascii_case(packed))
+    })
 }
 
 // ───────────────────────── Copying ─────────────────────────
@@ -1452,13 +1524,14 @@ const fn build_takes_compression(major: u32, build: u32) -> bool {
 }
 
 /// A copy between `dest` and `sources` asks for SMB compression when the Windows build takes the
-/// flag and any end is on the network (WSL is not: it isn't SMB). The build is checked first, so
-/// older Windows does no more than read a cached flag.
+/// flag and any end is on a share (WSL is not: it isn't SMB); each file then asks only when it is
+/// worth it ([`worth_compressing`]). The build is checked first, so older Windows does no more than
+/// read a cached flag.
 fn wants_compression(dest: &Path, sources: &[PathBuf]) -> bool {
     os_takes_compression()
         && std::iter::once(dest)
             .chain(sources.iter().map(PathBuf::as_path))
-            .any(|path| is_network_path(path, drive_type_of) && !from_wsl(path))
+            .any(on_share)
 }
 
 /// The flags for one file: `base`, plus the compression request when asked for and the build
@@ -1654,6 +1727,58 @@ mod tests {
         assert!(!is_network_path(Path::new(r"\\?\C:\a.txt"), remote));
         assert!(!is_network_path(Path::new(r"\\.\PIPE\x"), remote));
         assert!(!is_network_path(Path::new("relative.txt"), remote));
+    }
+
+    /// Windows shares are taken; WSL (not SMB) and WebDAV (no named streams) are not, nor local
+    /// paths.
+    #[test]
+    fn shares_are_smb_unc_paths_not_wsl_or_webdav() {
+        assert!(on_share(Path::new(r"\\nas\photos\a.txt")));
+        assert!(on_share(Path::new(r"\\?\UNC\nas\photos\a.txt")));
+        assert!(on_share(Path::new(r"\\192.168.1.5\share")));
+        assert!(!on_share(Path::new(r"\\wsl$\Ubuntu\home\me")));
+        assert!(!on_share(Path::new(r"\\wsl.localhost\Ubuntu\home")));
+        assert!(!on_share(Path::new(r"\\example.com@SSL\DavWWWRoot\a.txt")));
+        assert!(!on_share(Path::new(r"\\example.com@8080\files\a.txt")));
+        assert!(!on_share(Path::new(r"\\example.com\DavWWWRoot\a.txt")));
+        assert!(!on_share(Path::new(r"C:\Windows")), "a fixed drive");
+        assert!(!on_share(Path::new("relative.txt")));
+    }
+
+    /// A copy with an end on a share runs at most four files at once; a local one keeps its count.
+    #[test]
+    fn network_copies_run_at_most_four_at_once() {
+        assert_eq!(threads_for(true, 8), NETWORK_THREADS);
+        assert_eq!(threads_for(true, 2), 2, "fewer cores than that");
+        assert_eq!(threads_for(false, 8), 8);
+        assert_eq!(threads_for(false, 1), 1);
+    }
+
+    /// Files already compressed don't ask for SMB compression; the rest, without an extension
+    /// too, do.
+    #[test]
+    fn only_files_not_already_compressed_ask_for_compression() {
+        for packed in [
+            "a.JPG",
+            "b.mp4",
+            "c.zip.7z",
+            "d.docx",
+            r"\\nas\x\e.png",
+            "f.gz",
+        ] {
+            assert!(!worth_compressing(Path::new(packed)), "{packed}");
+        }
+        for plain in [
+            "a.txt",
+            "b.rs",
+            "c.vhdx",
+            "d.iso",
+            "Makefile",
+            "e.bmp",
+            "f.zip.txt",
+        ] {
+            assert!(worth_compressing(Path::new(plain)), "{plain}");
+        }
     }
 
     #[test]
@@ -2110,6 +2235,81 @@ mod tests {
         );
         if copied.made.len() == 1 {
             assert_eq!(fs::read_dir(sb.dst(r"bench\d099")).unwrap().count(), 100);
+        }
+    }
+
+    /// A tree copied to a real share (`ARKE_TEST_SHARE`, a UNC path the user can write to) is
+    /// taken whole and lands as it was: big text that compresses, random bytes that don't, small
+    /// files in a subfolder. Run by hand against a test machine's share.
+    #[test]
+    #[ignore = "needs a share: set ARKE_TEST_SHARE to a writable UNC folder"]
+    #[expect(clippy::print_stderr, reason = "a check run by hand prints its timing")]
+    fn a_tree_copied_to_a_share_is_taken_whole_and_lands_as_it_was() {
+        let share = PathBuf::from(std::env::var_os("ARKE_TEST_SHARE").expect("ARKE_TEST_SHARE"));
+        assert!(on_share(&share), "{}", share.display());
+        let sb = Scratch::new("share");
+        let line = b"Arke network fast copy test line, the same text again and again.\r\n";
+        let text: Vec<u8> = line.iter().copied().cycle().take(64 << 20).collect();
+        sb.file(r"net\text.txt", &text);
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let random: Vec<u8> = (0..8 << 20)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                seed.to_le_bytes()[0]
+            })
+            .collect();
+        sb.file(r"net\random.bin", &random);
+        for i in 0..200 {
+            sb.file(
+                &format!(r"net\small\f{i:03}.txt"),
+                &text[i * 997..i * 997 + 4096],
+            );
+        }
+        let dest = share.join(format!("arke-test-fastcopy-{}", std::process::id()));
+        fs::create_dir_all(&dest).unwrap();
+        let progress = OpProgress::default();
+        let started = std::time::Instant::now();
+        let copied = copy_with(&[sb.src("net")], &dest, &progress, true, true);
+        let took = started.elapsed();
+        eprintln!(
+            "fast copy to {}: {took:?} ({} made, {} left to Windows, {} failed)",
+            dest.display(),
+            copied.made.len(),
+            copied.rest.len(),
+            copied.failed.len()
+        );
+        let landed = snapshot(&dest.join("net"));
+        // And back from the share to a local drive.
+        let started = std::time::Instant::now();
+        let back = copy_with(&[dest.join("net")], &sb.dst(""), &progress, true, true);
+        eprintln!(
+            "fast copy from the share: {:?} ({} made, {} left to Windows, {} failed)",
+            started.elapsed(),
+            back.made.len(),
+            back.rest.len(),
+            back.failed.len()
+        );
+        let returned = snapshot(&sb.dst("net"));
+        let wanted = snapshot(&sb.src("net"));
+        fs::remove_dir_all(&dest).unwrap();
+        for (what, done, tree) in [("to", &copied, &landed), ("from", &back, &returned)] {
+            assert!(done.rest.is_empty(), "{what} the share: taken by fast copy");
+            assert!(
+                done.failed.is_empty(),
+                "{what} the share: {:?}",
+                done.failed
+            );
+            assert_eq!(done.made.len(), 1, "{what} the share");
+            assert_eq!(tree.len(), wanted.len(), "{what} the share");
+            for (got, want) in tree.iter().zip(&wanted) {
+                assert_eq!(
+                    (&got.0, &got.1),
+                    (&want.0, &want.1),
+                    "{what}: same names, bytes"
+                );
+            }
         }
     }
 }
