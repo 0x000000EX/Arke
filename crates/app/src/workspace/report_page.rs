@@ -246,10 +246,10 @@ pub(super) fn issue_url(repo: &str, report: &str) -> String {
     } else {
         "x64"
     };
+    // No title: the reporter names the problem (a prefix made every report read as a bug).
     let url = |log: &str| {
         format!(
-            "https://github.com/{repo}/issues/new?template=bug_report.yml&title={}&version={}&windows={}&arch={}&log={}",
-            encode(&t!("report.default_title")),
+            "https://github.com/{repo}/issues/new?template=bug_report.yml&version={}&windows={}&arch={}&log={}",
             encode(build_info::VERSION),
             encode(&windows),
             arch,
@@ -293,6 +293,12 @@ pub(super) fn issue_url(repo: &str, report: &str) -> String {
     }
 }
 
+/// New-issue URL on the idea form: an idea needs no version, log or settings, so nothing is filled
+/// in or copied.
+pub(super) fn idea_url(repo: &str) -> String {
+    format!("https://github.com/{repo}/issues/new?template=feature_request.yml")
+}
+
 /// Prepares the report again in the background (card opened, an option changed, Refresh).
 fn refresh_draft(cx: &mut App) {
     let mut d = draft(cx);
@@ -332,6 +338,8 @@ fn text_to_send(cx: &App) -> (Option<String>, bool, bool) {
 pub(super) enum ReportAction {
     /// Copy the report; with a repository, also open a new issue there.
     Copy(Option<&'static str>),
+    /// Open the idea form in the repository (no report).
+    Suggest(&'static str),
     /// Copy the support address.
     CopyEmail,
     /// Save the report to Downloads.
@@ -343,6 +351,7 @@ impl Workspace {
     pub(super) fn report(&mut self, action: ReportAction, cx: &mut Context<Self>) {
         match action {
             ReportAction::Copy(repo) => self.copy_report(repo, cx),
+            ReportAction::Suggest(repo) => open_url(&idea_url(repo), cx),
             ReportAction::CopyEmail => self.copy_support_email(cx),
             ReportAction::Save => self.save_report(cx),
         }
@@ -481,6 +490,14 @@ pub(super) fn report_card(
             true,
             cx.listener(move |_, _: &gpui::ClickEvent, _, cx| {
                 cx.emit(SettingsEvent::Report(ReportAction::Copy(Some(repo))));
+            }),
+        ));
+        actions = actions.child(button(
+            "report-idea",
+            t!("report.github_idea"),
+            false,
+            cx.listener(move |_, _: &gpui::ClickEvent, _, cx| {
+                cx.emit(SettingsEvent::Report(ReportAction::Suggest(repo)));
             }),
         ));
     }
@@ -685,9 +702,17 @@ mod tests {
             "whether folders remember their views (#124)"
         );
         let url = issue_url("me/arke-releases", &report);
-        assert!(url.starts_with(
-            "https://github.com/me/arke-releases/issues/new?template=bug_report.yml&title="
-        ));
+        assert!(
+            url.starts_with(
+                "https://github.com/me/arke-releases/issues/new?template=bug_report.yml&version="
+            ),
+            "the bug form, with no title: {url}"
+        );
+        assert_eq!(
+            super::idea_url("me/arke-releases"),
+            "https://github.com/me/arke-releases/issues/new?template=feature_request.yml",
+            "an idea carries no report"
+        );
         assert!(url.contains(&format!("&version={}", encode(crate::build_info::VERSION))));
         assert!(url.contains("&arch=x64") || url.contains("&arch=ARM64"));
         assert!(

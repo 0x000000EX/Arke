@@ -965,17 +965,29 @@ report.what:
   ko: "복사하거나 저장하는 내용은 정확히 이 내용입니다. 계정 이름, 프로필 폴더, 서버 이름은 바뀌어 들어갑니다. 보내기 전에 수정하려면 파일로 저장하세요."
   th: "ระบบจะคัดลอกหรือบันทึกเนื้อหานี้ตามที่เห็นเท่านั้น ชื่อบัญชี โฟลเดอร์โปรไฟล์ และชื่อเซิร์ฟเวอร์ของคุณจะถูกแทนที่ บันทึกเป็นไฟล์เพื่อแก้ไขก่อนส่งได้"
 report.github:
-  en: Open an issue on GitHub
-  zh-TW: 在 GitHub 回報
-  zh-CN: 在 GitHub 上反馈
-  de: Issue auf GitHub öffnen
-  es: Abrir una incidencia en GitHub
-  pt-BR: Abrir uma issue no GitHub
-  ja: GitHub で issue を作成
-  ru: "Открыть задачу на GitHub"
-  fr: "Ouvrir un ticket sur GitHub"
-  ko: "GitHub에서 issue 열기"
-  th: "เปิด issue บน GitHub"
+  en: Report a problem on GitHub
+  zh-TW: 在 GitHub 回報問題
+  zh-CN: 在 GitHub 上报告问题
+  de: Problem auf GitHub melden
+  es: Informar de un problema en GitHub
+  pt-BR: Relatar um problema no GitHub
+  ja: GitHub で問題を報告
+  ru: "Сообщить о проблеме на GitHub"
+  fr: "Signaler un problème sur GitHub"
+  ko: "GitHub에서 문제 보고"
+  th: "รายงานปัญหาบน GitHub"
+report.github_idea:
+  en: Suggest an idea on GitHub
+  zh-TW: 在 GitHub 提建議
+  zh-CN: 在 GitHub 上提建议
+  de: Idee auf GitHub vorschlagen
+  es: Sugerir una idea en GitHub
+  pt-BR: Sugerir uma ideia no GitHub
+  ja: GitHub でアイデアを提案
+  ru: "Предложить идею на GitHub"
+  fr: "Proposer une idée sur GitHub"
+  ko: "GitHub에서 아이디어 제안"
+  th: "เสนอไอเดียบน GitHub"
 report.copy:
   en: Copy report
   zh-TW: 複製回報內容
@@ -1108,18 +1120,6 @@ report.no_log:
   fr: "(aucun fichier journal ; les builds de développement journalisent dans la console)"
   ko: "(로그 파일 없음. 개발 빌드는 콘솔에 기록합니다)"
   th: "(ไม่มีไฟล์บันทึก บิลด์สำหรับนักพัฒนาจะบันทึกลงคอนโซล)"
-report.default_title:
-  en: "Problem: "
-  zh-TW: 問題：
-  zh-CN: 问题：
-  de: "Problem: "
-  es: "Problema: "
-  pt-BR: "Problema: "
-  ja: "問題:"
-  ru: "Проблема: "
-  fr: "Problème : "
-  ko: "문제: "
-  th: "ปัญหา:"
 channel.stable:
   en: Stable
   zh-TW: 正式版
