@@ -9,6 +9,9 @@
 //! object is marshaled in Arke ([`marshal`]) and dropped on the folder in the menu host
 //! ([`drop_on_folder`], `shell_host.rs`). The source is still inside its drag while this runs, so it
 //! answers the host's calls on the data object itself.
+//!
+//! A paste of files a virtual machine's tools list but haven't brought over (#678) goes the same
+//! way ([`paste_clipboard_on_folder`]): only the shell's own copy makes the tools bring them over.
 
 use std::path::{Path, PathBuf};
 
@@ -21,7 +24,7 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::Ole::{
     DROPEFFECT, DROPEFFECT_COPY, DROPEFFECT_LINK, DROPEFFECT_MOVE, DROPEFFECT_NONE, IDropTarget,
-    MK_ALT, OleInitialize,
+    MK_ALT, OleGetClipboard, OleInitialize,
 };
 use windows::Win32::System::SystemServices::{
     MK_CONTROL, MK_LBUTTON, MK_SHIFT, MODIFIERKEYS_FLAGS,
@@ -36,6 +39,9 @@ use windows::core::{Interface, PCWSTR};
 
 use crate::error::PlatformError;
 use arke_core::wide;
+
+mod paste_data;
+use paste_data::PasteData;
 
 /// `data` marshaled for one use in another process on this machine (the menu host). Call on the
 /// thread the drop came in on, while it is handled.
@@ -141,12 +147,23 @@ fn drop_now(marshaled: &[u8], folder: &Path, keys: u32, allowed: u32) -> Result<
         unsafe { SHCreateMemStream(Some(marshaled)) }.ok_or(PlatformError::GlobalMemory)?;
     // SAFETY: the stream holds a marshaled IDataObject from `marshal`.
     let data: IDataObject = unsafe { CoUnmarshalInterface(&stream) }?;
+    drop_data(&data, folder, keys, allowed)
+}
+
+/// Drops `data` on `folder`'s drop target in the shell, as [`drop_on_folder`] describes. STA
+/// thread with OLE.
+fn drop_data(
+    data: &IDataObject,
+    folder: &Path,
+    keys: u32,
+    allowed: u32,
+) -> Result<(), PlatformError> {
     let target = drop_target_of(folder, HWND::default())?;
     let held = MODIFIERKEYS_FLAGS(keys | MK_LBUTTON.0);
     let at = POINTL::default();
     let mut effect = DROPEFFECT(allowed);
     // SAFETY: plain COM calls on this STA thread; `effect` is a valid in/out pointer.
-    unsafe { target.DragEnter(&data, held, at, &raw mut effect) }?;
+    unsafe { target.DragEnter(data, held, at, &raw mut effect) }?;
     if effect != DROPEFFECT_NONE {
         effect = DROPEFFECT(allowed);
         // SAFETY: as above.
@@ -159,13 +176,56 @@ fn drop_now(marshaled: &[u8], folder: &Path, keys: u32, allowed: u32) -> Result<
         return Err(PlatformError::DropRefused);
     }
     // SAFETY: as above; the button is up by now.
-    unsafe { target.Drop(&data, MODIFIERKEYS_FLAGS(keys), at, &raw mut effect) }?;
+    unsafe { target.Drop(data, MODIFIERKEYS_FLAGS(keys), at, &raw mut effect) }?;
     log::info!(
         "shell drop into {}: taken (effect {})",
         folder.display(),
         effect.0
     );
     Ok(())
+}
+
+/// Pastes what the clipboard holds into `folder` through its drop target in the shell, as File
+/// Explorer's paste does, with no window of the shell's copy but an error's (#678). For files a
+/// virtual machine's tools list but haven't brought over: no call Arke makes on the clipboard's
+/// data object makes them do it, not even the `GetData(CF_HDROP)` that does in the shell's copy,
+/// while the shell's copy of it always does. Returns once the copy is over: the data object,
+/// wrapped in [`PasteData`], can't finish it later, so the shell copies within its `Drop`.
+///
+/// Runs on a thread of its own, which keeps pumping messages afterwards, as [`drop_on_folder`]
+/// does: run it in the menu host. A name taken in `folder` gets a new one.
+pub fn paste_clipboard_on_folder(folder: PathBuf) -> Result<(), PlatformError> {
+    let (done, result) = flume::bounded(1);
+    std::thread::Builder::new()
+        .name("shell-paste".into())
+        .spawn(move || {
+            // SAFETY: first OLE call on this new thread; it is never uninitialized, since the
+            // thread pumps messages until the process exits.
+            let ole = unsafe { OleInitialize(None) };
+            if let Err(err) = ole {
+                let _ = done.send(Err(err.into()));
+                return;
+            }
+            let started = std::time::Instant::now();
+            // SAFETY: plain call; OLE is up on this thread.
+            let pasted = unsafe { OleGetClipboard() }
+                .map_err(PlatformError::from)
+                .and_then(|inner| {
+                    let data: IDataObject = PasteData { inner }.into();
+                    drop_data(&data, &folder, 0, DROPEFFECT_COPY.0)
+                });
+            log::info!(
+                "paste: the shell's copy of the clipboard into {} took {:?}: {}",
+                folder.display(),
+                started.elapsed(),
+                if pasted.is_ok() { "done" } else { "failed" }
+            );
+            let _ = done.send(pasted);
+            pump_forever();
+        })?;
+    result
+        .recv()
+        .map_err(|_hung_up| PlatformError::MenuThreadNoReply)?
 }
 
 /// The drop target of `path` in the shell (a folder, or a Send To target), as File Explorer
@@ -262,6 +322,52 @@ mod tests {
             }
         });
         (rx.recv().unwrap(), thread)
+    }
+
+    /// #678: a data object pasted as [`paste_clipboard_on_folder`] does is copied within the
+    /// drop, with no window: a name taken gets a new one instead of Windows asking.
+    #[test]
+    fn a_paste_through_the_shell_is_over_when_its_drop_returns() {
+        let dir = tempfile::tempdir().unwrap();
+        let from = dir.path().join("src");
+        let dest = dir.path().join("dest");
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        let file = from.join("a.txt");
+        std::fs::write(&file, "hello").unwrap();
+        std::fs::write(dest.join("a.txt"), "taken").unwrap();
+        let into = dest.clone();
+        std::thread::spawn(move || {
+            // SAFETY: first OLE call on this new thread, paired below.
+            unsafe { OleInitialize(None) }.unwrap();
+            {
+                let name = wide(file.as_os_str());
+                // SAFETY: name is NUL-terminated.
+                let item: IShellItem =
+                    unsafe { SHCreateItemFromParsingName(PCWSTR(name.as_ptr()), None) }.unwrap();
+                // SAFETY: plain COM call.
+                let inner: IDataObject =
+                    unsafe { item.BindToHandler(None, &BHID_DataObject) }.unwrap();
+                let data: IDataObject = PasteData { inner }.into();
+                drop_data(&data, &into, 0, DROPEFFECT_COPY.0).unwrap();
+            }
+            // SAFETY: pairs with OleInitialize above.
+            unsafe { windows::Win32::System::Ole::OleUninitialize() };
+        })
+        .join()
+        .unwrap();
+        let mut names: Vec<_> = std::fs::read_dir(&dest)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names.len(), 2, "copied beside the one there: {names:?}");
+        assert_eq!(
+            std::fs::read_to_string(dest.join("a.txt")).unwrap(),
+            "taken"
+        );
+        let copy = names.iter().find(|n| *n != "a.txt").unwrap();
+        assert_eq!(std::fs::read_to_string(dest.join(copy)).unwrap(), "hello");
     }
 
     /// A data object marshaled and dropped on another folder through the shell's drop target

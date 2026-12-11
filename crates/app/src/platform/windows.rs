@@ -465,14 +465,26 @@ pub(crate) fn ask_for_clipboard_files() -> Option<virtual_drop::AskedFiles> {
 }
 
 /// Pastes the clipboard's data object itself into `dest` through the copy engine (#678, see
-/// [`fileops::perform_clipboard_paste`]). On a [`clipboard_thread`].
+/// [`fileops::perform_clipboard_paste`]): with Arke's progress, and undone like any copy. Where
+/// the engine fails before copying anything, the shell's own paste takes it, in the menu host
+/// ([`crate::shell_host::paste_clipboard_on`]): VMware's tools inside a virtual machine bring the
+/// files over only for that one, with no progress of Arke's and nothing to undo. On a
+/// [`clipboard_thread`].
 pub(crate) fn paste_clipboard_object(
     dest: &std::path::Path,
     owner: Option<WindowRef>,
     progress: &std::sync::Arc<crate::shell::OpProgress>,
 ) -> (Result<OpOutcome, ShellError>, Option<crate::shell::Undo>) {
-    let (result, undo) = fileops::perform_clipboard_paste(dest, owner, progress);
-    (result.map_err(ShellError::from), undo)
+    match fileops::perform_clipboard_paste(dest, owner, progress) {
+        (Err(error), None) => {
+            log::info!(
+                "paste: the copy engine copied nothing ({error}); the shell's paste goes on"
+            );
+            let pasted = crate::shell_host::paste_clipboard_on(dest);
+            (pasted.map(|()| OpOutcome::Done), None)
+        }
+        (result, undo) => (result.map_err(ShellError::from), undo),
+    }
 }
 
 /// The one-shot helper commands of arke.exe that only Windows has, run before anything else:

@@ -151,6 +151,10 @@ pub(crate) use super::windows::{drop_for_shell, is_shell_drop};
 // The menu host's side of a drop for the shell: dropping the marshaled data object on the folder
 #[cfg(windows)]
 pub(crate) use super::windows::shell_drop::drop_on_folder as drop_marshaled_on_folder;
+// The menu host's side of a paste the copy engine couldn't make (#678): the clipboard dropped on
+// the folder
+#[cfg(windows)]
+pub(crate) use super::windows::shell_drop::paste_clipboard_on_folder;
 // The menu host's side of ejecting an optical drive and of unlocking a BitLocker drive: the
 // shell's `eject` or `unlock-bde` verb on the drive
 #[cfg(windows)]
