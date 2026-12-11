@@ -1523,15 +1523,8 @@ impl Explorer {
                         }
                     };
                     verb = op.verb();
-                    let (result, undo, handed_off, landed, lossy) = env.run(&op, &progress);
+                    let result = run_pasted(op, &env, &progress, &mut follow);
                     drop(late);
-                    if let Some(names) = landed {
-                        follow.select = names;
-                    }
-                    follow.undo = undo;
-                    follow.lossy = lossy;
-                    follow.op = Some(Box::new(op));
-                    follow.handed_off = handed_off;
                     // Like Explorer, cut items leave the clipboard once pasted.
                     if cut && matches!(result, Ok(OpOutcome::Done)) {
                         shell.clear_clipboard_if(seq);
@@ -3387,9 +3380,31 @@ fn absent(fs: &dyn arke_core::Fs, path: &Path) -> bool {
             .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
-/// Pastes files the clipboard lists that aren't there into `dest` (#678): the clipboard's data
-/// object goes to the copy engine ([`JobEnv::run_clipboard_object`]), which makes a virtual
-/// machine's tools bring them over. The listed names are what to select afterwards. Background
+/// Runs `op`, a paste's copy or move, and keeps what the follow-up needs of it: what landed (to
+/// select), how to undo it, and the op itself. Background thread.
+fn run_pasted(
+    op: FileOp,
+    env: &JobEnv,
+    progress: &Arc<OpProgress>,
+    follow: &mut OpFollowUp,
+) -> Result<OpOutcome, ShellError> {
+    let (result, undo, handed_off, landed, lossy) = env.run(&op, progress);
+    if let Some(names) = landed {
+        follow.select = names;
+    }
+    follow.undo = undo;
+    follow.lossy = lossy;
+    follow.op = Some(Box::new(op));
+    follow.handed_off = handed_off;
+    result
+}
+
+/// Pastes files the clipboard lists that aren't there into `dest` (#678), a virtual machine's.
+/// Outside it (on the host, of files copied inside), the clipboard's data object goes to the copy
+/// engine ([`JobEnv::run_clipboard_object`]), which makes VMware's tools bring them over. Inside
+/// it, the engine fails before copying anything: there the tools bring them over only for the
+/// shell's own copy ([`crate::platform::sys::bring_over_files`]), and Arke then copies them from
+/// where they came like any paste. The listed names are what to select afterwards. Background
 /// thread.
 fn paste_not_there(
     paths: &[PathBuf],
@@ -3405,8 +3420,37 @@ fn paste_not_there(
     follow.pasting(paths);
     let _ole = crate::platform::sys::clipboard_thread();
     let (result, undo) = env.run_clipboard_object(dest, progress);
-    follow.undo = undo;
-    result
+    let error = match (result, undo) {
+        (Err(error), None) => error,
+        (result, undo) => {
+            follow.undo = undo;
+            return result;
+        }
+    };
+    log::info!(
+        "paste: the copy engine copied nothing ({error}); the shell's copy brings them over"
+    );
+    let started = std::time::Instant::now();
+    match crate::platform::sys::bring_over_files(paths, dest, progress)? {
+        crate::shell::BroughtOver::Cancelled => Ok(OpOutcome::Cancelled),
+        crate::shell::BroughtOver::Copied => Ok(OpOutcome::Done),
+        crate::shell::BroughtOver::Here(sources) => {
+            log::info!(
+                "paste: {} brought over in {:?}; copied from there",
+                sources.len(),
+                started.elapsed()
+            );
+            // The bytes brought over were shown as they came; the copy counts its own.
+            progress
+                .bytes
+                .store(0, std::sync::atomic::Ordering::Relaxed);
+            let op = FileOp::Copy {
+                sources,
+                dest: dest.to_path_buf(),
+            };
+            run_pasted(op, env, progress, follow)
+        }
+    }
 }
 
 #[cfg(test)]

@@ -174,11 +174,10 @@ enum HostRequest {
         keys: u32,
         allowed: u32,
     },
-    /// A paste of what the clipboard holds through `folder`'s drop target, for files a virtual
-    /// machine's tools list but haven't brought over (#678,
-    /// `platform/src/windows/shell_drop.rs`). Answered once the copy is over; the host retires
-    /// after it, as after a command.
-    PasteClipboard {
+    /// The clipboard dropped on `folder`'s drop target to have a virtual machine's tools bring over
+    /// the files it lists (#678, `platform/src/windows/shell_drop.rs`). Answered once they are
+    /// there; the host retires after it, as after a command.
+    BringOver {
         id: u64,
         folder: PathBuf,
     },
@@ -226,6 +225,9 @@ enum Reply {
     Dropped,
     /// The verb was run on the drive.
     DriveVerbRan,
+    /// Where the files a virtual machine's tools brought over are ([`HostRequest::BringOver`]);
+    /// `None` when the shell copied them itself.
+    BroughtOver(Option<Vec<PathBuf>>),
     /// The apps for a file's type ([`HostRequest::OpenWithApps`]).
     OpenWithApps(Vec<AssocApp>),
     /// Whether the file was handed to the app ([`HostRequest::OpenWithInvoke`]): `false` when
@@ -361,10 +363,10 @@ where
                         crate::platform::sys::drop_marshaled_on_folder(data, folder, keys, allowed);
                     host_reply(id, dropped.map(|()| Reply::Dropped))
                 }
-                HostRequest::PasteClipboard { id, folder } => {
+                HostRequest::BringOver { id, folder } => {
                     invoked = true;
-                    let pasted = crate::platform::sys::paste_clipboard_on_folder(folder);
-                    host_reply(id, pasted.map(|()| Reply::Dropped))
+                    let brought = crate::platform::sys::bring_over_clipboard(folder);
+                    host_reply(id, brought.map(Reply::BroughtOver))
                 }
                 HostRequest::DriveVerb { id, root, verb } => {
                     invoked = true;
@@ -2072,19 +2074,21 @@ pub(crate) fn drop_on_folder(
     result
 }
 
-/// Pastes what the clipboard holds into `folder` through its drop target in the shell, in the
-/// host (#678, `platform/src/windows/shell_drop.rs`): the folder's drag-and-drop handlers run
-/// there, not in Arke. Waits until the copy is over, however long it takes; the host is out of
-/// service from the start, so menus meanwhile go to the next one. Background thread.
-pub(crate) fn paste_clipboard_on(folder: &Path) -> Result<(), ShellError> {
+/// Has a virtual machine's tools bring over the files the clipboard lists, through `folder`'s drop
+/// target in the shell, in the host (#678, `platform/src/windows/shell_drop.rs`): the folder's
+/// drag-and-drop handlers run there, not in Arke. Where they are now; `None` when the shell copied
+/// them itself. Waits until they are there, however long it takes; the host is out of service
+/// from the start, so menus meanwhile go to the next one. Background thread.
+pub(crate) fn bring_over_clipboard(folder: &Path) -> Result<Option<Vec<PathBuf>>, ShellError> {
     if !isolated() {
-        return crate::platform::sys::paste_clipboard_on_folder(folder.to_path_buf())
+        return crate::platform::sys::bring_over_clipboard(folder.to_path_buf())
             .map_err(ShellError::from);
     }
     let (generation, wait) = with_host(|h| {
-        // Windows shows the copy's errors in a window of its own; let it come to the front.
+        // Should the shell copy after all, its errors are in a window of its own; let it come to
+        // the front.
         crate::platform::sys::allow_foreground(h.child.id());
-        let wait = submit(h, |id| HostRequest::PasteClipboard {
+        let wait = submit(h, |id| HostRequest::BringOver {
             id,
             folder: folder.to_path_buf(),
         })?;
@@ -2099,9 +2103,9 @@ pub(crate) fn paste_clipboard_on(folder: &Path) -> Result<(), ShellError> {
             ensure_spare();
         });
     let result = match wait.recv() {
-        Ok(Ok(_)) => Ok(()),
+        Ok(Ok(Reply::BroughtOver(paths))) => Ok(paths),
         Ok(Err(e)) => Err(e),
-        Err(_) => Err(ShellError::HostGone),
+        Ok(Ok(_)) | Err(_) => Err(ShellError::HostGone),
     };
     drop(host);
     result

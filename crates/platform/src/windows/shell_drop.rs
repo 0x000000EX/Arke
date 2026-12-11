@@ -10,8 +10,8 @@
 //! ([`drop_on_folder`], `shell_host.rs`). The source is still inside its drag while this runs, so it
 //! answers the host's calls on the data object itself.
 //!
-//! A paste of files a virtual machine's tools list but haven't brought over (#678) goes the same
-//! way ([`paste_clipboard_on_folder`]): only the shell's own copy makes the tools bring them over.
+//! A paste of files a virtual machine's tools list but haven't brought over (#678) starts the same
+//! way ([`bring_over_clipboard`]): only the shell's own copy makes the tools bring them over.
 
 use std::path::{Path, PathBuf};
 
@@ -40,6 +40,8 @@ use windows::core::{Interface, PCWSTR};
 use crate::error::PlatformError;
 use arke_core::wide;
 
+#[cfg(test)]
+mod fake_vm;
 mod paste_data;
 use paste_data::PasteData;
 
@@ -185,16 +187,18 @@ fn drop_data(
     Ok(())
 }
 
-/// Pastes what the clipboard holds into `folder` through its drop target in the shell, as File
-/// Explorer's paste does, with no window of the shell's copy but an error's (#678). For files a
-/// virtual machine's tools list but haven't brought over: no call Arke makes on the clipboard's
-/// data object makes them do it, not even the `GetData(CF_HDROP)` that does in the shell's copy,
-/// while the shell's copy of it always does. Returns once the copy is over: the data object,
-/// wrapped in [`PasteData`], can't finish it later, so the shell copies within its `Drop`.
+/// Has a virtual machine's tools bring over the files the clipboard lists (#678), and returns
+/// where they are now, for Arke to copy them into `folder` itself. No call Arke makes on the
+/// clipboard's data object makes the tools do it, not even the `GetData(CF_HDROP)` that does
+/// within the shell's copy; the shell's copy always does. So the clipboard is dropped on
+/// `folder`'s drop target, wrapped in a [`PasteData`] that gives the shell's copy up as soon as
+/// the files are there (VMware brings them over within that one call). `None` if the shell
+/// copied them itself all the same (no window of its own; a taken name gets a new one).
 ///
 /// Runs on a thread of its own, which keeps pumping messages afterwards, as [`drop_on_folder`]
-/// does: run it in the menu host. A name taken in `folder` gets a new one.
-pub fn paste_clipboard_on_folder(folder: PathBuf) -> Result<(), PlatformError> {
+/// does: run it in the menu host. Returns once the files are brought over, however long that
+/// takes.
+pub fn bring_over_clipboard(folder: PathBuf) -> Result<Option<Vec<PathBuf>>, PlatformError> {
     let (done, result) = flume::bounded(1);
     std::thread::Builder::new()
         .name("shell-paste".into())
@@ -206,26 +210,45 @@ pub fn paste_clipboard_on_folder(folder: PathBuf) -> Result<(), PlatformError> {
                 let _ = done.send(Err(err.into()));
                 return;
             }
-            let started = std::time::Instant::now();
             // SAFETY: plain call; OLE is up on this thread.
-            let pasted = unsafe { OleGetClipboard() }
+            let brought = unsafe { OleGetClipboard() }
                 .map_err(PlatformError::from)
-                .and_then(|inner| {
-                    let data: IDataObject = PasteData { inner }.into();
-                    drop_data(&data, &folder, 0, DROPEFFECT_COPY.0)
-                });
-            log::info!(
-                "paste: the shell's copy of the clipboard into {} took {:?}: {}",
-                folder.display(),
-                started.elapsed(),
-                if pasted.is_ok() { "done" } else { "failed" }
-            );
-            let _ = done.send(pasted);
+                .and_then(|inner| bring_over(inner, &folder));
+            let _ = done.send(brought);
             pump_forever();
         })?;
     result
         .recv()
         .map_err(|_hung_up| PlatformError::MenuThreadNoReply)?
+}
+
+/// [`bring_over_clipboard`]'s drop of `inner` on `folder`, on an STA thread with OLE.
+fn bring_over(inner: IDataObject, folder: &Path) -> Result<Option<Vec<PathBuf>>, PlatformError> {
+    let started = std::time::Instant::now();
+    let data: IDataObject = PasteData {
+        inner,
+        brought: parking_lot::Mutex::new(None),
+    }
+    .into();
+    let dropped = drop_data(&data, folder, 0, DROPEFFECT_COPY.0);
+    // SAFETY: `data` is the PasteData made above, on this thread.
+    let paste = unsafe { windows::core::AsImpl::<PasteData>::as_impl(&data) };
+    let brought = paste.brought.lock().take();
+    log::info!(
+        "paste: the shell's drop of the clipboard on {} over in {:?}: {}",
+        folder.display(),
+        started.elapsed(),
+        match (&brought, &dropped) {
+            (Some(_), _) => "brought over, given up",
+            (None, Ok(())) => "copied by the shell",
+            (None, Err(_)) => "failed",
+        }
+    );
+    match brought {
+        // Given up on purpose: the shell's refusal is no failure.
+        Some(paths) => Ok(Some(paths)),
+        None => dropped.map(|()| None),
+    }
 }
 
 /// The drop target of `path` in the shell (a folder, or a Send To target), as File Explorer
@@ -324,50 +347,94 @@ mod tests {
         (rx.recv().unwrap(), thread)
     }
 
-    /// #678: a data object pasted as [`paste_clipboard_on_folder`] does is copied within the
-    /// drop, with no window: a name taken gets a new one instead of Windows asking.
-    #[test]
-    fn a_paste_through_the_shell_is_over_when_its_drop_returns() {
-        let dir = tempfile::tempdir().unwrap();
-        let from = dir.path().join("src");
-        let dest = dir.path().join("dest");
-        std::fs::create_dir_all(&from).unwrap();
-        std::fs::create_dir_all(&dest).unwrap();
-        let file = from.join("a.txt");
-        std::fs::write(&file, "hello").unwrap();
-        std::fs::write(dest.join("a.txt"), "taken").unwrap();
-        let into = dest.clone();
+    /// [`bring_over`] of `inner` (made on the thread) into `dest`, on an STA thread of its own:
+    /// where the files are, `None` if the shell copied them itself.
+    fn bring_over_on_thread(
+        inner: impl FnOnce() -> IDataObject + Send + 'static,
+        dest: &Path,
+    ) -> Option<Vec<PathBuf>> {
+        let dest = dest.to_path_buf();
         std::thread::spawn(move || {
             // SAFETY: first OLE call on this new thread, paired below.
             unsafe { OleInitialize(None) }.unwrap();
-            {
-                let name = wide(file.as_os_str());
+            let brought = bring_over(inner(), &dest).unwrap();
+            // SAFETY: pairs with OleInitialize above.
+            unsafe { windows::Win32::System::Ole::OleUninitialize() };
+            brought
+        })
+        .join()
+        .unwrap()
+    }
+
+    fn names_in(dir: &Path) -> Vec<String> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// #678: files a virtual machine's tools bring over only within the shell's copy (see
+    /// `fake_vm.rs`). The shell's drop target makes them do it, its copy is given up once they are
+    /// there, and they are found where the tools put them: the destination is left for Arke to
+    /// copy into.
+    #[test]
+    fn files_a_vm_brings_over_in_the_shells_copy_are_found_and_left_to_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("dest");
+        std::fs::create_dir_all(&dest).unwrap();
+        // The batch folder of an earlier copy is there; the files are never in it.
+        let staging = dir.path().join("VMwareDnD");
+        let earlier = staging.join("2bb06846");
+        std::fs::create_dir_all(&earlier).unwrap();
+        let written_to = staging.join("ed4e6011");
+        let files = vec![
+            ("a.bin".to_owned(), vec![7u8; 300_000]),
+            ("b.txt".to_owned(), b"hello".to_vec()),
+        ];
+        let vm = fake_vm::FakeVm::new(
+            files.clone(),
+            earlier,
+            written_to.clone(),
+            std::time::Duration::from_millis(300),
+        );
+        let expected = vm.paths_in(&written_to);
+        let brought = bring_over_on_thread(move || vm.into(), &dest);
+        assert_eq!(brought, Some(expected));
+        for (name, body) in &files {
+            assert_eq!(&std::fs::read(written_to.join(name)).unwrap(), body);
+        }
+        assert!(
+            names_in(&dest).is_empty(),
+            "the shell copied nothing: {:?}",
+            names_in(&dest)
+        );
+    }
+
+    /// Files the clipboard lists that are there from the start: given up at once too, with them,
+    /// and nothing is written by the shell.
+    #[test]
+    fn files_already_there_are_found_without_the_shell_copying() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("dest");
+        std::fs::create_dir_all(&dest).unwrap();
+        let file = dir.path().join("a.txt");
+        std::fs::write(&file, "hello").unwrap();
+        let name = wide(file.as_os_str());
+        let brought = bring_over_on_thread(
+            move || {
                 // SAFETY: name is NUL-terminated.
                 let item: IShellItem =
                     unsafe { SHCreateItemFromParsingName(PCWSTR(name.as_ptr()), None) }.unwrap();
                 // SAFETY: plain COM call.
-                let inner: IDataObject =
-                    unsafe { item.BindToHandler(None, &BHID_DataObject) }.unwrap();
-                let data: IDataObject = PasteData { inner }.into();
-                drop_data(&data, &into, 0, DROPEFFECT_COPY.0).unwrap();
-            }
-            // SAFETY: pairs with OleInitialize above.
-            unsafe { windows::Win32::System::Ole::OleUninitialize() };
-        })
-        .join()
-        .unwrap();
-        let mut names: Vec<_> = std::fs::read_dir(&dest)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        assert_eq!(names.len(), 2, "copied beside the one there: {names:?}");
-        assert_eq!(
-            std::fs::read_to_string(dest.join("a.txt")).unwrap(),
-            "taken"
+                unsafe { item.BindToHandler(None, &BHID_DataObject) }.unwrap()
+            },
+            &dest,
         );
-        let copy = names.iter().find(|n| *n != "a.txt").unwrap();
-        assert_eq!(std::fs::read_to_string(dest.join(copy)).unwrap(), "hello");
+        // The shell may spell the temp folder its own way (long names).
+        let brought = brought.unwrap();
+        assert_eq!(brought.len(), 1);
+        assert_eq!(brought[0].file_name(), file.file_name());
+        assert!(names_in(&dest).is_empty());
     }
 
     /// A data object marshaled and dropped on another folder through the shell's drop target

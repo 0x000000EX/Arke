@@ -27,7 +27,7 @@ use crate::windows::long_path;
 
 pub mod lazy_clipboard;
 
-mod clipboard;
+pub(crate) mod clipboard;
 mod drag;
 mod engine;
 mod perform;

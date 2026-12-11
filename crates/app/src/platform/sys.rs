@@ -152,9 +152,9 @@ pub(crate) use super::windows::{drop_for_shell, is_shell_drop};
 #[cfg(windows)]
 pub(crate) use super::windows::shell_drop::drop_on_folder as drop_marshaled_on_folder;
 // The menu host's side of a paste the copy engine couldn't make (#678): the clipboard dropped on
-// the folder
+// the folder, for a virtual machine's tools to bring the files over
 #[cfg(windows)]
-pub(crate) use super::windows::shell_drop::paste_clipboard_on_folder;
+pub(crate) use super::windows::shell_drop::bring_over_clipboard;
 // The menu host's side of ejecting an optical drive and of unlocking a BitLocker drive: the
 // shell's `eject` or `unlock-bde` verb on the drive
 #[cfg(windows)]
@@ -165,13 +165,15 @@ pub(crate) use super::windows::eject::run_shell_verb;
 pub(crate) use super::unported::sys::take_virtual_drop;
 #[cfg(not(windows))]
 pub(crate) use super::unported::sys::{
-    ask_for_clipboard_files, clipboard_thread, drop_thread, paste_clipboard_object,
+    ask_for_clipboard_files, bring_over_files, clipboard_thread, drop_thread,
+    paste_clipboard_object,
 };
 #[cfg(windows)]
 pub(crate) use super::windows::take_virtual_drop;
 #[cfg(windows)]
 pub(crate) use super::windows::{
-    ask_for_clipboard_files, clipboard_thread, drop_thread, paste_clipboard_object,
+    ask_for_clipboard_files, bring_over_files, clipboard_thread, drop_thread,
+    paste_clipboard_object,
 };
 // Drags from other programs: what a drop where the cursor is would do, shown on the cursor (while
 // a drag move is handled), and whether the drag's source allows an effect (true with no such drag)

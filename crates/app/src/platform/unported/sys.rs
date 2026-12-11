@@ -373,6 +373,16 @@ pub(crate) fn paste_clipboard_object(
     (Err(crate::shell::ShellError::ClipboardEmpty), None)
 }
 
+/// Has a virtual machine's tools bring over the files the clipboard lists (#678): there is no
+/// shell here to make them do it.
+pub(crate) fn bring_over_files(
+    _listed: &[std::path::PathBuf],
+    _dest: &std::path::Path,
+    _progress: &std::sync::Arc<crate::shell::OpProgress>,
+) -> Result<crate::shell::BroughtOver, crate::shell::ShellError> {
+    Err(crate::shell::ShellError::ClipboardEmpty)
+}
+
 /// Sets this thread up for a drop's data: nothing to set up here.
 pub(crate) fn drop_thread() -> ThreadSetup {
     ThreadSetup

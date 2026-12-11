@@ -2517,6 +2517,18 @@ ops.state_percent:
   fr: "%{percent} % effectué"
   ko: "%{percent}% 완료"
   th: "เสร็จแล้ว %{percent}%"
+ops.state_received:
+  en: "%{size} received"
+  zh-TW: 已收到 %{size}
+  zh-CN: 已收到 %{size}
+  de: "%{size} empfangen"
+  es: "%{size} recibidos"
+  pt-BR: "%{size} recebidos"
+  ja: "%{size} 受信済み"
+  ru: "Получено: %{size}"
+  fr: "%{size} reçus"
+  ko: "%{size} 받음"
+  th: "ได้รับแล้ว %{size}"
 ops.state_preparing:
   en: "Getting ready…"
   zh-TW: "準備中…"

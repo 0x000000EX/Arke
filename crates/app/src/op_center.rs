@@ -371,10 +371,17 @@ impl Job {
                     let percent = Self::percent(f);
                     return self.pace(t!("ops.state_percent", percent = percent).into_owned());
                 }
+                let total = self.progress.work_total.load(Ordering::Relaxed);
+                // Bytes coming with no total known before (a virtual machine's tools bringing
+                // files over, #678): how much has come, and how fast.
+                let received = self.progress.bytes.load(Ordering::Relaxed);
+                if received > 0 && total == 0 {
+                    let size = arke_core::format::format_size(received);
+                    return self.pace(t!("ops.state_received", size = size).into_owned());
+                }
                 // The copy engine counted the items but reports nothing until one finishes (a big
                 // folder going to the Recycle Bin is a single item): say how many. A total of
                 // bytes isn't a count (a file dragged out of a zip, before any arrived).
-                let total = self.progress.work_total.load(Ordering::Relaxed);
                 if total == 0 || self.progress.work_in_bytes.load(Ordering::Relaxed) {
                     t!("ops.state_preparing").into_owned()
                 } else {
@@ -1138,6 +1145,33 @@ mod tests {
         );
         progress.work_done.store(1_572_864_000, Ordering::Relaxed);
         assert_eq!(job.detail(), t!("ops.state_finishing"));
+    }
+
+    /// #678: bytes coming with no total known (a virtual machine's tools bringing files over
+    /// before Arke copies them) show how much has come instead of "Getting ready".
+    #[test]
+    fn bytes_coming_with_no_total_show_how_much_has_come() {
+        let progress = Arc::new(OpProgress::default());
+        let job = Job {
+            id: 1,
+            verb: "op.copy",
+            subject: Some(("big.bin".into(), 1)),
+            progress: Arc::clone(&progress),
+            started: Instant::now(),
+            state: JobState::Running,
+            undo: None,
+            redo: None,
+            retry: None,
+            admin: None,
+            failures: None,
+            answers: Vec::new(),
+            was_queued: false,
+            samples: VecDeque::new(),
+        };
+        assert_eq!(job.detail(), t!("ops.state_preparing"));
+        progress.bytes.store(947 << 20, Ordering::Relaxed);
+        let size = arke_core::format::format_size(947 << 20);
+        assert_eq!(job.detail(), t!("ops.state_received", size = size));
     }
 
     /// The toast's text in two lines: what is done, then the time left and the speed under it,

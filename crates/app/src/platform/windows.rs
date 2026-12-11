@@ -465,26 +465,77 @@ pub(crate) fn ask_for_clipboard_files() -> Option<virtual_drop::AskedFiles> {
 }
 
 /// Pastes the clipboard's data object itself into `dest` through the copy engine (#678, see
-/// [`fileops::perform_clipboard_paste`]): with Arke's progress, and undone like any copy. Where
-/// the engine fails before copying anything, the shell's own paste takes it, in the menu host
-/// ([`crate::shell_host::paste_clipboard_on`]): VMware's tools inside a virtual machine bring the
-/// files over only for that one, with no progress of Arke's and nothing to undo. On a
-/// [`clipboard_thread`].
+/// [`fileops::perform_clipboard_paste`]). On a [`clipboard_thread`].
 pub(crate) fn paste_clipboard_object(
     dest: &std::path::Path,
     owner: Option<WindowRef>,
     progress: &std::sync::Arc<crate::shell::OpProgress>,
 ) -> (Result<OpOutcome, ShellError>, Option<crate::shell::Undo>) {
-    match fileops::perform_clipboard_paste(dest, owner, progress) {
-        (Err(error), None) => {
-            log::info!(
-                "paste: the copy engine copied nothing ({error}); the shell's paste goes on"
-            );
-            let pasted = crate::shell_host::paste_clipboard_on(dest);
-            (pasted.map(|()| OpOutcome::Done), None)
+    let (result, undo) = fileops::perform_clipboard_paste(dest, owner, progress);
+    (result.map_err(ShellError::from), undo)
+}
+
+/// Has a virtual machine's tools bring over the files the clipboard lists (`listed`, not there
+/// yet) for a paste into `dest` (#678): only the shell's own copy makes VMware's do it, so the
+/// clipboard goes to `dest`'s drop target in the menu host
+/// ([`crate::shell_host::bring_over_clipboard`]), which gives that copy up once they are there.
+/// Meanwhile what has come so far is shown as bytes (no total is known before), and a cancel
+/// stops waiting at once: the tools finish in their own folder, and nothing reaches `dest`.
+/// Background thread.
+pub(crate) fn bring_over_files(
+    listed: &[PathBuf],
+    dest: &Path,
+    progress: &Arc<crate::shell::OpProgress>,
+) -> Result<crate::shell::BroughtOver, ShellError> {
+    use crate::shell::BroughtOver;
+    use std::sync::atomic::Ordering;
+    // VMware lists `<its folder>\<a batch of its own>\<name>`; what comes goes into a new batch.
+    let staging = listed
+        .first()
+        .filter(|p| p.is_absolute())
+        .and_then(|p| p.parent()?.parent())
+        .map(Path::to_path_buf);
+    let before = staging.as_deref().map_or(0, bytes_under);
+    let (tx, rx) = flume::bounded(1);
+    let folder = dest.to_path_buf();
+    std::thread::Builder::new()
+        .name("bring-over".into())
+        .spawn(move || {
+            let _ = tx.send(crate::shell_host::bring_over_clipboard(&folder));
+        })?;
+    loop {
+        match rx.recv_timeout(std::time::Duration::from_millis(250)) {
+            Ok(brought) => {
+                return brought.map(|paths| paths.map_or(BroughtOver::Copied, BroughtOver::Here));
+            }
+            Err(flume::RecvTimeoutError::Disconnected) => return Err(ShellError::HostGone),
+            Err(flume::RecvTimeoutError::Timeout) => {}
         }
-        (result, undo) => (result.map_err(ShellError::from), undo),
+        if progress.cancel.load(Ordering::Relaxed) {
+            log::info!("paste: cancelled while a virtual machine's tools bring the files over");
+            return Ok(BroughtOver::Cancelled);
+        }
+        if let Some(dir) = &staging {
+            let so_far = bytes_under(dir).saturating_sub(before);
+            progress.bytes.store(so_far, Ordering::Relaxed);
+        }
     }
+}
+
+/// The size of all files in `dir` and its subfolders; what can't be read counts as nothing. Asked
+/// of each file itself: the size its folder lists for it stays put while it is being written
+/// (until it is closed), which is all the while a virtual machine's tools bring it over.
+fn bytes_under(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).map_or(0, |entries| {
+        entries
+            .flatten()
+            .map(|entry| match entry.file_type() {
+                Ok(kind) if kind.is_dir() => bytes_under(&entry.path()),
+                Ok(_) => std::fs::metadata(entry.path()).map_or(0, |m| m.len()),
+                Err(_) => 0,
+            })
+            .sum()
+    })
 }
 
 /// The one-shot helper commands of arke.exe that only Windows has, run before anything else:
