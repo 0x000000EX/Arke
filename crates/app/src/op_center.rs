@@ -775,9 +775,15 @@ impl OpCenter {
                 Ok(OpOutcome::Cancelled) => "cancelled",
                 Err(_) => "failed",
             };
-            let after_cancel = job.stopping_since.map_or_else(String::new, |since| {
-                format!(", {:?} after cancel", since.elapsed())
-            });
+            // Timed from the click when the cancel came through it, else from when the periodic
+            // tick first saw it.
+            let after_cancel = job
+                .progress
+                .cancelled_at()
+                .or(job.stopping_since)
+                .map_or_else(String::new, |since| {
+                    format!(", {:?} after cancel", since.elapsed())
+                });
             // What the operation did, from the platform layer: one line, for the copies, moves and
             // deletes that leave one (`arke_platform::op_summary`).
             let summary = job.progress.log.take_line();

@@ -781,9 +781,16 @@ pub struct OpProgress {
     pub pause: Pause,
     /// What the operation did, for the one line it leaves in the log when it ends.
     pub log: crate::op_summary::OpLog,
+    /// When [`Self::request_cancel`] was first called: the log says how long stopping took.
+    cancelled_at: std::sync::OnceLock<std::time::Instant>,
 }
 
 impl OpProgress {
+    /// When the operation was cancelled through [`Self::request_cancel`], if it was.
+    pub fn cancelled_at(&self) -> Option<std::time::Instant> {
+        self.cancelled_at.get().copied()
+    }
+
     /// Waits here while the operation is paused, until it is resumed or cancelled. Called where
     /// the operation already looks at `cancel` (before each item, between the chunks of a big
     /// file), and costs one atomic load when it isn't paused. Background thread.
@@ -794,6 +801,7 @@ impl OpProgress {
     /// Cancels the operation: it stops before its next item, and a paused one wakes up to stop.
     pub fn request_cancel(&self) {
         use std::sync::atomic::Ordering;
+        let _ = self.cancelled_at.set(std::time::Instant::now());
         self.cancel.store(true, Ordering::Relaxed);
         self.pause.set(false);
     }
