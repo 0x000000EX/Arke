@@ -297,6 +297,40 @@ fn a_video_previews_a_frame(cx: &mut TestAppContext) {
     assert_eq!(shown, ["1920 × 1080"], "{rows:?}");
 }
 
+/// A HEIC picture, which Arke can't decode, previews the picture Windows' provider for it makes
+/// (#1392), and shows no dimensions (the picture's size isn't the file's).
+#[gpui::test]
+fn a_heic_picture_previews_what_windows_makes(cx: &mut TestAppContext) {
+    let dir = r"C:\pics";
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![Entry::new("IMG_1.heic", EntryKind::File, 4096, None, 0)],
+    );
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    view.update(cx, |v, cx| {
+        v.display.preview_pane = true;
+        cx.notify();
+    });
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "previewed", previewed);
+    assert!(view.update(cx, |v, cx| matches!(
+        v.preview.read(cx).shown().map(|p| &p.body),
+        Some(PreviewBody::Image { .. })
+    )));
+    assert!(
+        shell
+            .video_thumbs
+            .lock()
+            .contains(&PathBuf::from(r"C:\pics\IMG_1.heic"))
+    );
+    let rows = info_rows(cx);
+    let dimensions = t!("preview.dimensions").to_string();
+    assert!(rows.iter().all(|(key, _)| *key != dimensions), "{rows:?}");
+}
+
 /// Put a video into the loading state (past the grace period) and keep the real load from
 /// replacing it.
 fn video_loading(view: &Entity<Explorer>, cx: &mut VisualTestContext) {

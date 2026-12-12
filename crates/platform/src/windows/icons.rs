@@ -246,19 +246,38 @@ fn association_string(ext: &str, what: windows::Win32::UI::Shell::ASSOCSTR) -> O
 /// has none (no thumbnail provider or codec for it). Loads thumbnail providers, which Windows runs
 /// in its own surrogate process; Arke calls this only in its thumbnail host (`thumb_host.rs`).
 pub fn video_thumbnail(path: &Path, size: u32) -> Option<Thumbnail> {
-    let _com = Com::init().ok()?;
+    video_thumbnail_why(path, size).ok()
+}
+
+/// [`video_thumbnail`], with the reason when there is none: the step that failed and the error
+/// Windows gave (such as "no handler is registered for the type"), for the log.
+pub fn video_thumbnail_why(path: &Path, size: u32) -> Result<Thumbnail, String> {
+    let _com = Com::init().map_err(|e| format!("COM could not start: {e}"))?;
     let w = wide(path.as_os_str());
     // SAFETY: COM is initialized on this thread; w is NUL-terminated and outlives the call.
     let factory: IShellItemImageFactory =
-        unsafe { SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None) }.ok()?;
-    let edge = i32::try_from(size).ok()?;
-    cache_first(|flags| {
+        unsafe { SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None) }
+            .map_err(|e| format!("Windows could not open the file as a shell item: {e}"))?;
+    let edge = i32::try_from(size).map_err(|_| format!("size {size} is out of range"))?;
+    // The error of the last attempt; the cache-only one failing first is expected.
+    let mut last_error = None;
+    let picture = cache_first(|flags| {
         // SAFETY: factory is a valid interface; THUMBNAILONLY returns no icon in place of a
         // picture, and INCACHEONLY never runs a thumbnail provider.
-        let bitmap = unsafe { factory.GetImage(SIZE { cx: edge, cy: edge }, flags) }.ok()?;
+        let bitmap = match unsafe { factory.GetImage(SIZE { cx: edge, cy: edge }, flags) } {
+            Ok(bitmap) => bitmap,
+            Err(e) => {
+                last_error = Some(format!("the thumbnail provider gave no picture: {e}"));
+                return None;
+            }
+        };
+        last_error = None;
         // SAFETY: GetImage hands us ownership of the HBITMAP; deleted on drop, after it is read.
         let bitmap = unsafe { Owned::new(bitmap) };
         bitmap_pixels(*bitmap)
+    });
+    picture.ok_or_else(|| {
+        last_error.unwrap_or_else(|| "the thumbnail's bitmap could not be read".to_owned())
     })
 }
 
