@@ -7,11 +7,13 @@
 //! the Size column and join the total as they come. Nothing else is walked, and nothing is
 //! asked for again until the user clicks.
 //!
-//! - Leaving the folder, or searching, forgets them and stops the walk.
+//! - A size the preview pane was asked for (`preview/folder_total.rs`) joins them, and the pane
+//!   takes over the ones worked out here.
+//! - Leaving the folder, searching or F5 forgets them and stops the walk.
 //! - A folder that couldn't be read isn't offered again in that folder.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::Context;
@@ -37,7 +39,8 @@ impl AskedSizes {
         self.rev
     }
 
-    fn clear(&mut self) {
+    /// Forgets them and stops the walks (the folder was left, or F5).
+    pub(super) fn clear(&mut self) {
         self.walks.clear();
         self.dir = None;
         if !self.sizes.is_empty() {
@@ -128,13 +131,18 @@ impl Explorer {
     /// One of the asked folders is worked out (`None`: it couldn't be read).
     pub(super) fn handle_asked_size(
         &mut self,
-        dir: &std::path::Path,
+        dir: &Path,
         name: Arc<str>,
         bytes: Option<u64>,
         cx: &mut Context<Self>,
     ) {
         if self.asked_sizes.dir.as_deref() != Some(dir) {
             return;
+        }
+        if let Some(bytes) = bytes {
+            let path = dir.join(&*name);
+            self.preview
+                .update(cx, |p, cx| p.take_folder_total(&path, bytes, cx));
         }
         self.asked_sizes.sizes.insert(name, Total::found(bytes));
         self.asked_sizes.rev += 1;
@@ -146,6 +154,32 @@ impl Explorer {
         {
             self.asked_sizes.walks.clear();
         }
+        cx.notify();
+    }
+
+    /// The preview pane knows the size of the folder at `path`: the list and the totals show it
+    /// too, when it is one of the rows and the list doesn't work out sizes here.
+    pub(super) fn keep_asked_size(&mut self, path: &Path, bytes: u64, cx: &mut Context<Self>) {
+        let Some(dir) = self.model.as_ref().map(|m| m.path.clone()) else {
+            return;
+        };
+        if self.search.mode || self.folder_sizes.of(&dir) || !path.starts_with(&dir) {
+            return;
+        }
+        let name = self.view().and_then(|list| {
+            list.iter()
+                .find(|e| e.is_dir_like() && dir.join(&*e.name) == path)
+                .map(|e| Arc::clone(&e.name))
+        });
+        let Some(name) = name else {
+            return;
+        };
+        if self.asked_sizes.dir.as_ref() != Some(&dir) {
+            self.asked_sizes.clear();
+            self.asked_sizes.dir = Some(dir);
+        }
+        self.asked_sizes.sizes.insert(name, Total::Known(bytes));
+        self.asked_sizes.rev += 1;
         cx.notify();
     }
 

@@ -33,6 +33,9 @@ pub(crate) struct SelectionTotals {
     /// Selected folders `size` leaves out that the status row may offer to work out (#991):
     /// where the list doesn't work out folder sizes.
     pub(crate) unsized_dirs: usize,
+    /// Selected folders whose size isn't in `size`, for whatever reason (being worked out,
+    /// unreadable, never asked for).
+    pub(crate) uncounted_dirs: usize,
     /// Selected folders whose size the status row was asked for and is being worked out.
     pub(crate) asked_dirs_computing: usize,
     /// Oldest and newest modified time among the selected items that have one.
@@ -159,7 +162,11 @@ impl Explorer {
             if entry.is_dir_like() {
                 totals.dirs += 1;
                 // Folders count once their size is known.
-                match self.folder_size(&entry.name) {
+                let folder = self.folder_size(&entry.name);
+                if !matches!(folder, FolderSize::Known { .. }) {
+                    totals.uncounted_dirs += 1;
+                }
+                match folder {
                     FolderSize::Known { bytes, .. } => {
                         size += bytes;
                         any_size = true;

@@ -708,23 +708,26 @@ impl PreviewPane {
                                     ))),
                             )
                         } else if calculate {
-                            d.child(
-                                value
-                                    .id("pane-calculate-size")
-                                    .debug_selector(|| "pane-calculate-size".to_owned())
-                                    .a11y(gpui::Role::Button, t!("sel.calculate"))
-                                    .cursor_pointer()
-                                    .hover(|s| s.text_color(theme::text()).underline())
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.ask_folder_total(cx);
-                                    })),
-                            )
+                            d.child(Self::calculate_link(value, cx))
                         } else {
                             d.child(value)
                         }
                     }))
             }))
             .into_any_element()
+    }
+
+    /// "Calculate" in the size row (#991): works out the folder's size on a click. Underlined at
+    /// rest too, or among plain values it would read as one.
+    fn calculate_link(value: gpui::Div, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        value
+            .id("pane-calculate-size")
+            .debug_selector(|| "pane-calculate-size".to_owned())
+            .a11y(gpui::Role::Button, t!("sel.calculate"))
+            .cursor_pointer()
+            .underline()
+            .hover(|s| s.text_color(theme::text()))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.ask_folder_total(cx)))
     }
 
     /// The size row's value: a file's size, or everything inside a folder, worked out for this
@@ -737,8 +740,11 @@ impl PreviewPane {
         }
         match self.folder_total() {
             Some(Total::Known(bytes)) => Some(format_size(bytes)),
-            // A link: worked out on a click (#991, see `detail_rows`).
+            // A link: worked out on a click (#991, see `pane_info`).
             Some(Total::Ask) => Some(t!("sel.calculate").into_owned()),
+            None if self.totals_on_request() && matches!(preview.body, PreviewBody::Loading(_)) => {
+                Some(t!("sel.calculate").into_owned())
+            }
             Some(Total::Calculating) | None
                 if matches!(
                     preview.body,

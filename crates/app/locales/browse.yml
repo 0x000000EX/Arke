@@ -2611,18 +2611,6 @@ preview.total_size:
   fr: "Taille totale"
   ko: "총 크기"
   th: "ขนาดรวม"
-preview.total_size_files:
-  en: "%{size} (files only)"
-  zh-TW: "%{size}（不含資料夾）"
-  zh-CN: "%{size}（不含文件夹）"
-  de: "%{size} (nur Dateien)"
-  es: "%{size} (solo archivos)"
-  pt-BR: "%{size} (somente arquivos)"
-  ja: "%{size}（ファイルのみ）"
-  ru: "%{size} (только файлы)"
-  fr: "%{size} (fichiers seulement)"
-  ko: "%{size}(파일만)"
-  th: "%{size} (เฉพาะไฟล์)"
 preview.modified_range:
   en: Modified
   zh-TW: 修改日期

@@ -655,6 +655,7 @@ impl Explorer {
     /// Results of the preview's background reads, which come to this pane's channel: handed on
     /// to the preview, which redraws on its own (this pane doesn't).
     pub(super) fn preview_result(&mut self, event: AppEvent, cx: &mut Context<Self>) {
+        let folder_total = matches!(event, AppEvent::PreviewFolderTotal { .. });
         self.preview.update(cx, |p, cx| match event {
             AppEvent::Preview { generation, data } => p.handle_preview(generation, data, cx),
             AppEvent::PanePdfPage(page) => p.handle_pane_pdf_page(page, cx),
@@ -680,6 +681,9 @@ impl Explorer {
             }
             _ => {}
         });
+        if folder_total && let Some((path, bytes)) = self.preview.read(cx).known_folder_total() {
+            self.keep_asked_size(&path, bytes, cx);
+        }
     }
 
     /// Tests: a read of the preview lands with `data`, as one from its thread would.
@@ -1136,16 +1140,13 @@ impl Explorer {
         };
         let (files, dirs) = (totals.files, totals.dirs);
         let mut rows: Vec<(String, String)> = Vec::new();
-        if files > 0 {
-            let size = format_size(totals.size.unwrap_or(0));
-            rows.push((
-                t!("preview.total_size").into_owned(),
-                if dirs > 0 {
-                    t!("preview.total_size_files", size = size).into_owned()
-                } else {
-                    size
-                },
-            ));
+        if let Some(size) = totals.size {
+            let mut size = format_size(size);
+            // Folders count once their size is known: how many aren't in it.
+            if totals.uncounted_dirs > 0 {
+                size.push_str(&tn!("sel.left_out", totals.uncounted_dirs));
+            }
+            rows.push((t!("preview.total_size").into_owned(), size));
         }
         if let Some(range) = self.modified_range(totals.modified) {
             rows.push((t!("preview.modified_range").into_owned(), range));

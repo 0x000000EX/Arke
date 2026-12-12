@@ -190,7 +190,8 @@ impl Explorer {
                                     .a11y(gpui::Role::Button, t!("sel.calculate_size"))
                                     .cursor_pointer()
                                     .text_color(theme::text_muted())
-                                    .hover(|s| s.text_color(theme::text()).underline())
+                                    .underline()
+                                    .hover(|s| s.text_color(theme::text()))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.calculate_selected_sizes(cx);
                                     }))
