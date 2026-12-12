@@ -1203,6 +1203,54 @@ sel.count:
   fr: "%{count} sélectionné(s)"
   ko: "%{count}개 선택됨"
   th: "เลือกแล้ว %{count} รายการ"
+sel.left_out_one:
+  en: " (not counting 1 folder)"
+  zh-TW: （不含 1 個資料夾）
+  zh-CN: （不含 1 个文件夹）
+  de: " (ohne 1 Ordner)"
+  es: " (sin contar 1 carpeta)"
+  pt-BR: " (sem contar 1 pasta)"
+  ja: （1 個のフォルダーを除く）
+  ru: " (без 1 папки)"
+  fr: " (sans 1 dossier)"
+  ko: " (폴더 1개 제외)"
+  th: " (ไม่รวม 1 โฟลเดอร์)"
+sel.left_out_other:
+  en: " (not counting %{count} folders)"
+  zh-TW: （不含 %{count} 個資料夾）
+  zh-CN: （不含 %{count} 个文件夹）
+  de: " (ohne %{count} Ordner)"
+  es: " (sin contar %{count} carpetas)"
+  pt-BR: " (sem contar %{count} pastas)"
+  ja: （%{count} 個のフォルダーを除く）
+  ru: " (без папок: %{count})"
+  fr: " (sans %{count} dossiers)"
+  ko: " (폴더 %{count}개 제외)"
+  th: " (ไม่รวม %{count} โฟลเดอร์)"
+sel.calculate_size:
+  en: Calculate size
+  zh-TW: 計算大小
+  zh-CN: 计算大小
+  de: Größe berechnen
+  es: Calcular tamaño
+  pt-BR: Calcular tamanho
+  ja: サイズを計算
+  ru: "Вычислить размер"
+  fr: "Calculer la taille"
+  ko: "크기 계산"
+  th: "คำนวณขนาด"
+sel.calculate:
+  en: Calculate
+  zh-TW: 計算
+  zh-CN: 计算
+  de: Berechnen
+  es: Calcular
+  pt-BR: Calcular
+  ja: 計算
+  ru: "Вычислить"
+  fr: "Calculer"
+  ko: "계산"
+  th: "คำนวณ"
 sel.modified:
   en: "Modified %{date}"
   zh-TW: 修改於 %{date}

@@ -675,8 +675,8 @@ impl Explorer {
             AppEvent::ZoomImage { generation, image } => {
                 p.handle_zoom_image(generation, image, cx);
             }
-            AppEvent::PreviewFolderTotal { generation, bytes } => {
-                p.handle_folder_total(generation, bytes, cx);
+            AppEvent::PreviewFolderTotal { generation, total } => {
+                p.handle_folder_total(generation, total, cx);
             }
             _ => {}
         });

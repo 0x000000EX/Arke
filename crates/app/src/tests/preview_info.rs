@@ -462,10 +462,11 @@ fn wait_info(cx: &mut VisualTestContext, label: &str, want: &str) {
     }
 }
 
-/// A previewed folder's details list its size, everything inside it: "Calculating…" while it is
-/// worked out in the background for that one folder, then the total, whatever the "Calculate
-/// folder sizes" setting says. Moving on to another item stops it, and its result never reaches
-/// the item that is shown by then.
+/// A previewed folder's details list its size, everything inside it. With "Calculate folder
+/// sizes" off nothing is walked until asked (#991): the size row says "Calculate", and a click
+/// works it out in the background for that one folder, "Calculating…" meanwhile. Moving on to
+/// another item stops it, and its result never reaches the item that is shown by then. A size
+/// worked out once shows at once when the folder is previewed again.
 #[gpui::test]
 fn a_previewed_folder_lists_its_total_size(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -507,9 +508,15 @@ fn a_previewed_folder_lists_its_total_size(cx: &mut TestAppContext) {
         cx.notify();
     });
     let size = t!("col.size").to_string();
-    // The walk waits inside the subfolder.
+    let calculate = t!("sel.calculate").to_string();
     cx.simulate_keystrokes("down");
     wait_until_app(cx, &view, "previewed", previewed);
+    // Not worked out until asked: still so once everything has settled.
+    wait_info(cx, &size, &calculate);
+    cx.run_until_parked();
+    assert_eq!(info_value(cx, &size).as_deref(), Some(calculate.as_str()));
+    // The walk waits inside the subfolder.
+    click_drawn(cx, "pane-calculate-size");
     wait_info(cx, &size, &t!("props.calculating"));
     // Another item is selected: its own size shows, and the walk for the folder is dropped.
     cx.simulate_keystrokes("down");
@@ -521,7 +528,8 @@ fn a_previewed_folder_lists_its_total_size(cx: &mut TestAppContext) {
         Some(arke_core::format::format_size(7).as_str()),
         "the folder's late result doesn't land on the file"
     );
-    // Back on the folder: the total is there (the walk kept the folders it found).
+    // Back on the folder: worked out meanwhile (the list's walk, started before its sizes were
+    // turned off, went on once released), so it shows without asking.
     cx.simulate_keystrokes("up");
     wait_info(cx, &size, &arke_core::format::format_size(1005));
 }

@@ -167,6 +167,68 @@ fn a_selection_adds_its_count_and_size(cx: &mut TestAppContext) {
     assert_eq!(row_text(cx).as_deref(), Some("3 items"));
 }
 
+/// With "Calculate folder sizes" off, a selection with folders says how many of them its size
+/// leaves out, with "Calculate size" after it. A click works out just those folders: their sizes
+/// join the total and show in the Size column, and the offer goes (#991). Leaving the folder
+/// forgets them.
+#[gpui::test]
+fn the_row_offers_to_calculate_the_selected_folders(cx: &mut TestAppContext) {
+    use crate::explorer::FolderSize;
+    let fs = FakeFs::new();
+    fs.insert_dir(DIR, vec![file("a.txt", 12), dir("sub"), dir("big")]);
+    fs.insert_dir(format!(r"{DIR}\sub"), vec![file("x.bin", 100)]);
+    fs.insert_dir(format!(r"{DIR}\big"), vec![file("y.bin", 1000)]);
+    fs.insert_many(OTHER, 2);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), DIR);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.folder_sizes = false, cx));
+    });
+    wait_until(cx, &view, "load", loaded(DIR));
+    cx.simulate_resize(size(px(1200.), px(650.)));
+    settle(cx);
+    // Files only: nothing is left out, nothing offered.
+    select(cx, &view, &["a.txt"]);
+    assert!(cx.debug_bounds("status-row-calculate").is_none());
+    select(cx, &view, &["a.txt", "sub", "big"]);
+    let three = t!("sel.count", count = "3");
+    let left_out = tn!("sel.left_out", 2usize);
+    assert_eq!(
+        row_text(cx),
+        Some(format!("3 items, {three} · {}{left_out}", format_size(12)))
+    );
+    assert!(cx.debug_bounds("status-row-calculate").is_some());
+    assert_eq!(
+        view.read_with(cx, |v, _| v.folder_size("sub")),
+        FolderSize::Unknown,
+        "nothing walked before the click"
+    );
+    click_drawn(cx, "status-row-calculate");
+    wait_until(cx, &view, "sizes", |v| {
+        matches!(v.folder_size("sub"), FolderSize::Known { bytes: 100, .. })
+            && matches!(v.folder_size("big"), FolderSize::Known { bytes: 1000, .. })
+    });
+    settle(cx);
+    assert_eq!(
+        row_text(cx),
+        Some(format!("3 items, {three} · {}", format_size(1112)))
+    );
+    assert!(cx.debug_bounds("status-row-calculate").is_none());
+    // Somewhere else and back: forgotten, offered again.
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(OTHER), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "other", loaded(OTHER));
+    view.update(cx, |v, cx| v.navigate(PathBuf::from(DIR), NavKind::New, cx));
+    wait_until(cx, &view, "back", loaded(DIR));
+    settle(cx);
+    assert_eq!(
+        view.read_with(cx, |v, _| v.folder_size("sub")),
+        FolderSize::Unknown
+    );
+}
+
 /// Settings › Files and folders hides the row and the list takes its room; turned on again it
 /// comes back.
 #[gpui::test]

@@ -25,6 +25,7 @@ mod menu;
 pub(crate) use menu::{
     ContextMenu as ContextMenuForTest, MenuCommand, MenuEntry as MenuEntryForTest,
 };
+mod asked_sizes;
 mod bar_layout;
 mod checks;
 mod cloud;
@@ -473,6 +474,13 @@ pub(crate) enum AppEvent {
         name: Arc<str>,
         bytes: Option<u64>,
     },
+    /// The size of a selected folder the status row was asked to work out (#991; `None` if
+    /// unreadable).
+    AskedFolderSize {
+        dir: PathBuf,
+        name: Arc<str>,
+        bytes: Option<u64>,
+    },
     CompressDone {
         job: u64,
         result: Result<arke_core::archive::CompressSummary, arke_core::archive::ArchiveError>,
@@ -512,11 +520,11 @@ pub(crate) enum AppEvent {
         generation: u64,
         images: Vec<(String, preview::MdImage)>,
     },
-    /// The total size of the previewed folder (`None`: it couldn't be read), worked out in the
-    /// background (`explorer/preview/folder_total.rs`).
+    /// The total size of the previewed folder, worked out or looked up in the background
+    /// (`explorer/preview/folder_total.rs`).
     PreviewFolderTotal {
         generation: u64,
-        bytes: Option<u64>,
+        total: sizes::Total,
     },
     /// The total size of the folder the status row asked about, with everything below it (`None`:
     /// it couldn't be read); `request` tells it from an earlier ask's.
@@ -1104,6 +1112,8 @@ pub(crate) struct Explorer {
     folder_sizes: sizes::FolderSizes,
     /// The folder's own size in the status row, once the item count was clicked (#775).
     status_total: status_total::StatusTotal,
+    /// Sizes of selected folders the status row was asked to work out (#991).
+    asked_sizes: asked_sizes::AskedSizes,
     /// The selection's totals, kept until the list or the selection changes
     /// (`selection_totals.rs`).
     sel_totals: selection_totals::TotalsCache,
@@ -1452,6 +1462,7 @@ impl Explorer {
             properties_ask: Vec::new(),
             folder_sizes: sizes::FolderSizes::default(),
             status_total: status_total::StatusTotal::default(),
+            asked_sizes: asked_sizes::AskedSizes::default(),
             sel_totals: selection_totals::TotalsCache::default(),
             preview,
             preview_edge: preview::PaneEdge::default(),

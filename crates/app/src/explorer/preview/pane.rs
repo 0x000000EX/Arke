@@ -628,6 +628,8 @@ impl PreviewPane {
         };
         // In search results the item's folder isn't the one on screen: its location goes there.
         let reveal = self.props.search_mode;
+        // A folder's size not worked out: its row's value is a link that works it out (#991).
+        let size = (self.folder_total() == Some(Total::Ask)).then(|| t!("col.size").into_owned());
         let rows = self.preview_details(preview);
         let label_w = detail_label_w(rows.iter().map(|(key, _)| key.as_str()));
         div()
@@ -640,6 +642,7 @@ impl PreviewPane {
                 let spoken = crate::a11y::active().then(|| format!("{key}: {value}"));
                 let icon = detail_icon(&key);
                 let link = reveal && key == location;
+                let calculate = size.as_ref() == Some(&key);
                 let date = dates
                     .iter()
                     .find(|(label, _)| *label == key)
@@ -704,6 +707,18 @@ impl PreviewPane {
                                         "menu.open_file_location"
                                     ))),
                             )
+                        } else if calculate {
+                            d.child(
+                                value
+                                    .id("pane-calculate-size")
+                                    .debug_selector(|| "pane-calculate-size".to_owned())
+                                    .a11y(gpui::Role::Button, t!("sel.calculate"))
+                                    .cursor_pointer()
+                                    .hover(|s| s.text_color(theme::text()).underline())
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.ask_folder_total(cx);
+                                    })),
+                            )
                         } else {
                             d.child(value)
                         }
@@ -714,13 +729,16 @@ impl PreviewPane {
 
     /// The size row's value: a file's size, or everything inside a folder, worked out for this
     /// one folder in the background; "Calculating…" meanwhile, also while the contents are still
-    /// being read, so the details don't move when they come in (#290). `None`: no row.
+    /// being read, so the details don't move when they come in (#290). "Calculate" when it waits
+    /// to be asked for (`folder_total.rs`). `None`: no row.
     fn size_row(&self, preview: &Preview) -> Option<String> {
         if !preview.entry.is_dir_like() {
             return Some(format_size(preview.entry.size));
         }
         match self.folder_total() {
             Some(Total::Known(bytes)) => Some(format_size(bytes)),
+            // A link: worked out on a click (#991, see `detail_rows`).
+            Some(Total::Ask) => Some(t!("sel.calculate").into_owned()),
             Some(Total::Calculating) | None
                 if matches!(
                     preview.body,
