@@ -2057,11 +2057,14 @@ unsafe extern "system" fn window_procedure(
             creation_context.inner = Some(Err(anyhow!("missing main sender")));
             return LRESULT(0);
         };
-        creation_context.dispatcher = Some(Arc::new(WindowsDispatcher::new(
+        let dispatcher = Arc::new(WindowsDispatcher::new(
             main_sender,
             hwnd,
             creation_context.validation_number,
-        )));
+        ));
+        // Arke: for loops a task runs itself (see `run_tasks_in_nested_loop`).
+        crate::dispatcher::set_main_dispatcher(&dispatcher);
+        creation_context.dispatcher = Some(dispatcher);
 
         return match WindowsPlatformInner::new(creation_context) {
             Ok(inner) => {

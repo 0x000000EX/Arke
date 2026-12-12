@@ -231,7 +231,19 @@ fn hand_drag_to_windows(
                 None => Ok(crate::shell::DragOutEnd::Finished),
             },
             (None, Some(items)) => {
-                shell.drag_out_remote(items, pending.image.as_ref(), after_lost_press)
+                let (copies, told) = flume::unbounded();
+                let subject = items
+                    .sources
+                    .first()
+                    .and_then(|path| path.file_name())
+                    .map(|name| (name.to_string_lossy().into_owned(), items.sources.len()));
+                let _ = cx.update_window(handle, |root, _, cx| {
+                    if let Ok(workspace) = root.downcast::<Workspace>() {
+                        let pane = workspace.read(cx).active_view().clone();
+                        pane.update(cx, |_, cx| Explorer::follow_drop_copies(subject, told, cx));
+                    }
+                });
+                shell.drag_out_remote(items, pending.image.as_ref(), after_lost_press, &copies)
             }
             (None, None) => {
                 // Where the system's drag runs in the window's own event loop (Linux), it is

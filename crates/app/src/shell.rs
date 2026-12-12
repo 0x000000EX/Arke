@@ -1243,14 +1243,17 @@ pub(crate) trait Shell: Send + Sync + 'static {
         false
     }
     /// Drags remote items into another program as virtual files, offering copy only; like
-    /// [`Shell::drag_out`]. Their listing must be made already. UI thread.
+    /// [`Shell::drag_out`]. Their listing must be made already. A program that only takes files
+    /// with a path has them downloaded once they are dropped on it, which `copies` hears of
+    /// (#1433). UI thread.
     fn drag_out_remote(
         &self,
         items: &Arc<crate::remote_shell::RemoteItems>,
         image: Option<&DragImage>,
         after_lost_press: bool,
+        copies: &flume::Sender<crate::remote_shell::DropCopy>,
     ) -> Result<DragOutEnd, ShellError> {
-        let _ = (items, image, after_lost_press);
+        let _ = (items, image, after_lost_press, copies);
         Ok(DragOutEnd::Finished)
     }
     /// Clears the clipboard after a cut and paste, only if the sequence is still `seq` so later copies survive. Background thread.

@@ -595,6 +595,13 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   marks the thread idle, since a thread pumping messages is answering; Windows' modal drag loop
   marks it idle as it starts. Arke logs work that kept the thread over half a second
   (`crates/app/src/ui_stall.rs`).
+- Tasks in a message loop of a task (`src/dispatcher.rs` `run_tasks_in_nested_loop` and
+  `set_main_dispatcher`; `src/platform.rs` `window_procedure`; `src/gpui_windows.rs` export).
+  While a foreground task runs, the wake-up message for the next ones counts as posted, so a task
+  that handles messages itself (Windows' drag loop, and what it calls) kept every other task
+  waiting until it was done. A task that waits that way calls `run_tasks_in_nested_loop` first,
+  which posts the message again. Arke's progress card for files downloaded at a drop needs it.
+  (#1433)
 
 ## accesskit_windows 0.34.0
 

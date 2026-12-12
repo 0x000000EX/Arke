@@ -555,6 +555,84 @@ impl RemoteItems {
     }
 }
 
+/// What is said about remote items downloaded for a program they were dropped on, which only
+/// takes files with a path (#1433).
+#[cfg_attr(
+    not(windows),
+    expect(dead_code, reason = "drags of remote items are Windows only (#529)")
+)]
+pub(crate) enum DropCopy {
+    /// The download started; the progress can cancel it.
+    Started(Arc<OpProgress>),
+    Ended(Result<OpOutcome, ShellError>),
+}
+
+#[cfg_attr(
+    not(windows),
+    expect(dead_code, reason = "drags of remote items are Windows only (#529)")
+)]
+impl RemoteItems {
+    /// A new staging folder and where the items' copies go in it; `None` without a listing or the
+    /// folder.
+    pub(crate) fn drop_places(&self) -> Option<(PathBuf, Vec<PathBuf>)> {
+        let listing = self.listed()?;
+        let dir = stage_dir(&self.remotes)
+            .inspect_err(|err| log::warn!("no staging folder for a drop: {err}"))
+            .ok()?;
+        let paths = listing
+            .tops
+            .iter()
+            .filter(|top| !top.range.is_empty())
+            .filter_map(|top| listing.items.get(top.range.start))
+            .map(|item| dir.join(&item.rel))
+            .collect();
+        Some((dir, paths))
+    }
+
+    /// Whether the items can be downloaded for a program that wants files: something is there,
+    /// and no more than a file opened from a server may have.
+    pub(crate) fn fit_a_drop(&self) -> bool {
+        self.listed().is_some_and(|listing| {
+            let bytes: u64 = listing.items.iter().filter_map(|item| item.size).sum();
+            !listing.items.is_empty() && bytes <= OPEN_MAX
+        })
+    }
+
+    /// Downloads the items to `paths` (from [`Self::drop_places`]). Background thread.
+    pub(crate) fn download_for_drop(
+        &self,
+        paths: &[PathBuf],
+        progress: &OpProgress,
+    ) -> Result<(), RemoteError> {
+        let listing = self.listed().ok_or(RemoteError::NotFound)?;
+        let sink = Sink(progress);
+        let bytes = listing.items.iter().filter_map(|item| item.size).sum();
+        sink.add_total(bytes);
+        let tops = listing.tops.iter().filter(|top| !top.range.is_empty());
+        for (top, path) in tops.zip(paths) {
+            for index in top.range.clone() {
+                let item = &listing.items[index];
+                if sink.cancelled() {
+                    return Err(RemoteError::Cancelled);
+                }
+                // `rel` starts with the name `path` ends with.
+                let below = item.rel.split_once('\\').map_or("", |(_, below)| below);
+                let place = if below.is_empty() {
+                    path.clone()
+                } else {
+                    path.join(below)
+                };
+                match &item.url {
+                    None => std::fs::create_dir_all(&place)?,
+                    Some(url) => self.remotes.download_file(url, &place, &sink)?,
+                }
+                sink.item_done();
+            }
+        }
+        Ok(())
+    }
+}
+
 /// A fresh folder under the cache for one staging (clipboard, drag out, copy between servers).
 fn stage_dir(remotes: &Remotes) -> std::io::Result<PathBuf> {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1355,8 +1433,10 @@ impl Shell for RemoteShell {
         items: &Arc<RemoteItems>,
         image: Option<&DragImage>,
         after_lost_press: bool,
+        copies: &flume::Sender<DropCopy>,
     ) -> Result<DragOutEnd, ShellError> {
-        self.inner.drag_out_remote(items, image, after_lost_press)
+        self.inner
+            .drag_out_remote(items, image, after_lost_press, copies)
     }
     fn escape_pressed(&self) -> bool {
         self.inner.escape_pressed()

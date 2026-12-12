@@ -59,6 +59,8 @@ pub use virtual_drop::{
 pub use window::{set_popup_hit_area, set_popup_mouse_passthrough};
 // Arke: Windows' modal drag loop runs inside event dispatch (see `begin_modal_drag`).
 pub use window::{ModalDragGuard, begin_modal_drag};
+// Arke: for a task that handles messages itself while it waits.
+pub use dispatcher::run_tasks_in_nested_loop;
 // Arke: the integration API's `WM_COPYDATA` channel and window classes (see `window.rs`), and
 // the app's cleanup as a window is destroyed.
 pub use window::{COPYDATA_ID, set_copydata_handler, set_destroy_handler};

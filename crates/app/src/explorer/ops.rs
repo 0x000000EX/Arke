@@ -2864,6 +2864,48 @@ impl Explorer {
         (job, progress)
     }
 
+    /// Shows the download of remote items for a program they were dropped on (#1433) like any copy
+    /// of this pane: its card here, a row in the operation center. `told` says when it starts and
+    /// ends; it hears nothing for a drop that needs none.
+    pub(crate) fn follow_drop_copies(
+        subject: Option<(String, usize)>,
+        told: flume::Receiver<crate::remote_shell::DropCopy>,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::remote_shell::DropCopy;
+        const VERB: &str = "op.copy";
+        cx.spawn(async move |this, cx| {
+            let Ok(DropCopy::Started(progress)) = told.recv_async().await else {
+                return;
+            };
+            let Ok(job) = this.update(cx, |this, cx| {
+                let shown = Arc::clone(&progress);
+                let job = crate::op_center::OpCenter::begin_with(cx, VERB, subject, shown);
+                this.running.start();
+                this.running.progress = Some((progress, VERB));
+                cx.notify();
+                job
+            }) else {
+                return;
+            };
+            let Ok(DropCopy::Ended(result)) = told.recv_async().await else {
+                return;
+            };
+            let left = this.update(cx, |this, cx| {
+                this.running.finish();
+                crate::op_center::OpCenter::finish(cx, job, VERB, &result);
+                if let Err(err) = &result {
+                    this.show_op_failure(VERB, err, None, Some(job), cx);
+                }
+                cx.notify();
+            });
+            if left.is_err() {
+                log::debug!("the pane a drop was downloaded for is gone");
+            }
+        })
+        .detach();
+    }
+
     /// The error toast for a failed operation, with Retry (also in the operation center) when
     /// trying again can help. Items refused for lack of permission, where that permission can be
     /// asked for, are asked about instead (#586): on the operation's card (a copy, move or delete,
