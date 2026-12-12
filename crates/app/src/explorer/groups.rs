@@ -1189,8 +1189,10 @@ mod tests {
             Entry::new("apple.txt", EntryKind::File, 1, None, 0),
             Entry::new("avocado.txt", EntryKind::File, 1, None, 0),
             Entry::new("banana.txt", EntryKind::File, 1, None, 0),
-            // A non-ASCII first letter falls into "Other".
+            // A Chinese name by its pinyin initial (#1403): 報 is bao.
             Entry::new("報告.docx", EntryKind::File, 1, None, 0),
+            // A first letter of another script falls into "Other".
+            Entry::new("ファイル.txt", EntryKind::File, 1, None, 0),
         ];
         let (rows, row_of) = build(
             &entries,
@@ -1212,7 +1214,7 @@ mod tests {
             [
                 (arke_core::format::type_label(&entries[0]), 1),
                 ("A".into(), 2),
-                ("B".into(), 1),
+                ("B".into(), 2),
                 (t!("group.other").into_owned(), 1)
             ]
         );

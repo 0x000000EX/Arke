@@ -77,6 +77,18 @@ impl Explorer {
             });
             return spec;
         }
+        // By name, the sort's own column: the letter groups still lead, then the names within
+        // each. A Chinese name files under its pinyin initial (#1403), which the name order
+        // (Windows' sort keys) doesn't put beside the Latin names of that letter.
+        if self.sort.column == arke_core::SortColumn::Name {
+            spec.group = Some(GroupKey {
+                column: arke_core::SortColumn::Name,
+                ascending: self.sort.ascending,
+                folders_own: grouping.folders_own,
+                days,
+            });
+            return spec;
+        }
         if !grouping.folders_own {
             spec.sections = Some(days);
             if spec.date_sections().is_none() {

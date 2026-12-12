@@ -1576,6 +1576,54 @@ fn sections_follow_a_rename(cx: &mut TestAppContext) {
     assert_eq!(headers(cx), names(&[("A", 1), ("B", 2)]));
 }
 
+/// #1403: grouped by name, Chinese names go under their pinyin initial, Simplified and
+/// Traditional alike, in the same section as the Latin names of that letter, each section once.
+#[gpui::test]
+fn chinese_names_group_by_pinyin_initial(cx: &mut TestAppContext) {
+    use crate::explorer::groups::Row;
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\zh",
+        vec![
+            file("zebra.txt", 1),
+            file("报告.docx", 1),
+            file("apple.txt", 1),
+            file("中文.md", 1),
+            file("報表.xlsx", 1),
+            file("ファイル.txt", 1),
+        ],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\zh");
+    wait_until(cx, &view, "load", loaded(r"C:\zh"));
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.group_rows = true, cx));
+    });
+    cx.run_until_parked();
+    let (headers, labels) = view.update(cx, |v, _| {
+        let groups = v.groups().expect("grouped");
+        let headers: Vec<(String, usize)> = groups
+            .rows
+            .iter()
+            .filter_map(|r| match r {
+                Row::Header { label, count, .. } => Some((label.to_string(), *count)),
+                Row::Item(_) => None,
+            })
+            .collect();
+        (headers, view_names(v))
+    });
+    let other = t!("group.other").into_owned();
+    assert_eq!(
+        headers,
+        [
+            ("A".to_owned(), 1),
+            ("B".to_owned(), 2),
+            ("Z".to_owned(), 2),
+            (other, 1)
+        ],
+        "{labels:?}"
+    );
+}
+
 /// The grid sits centered in the list: the space left of the first column of icons equals the
 /// space right of the last, at several pane widths and icon sizes, and a click on a tile selects
 /// that tile (#854).

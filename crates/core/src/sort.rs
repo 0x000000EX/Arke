@@ -152,15 +152,36 @@ enum GroupRank {
 }
 
 /// The group a name falls in when grouped by name (#402): 0 for a digit, 1 to 26 for the letters
-/// A to Z (either case), 27 for anything else. The app names them.
+/// A to Z (either case), 27 for anything else. The app names them. Full-width digits and letters
+/// count as theirs, and a Chinese name goes by its first character's pinyin initial, the letter
+/// its initials search for (报告 under B, #1403): without, every Chinese name fell in "Other".
 #[must_use]
 pub fn name_bucket(name: &str) -> u8 {
-    match name.chars().next() {
-        Some(c) if c.is_ascii_digit() => 0,
-        Some(c) if c.is_ascii_alphabetic() => {
-            u8::try_from(c.to_ascii_uppercase()).map_or(27, |b| b - b'A' + 1)
+    const OTHER: u8 = 27;
+    let Some(first) = name.chars().next() else {
+        return OTHER;
+    };
+    // Full-width (U+FF10-FF19, U+FF21-FF3A, U+FF41-FF5A) as their ASCII forms.
+    let c = match u32::from(first) {
+        cp @ (0xFF10..=0xFF19 | 0xFF21..=0xFF3A | 0xFF41..=0xFF5A) => {
+            char::from_u32(cp - 0xFEE0).unwrap_or(first)
         }
-        _ => 27,
+        _ => first,
+    };
+    let letter = if c.is_ascii() {
+        c
+    } else {
+        match crate::pinyin::initial(c) {
+            Some(initial) => initial,
+            None => return OTHER,
+        }
+    };
+    if letter.is_ascii_digit() {
+        0
+    } else if letter.is_ascii_alphabetic() {
+        u8::try_from(letter.to_ascii_uppercase()).map_or(OTHER, |b| b - b'A' + 1)
+    } else {
+        OTHER
     }
 }
 
@@ -1459,7 +1480,16 @@ mod tests {
         assert_eq!(name_bucket("7up"), 0);
         assert_eq!(name_bucket("apple"), 1);
         assert_eq!(name_bucket("Zebra"), 26);
-        assert_eq!(name_bucket("報告"), 27);
+        // Chinese by the first character's pinyin initial, Simplified and Traditional alike
+        // (#1403); full-width letters and digits as theirs.
+        assert_eq!(name_bucket("報告"), 2);
+        assert_eq!(name_bucket("报告.docx"), 2);
+        assert_eq!(name_bucket("中文"), 26);
+        assert_eq!(name_bucket("Ａ計畫"), 1);
+        assert_eq!(name_bucket("１月"), 0);
+        // Other scripts and symbols stay in Other.
+        assert_eq!(name_bucket("ファイル"), 27);
+        assert_eq!(name_bucket("Ébauche"), 27);
         assert_eq!(name_bucket("_notes"), 27);
         assert_eq!(name_bucket(""), 27);
         assert_eq!(
