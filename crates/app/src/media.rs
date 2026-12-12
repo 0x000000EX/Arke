@@ -708,13 +708,17 @@ pub(crate) struct MediaStore {
     _window_closed: Subscription,
 }
 
-/// Drive root (`C:\`); `None` for UNC or relative paths (never thumbnailed).
+/// Drive root (`C:\`, the letter in capitals, so `c:\` and `\\?\C:\` share one probe); `None` for
+/// UNC or relative paths (never thumbnailed unless they are a network location, [`is_unc`]).
 #[cfg(windows)]
 pub(crate) fn drive_root(path: &Path) -> Option<PathBuf> {
     match path.components().next()? {
-        Component::Prefix(p) if matches!(p.kind(), std::path::Prefix::Disk(_)) => Some(
-            PathBuf::from(format!("{}\\", p.as_os_str().to_string_lossy())),
-        ),
+        Component::Prefix(p) => match p.kind() {
+            std::path::Prefix::Disk(letter) | std::path::Prefix::VerbatimDisk(letter) => Some(
+                PathBuf::from(format!("{}:\\", char::from(letter.to_ascii_uppercase()))),
+            ),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -736,6 +740,30 @@ pub(crate) fn mount_root(points: &[PathBuf], path: &Path) -> Option<PathBuf> {
 /// their files are in memory.
 fn drive_seeks(root: &Path) -> bool {
     !cfg!(test) && crate::platform::sys::drive_seeks(root)
+}
+
+/// `\\server\share` or `\\?\UNC\server\share`: always a network location, no probe needed.
+fn is_unc(path: &Path) -> bool {
+    matches!(
+        path.components().next(),
+        Some(Component::Prefix(p))
+            if matches!(p.kind(), std::path::Prefix::UNC(..) | std::path::Prefix::VerbatimUNC(..))
+    )
+}
+
+/// Whether `dir`, on the volume `volume` (its drive root or mount point), is on a network
+/// location: a UNC path, or a volume the probe found not to be a local disk (a mapped network
+/// drive: `GetDriveTypeW` says remote; a mounted share). A volume not probed yet is not known to be
+/// one.
+fn is_network_location(
+    volume: Option<&Path>,
+    dir: &Path,
+    local_disk: &HashMap<PathBuf, bool>,
+) -> bool {
+    match volume {
+        Some(root) => local_disk.get(root) == Some(&false),
+        None => is_unc(dir),
+    }
 }
 
 /// Physical side a system icon drawn `logical` pixels wide on a display scaled by `scale` is
@@ -1773,16 +1801,8 @@ impl MediaStore {
     /// thumbnails on network locations" on). Still-probing locations count as not remote (redraws
     /// when done).
     pub(crate) fn known_remote(&mut self, dir: &Path) -> bool {
-        match self.volume_of(dir) {
-            // Drive letter or mount point: probed and not local (mapped network drive, share)
-            Some(root) => self.local_disk.get(&root) == Some(&false),
-            // \\server\share is always remote
-            None => matches!(
-                dir.components().next(),
-                Some(Component::Prefix(p))
-                    if matches!(p.kind(), std::path::Prefix::UNC(..) | std::path::Prefix::VerbatimUNC(..))
-            ),
-        }
+        let volume = self.volume_of(dir);
+        is_network_location(volume.as_deref(), dir, &self.local_disk)
     }
 
     /// `view` (an explorer pane) starts drawing in `window`. What it asks for until the frame ends
@@ -2273,6 +2293,59 @@ mod folder_picture_tests {
         remember_no_preview(&before);
         assert!(at(1, 96).is_none(), "found to hold none: not read again");
         assert!(at(2, 96).is_some(), "until it changes");
+    }
+}
+
+#[cfg(all(test, windows))]
+mod network_location_tests {
+    use super::{drive_root, is_unc};
+    use std::collections::HashMap;
+    use std::path::{Path, PathBuf};
+
+    /// [`super::is_network_location`] with the volume a Windows path is on.
+    fn is_network_location(dir: &Path, probed: &HashMap<PathBuf, bool>) -> bool {
+        super::is_network_location(drive_root(dir).as_deref(), dir, probed)
+    }
+
+    #[test]
+    fn every_spelling_of_a_drive_shares_one_root() {
+        let root = Some(PathBuf::from(r"Z:\"));
+        assert_eq!(drive_root(Path::new(r"Z:\photos\a.jpg")), root);
+        assert_eq!(drive_root(Path::new(r"z:\photos")), root);
+        assert_eq!(drive_root(Path::new(r"\\?\Z:\photos")), root);
+        assert_eq!(drive_root(Path::new(r"\\server\share\a.jpg")), None);
+        assert_eq!(drive_root(Path::new(r"\\?\UNC\server\share")), None);
+        assert_eq!(drive_root(Path::new(r"relative\a.jpg")), None);
+    }
+
+    #[test]
+    fn unc_paths_are_network_locations_in_both_spellings() {
+        assert!(is_unc(Path::new(r"\\server\share\a.jpg")));
+        assert!(is_unc(Path::new(r"\\192.168.2.4\photos")));
+        assert!(is_unc(Path::new(r"\\?\UNC\server\share\a.jpg")));
+        assert!(!is_unc(Path::new(r"Z:\a.jpg")));
+        assert!(!is_unc(Path::new(r"\\?\Z:\a.jpg")));
+        assert!(!is_unc(Path::new(r"relative\a.jpg")));
+    }
+
+    #[test]
+    fn a_mapped_drive_is_a_network_location_once_probed() {
+        let mut probed: HashMap<PathBuf, bool> = HashMap::new();
+        let mapped = Path::new(r"Z:\photos\a.jpg");
+        // Not probed yet: not known to be one (the probe's answer redraws the view).
+        assert!(!is_network_location(mapped, &probed));
+        probed.insert(PathBuf::from(r"Z:\"), false);
+        assert!(is_network_location(mapped, &probed));
+        assert!(is_network_location(Path::new(r"z:\other"), &probed));
+        assert!(is_network_location(Path::new(r"\\?\Z:\other"), &probed));
+        // A local disk is not, and a UNC path needs no probe.
+        probed.insert(PathBuf::from(r"C:\"), true);
+        assert!(!is_network_location(Path::new(r"C:\pics"), &probed));
+        assert!(is_network_location(Path::new(r"\\nas\photos"), &HashMap::new()));
+        assert!(is_network_location(
+            Path::new(r"\\?\UNC\nas\photos"),
+            &HashMap::new()
+        ));
     }
 }
 
