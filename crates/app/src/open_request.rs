@@ -532,13 +532,35 @@ pub(crate) fn shell_window(args: &Args) -> Option<platform::takeover::ShowInFold
     // What the shell or the calling program passed, to tell "Show in folder" callers apart.
     log::info!(
         "opened with {:?}",
-        std::env::args_os().skip(1).collect::<Vec<_>>()
+        args_as_paths(
+            std::env::args_os().skip(1),
+            std::env::current_dir().ok().as_deref()
+        )
     );
     platform::takeover::catch_show_in_folder(folder.clone(), |folder, items| {
         let count = items.len();
         let outcome = instance::send(&Request::Select { folder, items }, instance::OPEN_TIMEOUT);
         log::info!("shell window: {count} selected items forwarded: {outcome:?}");
     })
+}
+
+/// The command line for the log, a relative path in it written in full from `cwd`, as Arke reads
+/// it: the report hides names only in full paths, and a folder name split at a space came through
+/// as a bare `2025\private` (#1409). Switches (`-x`, `/select,...`), addresses (`shell:`,
+/// `file:`) and full paths stay as they are.
+fn args_as_paths(
+    args: impl Iterator<Item = std::ffi::OsString>,
+    cwd: Option<&Path>,
+) -> Vec<std::ffi::OsString> {
+    args.map(|arg| {
+        let text = arg.to_string_lossy();
+        let plain = !text.is_empty() && !text.starts_with(['-', '/']) && !text.contains(':');
+        match cwd {
+            Some(cwd) if plain && Path::new(&arg).is_relative() => cwd.join(&arg).into_os_string(),
+            _ => arg,
+        }
+    })
+    .collect()
 }
 
 /// Selects `items` in the newest window that shows (or is loading) their folder, or opens one.
@@ -610,6 +632,37 @@ pub(crate) fn show_properties(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The log names a relative path in full, so the report can hide its names (#1409).
+    #[cfg(windows)]
+    #[test]
+    fn relative_args_are_logged_in_full() {
+        let cwd = Path::new(r"C:\Windows\system32");
+        let args = [
+            r"C:\t\Taxes",
+            r"2025\private",
+            "/select,C:\\a",
+            "-n",
+            "shell:Downloads",
+        ];
+        let logged = args_as_paths(args.iter().map(Into::into), Some(cwd));
+        assert_eq!(
+            logged,
+            [
+                r"C:\t\Taxes",
+                r"C:\Windows\system32\2025\private",
+                "/select,C:\\a",
+                "-n",
+                "shell:Downloads"
+            ]
+            .map(std::ffi::OsString::from)
+        );
+        // No working directory known: as passed.
+        assert_eq!(
+            args_as_paths([r"2025\private"].iter().map(Into::into), None),
+            [std::ffi::OsString::from(r"2025\private")]
+        );
+    }
 
     #[test]
     fn the_open_line_says_where_it_came_from() {
