@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::Entry;
+use arke_core::file_look::Look;
 use arke_core::filetype::{FileKind, file_kind};
 use arke_core::format::format_size_column;
 use arke_core::path::NameError;
@@ -550,23 +551,22 @@ pub(super) fn video_badge(
     )
 }
 
-/// The default app's badge on Arke's own type icons (#280): its side as a share of the icon's.
-const APP_BADGE_SHARE: f32 = 0.5;
-/// The badge's smallest side (at 100% interface scale), so a list's 16 px icon still gets one
-/// that can be made out.
-const APP_BADGE_MIN: f32 = 10.;
-/// Icons drawn smaller than this (at 100% interface scale) get no badge.
-const APP_BADGE_MIN_ICON: f32 = 16.;
+/// The default app's badge on Arke's own type icons (#280): its side as a share of the icon's,
+/// the corner the icons' letters keep clear of.
+const APP_BADGE_SHARE: f32 = 0.42;
+/// Icons drawn smaller than this (at 100% interface scale) get no badge: in a list it would hide
+/// the picture, which says there what the file is.
+const APP_BADGE_MIN_ICON: f32 = 32.;
 /// The badge's largest side up to large icons (at 100% interface scale): their icons grew from 64
 /// to 80 (#1301) and the badge stayed as it was. Extra large icons keep their share.
 const APP_BADGE_LARGE_MAX: f32 = 32.;
 
 /// How big the default app's badge is on a type icon drawn `icon` wide (#280); `None` for an
-/// icon too small to carry one. Sizes: [`APP_BADGE_SHARE`], [`APP_BADGE_MIN`],
-/// [`APP_BADGE_MIN_ICON`], [`APP_BADGE_LARGE_MAX`].
+/// icon too small to carry one. Sizes: [`APP_BADGE_SHARE`], [`APP_BADGE_MIN_ICON`],
+/// [`APP_BADGE_LARGE_MAX`].
 pub(crate) fn app_badge_side(icon: Pixels) -> Option<Pixels> {
     (icon >= theme::scaled_px(APP_BADGE_MIN_ICON)).then(|| {
-        let side = (icon * APP_BADGE_SHARE).max(theme::scaled_px(APP_BADGE_MIN));
+        let side = icon * APP_BADGE_SHARE;
         if icon <= theme::scaled_px(f32::from(theme::TILE_LARGE.icon)) {
             side.min(theme::scaled_px(APP_BADGE_LARGE_MAX))
         } else {
@@ -646,7 +646,7 @@ fn plain_visual(
             .object_fit(ObjectFit::Contain)
             .into_any_element();
     }
-    kind_icon(file_kind(entry), icon_size)
+    entry_icon(entry, icon_size)
 }
 
 /// A folder holding pictures in the icons view (#324): the large folder icon with its pictures,
@@ -684,8 +684,8 @@ pub(crate) fn folder_with_pictures(pictures: Arc<RenderImage>, size: Pixels) -> 
         .into_any_element()
 }
 
-/// Layered kind icon: folders are two amber layers, files are white paper, outline and a colored
-/// glyph.
+/// A kind's icon: folders are two amber layers, files a picture of their kind
+/// (`crate::file_icons`). Where the file is known, [`entry_icon`] or [`typed_icon`] tell more.
 pub(crate) fn kind_icon(kind: FileKind, size: Pixels) -> AnyElement {
     let layer = |icon: Icon, color: gpui::Rgba| {
         svg()
@@ -696,11 +696,10 @@ pub(crate) fn kind_icon(kind: FileKind, size: Pixels) -> AnyElement {
             .path(icon.path())
             .text_color(color)
     };
-    let base = div().relative().size(size).flex_none();
-    let small = size <= small_icon();
     if kind == FileKind::Folder {
+        let base = div().relative().size(size).flex_none();
         let (back, front) = theme::folder_colors();
-        if small {
+        if size <= small_icon() {
             return base
                 .child(layer(Icon::FolderBack, back))
                 .child(layer(Icon::FolderFront, front))
@@ -716,39 +715,35 @@ pub(crate) fn kind_icon(kind: FileKind, size: Pixels) -> AnyElement {
             .child(layer(Icon::FolderLgLip, lip))
             .into_any_element();
     }
-    let glyph = theme::file_glyph(kind);
-    // Small icons: tint the paper with the kind color and enlarge the glyph around its center,
-    // staying within the paper.
-    let (fill, line) = match glyph {
-        Some((_, color)) if small => theme::small_page_colors(color),
-        _ => theme::page_colors(),
-    };
-    base.child(layer(Icon::PageFill, fill))
-        .child(layer(Icon::PageLine, line))
-        .children(glyph.map(|(icon, color)| {
-            if !small {
-                return layer(icon, color);
-            }
-            // The glyph is centered at roughly (8, 9.8) on the 16-unit canvas; scale by GLYPH_ZOOM
-            // around that center.
-            let big = size * GLYPH_ZOOM;
-            svg()
-                .absolute()
-                .left(size * (-(GLYPH_ZOOM - 1.) * 0.5))
-                .top(size * (-(GLYPH_ZOOM - 1.) * (9.8 / 16.)))
-                .size(big)
-                .path(icon.path())
-                .text_color(color)
-        }))
-        .into_any_element()
+    crate::file_icons::icon(Look::of(kind, ""), size)
 }
 
-/// Icons at or below this size count as small (list, Ctrl+T, menus)
+/// The icon of a file of `kind` with the lowercase extension `ext`, which tells formats sharing a
+/// kind apart ([`Look`]); a folder's for a folder.
+pub(crate) fn typed_icon(kind: FileKind, ext: &str, size: Pixels) -> AnyElement {
+    if kind == FileKind::Folder {
+        return kind_icon(kind, size);
+    }
+    crate::file_icons::icon(Look::of(kind, ext), size)
+}
+
+/// [`typed_icon`] for an item of a listing.
+pub(crate) fn entry_icon(entry: &Entry, size: Pixels) -> AnyElement {
+    typed_icon(file_kind(entry), entry.extension(), size)
+}
+
+/// [`typed_icon`] for a file known by its path alone.
+pub(crate) fn path_icon(path: &Path, size: Pixels) -> AnyElement {
+    let ext = path
+        .extension()
+        .map_or_default(|e| e.to_string_lossy().to_lowercase());
+    typed_icon(arke_core::filetype::kind_for_extension(&ext), &ext, size)
+}
+
+/// Folder icons at or below this size count as small (list, Ctrl+T, menus)
 fn small_icon() -> gpui::Pixels {
     crate::theme::scaled_px(20.)
 }
-/// Glyph scale for small icons
-const GLYPH_ZOOM: f32 = 1.25;
 
 /// Size column: files show their own size; folders use the background result (a dim "…" or the last
 /// value while computing).

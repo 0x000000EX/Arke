@@ -215,9 +215,10 @@ fn split_icon_reference(reference: &str) -> (&str, i32) {
 }
 
 /// What Windows' association for type `ext` (no dot) says (`what`) about the app that opens it
-/// by default. Reads the registry; nothing is written.
+/// by default; `None` for a type nothing is registered for (Windows would otherwise answer with
+/// its "Choose an app" dialog). Reads the registry; nothing is written.
 fn association_string(ext: &str, what: windows::Win32::UI::Shell::ASSOCSTR) -> Option<String> {
-    use windows::Win32::UI::Shell::{ASSOCF_NONE, AssocQueryStringW};
+    use windows::Win32::UI::Shell::{ASSOCF_INIT_IGNOREUNKNOWN, AssocQueryStringW};
     use windows::core::PWSTR;
     let assoc = wide(format!(".{ext}"));
     let mut buffer = [0u16; 1024];
@@ -225,7 +226,7 @@ fn association_string(ext: &str, what: windows::Win32::UI::Shell::ASSOCSTR) -> O
     // SAFETY: `assoc` is NUL-terminated; the buffer holds `len` characters.
     let asked = unsafe {
         AssocQueryStringW(
-            ASSOCF_NONE,
+            ASSOCF_INIT_IGNOREUNKNOWN,
             what,
             PCWSTR(assoc.as_ptr()),
             PCWSTR::null(),
@@ -701,6 +702,13 @@ mod tests {
             r"C:\Program Files\7-Zip\7zFM.exe"
         )));
         assert!(!is_file_explorer(Path::new(r"C:\Tools\explorer.exe.bak")));
+    }
+
+    /// A type nothing is registered for has no badge: not the icon of Windows' "Choose an app"
+    /// dialog.
+    #[test]
+    fn an_unregistered_type_has_no_badge() {
+        assert!(super::default_app_icon("arke-test-no-such-type", 16).is_none());
     }
 
     /// On this machine, whatever opens .zip: when it is File Explorer (Windows' own), no badge.

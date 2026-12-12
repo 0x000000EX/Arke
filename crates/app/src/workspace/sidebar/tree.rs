@@ -21,7 +21,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
 use crate::explorer::drop_policy::Role;
-use crate::explorer::{DropPlace, kind_icon};
+use crate::explorer::{DropPlace, kind_icon, path_icon};
 use crate::place_names::share_label;
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
@@ -603,10 +603,6 @@ impl Sidebar {
     ) -> AnyElement {
         let key = tree_key(true, 0, path);
         let renaming = self.favorite_rename_box(path);
-        let ext = path
-            .extension()
-            .map_or_else(String::new, |e| e.to_string_lossy().to_lowercase());
-        let kind = arke_core::filetype::kind_for_extension(&ext);
         let shared: Rc<Path> = Rc::from(path);
         let (open, middle, menu_path) =
             (Rc::clone(&shared), Rc::clone(&shared), Rc::clone(&shared));
@@ -627,7 +623,7 @@ impl Sidebar {
             .cursor_pointer()
             .hover(|s| s.bg(theme::wash()))
             .child(div().size(theme::s_20()).flex_none())
-            .child(kind_icon(kind, theme::icon()))
+            .child(path_icon(path, theme::icon()))
             .child(match renaming {
                 Some(input) => crate::place_names::rename_box(input),
                 None => tree_label(label, None).into_any_element(),

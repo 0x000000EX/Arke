@@ -48,7 +48,7 @@ use super::drop_policy::{
     Folders, Highlight, Insert, Keys, Label, Offers, Op, Payload, Source, SpringAction, Target,
     Transfer, Zone,
 };
-use super::{Explorer, kind_icon, spawn_thread};
+use super::{Explorer, spawn_thread, typed_icon};
 
 mod hold;
 mod writable;
@@ -429,6 +429,8 @@ pub(crate) struct DragPreview {
     label: SharedString,
     count: usize,
     kind: FileKind,
+    /// The first item's extension, in lowercase, for its icon.
+    ext: String,
     /// Offset of the press from the row's top-left. GPUI draws the drag view at cursor minus this
     /// offset, so without compensating, grabbing a wide row in the middle puts the card far away.
     grab: gpui::Point<gpui::Pixels>,
@@ -688,10 +690,15 @@ impl DragPreview {
                 .map_or_default(|n| n.to_string_lossy().into_owned()),
             many => tn!("dnd.items", many.len()).into_owned(),
         };
+        let ext = paths
+            .first()
+            .and_then(|path| path.extension())
+            .map_or_default(|ext| ext.to_string_lossy().to_lowercase());
         Self {
             label: label.into(),
             count: paths.len(),
             kind,
+            ext,
             grab: gpui::Point::default(),
         }
     }
@@ -931,14 +938,11 @@ impl Render for DragPreview {
                     .flex()
                     .items_center()
                     .gap(theme::s_8())
-                    .child(kind_icon(
-                        if self.count > 1 {
-                            FileKind::Other
-                        } else {
-                            self.kind
-                        },
-                        theme::icon(),
-                    ))
+                    .child(if self.count > 1 {
+                        typed_icon(FileKind::Other, "", theme::icon())
+                    } else {
+                        typed_icon(self.kind, &self.ext, theme::icon())
+                    })
                     .child(self.label.clone()),
             )
             .child(action)

@@ -69,7 +69,7 @@ impl Peek {
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
-use crate::explorer::{DropPlace, Explorer, TakesDrops as _, kind_icon};
+use crate::explorer::{DropPlace, Explorer, TakesDrops as _, kind_icon, path_icon};
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::PlaceKind;
 use crate::theme;
@@ -1050,14 +1050,10 @@ impl Sidebar {
             if file {
                 // A file (#348): its type's icon; a click opens it (`open_clicked`), and nothing
                 // is dropped into it.
-                let ext = path
-                    .extension()
-                    .map_or_else(String::new, |e| e.to_string_lossy().to_lowercase());
-                let kind = arke_core::filetype::kind_for_extension(&ext);
                 out.push(
                     rail_button(
                         ("rail-pin", ix),
-                        kind_icon(kind, theme::icon()),
+                        path_icon(&path, theme::icon()),
                         &label,
                         false,
                     )

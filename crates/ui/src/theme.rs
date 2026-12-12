@@ -2084,42 +2084,29 @@ pub const fn page_colors() -> (Rgba, Rgba) {
     (hex(0xfdfdfd), hex(0xa3a8b0))
 }
 
-/// Paper for small icons (16 px in the list). The glyph is too small to read, so the page is tinted with the type color instead.
-pub fn small_page_colors(glyph: Rgba) -> (Rgba, Rgba) {
-    let (fill, line) = page_colors();
-    (mix(fill, glyph, 0.22), mix(line, glyph, 0.45))
-}
-
-/// Neutral glyph on the file paper (text, apps, shortcuts, ...): the light theme's subtle text over
-/// white, kept opaque so the small-icon paper tint mixed from it stays opaque too.
-const PAPER_NEUTRAL: Rgba = hex(0x6f6f6f);
-
-/// Glyph and color per file type. Hues are evenly spaced with fixed lightness and chroma so no type stands out.
-/// Uncommon types and types with their own system icon use a neutral color.
-///
-/// The glyph sits on the paper, which is white in both themes ([`page_colors`]), so its colors
-/// don't follow the theme: the dark theme's light text and lighter type colors would wash out on
-/// white (a text file's lines disappeared entirely).
-pub fn file_glyph(kind: FileKind) -> Option<(Icon, Rgba)> {
+/// The color of a file kind where it is told by color alone (the space bar in Properties). Evenly
+/// spaced hues of this theme's lightness and chroma; kinds without one are neutral. The icons
+/// have colors of their own ([`crate::file_art`]).
+pub fn kind_color(kind: FileKind) -> Rgba {
     let hue = |h: f32| oklch(LIGHT.kind_l, LIGHT.kind_c, h);
-    let neutral = PAPER_NEUTRAL;
-    Some(match kind {
-        FileKind::Folder | FileKind::Other => return None,
-        FileKind::Pdf => (Icon::FtPdf, hue(25.)),
-        FileKind::Presentation => (Icon::FtSlides, hue(60.)),
-        FileKind::Archive => (Icon::FtArchive, hue(90.)),
-        FileKind::Spreadsheet => (Icon::FtSheet, hue(145.)),
-        FileKind::Audio => (Icon::FtAudio, hue(190.)),
-        FileKind::Document => (Icon::FtDoc, hue(250.)),
-        FileKind::Code => (Icon::FtCode, hue(280.)),
-        FileKind::Image => (Icon::FtImage, hue(315.)),
-        FileKind::Video => (Icon::FtVideo, hue(355.)),
-        FileKind::Text => (Icon::FtText, neutral),
-        FileKind::Executable => (Icon::FtApp, neutral),
-        FileKind::Shortcut => (Icon::FtShortcut, neutral),
-        FileKind::Font => (Icon::FtFont, neutral),
-        FileKind::DiskImage => (Icon::FtDisk, neutral),
-    })
+    match kind {
+        FileKind::Pdf => hue(25.),
+        FileKind::Presentation => hue(60.),
+        FileKind::Archive => hue(90.),
+        FileKind::Spreadsheet => hue(145.),
+        FileKind::Audio => hue(190.),
+        FileKind::Document => hue(250.),
+        FileKind::Code => hue(280.),
+        FileKind::Image => hue(315.),
+        FileKind::Video => hue(355.),
+        FileKind::Folder
+        | FileKind::Text
+        | FileKind::Executable
+        | FileKind::Shortcut
+        | FileKind::Font
+        | FileKind::DiskImage
+        | FileKind::Other => text_subtle(),
+    }
 }
 
 /// Code colors in the preview: same lightness and chroma as file types, different hues; comments use subtle text.
@@ -2135,7 +2122,7 @@ pub fn code_color(token: arke_core::highlight::Token) -> Rgba {
 }
 
 /// OKLCH to sRGB (`h` in degrees).
-fn oklch(l: f32, c: f32, h: f32) -> Rgba {
+pub(crate) fn oklch(l: f32, c: f32, h: f32) -> Rgba {
     let lin = oklch_linear(l, c, h);
     let gamma = |x: f32| {
         let x = x.clamp(0., 1.);
@@ -2182,7 +2169,7 @@ fn in_gamut(l: f32, c: f32, h: f32) -> Rgba {
 }
 
 /// sRGB to OKLCH (lightness, chroma, hue in degrees).
-fn to_oklch(color: Rgba) -> (f32, f32, f32) {
+pub(crate) fn to_oklch(color: Rgba) -> (f32, f32, f32) {
     let lin = |v: f32| {
         if v <= 0.040_45 {
             v / 12.92
@@ -2527,46 +2514,6 @@ mod tests {
         assert_eq!(font.family, ui_font());
         assert_eq!(font.features.tag_value_list(), &tnum[..]);
         assert!(font.fallbacks.is_none());
-    }
-
-    /// File type glyphs stay visible on their paper, small (tinted) and large, in either theme.
-    /// The paper is white in both, so the glyph colors must not follow the theme.
-    #[test]
-    fn file_glyphs_read_on_their_paper_in_both_themes() {
-        let kinds = [
-            FileKind::Pdf,
-            FileKind::Presentation,
-            FileKind::Archive,
-            FileKind::Spreadsheet,
-            FileKind::Audio,
-            FileKind::Document,
-            FileKind::Code,
-            FileKind::Image,
-            FileKind::Video,
-            FileKind::Text,
-            FileKind::Executable,
-            FileKind::Shortcut,
-            FileKind::Font,
-            FileKind::DiskImage,
-        ];
-        let glyphs = |dark: bool| {
-            set_dark(dark);
-            kinds.map(|k| file_glyph(k).map(|(_, color)| pack(color)))
-        };
-        // Dark first so the default light mode is restored for other tests.
-        assert_eq!(glyphs(true), glyphs(false));
-        for kind in kinds {
-            let Some((_, color)) = file_glyph(kind) else {
-                continue;
-            };
-            for paper in [page_colors().0, small_page_colors(color).0] {
-                assert!(
-                    contrast(color, paper) >= 2.5,
-                    "{kind:?} glyph on paper: {:.2}",
-                    contrast(color, paper)
-                );
-            }
-        }
     }
 
     /// Colors that already pass are untouched; others only change lightness, never hue.

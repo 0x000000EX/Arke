@@ -15,9 +15,11 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   header collapses it, and its right-click menu collapses or expands them all.
 - Shortcuts (`.lnk`, `.url`) are shown by their name alone, even with file extensions shown, as in
   File Explorer.
-- File icons in Arke's style or Windows' (Settings › Browsing, under Show thumbnails). Arke's type
-  icons carry the icon of the app that opens the file in a corner; types Arke has no icon for get
-  Windows' icon either way. Windows' style shows every file type with Windows' own icon; folders
+- File icons in Arke's style or Windows' (Settings › Browsing, under Show thumbnails). Arke's tell
+  about 40 kinds of file apart by shape; source code, PDF and scripts say what they are even in a
+  list, and zip, rar and 7z differ in color. In the icons view they carry the icon of the app
+  that opens the file in a corner. Types Arke has no icon for get Windows' icon either way, or
+  their extension on a page when Windows has none. Windows' style shows every file type with Windows' own icon; folders
   keep Arke's.
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.

@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use arke_core::Entry;
 use arke_core::archive::{ArchiveListing, archive_kind};
-use arke_core::filetype::{FileKind, file_kind, known_kind};
+use arke_core::filetype::{FileKind, known_kind};
 use arke_core::format::{format_size, type_label};
 use arke_core::text::TextEncoding;
 use gpui::{
@@ -22,7 +22,7 @@ use rust_i18n::t;
 
 use super::super::details::DateTexts;
 use super::super::sizes::Total;
-use super::super::{AppEvent, Services, kind_icon};
+use super::super::{AppEvent, Services, entry_icon, kind_icon, typed_icon};
 use super::load::{PdfCache, gzip_summary, shows_pixel_size};
 use super::quick_look::media_loading;
 use super::select::TextSelect;
@@ -515,10 +515,11 @@ impl PreviewPane {
                     .flex()
                     .items_start()
                     .gap(theme::s_12())
-                    .child(div().flex_none().child(kind_icon(
-                        known_kind(&preview.path, &preview.entry),
-                        theme::icon_lg(),
-                    )))
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(preview_icon(preview, theme::icon_lg())),
+                    )
                     .child(
                         div()
                             .debug_selector(|| "pane-name".into())
@@ -940,10 +941,7 @@ impl PreviewPane {
                 .object_fit(ObjectFit::Contain)
                 .into_any_element(),
             (None, Some(badge)) => super::super::view::cells::with_app_badge(
-                kind_icon(
-                    known_kind(&preview.path, &preview.entry),
-                    nothing_icon_size(),
-                ),
+                preview_icon(preview, nothing_icon_size()),
                 Some(Arc::clone(badge)),
                 nothing_icon_size(),
             ),
@@ -998,10 +996,7 @@ impl PreviewPane {
                 .px(theme::s_12())
                 .text_size(theme::fs_12())
                 .text_color(theme::text_subtle())
-                .child(kind_icon(
-                    known_kind(&preview.path, &preview.entry),
-                    crate::theme::scaled_px(64.),
-                ))
+                .child(preview_icon(preview, crate::theme::scaled_px(64.)))
                 .child(div().text_center().child(gzip_summary(inner)))
                 .into_any_element(),
             PreviewBody::Markdown(text, images) => div()
@@ -1054,10 +1049,7 @@ impl PreviewPane {
                 .px(theme::s_12())
                 .text_size(theme::fs_12())
                 .text_color(theme::text_subtle())
-                .child(kind_icon(
-                    known_kind(&preview.path, &preview.entry),
-                    crate::theme::scaled_px(32.),
-                ))
+                .child(preview_icon(preview, crate::theme::scaled_px(32.)))
                 .child(div().text_center().child(reason.clone()))
                 .into_any_element(),
             PreviewBody::Nothing => div()
@@ -1065,10 +1057,7 @@ impl PreviewPane {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(kind_icon(
-                    known_kind(&preview.path, &preview.entry),
-                    nothing_icon_size(),
-                ))
+                .child(preview_icon(preview, nothing_icon_size()))
                 .into_any_element(),
         }
     }
@@ -1122,7 +1111,7 @@ impl PreviewPane {
                     .gap(theme::s_8())
                     .rounded(theme::r_8())
                     .when(entry.is_hidden(), |d| d.text_color(theme::text_subtle()))
-                    .child(kind_icon(file_kind(entry), theme::icon() * scale))
+                    .child(entry_icon(entry, theme::icon() * scale))
                     .child(
                         div()
                             .flex_1()
@@ -1202,16 +1191,11 @@ impl PreviewPane {
                     Some((dir, name)) => (Some(format!("{dir}/")), name.to_owned()),
                     None => (None, item.path.clone()),
                 };
-                let kind = if item.is_dir {
-                    FileKind::Folder
+                let side = theme::icon() * scale;
+                let icon = if item.is_dir {
+                    kind_icon(FileKind::Folder, side)
                 } else {
-                    file_kind(&Entry::new(
-                        name.as_str(),
-                        arke_core::EntryKind::File,
-                        item.size,
-                        None,
-                        0,
-                    ))
+                    super::super::path_icon(Path::new(&name), side)
                 };
                 div()
                     .id(("archive-row", ix))
@@ -1221,7 +1205,7 @@ impl PreviewPane {
                     .flex_none()
                     .items_center()
                     .gap(theme::s_8())
-                    .child(kind_icon(kind, theme::icon() * scale))
+                    .child(icon)
                     .child(
                         div()
                             .flex_1()
@@ -1459,10 +1443,11 @@ impl PreviewPane {
                         .flex()
                         .items_start()
                         .gap(theme::s_8())
-                        .child(div().flex_none().child(kind_icon(
-                            known_kind(&preview.path, &preview.entry),
-                            crate::theme::scaled_px(20.),
-                        )))
+                        .child(
+                            div()
+                                .flex_none()
+                                .child(preview_icon(preview, crate::theme::scaled_px(20.))),
+                        )
                         .child(
                             // Wraps like a file's name, so a narrow pane shows all of it.
                             div()
@@ -1896,6 +1881,15 @@ pub(super) fn loading_skeleton(since: std::time::Instant) -> AnyElement {
                 )
         }));
     pulsing(bars, "preview-skeleton-pulse")
+}
+
+/// The previewed file's type icon, by what its content was found to be where its name doesn't say.
+pub(super) fn preview_icon(preview: &Preview, size: gpui::Pixels) -> AnyElement {
+    typed_icon(
+        known_kind(&preview.path, &preview.entry),
+        preview.entry.extension(),
+        size,
+    )
 }
 
 /// Loading a picture or a video frame: draw nothing for the first moment, then a blank pulsing

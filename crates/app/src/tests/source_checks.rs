@@ -1291,6 +1291,11 @@ fn shared_state_is_listed() {
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
     (
+        "file_icons.rs Drawn",
+        "type icons already drawn, filled in as a view draws; the same look always gives the \
+         same picture",
+    ),
+    (
         "quick_access.rs DefaultFolders",
         "set as the places are read and read by the Favorites heading's menu as it opens",
     ),
