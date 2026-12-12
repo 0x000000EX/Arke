@@ -813,6 +813,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "images and PDFs Windows makes the thumbnail of; the failed load that adds one redraws",
     ),
     (
+        "media.rs CLOUD_NONE",
+        "online-only files with no cloud thumbnail; the failed load that adds one redraws",
+    ),
+    (
         "media.rs PER_FILE_ICONS",
         "icon lookup cache; an answer calls the probe's `changed`, which redraws",
     ),
@@ -920,6 +924,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the taskbar identity, read once",
     ),
     ("platform/windows.rs LAST", "log-once guard; never drawn"),
+    (
+        "platform/windows.rs ROOTS",
+        "OneDrive's sync roots for the thumbnail thread, read again every five minutes; never drawn",
+    ),
     ("platform/windows.rs LOGGED", "log-once guard; never drawn"),
     (
         "platform/windows.rs UNELEVATED",

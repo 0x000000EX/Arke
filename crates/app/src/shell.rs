@@ -1311,6 +1311,18 @@ pub(crate) trait Shell: Send + Sync + 'static {
         Ok(None)
     }
 
+    /// The thumbnail of an online-only cloud file (#1317), fitted within `max_side`, without
+    /// downloading it: what the system's thumbnail cache holds, or what a sync client known to
+    /// make thumbnails from its server (OneDrive) gives. Background thread. `Ok(None)`: none.
+    fn cloud_thumbnail(
+        &self,
+        path: &Path,
+        max_side: u32,
+    ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
+        let _ = (path, max_side);
+        Ok(None)
+    }
+
     /// The small picture a phone has of one of its photos or videos (#1009), undecoded. Background
     /// thread; the phone does one thing at a time, so it may take a while. `Ok(None)`: it has
     /// none, or `path` isn't on a phone.

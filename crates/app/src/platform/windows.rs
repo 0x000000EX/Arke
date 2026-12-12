@@ -1563,6 +1563,23 @@ impl Shell for WinShell {
             .map_err(|e| ShellError::Host(e.to_string()))
     }
 
+    fn cloud_thumbnail(
+        &self,
+        path: &Path,
+        max_side: u32,
+    ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        // OneDrive makes an online-only file's thumbnail from its server, as File Explorer shows
+        // it; other sync clients may download the whole file to make one, so for theirs only what
+        // the thumbnail cache already holds.
+        let asked = if in_onedrive(path) {
+            crate::thumb_host::video_thumbnail(path, max_side)
+        } else {
+            crate::thumb_host::cached_thumbnail(path, max_side)
+        };
+        asked.map_err(|e| ShellError::Host(e.to_string()))
+    }
+
     fn media_details(
         &self,
         path: &Path,
@@ -3430,6 +3447,31 @@ fn cloud_roots() -> Vec<crate::cloud_places::SyncRoot> {
         unsafe { CoUninitialize() };
     }
     roots
+}
+
+/// Whether `path` is inside one of OneDrive's sync roots ([`cloud_roots`], read again at most
+/// every five minutes, so a account signed in later is seen). Background thread.
+fn in_onedrive(path: &Path) -> bool {
+    use arke_core::path::{key, key_within};
+    const FRESH: std::time::Duration = std::time::Duration::from_secs(300);
+    static ROOTS: parking_lot::Mutex<Option<(std::time::Instant, Vec<String>)>> =
+        parking_lot::Mutex::new(None);
+    let mut roots = ROOTS.lock();
+    if roots
+        .as_ref()
+        .is_none_or(|(read, _)| read.elapsed() > FRESH)
+    {
+        let onedrive = cloud_roots()
+            .into_iter()
+            .filter(|r| r.provider.eq_ignore_ascii_case("OneDrive"))
+            .map(|r| key(&r.path))
+            .collect();
+        *roots = Some((std::time::Instant::now(), onedrive));
+    }
+    let file = key(path);
+    roots
+        .as_ref()
+        .is_some_and(|(_, onedrive)| onedrive.iter().any(|root| key_within(&file, root)))
 }
 
 /// Which cloud folders came from where, for reports like #93. Every tab loads the places, so only

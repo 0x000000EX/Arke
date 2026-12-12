@@ -135,6 +135,10 @@ pub(crate) enum MediaKind {
     /// seeks ([`MediaKey::preview`]). Made on the thumbnail threads from the file's first bytes,
     /// never kept in the thumbnail cache, and dropped once the thumbnail is in.
     Preview,
+    /// The thumbnail of an online-only cloud file (#1317), which reading would download: from
+    /// Windows' thumbnail cache, or from OneDrive, which makes it from its server
+    /// (`Shell::cloud_thumbnail`). On the video thread, in the thumbnail host.
+    Cloud,
 }
 
 impl MediaKind {
@@ -148,6 +152,7 @@ impl MediaKind {
                 | Self::FolderPictures
                 | Self::Device
                 | Self::Preview
+                | Self::Cloud
         )
     }
 }
@@ -168,6 +173,12 @@ pub(crate) fn is_preview(image: &RenderImage) -> bool {
     let previews = PREVIEW_IMAGES.lock();
     !previews.is_empty() && previews.contains(&image.id)
 }
+
+/// Online-only cloud files found to have no thumbnail without downloading them this run
+/// ([`MediaKind::Cloud`]): their type's icon shows instead, and they aren't asked again. Not
+/// remembered across runs: Windows' cache fills as File Explorer shows them, or they get
+/// downloaded (then they are no longer online-only, and read as usual).
+static CLOUD_NONE: LazyLock<Mutex<HashSet<ThumbKey>>> = LazyLock::new(Mutex::default);
 
 /// File path plus mtime and size: an edited file gets a new key and never a stale thumbnail.
 /// Thumbnails also carry the size they are decoded at (one of [`SOURCE_SIZES`]).
@@ -352,6 +363,19 @@ impl MediaKey {
     pub(crate) fn at(path: PathBuf, entry: &Entry, thumbnail_px: Option<u32>) -> Option<Self> {
         if entry.is_dir_like() {
             return Self::folder_icon(path, entry);
+        }
+        // An online-only cloud file that would have a picture of its content once downloaded:
+        // asked of Windows without downloading it (#1317); with none, its type's icon below.
+        if thumbnail_px.is_some()
+            && entry.is_cloud_placeholder()
+            && let Some(key) = Self::at(path.clone(), &entry.as_downloaded(), thumbnail_px)
+            && key.kind.is_picture()
+            && !CLOUD_NONE.lock().contains(&key.thumb_key())
+        {
+            return Some(Self {
+                kind: MediaKind::Cloud,
+                ..key
+            });
         }
         // A design file's own thumbnail (#365), until it turns out to have none: then its type's
         // icon, below. Without thumbnails (Details) that icon at once.
@@ -1353,6 +1377,7 @@ impl MediaStore {
                     None
                 } else {
                     let mut unavailable = false;
+                    let cloud = key.kind == MediaKind::Cloud;
                     let made = thumb_cache().load(&thumb_key, || {
                         // Elsewhere a thumbnailer of the desktop's reads the file here: on a disk
                         // that seeks, in its turn, as the pictures are read.
@@ -1360,22 +1385,31 @@ impl MediaStore {
                         let turn = turns.turn(&key.path);
                         #[cfg(not(windows))]
                         let _turn = turn.as_ref().map(|turn| turn.lock());
-                        shell
-                            .video_thumbnail(&key.path, key.px.max(1))
-                            .unwrap_or_else(|_| {
-                                unavailable = true;
-                                None
-                            })
+                        let asked = if cloud {
+                            shell.cloud_thumbnail(&key.path, key.px.max(1))
+                        } else {
+                            shell.video_thumbnail(&key.path, key.px.max(1))
+                        };
+                        asked.unwrap_or_else(|_| {
+                            unavailable = true;
+                            None
+                        })
                     });
                     if unavailable {
                         let _ = tx.send(MediaEvent::Unavailable(key.clone()));
                         return;
                     }
                     if made.is_none() {
-                        failed.lock().insert(thumb_key);
-                        // A type with a registered provider that made none for this file goes
-                        // back to its type icon.
-                        remember_no_preview(key);
+                        failed.lock().insert(thumb_key.clone());
+                        if cloud {
+                            // Its type's icon from now on, this run: not "no preview" for good,
+                            // since once downloaded it is read as any file.
+                            CLOUD_NONE.lock().insert(thumb_key);
+                        } else {
+                            // A type with a registered provider that made none for this file goes
+                            // back to its type icon.
+                            remember_no_preview(key);
+                        }
                     }
                     made
                 };
@@ -1510,7 +1544,7 @@ impl MediaStore {
                     MediaKind::SystemIcon | MediaKind::FolderIcon | MediaKind::AppBadge => {
                         self.icons.acknowledge(&key);
                     }
-                    MediaKind::Video => self.videos.acknowledge(&key),
+                    MediaKind::Video | MediaKind::Cloud => self.videos.acknowledge(&key),
                     MediaKind::Pdf => self.pdfs.acknowledge(&key),
                     MediaKind::FolderPictures => self.folder_pictures.acknowledge(&key),
                     MediaKind::Device => self.devices.acknowledge(&key),
@@ -1888,7 +1922,7 @@ impl MediaStore {
                 MediaKind::SystemIcon | MediaKind::FolderIcon | MediaKind::AppBadge => {
                     icons.push(key.clone());
                 }
-                MediaKind::Video => videos.push(key.clone()),
+                MediaKind::Video | MediaKind::Cloud => videos.push(key.clone()),
                 MediaKind::Pdf => pdfs.push(key.clone()),
                 MediaKind::FolderPictures => folders.push(key.clone()),
                 MediaKind::Device => devices.push(key.clone()),
@@ -2518,10 +2552,16 @@ mod shell_fallback_tests {
         }
     }
 
+    /// Online-only files are never handed to the providers that read them (that downloads
+    /// them): only asked for their cloud thumbnail, which reads nothing (#1317).
     #[test]
-    fn online_only_files_are_never_asked() {
+    fn online_only_files_ask_only_for_a_cloud_thumbnail() {
         for attributes in [ONLINE_ONLY, 0x1000] {
-            assert_eq!(route("a.heic", 1000, attributes, true), None);
+            assert_eq!(
+                route("a.heic", 1000, attributes, true),
+                Some(MediaKind::Cloud)
+            );
+            assert_eq!(route("a.heic", 1000, attributes, false), None);
         }
     }
 
