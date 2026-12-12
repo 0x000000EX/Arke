@@ -63,6 +63,35 @@ pub(super) fn scrollbar_gutter() -> gpui::Pixels {
     crate::theme::scaled_px(12.)
 }
 
+/// The icon grid across a list `width` wide, for tiles `tile` wide: how many columns, the space
+/// left of the first one, and the extra space between two columns. The sides stay the same
+/// (#854). As many columns fit as with a scrollbar's width each side (so the overlay scrollbar
+/// never covers a tile); what they leave over first widens the sides to the list's inset, where
+/// Details rows start (#448), then goes between the columns, up to a quarter tile each, rather
+/// than to the sides, where it made the margins up to half a tile wider than File Explorer's.
+/// Only what is left beyond that is shared by the sides.
+pub(crate) fn grid_columns(
+    width: gpui::Pixels,
+    tile: gpui::Pixels,
+) -> (usize, gpui::Pixels, gpui::Pixels) {
+    let side = scrollbar_gutter();
+    let room = (width - side * 2.).max(px(0.));
+    let cols = ((room / tile).floor() as usize).max(1);
+    let spare = (room - tile * cols as f32).max(px(0.));
+    // Whole pixels throughout, so columns don't land between device pixels.
+    let pad = (spare / 2.)
+        .min((theme::list_inset() - side).max(px(0.)))
+        .floor();
+    let spare = spare - pad * 2.;
+    let gap = if cols > 1 {
+        (spare / (cols - 1) as f32).min(tile / 4.).floor()
+    } else {
+        px(0.)
+    };
+    let rest = spare - gap * (cols - 1) as f32;
+    (cols, side + pad + (rest / 2.).floor(), gap)
+}
+
 gpui::actions!(
     explorer,
     [
@@ -744,7 +773,8 @@ impl Explorer {
         let rows: Vec<Range<usize>> = rows
             .map(|r| (r * cols).min(len)..((r + 1) * cols).min(len))
             .collect();
-        self.render_tile_rows(rows, focused, cx)
+        let row_h = self.tile().h;
+        self.render_tile_rows(rows, row_h, focused, cx)
     }
 
     /// Rows of grid tiles: each row is a contiguous run of items (when grouped, a group's last row
@@ -825,9 +855,13 @@ impl Explorer {
         clippy::too_many_lines,
         reason = "one tile's parts in order: picture, check box, badges, name, rename box"
     )]
+    /// `row_h` is how tall each tile is drawn: the tile's height, or in the grouped grid what its
+    /// row's whole-pixel slots add up to (up to a few pixels less), so no tile reaches into the
+    /// row below, where a click would land on it and a marquee on the row below.
     pub(in crate::explorer) fn render_tile_rows(
         &mut self,
         rows: Vec<Range<usize>>,
+        row_h: Pixels,
         focused: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
@@ -854,7 +888,7 @@ impl Explorer {
             .renaming
             .as_ref()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
-        let left = self.measured.grid_left;
+        let (left, gap) = (self.measured.grid_left, self.measured.grid_gap);
         rows.into_iter()
             .map(|row| {
                 let tiles: Vec<AnyElement> = (row.start..row.end.min(entries.len()))
@@ -893,7 +927,7 @@ impl Explorer {
                             .relative()
                             .group(Self::check_group(ix))
                             .w(tile.w)
-                            .h(tile.h)
+                            .h(row_h)
                             .flex_none()
                             .flex()
                             .flex_col()
@@ -949,16 +983,19 @@ impl Explorer {
                             .into_any_element()
                     })
                     .collect();
-                div().flex().pl(left).children(tiles).into_any_element()
+                div()
+                    .flex()
+                    .pl(left)
+                    .gap(gap)
+                    .children(tiles)
+                    .into_any_element()
             })
             .collect()
     }
 
     fn grid_list(&mut self, len: usize, focused: bool, cx: &mut Context<Self>) -> AnyElement {
         // The list's width as it was laid out last (the preview pane and the paper's margin left
-        // out; the pane's width less the margin before the first layout). The columns get what is
-        // left after a scrollbar's width on each side, so the overlay scrollbar never covers a
-        // tile; what they leave over is shared by both sides, centering the grid (#854).
+        // out; the pane's width less the margin before the first layout).
         let laid_out = self.list_bounds.get().size.width;
         let width = if laid_out > px(0.) {
             laid_out
@@ -966,10 +1003,10 @@ impl Explorer {
             self.measured.pane_width - layout::paper_margin()
         };
         let tile = self.tile();
-        let side = scrollbar_gutter();
-        let cols = (((width - side * 2.) / tile.w).floor() as usize).max(1);
+        let (cols, left, gap) = grid_columns(width, tile.w);
         self.measured.grid_cols = cols;
-        self.measured.grid_left = ((width - tile.w * cols as f32) / 2.).max(px(0.));
+        self.measured.grid_left = left;
+        self.measured.grid_gap = gap;
         if std::mem::take(&mut self.icons.recenter)
             && let Some(ix) = self.cursor
         {

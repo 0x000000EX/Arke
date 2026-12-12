@@ -111,9 +111,11 @@ pub(crate) struct Measured {
     pub(super) ui_scale: f32,
     /// The grid's column count, from its width.
     pub(crate) grid_cols: usize,
-    /// Space left of the grid's first column: half of what the columns leave over, so the grid
-    /// sits centered in the list (#854). Drawing, the marquee and tests all read this one value.
+    /// Space left of the grid's first column ([`list::grid_columns`], the same on the right,
+    /// #854). Drawing, the marquee and tests all read this one value.
     pub(crate) grid_left: Pixels,
+    /// Extra space between two of the grid's columns: what they leave over, spread between them.
+    pub(crate) grid_gap: Pixels,
     /// How many items the icon grid's list was given on its last render (rows or slots, plus the
     /// tail). The marquee divides the list's laid-out height by it to get the pitch the list
     /// really draws at (#1270).
@@ -136,6 +138,7 @@ impl Measured {
             ui_scale: 1.,
             grid_cols: 1,
             grid_left: theme::s_8(),
+            grid_gap: Pixels::ZERO,
             grid_items: 0,
         }
     }

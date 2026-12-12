@@ -360,8 +360,19 @@ impl Explorer {
         let top = theme::s_4();
         let left = self.measured.grid_left;
         let tile = self.tile();
-        let col = |x: Pixels| ((x - left) / tile.w).floor();
-        let (c0, c1) = (col(x0).max(0.), col(x1).min((cols - 1) as f32));
+        let pitch = tile.w + self.measured.grid_gap;
+        // The column a point is over or after; a box starting in the space after a tile reaches
+        // the next one, and one ending there reaches back only to that tile.
+        let col = |x: Pixels| ((x - left) / pitch).floor();
+        let first = |x: Pixels| {
+            let c = col(x);
+            if x - left - pitch * c >= tile.w {
+                c + 1.
+            } else {
+                c
+            }
+        };
+        let (c0, c1) = (first(x0).max(0.), col(x1).min((cols - 1) as f32));
         let mut hits: Vec<usize> = Vec::new();
         // Grouped grid works per cell: find the cell rows that overlap the box.
         if let Some(groups) = self.grid_groups() {

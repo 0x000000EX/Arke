@@ -177,10 +177,12 @@ impl Sections {
     }
 }
 
-/// Slots taken by one row of tiles when grouping in grid view (a header takes one).
-pub(crate) const TILE_SLOTS: usize = 4;
+/// Slots taken by one row of tiles when grouping in grid view (a header takes one). Five: a
+/// header a fifth of a tile tall, about what File Explorer gives one (29 px over its 117 px rows
+/// of large icons); with four it took a quarter and sat lower, further from the row above.
+pub(crate) const TILE_SLOTS: usize = 5;
 
-/// How tall one slot of the grouped grid is, for tiles `tile_h` tall: a quarter of the tile, in
+/// How tall one slot of the grouped grid is, for tiles `tile_h` tall: a fifth of the tile, in
 /// whole pixels. The list lays its slots out at whole-pixel heights; a fraction here (a tile 245
 /// px tall at 125%, 61.25 px a slot) made a marquee's box drift up from what it covered, by a
 /// quarter pixel a slot, a row and more far down a long folder (#1182). Drawing, the list and the
@@ -563,8 +565,10 @@ impl Explorer {
         focused: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let tile_h = self.tile().h;
-        let slot_h = slot_height(tile_h);
+        let slot_h = slot_height(self.tile().h);
+        // A row of tiles is drawn as tall as its slots, not the tile's own height: up to a few
+        // pixels less, so it never reaches into the row below.
+        let row_h = slot_h * TILE_SLOTS as f32;
         let first = range.start;
         let mut wanted: Vec<(usize, usize)> = Vec::new();
         for slot in range.clone() {
@@ -578,7 +582,9 @@ impl Explorer {
             .iter()
             .map(|(r, _)| groups.rows[*r].0.clone())
             .collect();
-        let mut tiles = self.render_tile_rows(ranges, focused, cx).into_iter();
+        let mut tiles = self
+            .render_tile_rows(ranges, row_h, focused, cx)
+            .into_iter();
         let mut wanted = wanted.into_iter().peekable();
         range
             .map(|slot| match groups.slots.get(slot) {
@@ -611,7 +617,7 @@ impl Explorer {
                                 .top(-up)
                                 .left_0()
                                 .right_0()
-                                .h(tile_h)
+                                .h(row_h)
                                 .child(row),
                         )
                         .into_any_element()
@@ -1314,10 +1320,16 @@ mod tests {
         let ranges: Vec<_> = grid.rows.iter().map(|(r, _)| r.clone()).collect();
         assert_eq!(ranges, [0..1, 4..5]);
         assert_eq!(grid.slots.len(), 3 + 2 * TILE_SLOTS);
-        assert_eq!(grid.hidden, [(1..4, 5)]);
+        // A's header comes after the folders' header and their row.
+        let a_header = 1 + TILE_SLOTS;
+        assert_eq!(grid.hidden, [(1..4, a_header)]);
         assert_eq!(grid.row_of(2), None);
         assert_eq!(grid.row_of(4), Some(1));
-        assert_eq!(grid.slot_of(2), 5, "a hidden item scrolls to its header");
+        assert_eq!(
+            grid.slot_of(2),
+            a_header,
+            "a hidden item scrolls to its header"
+        );
         // Down from docs goes over A to b1; up comes back.
         assert_eq!(grid.step(0, 1), 4);
         assert_eq!(grid.step(4, -1), 0);

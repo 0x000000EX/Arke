@@ -1187,7 +1187,22 @@ fn marquee_takes_the_tiles_under_it(
             // A header or the space after a short row.
             continue;
         }
-        // From the empty margin left of the grid to that point.
+        // From the empty margin left of the grid to that tile, at the middle of what shows of
+        // its picture: a point that fell just inside the tile's top would put a box starting a
+        // little higher in the row above too, rightly.
+        let ix = view
+            .update(cx, |v, _| v.cursor)
+            .expect("the click put the cursor there");
+        let id: &'static str = format!("tile-visual-{ix}").leak();
+        let picture = cx.debug_bounds(id).expect("the clicked tile is drawn");
+        let (top, bottom) = (
+            picture.top().max(bounds.top()),
+            picture.bottom().min(bounds.bottom()),
+        );
+        if bottom - top < px(8.) {
+            continue;
+        }
+        let at = point(at.x, (top + bottom) / 2.);
         let from = point(bounds.left() + left / 2., at.y - px(2.));
         cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
         cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());

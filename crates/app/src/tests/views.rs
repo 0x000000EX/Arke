@@ -1615,11 +1615,32 @@ fn the_icon_grid_has_equal_margins_and_clicks_still_hit_tiles(cx: &mut TestAppCo
                 (f32::from(left) - f32::from(right)).abs() <= 1.,
                 "{width} px, {keys}: {cols} columns, left margin {left:?}, right margin {right:?}"
             );
-            // Room for the scrollbar on the right.
+            // Room for the scrollbar on the right, and no more than what the columns can't
+            // share between them: the margins stay near File Explorer's, whatever the width.
+            let (tile_w, gap) = view.update(cx, |v, _| (v.tile().w, v.measured.grid_gap));
             assert!(
                 right >= px(12.),
                 "{width} px, {keys}: right margin {right:?}"
             );
+            // The margins are measured to the picture, centered in its tile.
+            let inset = (tile_w - start_tile.size.width) / 2.;
+            if gap < (tile_w / 4.).floor() {
+                assert!(
+                    right <= crate::theme::list_inset() + inset + px(cols as f32),
+                    "{width} px, {keys}: {cols} columns, gap {gap:?}, right margin {right:?}, \
+                     tile {tile_w:?}, picture {:?}",
+                    start_tile.size.width
+                );
+            }
+            // The columns are evenly spaced, the spare room between them.
+            if cols > 1 {
+                let second = cx.debug_bounds("tile-visual-1").expect("second tile drawn");
+                let between = second.left() - start_tile.right();
+                assert!(
+                    (f32::from(between) - f32::from(gap + inset * 2.)).abs() <= 1.,
+                    "{width} px, {keys}: space between pictures {between:?}, gap {gap:?}"
+                );
+            }
             // A click in the middle of a tile in the last column selects exactly that item.
             cx.simulate_click(end_tile.center(), Modifiers::none());
             cx.run_until_parked();
@@ -1630,6 +1651,37 @@ fn the_icon_grid_has_equal_margins_and_clicks_still_hit_tiles(cx: &mut TestAppCo
             );
         }
     }
+}
+
+/// As many columns as with a scrollbar's width each side (12 px at 100%); what they leave over
+/// widens the sides to the list's inset (16 px at standard spacing, where Details rows start),
+/// then goes between the columns, up to a quarter tile each, and only the rest to the sides.
+#[test]
+fn the_icon_grid_spreads_its_spare_room_between_columns() {
+    use crate::explorer::grid_columns;
+    assert_eq!(crate::theme::list_inset(), px(16.), "standard spacing");
+    // The ARM measurement: 8 large tiles in 1030 px. Before, 39 px went to each side.
+    assert_eq!(grid_columns(px(1030.), px(116.)), (8, px(16.), px(10.)));
+    // Just room for 4: still 4 columns (the inset never costs one), on the scrollbar's width.
+    assert_eq!(grid_columns(px(24. + 4. * 116. + 1.), px(116.)).0, 4);
+    // Exactly full: no gap, the scrollbar's width each side.
+    assert_eq!(
+        grid_columns(px(24. + 3. * 100.), px(100.)),
+        (3, px(12.), px(0.))
+    );
+    // Two columns nearly a third wide over: the inset, a quarter tile between them, the rest to
+    // the sides.
+    assert_eq!(
+        grid_columns(px(24. + 298.), px(100.)),
+        (2, px(16. + 32.), px(25.))
+    );
+    // One column: centered.
+    assert_eq!(
+        grid_columns(px(24. + 168.), px(100.)),
+        (1, px(16. + 30.), px(0.))
+    );
+    // Narrower than a tile: still one column, from the scrollbar's width.
+    assert_eq!(grid_columns(px(60.), px(100.)), (1, px(12.), px(0.)));
 }
 
 /// A pane too narrow for two columns keeps one column, still reachable by a click.
