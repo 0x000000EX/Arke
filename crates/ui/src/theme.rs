@@ -2122,7 +2122,7 @@ pub fn code_color(token: arke_core::highlight::Token) -> Rgba {
 }
 
 /// OKLCH to sRGB (`h` in degrees).
-fn oklch(l: f32, c: f32, h: f32) -> Rgba {
+pub(crate) fn oklch(l: f32, c: f32, h: f32) -> Rgba {
     let lin = oklch_linear(l, c, h);
     let gamma = |x: f32| {
         let x = x.clamp(0., 1.);
@@ -2169,7 +2169,7 @@ fn in_gamut(l: f32, c: f32, h: f32) -> Rgba {
 }
 
 /// sRGB to OKLCH (lightness, chroma, hue in degrees).
-fn to_oklch(color: Rgba) -> (f32, f32, f32) {
+pub(crate) fn to_oklch(color: Rgba) -> (f32, f32, f32) {
     let lin = |v: f32| {
         if v <= 0.040_45 {
             v / 12.92

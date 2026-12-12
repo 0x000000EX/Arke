@@ -1,23 +1,25 @@
 //! File type icons: turns a [`Look`] into an SVG, in full color.
 //!
+//! They are put together the way Arke's folders are: a few soft flat pieces, a darker one behind a
+//! lighter one with a lit upper edge, no outlines, and letters on a flap in front. Every hue has
+//! the same lightness, so no type shouts, and the hues are those of the sidebar's places (blue
+//! documents, pink pictures, green-blue music, rose videos).
+//!
 //! Each picture has two forms in `assets/files`: a small one on a 16 grid with everything on whole
-//! pixels, for lists (`<name>-s.svg`), and a large one on a 48 grid with some depth
-//! (`<name>-l.svg`). They are the same in both themes, like the folders.
+//! pixels, for lists (`<name>-s.svg`), and a large one on a 48 grid (`<name>-l.svg`). They are the
+//! same in both themes, like the folders. What differs between formats sharing a picture is left
+//! open in the files and filled in here: the tones of the format's color ([`tone`]) as `{body}`,
+//! `{deep}` and so on, and its `{letters}`.
 //!
-//! The files are templates; what differs between formats sharing a picture is filled in here:
-//! - `{c}` is the format's color, `{c+24}` it 24% toward white, `{c-32}` 32% toward black, `{dark}`
-//!   a very dark shade of it;
-//! - `{band:COLOR:TEXT}` is the small form's label across the page's foot, `{tab:COLOR:TEXT:Y}` the
-//!   large form's, a tab sticking out on the left. `COLOR` is `c` or `#rrggbb`, `TEXT` `L` for
-//!   the look's letters or the letters themselves.
-//!
-//! Large labels keep clear of the bottom right corner, where the badge of the program that opens
-//! the file sits (#280). The letters are drawn here too (strokes, and 3x5 pixel letters for the
-//! small form), so no font is involved and they look the same everywhere.
+//! Letters sit at the top of the flap, clear of the bottom right corner with the badge of the
+//! program that opens the file (#280). They are drawn here too (strokes, and 3x5 pixel letters for
+//! the small form), so no font is involved and they look the same everywhere.
 
 use std::fmt::Write as _;
 
 use arke_core::file_look::{Art, Look};
+
+use crate::theme;
 
 macro_rules! art {
     ($($variant:ident => $name:literal),* $(,)?) => {
@@ -89,73 +91,51 @@ pub fn svg(look: &Look, small: bool) -> String {
         out.push_str(&rest[..at]);
         rest = &rest[at + 1..];
         let Some(end) = rest.find('}') else { break };
-        fill(&mut out, &rest[..end], look);
+        match &rest[..end] {
+            "letters" if small => pixel_letters(&mut out, look.short.as_str(), &ink(look)),
+            "letters" => letters(&mut out, look.label.as_str(), &ink(look)),
+            name => out.push_str(&tone(look.color, name)),
+        }
         rest = &rest[end + 1..];
     }
-    if small {
-        out.push_str(rest);
-        return out;
-    }
-    // The large form's label lies over the whole picture.
-    out.push_str(rest.trim_end().trim_end_matches("</svg>"));
-    label(&mut out, look);
-    out.push_str("</svg>");
+    out.push_str(rest);
     out
 }
 
-/// Writes what the token `token` stands for.
-fn fill(out: &mut String, token: &str, look: &Look) {
-    let mut parts = token.split(':');
-    let name = parts.next().unwrap_or_default();
-    if matches!(name, "band" | "tab") {
-        let color = match parts.next() {
-            Some("c") | None => css(look.color),
-            Some(fixed) => fixed.to_owned(),
-        };
-        let own = if name == "band" {
-            look.short
-        } else {
-            look.label
-        };
-        let text = match parts.next() {
-            Some("L") | None => own.as_str(),
-            Some(fixed) => fixed,
-        };
-        let ink = look.ink.unwrap_or(0xff_ffff);
-        if name == "band" {
-            band(out, text, &color, ink);
-        } else {
-            let y = parts.next().and_then(|y| y.parse().ok()).unwrap_or(17.);
-            tab(out, text, &color, ink, y);
-        }
-        return;
+/// The color of the letters on a flap.
+fn ink(look: &Look) -> String {
+    // The page of an unknown type has a gray flap whatever its color.
+    if look.art == Art::Unknown {
+        return "#ffffff".to_owned();
     }
-    let color = match name {
-        "dark" => shade(look.color, -72),
-        "ink" => look.ink.unwrap_or(0xff_ffff),
-        _ => shade(
-            look.color,
-            name.strip_prefix('c')
-                .and_then(|by| by.parse().ok())
-                .unwrap_or(0),
-        ),
+    tone(look.color, "on")
+}
+
+/// The tone `name` of a format's color: its hue at the lightness the whole set has for that tone,
+/// grayish where the color is.
+fn tone(color: u32, name: &str) -> String {
+    let (_, chroma, hue) = theme::to_oklch(gpui::rgb(color));
+    let strength = (chroma / 0.1).min(1.);
+    // Yellow is only yellow when light, so its flap stays light and has dark letters.
+    let yellow = (70. ..120.).contains(&hue) && strength > 0.6;
+    let (lightness, chroma) = match name {
+        "ink" => (0.5, 0.115),
+        "deep" => (0.64, 0.118),
+        "mid" => (0.755, 0.1),
+        "body" => (0.84, 0.072),
+        "lip" => (0.925, 0.036),
+        "pale" => (0.965, 0.014),
+        "band" if yellow => (0.82, 0.135),
+        "edge" if yellow => (0.89, 0.1),
+        "on" if yellow => (0.36, 0.07),
+        "band" => (0.585, 0.128),
+        "edge" => (0.68, 0.115),
+        // White letters
+        _ => (1., 0.),
     };
-    out.push_str(&css(color));
-}
-
-fn css(color: u32) -> String {
-    format!("#{color:06x}")
-}
-
-/// `color` `by` percent toward white, or toward black when negative.
-fn shade(color: u32, by: i32) -> u32 {
-    let to = if by < 0 { 0 } else { 255 };
-    (0..3).fold(0, |out, channel| {
-        let shift = channel * 8;
-        let from = ((color >> shift) & 0xff).cast_signed();
-        let mixed = from + (to - from) * by.abs().min(100) / 100;
-        out | (mixed.cast_unsigned() & 0xff) << shift
-    })
+    let rgb = theme::oklch(lightness, chroma * strength, hue);
+    let byte = |v: f32| (v * 255.).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", byte(rgb.r), byte(rgb.g), byte(rgb.b))
 }
 
 /// A letter's width and strokes on a grid 7 high.
@@ -287,35 +267,35 @@ fn width(text: &str, height: f32) -> f32 {
     (sum + SPACING * f32::from(count.saturating_sub(1))) * height / 7.
 }
 
-/// Draws `text` with its top left corner at `x`, `y`, `height` high.
-fn write_text(out: &mut String, text: &str, (x, y): (f32, f32), height: f32, ink: &str) {
+/// Writes `text` on the large form's flap, as large as fits.
+fn letters(out: &mut String, text: &str, ink: &str) {
+    if text.is_empty() {
+        return;
+    }
+    let height = (25. / width(text, 1.)).min(8.6);
     let scale = height / 7.;
+    let (mut x, y) = (24. - width(text, height) / 2., 27.1 - height / 2.);
     let _ = write!(
         out,
-        r#"<g fill="none" stroke="{ink}" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">"#
+        r#"<g fill="none" stroke="{ink}" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">"#
     );
-    let mut at = x;
     for (width, strokes) in text.chars().filter_map(letter) {
         let _ = write!(
             out,
-            r#"<path transform="translate({at:.2} {y:.2}) scale({scale:.3})" d="{strokes}"/>"#
+            r#"<path transform="translate({x:.2} {y:.2}) scale({scale:.3})" d="{strokes}"/>"#
         );
-        at += (width + SPACING) * scale;
+        x += (width + SPACING) * scale;
     }
     out.push_str("</g>");
 }
 
-/// The small form's label: a band across the foot of the page, its letters on whole pixels.
-fn band(out: &mut String, text: &str, color: &str, ink: u32) {
-    let _ = write!(
-        out,
-        r#"<rect x="1" y="8" width="14" height="7" rx="1" fill="{color}"/>"#
-    );
+/// Writes `text` on the small form's flap, on whole pixels.
+fn pixel_letters(out: &mut String, text: &str, ink: &str) {
     let letters: Vec<u32> = text.chars().take(3).filter_map(pixels).collect();
     let Some(wide) = (letters.len() * 4).checked_sub(1) else {
         return;
     };
-    let _ = write!(out, r#"<path fill="{}" d=""#, css(ink));
+    let _ = write!(out, r#"<path fill="{ink}" d=""#);
     let mut x = 8 - wide / 2;
     for bits in letters {
         for row in 0..5 {
@@ -330,78 +310,6 @@ fn band(out: &mut String, text: &str, color: &str, ink: u32) {
     out.push_str(r#""/>"#);
 }
 
-/// The large page's label: a tab sticking out on the left.
-fn tab(out: &mut String, text: &str, color: &str, ink: u32, y: f32) {
-    if text.is_empty() {
-        return;
-    }
-    let letters = width(text, 8.5);
-    let wide = (letters + 9.).max(22.);
-    let _ = write!(
-        out,
-        r##"<rect x="3.5" y="{}" width="{wide:.2}" height="13" rx="2.6" fill="#000" opacity=".18"/><rect x="3.5" y="{y}" width="{wide:.2}" height="13" rx="2.6" fill="{color}"/><rect x="4.5" y="{}" width="{:.2}" height="1" rx=".5" fill="#fff" opacity=".28"/>"##,
-        y + 0.9,
-        y + 0.6,
-        wide - 2.
-    );
-    let x = 3.5 + (wide - letters) / 2.;
-    write_text(out, text, (x, y + 2.25), 8.5, &css(ink));
-}
-
-/// A small plate with the letters, at the bottom left of pictures, films, songs and the like.
-fn plate(out: &mut String, text: &str, (x, y): (f32, f32), ink: &str, back: &str, opacity: f32) {
-    let wide = width(text, 6.5) + 5.6;
-    let _ = write!(
-        out,
-        r#"<rect x="{x}" y="{y}" width="{wide:.2}" height="10" rx="2" fill="{back}" opacity="{opacity}"/>"#
-    );
-    write_text(out, text, (x + 2.8, y + 1.75), 6.5, ink);
-}
-
-/// The letters on the large form of pictures that don't carry a tab.
-fn label(out: &mut String, look: &Look) {
-    let text = look.label.as_str();
-    if text.is_empty() {
-        return;
-    }
-    let white = "#ffffff";
-    match look.art {
-        Art::Ebook => plate(out, text, (16., 23.), white, "#2a1b47", 0.85),
-        Art::Photo => plate(out, text, (7.5, 30.), white, "#1d2230", 0.78),
-        Art::Raw => plate(out, text, (5.5, 30.5), white, "#12161f", 0.85),
-        Art::Vector => plate(out, text, (14., 29.), white, "#3d1f66", 0.88),
-        Art::Layers => plate(out, text, (3.5, 31.), white, "#0f2442", 0.9),
-        Art::Video => plate(out, text, (11., 29.), white, &css(look.color), 1.),
-        Art::Subtitle => plate(out, text, (8., 12.), "#20263a", "#ffe9a8", 1.),
-        Art::Audio => plate(
-            out,
-            text,
-            (9.5, 31.),
-            white,
-            &css(shade(look.color, -70)),
-            0.7,
-        ),
-        Art::Disk => plate(out, text, (5., 31.), white, "#3f4a57", 0.92),
-        Art::Installer => plate(out, text, (8., 32.), "#4a3208", "#fbf2e2", 0.95),
-        Art::Android => plate(out, text, (5., 27.), white, "#1b663a", 1.),
-        Art::Model => plate(out, text, (4., 31.), white, "#4a2403", 0.88),
-        Art::Cad => plate(out, text, (5.5, 30.), white, "#12304d", 0.9),
-        // On the box beside its zipper, as large as fits.
-        Art::Archive => {
-            let height = (8.6 * 18.5 / width(text, 8.6)).min(8.6);
-            let x = 30.6 - width(text, height) / 2.;
-            let ink = css(look.ink.unwrap_or(0xff_ffff));
-            write_text(out, text, (x, 24. - height / 2.), height, &ink);
-        }
-        Art::Config => write_text(out, text, (13., 36.5), 5.8, "#5d6b80"),
-        Art::Library => write_text(out, text, (12.5, 37.), 5.4, "#54688a"),
-        Art::Key => write_text(out, text, (13., 36.), 6., white),
-        Art::Partial => write_text(out, text, (13., 36.5), 5.8, "#6b7686"),
-        // Told by the picture alone, or labeled by a tab in their template.
-        _ => {}
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -413,7 +321,6 @@ mod tests {
             label: Label::new(label),
             short: Label::new(&label[..label.len().min(3)]),
             color: 0x2468d8,
-            ink: None,
             system_first: false,
         }
     }
@@ -444,19 +351,38 @@ mod tests {
         }
     }
 
+    /// Letters can be read on the flap of every color a format has.
     #[test]
-    fn shades_mix_toward_white_and_black() {
-        assert_eq!(shade(0x80_4020, 0), 0x80_4020);
-        assert_eq!(shade(0x80_4020, 100), 0xff_ffff);
-        assert_eq!(shade(0x80_4020, -100), 0);
-        assert_eq!(shade(0x64_0000, -50), 0x32_0000);
+    fn letters_stand_out_on_their_flap() {
+        let luminance = |css: &str| {
+            let value = u32::from_str_radix(&css[1..], 16).unwrap();
+            let channel = |shift: u32| {
+                let v = f32::from(((value >> shift) & 0xff) as u8) / 255.;
+                if v <= 0.040_45 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+        };
+        for ext in [
+            "py", "ipynb", "js", "ts", "tsx", "rs", "go", "c", "h", "cpp", "cs", "java", "kt",
+            "php", "rb", "swift", "dart", "lua", "r", "vue", "svelte", "html", "css", "scss",
+            "sql", "json", "xml", "yaml", "toml", "bat", "ps1", "sh",
+        ] {
+            let color = Look::of_extension(ext).unwrap().color;
+            let [on, band] = ["on", "band"].map(|name| luminance(&tone(color, name)));
+            let contrast = (on.max(band) + 0.05) / (on.min(band) + 0.05);
+            assert!(contrast >= 3.5, "{ext}: {contrast}");
+        }
     }
 
-    /// The small form's letters stay inside its band.
+    /// The small form's letters stay inside its flap.
     #[test]
-    fn three_letters_fit_the_band() {
+    fn three_letters_fit_the_small_flap() {
         let mut out = String::new();
-        band(&mut out, "WWW", "#000000", 0xff_ffff);
+        pixel_letters(&mut out, "WWW", "#000000");
         let xs = out.split('M').skip(1).filter_map(|cell| {
             let x: u32 = cell.split(' ').next()?.parse().ok()?;
             Some(x)

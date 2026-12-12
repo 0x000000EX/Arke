@@ -1,4 +1,5 @@
-//! Which icon a file gets, by extension: the picture ([`Art`]), the few letters on it and its color
+//! Which icon a file gets, by extension: the picture ([`Art`]) and, for pictures that formats
+//! share and people still tell apart (source code, archives), the few letters on it or its color
 //! (#205, #500, #908, #1310). The pictures themselves are drawn by the UI (`arke_ui::file_art`).
 //!
 //! The kinds in [`FileKind`] say what Arke can do with a file; many formats that share a kind are
@@ -29,11 +30,15 @@ pub enum Art {
     Subtitle,
     Audio,
     Playlist,
+    /// In the format's color.
     Archive,
     Disk,
+    /// With the language's letters, in its color.
     Code,
+    /// With the format's letters, in its color.
     Data,
     Config,
+    /// With the shell's letters, in its color.
     Script,
     App,
     Installer,
@@ -90,39 +95,49 @@ impl std::fmt::Debug for Label {
     }
 }
 
-/// How a file's icon looks.
+/// How a file's icon looks. Types with the same look share one drawn icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Look {
     /// The picture.
     pub art: Art,
-    /// The letters on the large form.
+    /// The letters on the large form, for pictures that have any.
     pub label: Label,
     /// The letters on the small form (lists), which has room for three.
     pub short: Label,
-    /// The type's color, `0xRRGGBB`.
+    /// The format's own color, `0xRRGGBB`, for pictures that differ by it (0 for the others). The
+    /// icon takes its hue; how light it is, the whole set has in common.
     pub color: u32,
-    /// The letters' color, where it isn't the picture's usual one.
-    pub ink: Option<u32>,
     /// Professional formats (CAD, 3D) whose programs have icons people tell their files by:
     /// Windows' icon for the type goes first, this one shows where Windows has none.
     pub system_first: bool,
 }
 
 impl Look {
-    fn new(art: Art, label: &str, color: u32) -> Self {
-        let label = Label::new(label);
-        let short = if label.as_str().len() <= 3 {
-            label
-        } else {
-            Label::new(&label.as_str()[..3])
-        };
+    /// A picture that says it all by itself.
+    const fn plain(art: Art) -> Self {
         Self {
             art,
-            label,
-            short,
-            color,
-            ink: None,
+            label: Label([0; 4]),
+            short: Label([0; 4]),
+            color: 0,
             system_first: false,
+        }
+    }
+
+    const fn colored(art: Art, color: u32) -> Self {
+        Self {
+            color,
+            ..Self::plain(art)
+        }
+    }
+
+    fn lettered(art: Art, label: &str, color: u32) -> Self {
+        let label = Label::new(label);
+        let text = label.as_str();
+        Self {
+            label,
+            short: Label::new(&text[..text.len().min(3)]),
+            ..Self::colored(art, color)
         }
     }
 
@@ -131,8 +146,8 @@ impl Look {
         self
     }
 
-    const fn ink(mut self, ink: u32) -> Self {
-        self.ink = Some(ink);
+    const fn system_first(mut self) -> Self {
+        self.system_first = true;
         self
     }
 
@@ -142,80 +157,70 @@ impl Look {
     #[must_use]
     pub fn of(kind: FileKind, ext: &str) -> Self {
         if kind == FileKind::Video && ext == "ts" {
-            return Self::new(Art::Video, "TS", FILM);
+            return Self::plain(Art::Video);
         }
         if let Some(look) = Self::of_extension(ext) {
             return look;
         }
-        let of = |art, color| Self::new(art, ext, color);
-        match kind {
-            FileKind::Image => of(Art::Photo, IMAGE),
-            FileKind::Video => of(Art::Video, FILM),
-            FileKind::Audio => of(Art::Audio, SOUND),
-            FileKind::Archive => of(Art::Archive, TAR).ink(WHITE),
-            FileKind::Code if ext.is_empty() => Self::new(Art::Code, "<>", 0x55_68a8),
-            FileKind::Code => of(Art::Code, 0x55_68a8),
-            FileKind::Text => of(Art::Text, PLAIN),
-            FileKind::Pdf => of(Art::Pdf, PDF),
-            FileKind::Document => of(Art::Doc, DOC),
-            FileKind::Spreadsheet => of(Art::Sheet, SHEET),
-            FileKind::Presentation => of(Art::Slides, SLIDES),
-            FileKind::Executable => of(Art::App, APP),
-            FileKind::Shortcut => of(Art::Link, LINK),
-            FileKind::Font => of(Art::Font, FONT),
-            FileKind::DiskImage => of(Art::Disk, DISK),
-            FileKind::Folder | FileKind::Other if Label::new(ext) == Label::default() => {
-                Self::new(Art::Blank, "", PLAIN)
-            }
-            FileKind::Folder | FileKind::Other => of(Art::Unknown, PLAIN),
-        }
+        Self::plain(match kind {
+            FileKind::Image => Art::Photo,
+            FileKind::Video => Art::Video,
+            FileKind::Audio => Art::Audio,
+            FileKind::Archive => return Self::colored(Art::Archive, TAR),
+            FileKind::Code if ext.is_empty() => return Self::lettered(Art::Code, "<>", CODE),
+            FileKind::Code => return Self::lettered(Art::Code, ext, CODE),
+            FileKind::Text => Art::Text,
+            FileKind::Pdf => Art::Pdf,
+            FileKind::Document => Art::Doc,
+            FileKind::Spreadsheet => Art::Sheet,
+            FileKind::Presentation => Art::Slides,
+            FileKind::Executable => Art::App,
+            FileKind::Shortcut => Art::Link,
+            FileKind::Font => Art::Font,
+            FileKind::DiskImage => Art::Disk,
+            FileKind::Folder | FileKind::Other if Label::new(ext) == Label::default() => Art::Blank,
+            FileKind::Folder | FileKind::Other => return Self::lettered(Art::Unknown, ext, 0),
+        })
     }
 
     /// The look of the lowercase extension `ext`, where the set has one for it.
     #[must_use]
     pub fn of_extension(ext: &str) -> Option<Self> {
-        let of = |art, color| Self::new(art, ext, color);
-        let code = |label, color| Self::new(Art::Code, label, color);
+        let code = |label, color| Self::lettered(Art::Code, label, color);
+        let script = |color| Self::lettered(Art::Script, ext, color);
+        let data = |color| Self::lettered(Art::Data, ext, color);
+        let archive = |color| Self::colored(Art::Archive, color);
         Some(match ext {
             // Documents
-            "doc" | "docx" | "docm" | "dot" | "dotx" | "odt" | "pages" => of(Art::Doc, DOC),
+            "doc" | "docx" | "docm" | "dot" | "dotx" | "odt" | "pages" => Self::plain(Art::Doc),
             "xls" | "xlsx" | "xlsm" | "xlsb" | "xlt" | "xltx" | "ods" | "numbers" => {
-                of(Art::Sheet, SHEET)
+                Self::plain(Art::Sheet)
             }
             "ppt" | "pptx" | "pptm" | "pps" | "ppsx" | "potx" | "odp" | "key" => {
-                of(Art::Slides, SLIDES)
+                Self::plain(Art::Slides)
             }
-            "pdf" => of(Art::Pdf, PDF),
-            "txt" | "rtf" | "rst" | "nfo" => of(Art::Text, PLAIN),
-            "log" => of(Art::Log, 0x7d_5a1e),
-            "md" | "markdown" => of(Art::Markdown, 0x17_707c),
-            "csv" | "tsv" => of(Art::Csv, 0x2a_8552),
-            "epub" | "mobi" | "azw3" | "fb2" => of(Art::Ebook, 0x6f_4db8),
-            // Pictures
-            "svg" | "ai" | "eps" => of(Art::Vector, 0x7a_3fb8),
-            "psd" | "xcf" => of(Art::Layers, 0x2a_69b0),
-            ext if crate::raw::is_raw_extension(ext) => of(Art::Raw, 0x46_5066),
-            // Films and sound: the format's color is the plate's
-            "mkv" => of(Art::Video, 0x2f_74c0),
-            "mov" | "m4v" => of(Art::Video, 0x6a_46b8),
-            "avi" | "wmv" => of(Art::Video, 0xa0_6a12),
-            "webm" => of(Art::Video, 0x2a_8552),
-            "m2ts" | "rmvb" | "3gp" | "vob" => of(Art::Video, FILM),
-            "srt" | "ass" | "ssa" | "vtt" | "lrc" => of(Art::Subtitle, 0x3d_4663),
-            "flac" | "wav" | "aiff" | "ape" => of(Art::Audio, 0x7a_3fb8),
-            "mid" | "midi" | "amr" => of(Art::Audio, SOUND),
-            "m3u" | "m3u8" | "pls" | "cue" => of(Art::Playlist, 0x97_307a),
+            "pdf" => Self::plain(Art::Pdf),
+            "txt" | "rtf" | "rst" | "nfo" => Self::plain(Art::Text),
+            "log" => Self::plain(Art::Log),
+            "md" | "markdown" => Self::plain(Art::Markdown),
+            "csv" | "tsv" => Self::plain(Art::Csv),
+            "epub" | "mobi" | "azw3" | "fb2" => Self::plain(Art::Ebook),
+            // Pictures, films and sound: the shape tells them, and the name has the format
+            "svg" | "ai" | "eps" => Self::plain(Art::Vector),
+            "psd" | "xcf" => Self::plain(Art::Layers),
+            ext if crate::raw::is_raw_extension(ext) => Self::plain(Art::Raw),
+            "m2ts" | "rmvb" | "3gp" | "vob" => Self::plain(Art::Video),
+            "srt" | "ass" | "ssa" | "vtt" | "lrc" => Self::plain(Art::Subtitle),
+            "mid" | "midi" | "amr" => Self::plain(Art::Audio),
+            "m3u" | "m3u8" | "pls" | "cue" => Self::plain(Art::Playlist),
             // Archives: the formats people tell apart have a color each
-            "zip" => of(Art::Archive, 0xf0_b429).ink(0x4a_3208),
-            "rar" => of(Art::Archive, 0x8d_5fc4).ink(WHITE),
-            "7z" => of(Art::Archive, 0x5f_6b7a).ink(WHITE),
-            "001" | "z01" | "jar" => of(Art::Archive, 0xc7_7f3a).ink(WHITE),
-            "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "cab" | "lz4" => {
-                of(Art::Archive, TAR).ink(WHITE)
-            }
-            "vmdk" | "vdi" | "wim" | "esd" | "qcow2" => of(Art::Disk, DISK),
+            "zip" | "001" | "z01" | "jar" => archive(0xa9_8866),
+            "rar" => archive(0x97_83bc),
+            "7z" => archive(0x5f_6b7a),
+            "tar" | "gz" | "tgz" | "bz2" | "xz" | "zst" | "cab" | "lz4" => archive(TAR),
+            "vmdk" | "vdi" | "wim" | "esd" | "qcow2" => Self::plain(Art::Disk),
             // Source code says its language
-            "py" | "pyw" => code("PY", 0x31_699e).ink(0xff_e066),
+            "py" | "pyw" => code("PY", 0x31_699e),
             "ipynb" => code("NB", 0xc8_5a14),
             "js" | "mjs" | "cjs" => code("JS", 0xb8_8a00),
             "ts" => code("TS", 0x2f_74c0),
@@ -223,7 +228,7 @@ impl Look {
             "jsx" => code("JSX", 0x20_89ad),
             "rs" => code("RS", 0xb7_512b),
             "go" => code("GO", 0x1b_94b5),
-            "c" => code("C", 0x55_68a8),
+            "c" => code("C", CODE),
             "h" | "hpp" => code("H", 0x7a_6fb0),
             "cpp" | "cc" | "cxx" => code("C++", 0x2a_5f9e),
             "cs" => code("C#", 0x7a_3fa0),
@@ -242,56 +247,39 @@ impl Look {
             "scss" | "less" => code(ext, 0xbf_4f86),
             "sql" => code("SQL", 0x2c_6e8f),
             // Data and settings
-            "json" | "jsonc" => Self::new(Art::Data, "JSON", 0x6b_7686).short("{}"),
-            "xml" => of(Art::Data, 0x8a_3f7a),
-            "yaml" | "yml" => Self::new(Art::Data, "YAML", 0xb5_475d).short("YML"),
-            "toml" => of(Art::Data, 0x8a_5a3c).short("TML"),
-            "ini" | "cfg" | "conf" | "lock" | "env" | "inf" => of(Art::Config, 0x5d_6b80),
-            "reg" => of(Art::Registry, 0x2a_86a8),
+            "json" | "jsonc" => Self::lettered(Art::Data, "JSON", 0x6b_7686).short("{}"),
+            "xml" => data(0x8a_3f7a),
+            "yaml" | "yml" => Self::lettered(Art::Data, "YAML", 0xb5_475d).short("YML"),
+            "toml" => data(0x8a_5a3c).short("TML"),
+            "ini" | "cfg" | "conf" | "lock" | "env" | "inf" => Self::plain(Art::Config),
+            "reg" => Self::plain(Art::Registry),
             // Scripts
-            "bat" | "cmd" => of(Art::Script, 0x5d_6b80),
-            "ps1" | "psm1" => of(Art::Script, 0x1f_5fa8).short("PS"),
-            "sh" | "bash" | "zsh" => of(Art::Script, 0x2f_8f4e),
+            "bat" | "cmd" => script(0x5d_6b80),
+            "ps1" | "psm1" => script(0x1f_5fa8).short("PS"),
+            "sh" | "bash" | "zsh" => script(0x2f_8f4e),
             // Programs
-            "msi" | "msix" | "appx" => of(Art::Installer, 0xb4_824d),
-            "dll" | "sys" | "ocx" => of(Art::Library, APP),
-            "apk" => of(Art::Android, 0x23_814a),
+            "msi" | "msix" | "appx" => Self::plain(Art::Installer),
+            "dll" | "sys" | "ocx" => Self::plain(Art::Library),
+            "apk" => Self::plain(Art::Android),
             // The rest
-            "db" | "sqlite" | "mdb" | "accdb" => of(Art::Database, 0x23_5a76),
-            "eml" | "msg" => of(Art::Mail, 0xc2_410c),
-            "ics" => of(Art::Calendar, 0xd3_222f),
-            "vcf" => of(Art::Contact, 0x2a_7f9e),
-            "torrent" => of(Art::Torrent, 0x23_7a41),
-            "pem" | "cer" | "crt" | "pfx" | "p12" => of(Art::Key, 0xb0_7a00),
-            "tmp" | "part" => of(Art::Partial, 0x6b_7686),
-            "crdownload" => Self::new(Art::Partial, "PART", 0x6b_7686),
-            "stl" | "obj" | "fbx" | "3mf" | "glb" | "blend" => Self {
-                system_first: true,
-                ..of(Art::Model, 0xe0_7a1f)
-            },
-            "dwg" | "dxf" | "step" | "stp" => Self {
-                system_first: true,
-                ..of(Art::Cad, 0x23_588a)
-            },
+            "db" | "sqlite" | "mdb" | "accdb" => Self::plain(Art::Database),
+            "eml" | "msg" => Self::plain(Art::Mail),
+            "ics" => Self::plain(Art::Calendar),
+            "vcf" => Self::plain(Art::Contact),
+            "torrent" => Self::plain(Art::Torrent),
+            "pem" | "cer" | "crt" | "pfx" | "p12" => Self::plain(Art::Key),
+            "tmp" | "part" | "crdownload" => Self::plain(Art::Partial),
+            "stl" | "obj" | "fbx" | "3mf" | "glb" | "blend" => {
+                Self::plain(Art::Model).system_first()
+            }
+            "dwg" | "dxf" | "step" | "stp" => Self::plain(Art::Cad).system_first(),
             _ => return None,
         })
     }
 }
 
-const WHITE: u32 = 0xff_ffff;
-const DOC: u32 = 0x24_68d8;
-const SHEET: u32 = 0x13_804a;
-const SLIDES: u32 = 0xe0_592a;
-const PDF: u32 = 0xd3_222f;
-const PLAIN: u32 = 0x8a_93a1;
-const IMAGE: u32 = 0x2f_8f4e;
-const FILM: u32 = 0xc0_392b;
-const SOUND: u32 = 0xd8_3a86;
-const TAR: u32 = 0x4f_9a8a;
-const DISK: u32 = 0x7b_8794;
-const APP: u32 = 0x54_688a;
-const FONT: u32 = 0x5b_4bb7;
-const LINK: u32 = 0x1b_8f8f;
+const TAR: u32 = 0x62_9d89;
+const CODE: u32 = 0x55_68a8;
 
 #[cfg(test)]
 mod tests {
@@ -313,16 +301,17 @@ mod tests {
             ("md", "txt"),
             ("csv", "txt"),
             ("bat", "ps1"),
-            ("mp4", "mkv"),
-            ("mp3", "flac"),
+            ("mp4", "srt"),
+            ("mp3", "m3u"),
             ("jpg", "svg"),
             ("exe", "msi"),
         ] {
             assert_ne!(look(pair.0), look(pair.1), "{pair:?}");
         }
-        // Spellings of one format do.
-        assert_eq!(look("js"), look("mjs"));
-        assert_eq!(look("yaml"), look("yml"));
+        // Those that don't differ share one icon.
+        for pair in [("js", "mjs"), ("yaml", "yml"), ("doc", "docx")] {
+            assert_eq!(look(pair.0), look(pair.1), "{pair:?}");
+        }
     }
 
     /// What a file turned out to be goes before its extension.
@@ -351,7 +340,7 @@ mod tests {
     #[test]
     fn short_labels_fit_the_small_form() {
         for ext in [
-            "java", "html", "swift", "json", "yaml", "toml", "sqlite", "blend", "docx", "svelte",
+            "java", "html", "swift", "json", "yaml", "toml", "svelte", "dart", "sketch",
         ] {
             assert!(look(ext).short.as_str().len() <= 3, "{ext}");
         }
