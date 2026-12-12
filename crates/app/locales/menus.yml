@@ -295,6 +295,18 @@ menu.open_terminal:
   fr: "Ouvrir dans Terminal"
   ko: "터미널에서 열기"
   th: "เปิดใน Terminal"
+menu.fit_column:
+  en: Size column to fit
+  zh-TW: 調整此欄寬度以符合內容
+  zh-CN: 调整此列宽度以适应内容
+  de: Spaltenbreite an Inhalt anpassen
+  es: Ajustar la columna al contenido
+  pt-BR: Ajustar a coluna ao conteúdo
+  ja: 列の幅を内容に合わせる
+  ru: "Подогнать ширину столбца под содержимое"
+  fr: "Ajuster la colonne au contenu"
+  ko: "열 너비를 내용에 맞추기"
+  th: "ปรับขนาดคอลัมน์นี้ให้พอดี"
 menu.fit_columns:
   en: Size all columns to fit
   zh-TW: 調整所有欄位寬度以符合內容
@@ -2343,8 +2355,20 @@ access.clear_history:
   fr: "H"
   ko: "H"
   th: "H"
-access.fit_cols:
+access.fit_col:
   en: "S"
+  zh-TW: "S"
+  zh-CN: "S"
+  de: "B"
+  es: "C"
+  pt-BR: "C"
+  ja: "S"
+  ru: "Ш"
+  fr: "C"
+  ko: "S"
+  th: "S"
+access.fit_cols:
+  en: "A"
   zh-TW: "F"
   zh-CN: "F"
   de: "A"

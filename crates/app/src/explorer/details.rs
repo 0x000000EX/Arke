@@ -545,9 +545,10 @@ impl Explorer {
         crate::prefs::save_widths(cx);
     }
 
-    /// A divider was double-clicked: fit `col` to what the visible rows show in it (and its
-    /// header), like Explorer; with nothing to measure, back to its default width.
-    fn autofit_column(&mut self, col: Col, window: &Window, cx: &mut Context<Self>) {
+    /// A divider was double-clicked, or "Size column to fit" chosen on the header's menu (#1398):
+    /// fit `col` to what the visible rows show in it (and its header), like Explorer; with nothing
+    /// to measure, back to its default width.
+    pub(crate) fn autofit_column(&mut self, col: Col, window: &Window, cx: &mut Context<Self>) {
         let width = self.content_width(col, window);
         log::info!("column fit: {col:?} {width:?}");
         self.size_column(col, width, cx);
@@ -907,6 +908,20 @@ impl Explorer {
     /// Tests: each header column's left edge and width, in window coordinates.
     #[cfg(test)]
     pub(crate) fn header_columns_for_test(&self) -> Vec<(Col, Pixels, Pixels)> {
+        self.header_cells()
+    }
+
+    /// The column of the Details header under window x `x`, the gap after it included; `None`
+    /// past the last one (#1398: what "Size column to fit" sizes).
+    pub(crate) fn header_column_at(&self, x: Pixels) -> Option<Col> {
+        self.header_cells()
+            .into_iter()
+            .find(|&(_, left, width)| x >= left && x < left + width + layout::col_gap())
+            .map(|(col, ..)| col)
+    }
+
+    /// Each header column with its left edge (window x, scrolled sideways as drawn) and width.
+    fn header_cells(&self) -> Vec<(Col, Pixels, Pixels)> {
         let mut left = self.list_bounds.get().left()
             + theme::list_inset()
             + layout::row_pad_l()

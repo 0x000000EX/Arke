@@ -423,6 +423,83 @@ fn fitting_all_columns_at_once(cx: &mut TestAppContext) {
     assert_eq!(crate::prefs::width(Col::Type), wide);
 }
 
+/// #1398: the header's menu starts, as File Explorer's, with "Size column to fit" for the column
+/// right-clicked and "Size all columns to fit", then a separator. The first sizes only that
+/// column; past the last column there is none, and it is greyed.
+#[gpui::test]
+fn the_header_menu_sizes_the_column_clicked(cx: &mut TestAppContext) {
+    use crate::explorer::MenuEntryForTest as MenuEntry;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\f", vec![file("a.txt", 1), file("b.txt", 2)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\f");
+    wait_until(cx, &view, "load", loaded(r"C:\f"));
+    cx.simulate_resize(gpui::size(px(1600.), px(800.)));
+    app_wide_columns(cx);
+    apply_prefs(cx);
+    cx.run_until_parked();
+    // The first three rows, as (label, enabled) and a separator as "-".
+    let top = |view: &Entity<Explorer>, cx: &mut VisualTestContext, x: Pixels| {
+        cx.update(|window, cx| {
+            view.update(cx, |v, cx| {
+                v.open_header_menu(point(x, px(60.)), window, cx)
+            });
+        });
+        cx.run_until_parked();
+        view.update(cx, |v, _| {
+            let menu = v
+                .context_menu
+                .open
+                .as_ref()
+                .expect("the header's menu is open");
+            let rows: Vec<(String, bool, Option<MenuCommand>)> = menu
+                .entries
+                .iter()
+                .take(3)
+                .map(|e| match e {
+                    MenuEntry::Item(i) => (i.label.to_string(), i.enabled, Some(i.command)),
+                    _ => ("-".to_owned(), false, None),
+                })
+                .collect();
+            rows
+        })
+    };
+    let cells = columns(&view, cx);
+    let (_, type_left, type_width) = *cells
+        .iter()
+        .find(|(col, ..)| *col == Col::Type)
+        .expect("Type is shown");
+    let rows = top(&view, cx, type_left + type_width / 2.);
+    assert_eq!(
+        rows,
+        [
+            (
+                t!("menu.fit_column").into_owned(),
+                true,
+                Some(MenuCommand::FitColumn(Col::Type))
+            ),
+            (
+                t!("menu.fit_columns").into_owned(),
+                true,
+                Some(MenuCommand::FitColumns)
+            ),
+            ("-".to_owned(), false, None),
+        ]
+    );
+    // Only the column clicked changes.
+    drag_divider(&view, cx, Col::Type, px(80.));
+    drag_divider(&view, cx, Col::Modified, px(60.));
+    let modified = crate::prefs::width(Col::Modified);
+    run_command(&view, cx, MenuCommand::FitColumn(Col::Type));
+    assert!(crate::prefs::width(Col::Type) < crate::theme::col_type());
+    assert_eq!(crate::prefs::width(Col::Modified), modified);
+    // Past the last column: nothing to size.
+    let (_, last_left, last_width) = *cells.last().expect("columns");
+    let rows = top(&view, cx, last_left + last_width + px(200.));
+    assert_eq!(rows[0].0, t!("menu.fit_column").into_owned());
+    assert!(!rows[0].1, "greyed past the last column");
+    assert!(rows[1].1, "all columns can still be sized");
+}
+
 /// Painted bounds of `selector`, which must be drawn.
 fn drawn(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Bounds<Pixels> {
     cx.debug_bounds(selector)

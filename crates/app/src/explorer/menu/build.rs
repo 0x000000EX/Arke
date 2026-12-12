@@ -1055,7 +1055,8 @@ impl Explorer {
             .is_some_and(arke_core::Entry::is_link)
     }
 
-    /// Right-click on the Details header: every optional column with a check mark when shown (the
+    /// Right-click on the Details header: as File Explorer, sizing the column clicked or all of
+    /// them to fit first (#1398), then every optional column with a check mark when shown (the
     /// folder's own columns, or the same switches as Settings), and putting the order back.
     pub(crate) fn open_header_menu(
         &mut self,
@@ -1064,22 +1065,34 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         use crate::prefs::Col;
-        let mut entries: Vec<MenuEntry> = Col::ALL
-            .into_iter()
-            .filter(|col| Col::MOVABLE.contains(col))
-            .map(|col| {
-                MenuEntry::Item(MenuItem {
-                    checked: self.col_shown(col),
-                    ..action(col.label(), MenuCommand::ToggleColumn(col), true)
-                })
-            })
-            .collect();
+        // Past the last column there is none to size: the item stays, greyed, as in Explorer.
+        let clicked = self.header_column_at(position.x);
+        let mut entries = vec![
+            item_if(
+                clicked.is_some(),
+                lab("fit_col", t!("menu.fit_column")),
+                None,
+                MenuCommand::FitColumn(clicked.unwrap_or(Col::Name)),
+            ),
+            item(
+                lab("fit_cols", t!("menu.fit_columns")),
+                None,
+                MenuCommand::FitColumns,
+            ),
+            MenuEntry::Separator,
+        ];
+        entries.extend(
+            Col::ALL
+                .into_iter()
+                .filter(|col| Col::MOVABLE.contains(col))
+                .map(|col| {
+                    MenuEntry::Item(MenuItem {
+                        checked: self.col_shown(col),
+                        ..action(col.label(), MenuCommand::ToggleColumn(col), true)
+                    })
+                }),
+        );
         entries.push(MenuEntry::Separator);
-        entries.push(item(
-            lab("fit_cols", t!("menu.fit_columns")),
-            None,
-            MenuCommand::FitColumns,
-        ));
         entries.push(item_if(
             self.col_order() != Col::MOVABLE,
             lab("reset_cols", t!("menu.reset_column_order")),

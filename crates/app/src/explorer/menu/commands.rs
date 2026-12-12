@@ -301,6 +301,9 @@ impl Explorer {
                     });
                 }
             }
+            C::FitColumn(col) => {
+                self.autofit_column(col, window, cx);
+            }
             C::FitColumns => {
                 self.fit_all_columns(window, cx);
             }

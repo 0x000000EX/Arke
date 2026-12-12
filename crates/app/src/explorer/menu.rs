@@ -243,6 +243,8 @@ pub(crate) enum MenuCommand {
     GoToLinkTarget,
     /// Column header menu: show or hide a Details column.
     ToggleColumn(crate::prefs::Col),
+    /// Column header menu: size the column right-clicked to fit its content (#1398).
+    FitColumn(crate::prefs::Col),
     /// Column header menu: size every column to fit its content.
     FitColumns,
     /// Column header menu: put the columns back in their default order.
