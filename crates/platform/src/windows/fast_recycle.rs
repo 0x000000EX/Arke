@@ -2320,6 +2320,22 @@ mod tests {
         );
     }
 
+    /// Against this PC's own OneDrive (`ARKE_LIVE_ONEDRIVE_FILE`, an online-only file in it):
+    /// fast recycle leaves it where it is, still online-only, for the engine (#1213).
+    #[test]
+    #[ignore = "needs a signed-in OneDrive and ARKE_LIVE_ONEDRIVE_FILE"]
+    fn a_real_online_only_file_is_left_to_the_engine() {
+        use std::os::windows::fs::MetadataExt as _;
+        const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
+        let file = PathBuf::from(std::env::var("ARKE_LIVE_ONEDRIVE_FILE").unwrap());
+        let online_only =
+            || std::fs::metadata(&file).unwrap().file_attributes() & RECALL_ON_DATA_ACCESS != 0;
+        assert!(online_only(), "not online-only to begin with");
+        assert_eq!(recycle(&file), None);
+        assert!(file.exists());
+        assert!(online_only(), "downloaded");
+    }
+
     #[test]
     fn records_read_back_as_written() {
         let path = Path::new(r"C:\Users\someone\Downloads\big folder.v1");
