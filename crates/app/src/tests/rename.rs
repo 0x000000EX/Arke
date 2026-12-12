@@ -701,6 +701,7 @@ fn rename_box_holds_the_whole_name_when_extensions_are_shown(cx: &mut TestAppCon
 /// #889: a shortcut is shown by its name alone even with extensions shown, as in File Explorer,
 /// and its rename box holds that name; the extension is put back on commit.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_shortcut_hides_its_extension_even_when_extensions_are_shown(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = extension_setup(cx, &shell, true, vec![file("Steam.lnk", 1)]);

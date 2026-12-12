@@ -810,6 +810,7 @@ fn skips_watch_events_outside_or_in_system_folders() {
 /// #1242: a walk that grows past its memory budget stops there and says so; within it, the same
 /// walk is whole.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_walk_stops_at_its_memory_budget() {
     let fs = FakeFs::new();
     let folders: Vec<_> = (0..200).map(|i| dir(&format!("folder {i}"))).collect();
@@ -961,6 +962,7 @@ impl Fs for OneDisk {
 /// first and one partition after the other, while an SSD and another hard disk go on beside them;
 /// the index is the same as when every drive shares the threads.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_hard_disk_is_walked_one_folder_at_a_time_depth_first() {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\", vec![dir("ssd"), file("c.txt")]);

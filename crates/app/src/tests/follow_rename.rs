@@ -99,6 +99,7 @@ fn every_tab_showing_the_folder_follows(cx: &mut TestAppContext) {
 /// refresh that finds it gone goes up to the nearest folder still there, as any deleted folder
 /// shown does.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_deleted_folder_is_not_followed(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\a", vec![dir("x")]);

@@ -2881,6 +2881,7 @@ fn a_pinned_tab_opens_other_folders_in_a_new_tab(cx: &mut TestAppContext) {
 
 /// A favorite's menu opens its folder in a window of its own or in a split pane (#940, #1024).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_favorites_menu_opens_it_in_a_window_or_a_split(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\a", 1);

@@ -690,6 +690,7 @@ fn missing_start_folder_shows_error_state(cx: &mut TestAppContext) {
 /// A drive that can't be listed because BitLocker has it locked gets Unlock on its error page in
 /// place of Retry; it asks Windows' own dialog, and the drive opens once it can be listed (#623).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_locked_drive_page_has_unlock(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\home", 1);
@@ -716,6 +717,7 @@ fn a_locked_drive_page_has_unlock(cx: &mut TestAppContext) {
 /// A locked drive opened from another folder lands on the drive's own page with Unlock, instead
 /// of staying on the folder it was opened from; the step is in the history (#623).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_locked_drive_opened_from_a_folder_lands_on_its_page(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_many(r"C:\home", 1);

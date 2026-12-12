@@ -90,6 +90,7 @@ fn view_and_sort_are_remembered_per_folder(cx: &mut TestAppContext) {
 
 /// A folder opened in a new tab comes up the way it was left in another tab.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn remembered_view_follows_the_folder_into_new_tabs(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\t", vec![dir("one"), dir("two")]);
@@ -542,6 +543,7 @@ fn grouped(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> bool {
 /// was, and the grouping of the nearest one that picked it; nothing is recorded for it. Once it
 /// picks a view of its own, the folders inside it follow that one.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn folders_inside_take_the_view_of_the_folder_above(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\top", vec![dir("mid"), file("t.txt", 1)]);

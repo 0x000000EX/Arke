@@ -680,6 +680,7 @@ mod tests {
     /// Jobs that touch the same items wait whatever their weight and the setting: deleting what is
     /// being copied, or the folder a copy goes into, and copying out of a folder being deleted.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn jobs_on_the_same_items_wait_for_each_other() {
         let copy = claim(
             &["disk1"],
@@ -737,6 +738,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn claims_follow_the_operation() {
         let drives = || vec!["disk1".to_owned()];
         let copy = FileOp::Copy {
@@ -782,6 +784,7 @@ mod tests {
     /// A transfer is small by its size, counted through its folders, and large past the size,
     /// past the count, or when something can't be read.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn a_transfer_is_small_by_what_it_holds() {
         use arke_core::{Entry, EntryKind};
         let fs = arke_core::fake::FakeFs::new();

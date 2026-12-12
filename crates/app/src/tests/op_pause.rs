@@ -42,6 +42,7 @@ fn detail(cx: &mut VisualTestContext) -> String {
 /// lets it go on. A click on Pause doesn't open the list of operations, as a click elsewhere on
 /// the toast does.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_toast_pauses_and_resumes_a_running_job(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let release = super::quiet_toasts::hold_operations(&shell);
@@ -91,6 +92,7 @@ fn the_toast_pauses_and_resumes_a_running_job(cx: &mut TestAppContext) {
 /// The operation center's row has the same Pause before its Cancel; Cancel on a paused job stops
 /// it instead of leaving it waiting to be resumed.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_ops_list_pauses_a_job_and_cancel_stops_a_paused_one(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let release = super::quiet_toasts::hold_operations(&shell);

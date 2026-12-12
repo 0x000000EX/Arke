@@ -145,6 +145,7 @@ fn copy_cut_paste_through_clipboard(cx: &mut TestAppContext) {
 /// A folder's menu has Paste while the clipboard has files, and it pastes into that folder, not
 /// the one shown (#1087); without files on the clipboard it has no Paste.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_folders_menu_pastes_into_that_folder(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\a", vec![dir("sub"), file("a.txt", 1)]);

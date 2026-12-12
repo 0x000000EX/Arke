@@ -1229,6 +1229,7 @@ mod tests {
 
     /// #1254: Explorer wildcards in subfolders; they filter during the walk, like `ext:`.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn wildcards_search_subfolders() {
         let fs = FakeFs::new();
         fs.insert_dir(r"C:\p", vec![dir("src"), file("Cargo.toml")]);
@@ -1249,6 +1250,7 @@ mod tests {
     /// the next search started in the box; with nothing changed, or while one search is typed,
     /// the walk is reused.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn a_new_search_walks_again_once_the_folder_changed() {
         let fs = FakeFs::new();
         fs.insert_dir(r"C:\p", vec![dir("sub"), file("a.png")]);
@@ -1601,6 +1603,7 @@ mod tests {
     /// Without an index the walk starts in the listing's folders instead of listing the root
     /// again; hidden items stay out unless shown.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn a_walk_given_the_panes_listing_does_not_list_the_root() {
         let fs = FakeFs::new();
         // What the disk holds is older than the pane's list.
@@ -1630,6 +1633,7 @@ mod tests {
     /// #1216 stays: a search started after the folder changed walks again, and takes the root's
     /// items from the listing handed with that query.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn a_new_search_after_a_change_takes_the_current_listing() {
         let fs = FakeFs::new();
         fs.insert_dir(r"C:\p", vec![dir("sub"), file("a.png")]);

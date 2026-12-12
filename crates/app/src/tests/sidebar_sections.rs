@@ -439,6 +439,7 @@ fn wheel_on_stack(cx: &mut VisualTestContext, notches: f32) {
 /// cards without switching; a click on the card switches to the tab it shows; leaving it shows
 /// the active tab again; its arrow lists every tab. With room again the list comes back.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_tabs_stack_when_the_sidebar_is_short(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     open_tabs(&ws, cx, 6);

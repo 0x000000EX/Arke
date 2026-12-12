@@ -67,6 +67,7 @@ fn a_long_error_gets_the_whole_width_and_a_short_notice_stays_on_one_line(cx: &m
 /// and Cancel sits on the bar's line, at its end. It used to wrap to two lines with the icon and
 /// Cancel off the text.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_progress_toast_keeps_its_text_on_one_line(cx: &mut TestAppContext) {
     use std::sync::atomic::Ordering;
     let shell = Arc::new(FakeShell::default());
@@ -146,6 +147,7 @@ fn text_width(cx: &mut VisualTestContext, text: &str, size: Pixels) -> Pixels {
 /// ("粘贴：已处理 226 项 · 每秒 68 MB · 剩余…"). The line under is there before they are known, so
 /// the toast doesn't grow when they come or when the numbers change.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_progress_toast_gives_the_time_left_and_speed_a_line_of_their_own(cx: &mut TestAppContext) {
     use std::sync::atomic::Ordering;
     let shell = Arc::new(FakeShell::default());

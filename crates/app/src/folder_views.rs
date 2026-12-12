@@ -1003,6 +1003,7 @@ mod tests {
     /// #905: a folder never set takes the nearest remembered folder's view above it, and each of
     /// grouping, folder order and columns from the nearest folder that set it.
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn folders_take_what_the_nearest_folder_above_set() {
         let mut views = FolderViews::default();
         assert_eq!(views.resolve(Path::new(r"C:\a\b\c")), None);

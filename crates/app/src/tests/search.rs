@@ -274,6 +274,7 @@ fn search_subfolders_and_open_location(cx: &mut TestAppContext) {
 /// "Select an item when the pointer rests on it" works in the results of "Search subfolders" as it
 /// does in a folder's list (#1275): resting on a hit selects only that hit.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn resting_the_pointer_selects_a_search_hit(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\proj", vec![dir("docs"), dir("src")]);

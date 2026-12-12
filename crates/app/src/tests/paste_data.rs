@@ -142,6 +142,7 @@ fn a_taken_name_is_numbered(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn files_on_the_clipboard_still_paste_files(cx: &mut TestAppContext) {
     let (shell, view, cx) = open_folder(cx, vec![]);
     // Files and text together, as some programs copy them: the files win.

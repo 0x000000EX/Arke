@@ -3129,6 +3129,7 @@ mod tests {
     /// A place taken off the sidebar on its own is known in any letter case, once, and comes
     /// back (#670); the Recycle Bin's section is its pin (#1026).
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn places_and_the_recycle_bin_hide_on_their_own() {
         let mut s = Settings::default();
         s.set_place_hidden(Path::new(r"D:\"), true);

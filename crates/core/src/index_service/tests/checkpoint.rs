@@ -217,6 +217,7 @@ impl Drop for Churn {
 /// resumes from it and finds what changed while closed (even after the journal wrapped past the
 /// build-time position), and the checkpoint moves on again.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn checkpoints_move_on_while_changes_keep_coming() {
     let (_, cache, _tmp) = temp_cache("busy");
     let root = Path::new(r"C:\");

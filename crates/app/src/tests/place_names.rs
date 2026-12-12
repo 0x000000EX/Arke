@@ -451,6 +451,7 @@ fn the_collapsed_sidebar_uses_the_name(cx: &mut TestAppContext) {
 /// A drive's menu ends with "More options", which opens the file list's menu for the drive, with
 /// Windows' items in it (#1056).
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_drives_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     open_drive_c(cx);
@@ -505,6 +506,7 @@ fn a_drive_menu_has_drive_things(cx: &mut TestAppContext) {
 /// A folder of the tree ends with "More options" too, as a drive does, and it opens the file
 /// list's menu for that folder with Windows' items in it, with no need to open its parent first.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_tree_folders_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
     open_drive_c(cx);

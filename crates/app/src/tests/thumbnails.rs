@@ -898,6 +898,7 @@ fn customized_folders_show_their_own_icon(cx: &mut TestAppContext) {
 /// and `IconIndex`, a relative file taken from the shortcut's folder, in UTF-8 or UTF-16 files.
 /// One that names none, or none that can be read, is not asked about anything it doesn't name.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn internet_shortcuts_show_the_icon_they_name(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
@@ -1136,6 +1137,7 @@ fn folders_show_the_pictures_they_hold(cx: &mut TestAppContext) {
 /// #1001: a folder of videos shows their frames on its icon, made by Windows like the grid's; a
 /// video Windows has no frame for is passed over for the next one.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn folders_of_videos_show_their_frames(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\videos1001", vec![picture_folder("Clips", 1)]);

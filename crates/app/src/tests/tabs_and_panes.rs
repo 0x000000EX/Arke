@@ -194,6 +194,7 @@ fn a_folder_opens_in_the_other_pane_from_its_command_and_menu(cx: &mut TestAppCo
 /// A pane whose folder Arke deletes from the other side of a split goes up to the nearest folder
 /// still there, as File Explorer does, instead of keeping a list that can't change any more.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_pane_whose_folder_is_deleted_goes_up(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\t", vec![dir("a"), file("x.txt", 1)]);
@@ -230,6 +231,7 @@ fn a_pane_whose_folder_is_deleted_goes_up(cx: &mut TestAppContext) {
 /// The folder shown is deleted by another program: its watcher says so, the list is read again,
 /// and the pane goes up to the nearest folder still there.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_folder_deleted_by_another_program_is_left(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\t", vec![dir("a")]);

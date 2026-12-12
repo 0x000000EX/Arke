@@ -381,6 +381,7 @@ fn a_rebuild_asked_for_during_one_follows_it() {
 /// #1242: a rebuild that reaches its memory budget is let go: the index it was to replace keeps
 /// serving, and it is tried again later.
 #[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_rebuild_past_its_memory_budget_keeps_the_index() {
     let me = Path::new(r"C:\Users\me");
     let fs = FakeFs::new();

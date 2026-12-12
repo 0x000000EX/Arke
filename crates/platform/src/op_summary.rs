@@ -473,6 +473,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn failures_are_grouped_by_code_with_the_first_three_named() {
         let hist = TimeHist::default();
         let failed = vec![
@@ -506,6 +507,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn holders_found_already_are_not_looked_up_again() {
         let hist = TimeHist::default();
         let mut held = failure("C:\\t\\a.docx", Some(33), FailReason::InUse);
@@ -531,6 +533,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn other_causes_are_never_looked_up() {
         let hist = TimeHist::default();
         let failed = vec![
