@@ -575,7 +575,12 @@ fn the_bins_columns_can_be_resized(cx: &mut TestAppContext) {
     let (_page, cx) = open_bin_page(cx, &shell);
     // Wide enough for the Original location column.
     cx.simulate_resize(gpui::size(px(1600.), px(900.)));
-    cx.run_until_parked();
+    // The bin is read on a thread of its own, and its columns show once it is listed: a busy CI
+    // runner took longer than one `run_until_parked` for that.
+    wait_screen(cx, "the Original location header", |cx| {
+        cx.update(|window, _| window.refresh());
+        cx.debug_bounds("recycle-header-From").is_some()
+    });
     let header = cx
         .debug_bounds("recycle-header-From")
         .expect("the Original location header is drawn");
