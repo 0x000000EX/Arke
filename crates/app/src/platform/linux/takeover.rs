@@ -291,6 +291,7 @@ fn open_request(path: PathBuf) -> Request {
         launched_unix_ms: crate::open_request::unix_ms_now(),
         page: None,
         new_window: false,
+        from_handler: false,
     })
 }
 

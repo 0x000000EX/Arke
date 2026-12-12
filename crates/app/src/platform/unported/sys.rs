@@ -434,7 +434,7 @@ pub(crate) fn ask_for_clipboard_files() -> Option<ThreadSetup> {
 /// files the clipboard lists that aren't there can't be pasted.
 pub(crate) fn paste_clipboard_object(
     _dest: &std::path::Path,
-    _owner: Option<crate::platform::WindowRef>,
+    _owner: Option<WindowRef>,
     _progress: &std::sync::Arc<crate::shell::OpProgress>,
 ) -> (
     Result<crate::shell::OpOutcome, crate::shell::ShellError>,
