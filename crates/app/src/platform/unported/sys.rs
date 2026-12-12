@@ -601,6 +601,13 @@ impl Crash<'_> {
     }
 
     /// The callers on the stack: none known here.
+    #[cfg_attr(
+        target_os = "linux",
+        expect(
+            clippy::unused_self,
+            reason = "called as Windows' crash, which walks its context"
+        )
+    )]
     pub(crate) const fn stack(&self, _max: usize) -> Vec<String> {
         Vec::new()
     }

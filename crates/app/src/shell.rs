@@ -769,6 +769,10 @@ pub(crate) enum DragOutEnd {
 
 /// How asking a virtual machine's tools to bring over the files the clipboard lists ended (#678).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(windows),
+    expect(dead_code, reason = "only Windows asks a virtual machine's tools")
+)]
 pub(crate) enum BroughtOver {
     /// They are here now, for Arke to copy.
     Here(Vec<PathBuf>),
@@ -780,6 +784,10 @@ pub(crate) enum BroughtOver {
 
 /// How a folder on this computer that couldn't be listed stands (#1069, #1085).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "only Windows tells a folder's permissions apart")
+)]
 pub(crate) enum FolderAccess {
     /// Not refused by its permissions (it failed for another reason), or nothing can be done
     /// about it here (a network folder, Arke already runs as administrator): nothing to offer.
@@ -795,6 +803,10 @@ pub(crate) enum FolderAccess {
 
 /// How "Get access permanently" ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "only Windows grants access to a folder")
+)]
 pub(crate) enum AccessGrant {
     /// The user can open the folder now.
     Granted,
@@ -802,6 +814,10 @@ pub(crate) enum AccessGrant {
     Declined,
     /// Windows refused even as administrator, or it is one of Windows' own folders: nothing
     /// changed.
+    #[cfg_attr(
+        all(not(windows), test),
+        expect(dead_code, reason = "only Windows grants access to a folder")
+    )]
     Protected,
 }
 

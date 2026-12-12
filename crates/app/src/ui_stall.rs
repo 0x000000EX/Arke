@@ -43,6 +43,13 @@ const MAX_GAP_MS: u64 = 2_000;
 
 /// What the UI thread is busy with, in the platform's terms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(
+        dead_code,
+        reason = "only Windows' GPUI says what the UI thread is busy with"
+    )
+)]
 pub(crate) enum UiWork {
     /// A system event, by name (on Windows a window message such as `WM_LBUTTONUP`, or OLE
     /// calling a drop target).
