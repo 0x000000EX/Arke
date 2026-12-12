@@ -159,6 +159,65 @@ impl Lanes {
     }
 }
 
+/// Where a walk stays inside its roots. On Unix a root's folders on another file system (a disk
+/// mounted below it, `/proc`, `/sys`) are not entered, and never `/proc`, `/sys`, `/dev` or
+/// `/run`, whatever they are mounted from; on Windows nothing is held back. Linux's tree watcher
+/// keeps to the same folders (`tree_watch.rs`).
+pub(crate) struct Boundary {
+    /// Each root and the device (`st_dev`) it is on; roots that can't be read are left out.
+    #[cfg(unix)]
+    roots: Vec<(PathBuf, u64)>,
+}
+
+#[cfg(unix)]
+impl Boundary {
+    pub(crate) fn of(roots: &[PathBuf]) -> Self {
+        use std::os::unix::fs::MetadataExt as _;
+        let roots = roots
+            .iter()
+            .filter_map(|r| Some((r.clone(), std::fs::metadata(r).ok()?.dev())))
+            .collect();
+        Self { roots }
+    }
+
+    /// Whether the folder at `dir` is not listed: it is one of the system's own, or on another
+    /// file system than the root holding it. A path that doesn't exist on disk (a fake file
+    /// system in tests) is entered.
+    pub(crate) fn stops(&self, dir: &Path) -> bool {
+        use std::os::unix::fs::MetadataExt as _;
+        let Some((root, root_dev)) = self
+            .roots
+            .iter()
+            .filter(|(r, _)| dir.starts_with(r))
+            .max_by_key(|(r, _)| r.as_os_str().len())
+        else {
+            return false;
+        };
+        if dir == root {
+            return false;
+        }
+        ["/proc", "/sys", "/dev", "/run"]
+            .iter()
+            .any(|system| dir == Path::new(system))
+            || std::fs::symlink_metadata(dir).is_ok_and(|m| m.dev() != *root_dev)
+    }
+}
+
+#[cfg(not(unix))]
+impl Boundary {
+    fn of(_roots: &[PathBuf]) -> Self {
+        Self {}
+    }
+
+    #[expect(
+        clippy::unused_self,
+        reason = "called as on Unix, where the roots decide"
+    )]
+    fn stops(&self, _dir: &Path) -> bool {
+        false
+    }
+}
+
 /// One folder's listing during a walk.
 enum Listing {
     Complete(Vec<Entry>),
@@ -569,15 +628,21 @@ impl Index {
         }
         // Set once the index reaches `rules.max_items`: queued folders are no longer listed.
         let full = AtomicBool::new(false);
+        let boundary = Boundary::of(roots);
         let mut published: Option<(std::time::Instant, usize)> = None;
-        // One reading thread: lists `lane`'s folders until the lane is closed.
+        // One reading thread: lists `lane`'s folders until the lane is closed. A folder outside
+        // the walk's file systems (on Unix: another disk mounted below a root, `/proc`) is listed
+        // as empty.
         let read_lane =
             |lane: usize,
              work_rx: flume::Receiver<Folder>,
              done_tx: flume::Sender<(usize, u32, Listing, usize)>| {
                 thread_init();
                 while let Ok((id, path)) = work_rx.recv() {
-                    let listed = if cancel.load(Ordering::Relaxed) || full.load(Ordering::Relaxed) {
+                    let listed = if cancel.load(Ordering::Relaxed)
+                        || full.load(Ordering::Relaxed)
+                        || boundary.stops(&path)
+                    {
                         Listing::Complete(Vec::new())
                     } else {
                         Listing::of(fs.read_dir(&path))

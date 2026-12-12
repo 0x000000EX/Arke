@@ -1,4 +1,4 @@
-Arke: input for a window that was just closed is dropped with a debug line, not logged as an error (#1283); a drag from another program counts as mouse input, so a drop right after typing lands.
+Arke: input for a window that was just closed is dropped with a debug line, not logged as an error (#1283).
 
 diff --git a/src/window.rs b/src/window.rs
 index f95e008014daa36a7e5e35c1617823ade1eb1ed8..a74298ecc209cfc95a62edb5a4683e5df2d98881 100644
@@ -37,17 +37,3 @@ index f95e008014daa36a7e5e35c1617823ade1eb1ed8..a74298ecc209cfc95a62edb5a4683e5d
              })
          });
          platform_window.on_hit_test_window_control({
-@@ -6189,6 +6201,13 @@ impl Window {
-         self.last_input_modality = match &event {
-             PlatformInput::KeyDown(_) => InputModality::Keyboard,
-             PlatformInput::MouseMove(_) | PlatformInput::MouseDown(_) => InputModality::Mouse,
-+            // A drag from another program moves the pointer too, without mouse moves of this
-+            // window's own: else a drop right after typing hovers nothing and lands nowhere.
-+            PlatformInput::FileDrop(
-+                FileDropEvent::Entered { .. }
-+                | FileDropEvent::Pending { .. }
-+                | FileDropEvent::Submit { .. },
-+            ) => InputModality::Mouse,
-             PlatformInput::Touch(_) => InputModality::Touch,
-             _ => self.last_input_modality,
-         };

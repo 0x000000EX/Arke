@@ -143,7 +143,7 @@ impl Col {
             Self::Type => t!("col.type"),
             Self::Size => t!("col.size"),
             Self::Extension => t!("col.extension"),
-            Self::Attributes => t!("col.attributes"),
+            Self::Attributes => attributes_title(),
             Self::LinkTarget => t!("col.link_target"),
             Self::Dimensions => t!("col.dimensions"),
             Self::Location => t!("col.location"),
@@ -225,6 +225,8 @@ impl Col {
             Self::Type => theme::col_type(),
             Self::Size => theme::col_size(),
             Self::Extension => theme::col_extension(),
+            // `rwxr-xr-x` is longer than Windows' few letters.
+            Self::Attributes if cfg!(unix) => theme::col_permissions(),
             Self::Attributes => theme::col_attributes(),
             Self::LinkTarget => theme::col_link_target(),
             Self::Dimensions => theme::col_dimensions(),
@@ -347,6 +349,16 @@ impl FolderColumns {
             }
         }
         out
+    }
+}
+
+/// The Attributes column's name: on Unix it shows the permissions
+/// ([`arke_core::Entry::attributes_shown`]).
+pub(crate) fn attributes_title() -> std::borrow::Cow<'static, str> {
+    if cfg!(unix) {
+        rust_i18n::t!("col.permissions")
+    } else {
+        rust_i18n::t!("col.attributes")
     }
 }
 

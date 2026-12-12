@@ -106,6 +106,8 @@ pub(crate) fn start_resident_service(
                 continue;
             }
             let quitting = matches!(request, Request::Quit);
+            #[cfg(target_os = "linux")]
+            cx.update(crate::platform::sys::apply_activation_token);
             let handled = cx.update(|cx| match request {
                 Request::Quit => {
                     update_quiet::quit(update_quiet::QuitReason::Other, cx);
@@ -117,6 +119,10 @@ pub(crate) fn start_resident_service(
                         &folder.display().to_string(),
                     );
                     select_items(cx, &services, &folder, &items)
+                }
+                Request::Properties(items) => {
+                    note_open_by("shell window (Properties)", &items.len().to_string());
+                    crate::open_request::show_properties(cx, &services, items)
                 }
                 Request::Open(open) => {
                     note_handed_over(&open);

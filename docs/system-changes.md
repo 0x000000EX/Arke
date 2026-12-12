@@ -63,6 +63,19 @@ subfolders and files: the same change File Explorer makes. It stays after Arke i
 back in the folder's Properties › Security. Windows' own folders (System Volume Information,
 WindowsApps, the Windows folder, and other folders that are both hidden and system) get no button.
 
+**On Linux**, the setting makes Arke the app that opens folders (`inode/directory`) in your
+`mimeapps.list` under `~/.config` (the desktop's own, such as `kde-mimeapps.list`, where it has
+one), and lets Arke answer for the desktop's file manager on the session bus
+(`org.freedesktop.FileManager1`), which browsers' "Show in folder" and the desktops' own tools call.
+With no Arke running, the bus starts one for the call, through an activation file under
+`~/.local/share/dbus-1/services`. Turning the setting off puts back what was there before. Nothing
+outside your home folder changes.
+
+GNOME's Home folder key (Super+E) opens whatever app opens folders, so it opens Arke with the
+setting on. KDE Plasma's Meta+E is a shortcut of Dolphin itself and keeps opening it. To have it
+open Arke: System Settings › Keyboard › Shortcuts, find Dolphin and remove Meta+E from it, then
+Add New › Application, choose Arke, and give it Meta+E.
+
 ## Network access
 
 Arke goes online only to check GitHub for a new version (about once an hour, can be turned off in

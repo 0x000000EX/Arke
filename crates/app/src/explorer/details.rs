@@ -703,7 +703,9 @@ impl Explorer {
             }
             Col::Type => text_w(&arke_core::format::type_label(entry), theme::fs_12()),
             Col::Extension => text_w(&shown_extension(entry), theme::fs_12()),
-            Col::Attributes => text_w(entry.attribute_letters(), theme::fs_12()),
+            // Permissions are always nine letters, in the monospace font: the column's own width.
+            Col::Attributes if entry.mode != 0 => theme::col_permissions(),
+            Col::Attributes => text_w(entry.attributes_shown(), theme::fs_12()),
             Col::LinkTarget => match self.details.link_targets.targets.get(&entry.name) {
                 Some(LinkState::Known(target)) => text_w(target, theme::fs_12()),
                 _ => px(0.),
@@ -789,7 +791,13 @@ impl Explorer {
                     }
                     Col::Type => text_cell(col, width, arke_core::format::type_label(entry)),
                     Col::Extension => text_cell(col, width, shown_extension(entry)),
-                    Col::Attributes => text_cell(col, width, entry.attribute_letters()),
+                    // In the UI font a dash is narrow, and `rw-------` reads as a short smudge.
+                    Col::Attributes if entry.mode != 0 => {
+                        text_div(col, width, entry.attributes_shown())
+                            .font_family(theme::mono_font())
+                            .into_any_element()
+                    }
+                    Col::Attributes => text_cell(col, width, entry.attributes_shown()),
                     Col::LinkTarget => self.link_target_cell(entry, width),
                     Col::Dimensions => text_cell(col, width, self.dimensions_text(entry)),
                     // Never listed after Name (Location only exists in search results).
@@ -1011,6 +1019,11 @@ impl DateTexts {
 
 /// Small muted text in a column `width` wide.
 fn text_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyElement {
+    text_div(col, width, text).into_any_element()
+}
+
+/// [`text_cell`] before it is drawn, for a cell styled further.
+fn text_div(col: Col, width: Pixels, text: impl Into<SharedString>) -> gpui::Div {
     div()
         .debug_selector(move || format!("cell-{}", col.key()))
         .w(width)
@@ -1019,7 +1032,6 @@ fn text_cell(col: Col, width: Pixels, text: impl Into<SharedString>) -> AnyEleme
         .text_size(theme::fs_12())
         .text_color(theme::text_muted())
         .child(text.into())
-        .into_any_element()
 }
 
 /// Width of `text` drawn in the UI font at `size` and `weight`.

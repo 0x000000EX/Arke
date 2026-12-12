@@ -542,7 +542,7 @@ impl Workspace {
         }
         if !remote {
             items.push(row(
-                t!("menu.open_in_explorer"),
+                crate::explorer::open_in_file_manager_label(),
                 SidebarAction::OpenInExplorer(place.clone()),
             ));
         }

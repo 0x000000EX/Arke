@@ -1152,17 +1152,17 @@ impl Shell for WinShell {
         let (Some(then), Some(now)) = (local_time(time), local_time(SystemTime::now())) else {
             return String::new();
         };
-        let clock = regional_time(&then)
-            .unwrap_or_else(|| format!("{:02}:{:02}", then.wHour, then.wMinute));
-        let (m, d) = (then.wMonth.to_string(), then.wDay.to_string());
-        match day_number(&now) - day_number(&then) {
-            0 => t!("time.today", time = clock).into_owned(),
-            1 => t!("time.yesterday", time = clock).into_owned(),
-            _ if then.wYear == now.wYear => t!("time.this_year", month = m, day = d).into_owned(),
-            _ => regional_date(&then, false).unwrap_or_else(|| {
-                t!("time.date", year = then.wYear, month = m, day = d).into_owned()
-            }),
-        }
+        let wall = |t: &SYSTEMTIME| crate::shell::WallClock {
+            year: i64::from(t.wYear),
+            month: u32::from(t.wMonth),
+            day: u32::from(t.wDay),
+            hour: u32::from(t.wHour),
+            minute: u32::from(t.wMinute),
+        };
+        // The time and full date in the user's regional format (#467).
+        crate::shell::short_time_text(wall(&then), wall(&now), || {
+            (regional_time(&then), regional_date(&then, false))
+        })
     }
 
     fn file_op(&self, op: &FileOp, owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
@@ -2607,11 +2607,6 @@ fn regional_time(local: &SYSTEMTIME) -> Option<String> {
     };
     let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
     Some(String::from_utf16_lossy(&buf[..n - 1]))
-}
-
-/// Day number of a local date (proleptic Gregorian, since 1970-01-01; only used for differences).
-fn day_number(t: &SYSTEMTIME) -> i64 {
-    arke_core::time::days_from_civil(i64::from(t.wYear), i64::from(t.wMonth), i64::from(t.wDay))
 }
 
 fn local_time(time: SystemTime) -> Option<SYSTEMTIME> {
