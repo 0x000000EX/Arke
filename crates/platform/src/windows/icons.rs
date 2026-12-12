@@ -252,6 +252,18 @@ pub fn video_thumbnail(path: &Path, size: u32) -> Option<Thumbnail> {
 /// [`video_thumbnail`], with the reason when there is none: the step that failed and the error
 /// Windows gave (such as "no handler is registered for the type"), for the log.
 pub fn video_thumbnail_why(path: &Path, size: u32) -> Result<Thumbnail, String> {
+    thumbnail_why(path, size, false)
+}
+
+/// The thumbnail of `path` that Windows' thumbnail cache already holds (File Explorer showed the
+/// file before), fitted within `size`; no thumbnail provider is run, so nothing is read from the
+/// file and an online-only cloud file isn't downloaded (#1317).
+pub fn cached_thumbnail_why(path: &Path, size: u32) -> Result<Thumbnail, String> {
+    thumbnail_why(path, size, true)
+}
+
+/// [`video_thumbnail_why`], or with `cached_only` only what the thumbnail cache holds.
+fn thumbnail_why(path: &Path, size: u32, cached_only: bool) -> Result<Thumbnail, String> {
     let _com = Com::init().map_err(|e| format!("COM could not start: {e}"))?;
     let w = wide(path.as_os_str());
     // SAFETY: COM is initialized on this thread; w is NUL-terminated and outlives the call.
@@ -261,7 +273,7 @@ pub fn video_thumbnail_why(path: &Path, size: u32) -> Result<Thumbnail, String> 
     let edge = i32::try_from(size).map_err(|e| format!("size {size} is out of range: {e}"))?;
     // The error of the last attempt; the cache-only one failing first is expected.
     let mut last_error = None;
-    let picture = cache_first(|flags| {
+    let mut request = |flags: SIIGBF| {
         // SAFETY: factory is a valid interface; THUMBNAILONLY returns no icon in place of a
         // picture, and INCACHEONLY never runs a thumbnail provider.
         let bitmap = match unsafe { factory.GetImage(SIZE { cx: edge, cy: edge }, flags) } {
@@ -275,7 +287,12 @@ pub fn video_thumbnail_why(path: &Path, size: u32) -> Result<Thumbnail, String> 
         // SAFETY: GetImage hands us ownership of the HBITMAP; deleted on drop, after it is read.
         let bitmap = unsafe { Owned::new(bitmap) };
         bitmap_pixels(*bitmap)
-    });
+    };
+    let picture = if cached_only {
+        request(SIIGBF_THUMBNAILONLY | SIIGBF_RESIZETOFIT | SIIGBF_INCACHEONLY)
+    } else {
+        cache_first(request)
+    };
     picture.ok_or_else(|| {
         last_error.unwrap_or_else(|| "the thumbnail's bitmap could not be read".to_owned())
     })

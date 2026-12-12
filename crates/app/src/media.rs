@@ -135,6 +135,10 @@ pub(crate) enum MediaKind {
     /// seeks ([`MediaKey::preview`]). Made on the thumbnail threads from the file's first bytes,
     /// never kept in the thumbnail cache, and dropped once the thumbnail is in.
     Preview,
+    /// The thumbnail of an online-only cloud file (#1317), which reading would download: from
+    /// Windows' thumbnail cache, or from OneDrive, which makes it from its server
+    /// (`Shell::cloud_thumbnail`). On the video thread, in the thumbnail host.
+    Cloud,
 }
 
 impl MediaKind {
@@ -148,6 +152,7 @@ impl MediaKind {
                 | Self::FolderPictures
                 | Self::Device
                 | Self::Preview
+                | Self::Cloud
         )
     }
 }
@@ -168,6 +173,12 @@ pub(crate) fn is_preview(image: &RenderImage) -> bool {
     let previews = PREVIEW_IMAGES.lock();
     !previews.is_empty() && previews.contains(&image.id)
 }
+
+/// Online-only cloud files found to have no thumbnail without downloading them this run
+/// ([`MediaKind::Cloud`]): their type's icon shows instead, and they aren't asked again. Not
+/// remembered across runs: Windows' cache fills as File Explorer shows them, or they get
+/// downloaded (then they are no longer online-only, and read as usual).
+static CLOUD_NONE: LazyLock<Mutex<HashSet<ThumbKey>>> = LazyLock::new(Mutex::default);
 
 /// File path plus mtime and size: an edited file gets a new key and never a stale thumbnail.
 /// Thumbnails also carry the size they are decoded at (one of [`SOURCE_SIZES`]).
@@ -352,6 +363,19 @@ impl MediaKey {
     pub(crate) fn at(path: PathBuf, entry: &Entry, thumbnail_px: Option<u32>) -> Option<Self> {
         if entry.is_dir_like() {
             return Self::folder_icon(path, entry);
+        }
+        // An online-only cloud file that would have a picture of its content once downloaded:
+        // asked of Windows without downloading it (#1317); with none, its type's icon below.
+        if thumbnail_px.is_some()
+            && entry.is_cloud_placeholder()
+            && let Some(key) = Self::at(path.clone(), &entry.as_downloaded(), thumbnail_px)
+            && key.kind.is_picture()
+            && !CLOUD_NONE.lock().contains(&key.thumb_key())
+        {
+            return Some(Self {
+                kind: MediaKind::Cloud,
+                ..key
+            });
         }
         // A design file's own thumbnail (#365), until it turns out to have none: then its type's
         // icon, below. Without thumbnails (Details) that icon at once.
@@ -678,6 +702,8 @@ pub(crate) struct MediaStore {
     thumbs: Loader<MediaKey>,
     icons: Loader<MediaKey>,
     videos: Loader<MediaKey>,
+    /// Online-only files' cloud thumbnails ([`MediaKind::Cloud`]).
+    clouds: Loader<MediaKey>,
     pdfs: Loader<MediaKey>,
     folder_pictures: Loader<MediaKey>,
     devices: Loader<MediaKey>,
@@ -1196,6 +1222,79 @@ fn recolored(image: &RenderImage) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
 }
 
+/// The loader of pictures the system's thumbnail providers make in the thumbnail host: videos'
+/// frames and audio's covers ([`MediaKind::Video`]), and online-only files' cloud thumbnails
+/// ([`MediaKind::Cloud`]).
+fn video_loader(
+    name: &'static str,
+    workers: usize,
+    services: &Services,
+    tx: &flume::Sender<MediaEvent>,
+    turns: &Arc<DiskTurns>,
+) -> Loader<MediaKey> {
+    let shell = Arc::clone(&services.shell);
+    let fs = Arc::clone(&services.fs);
+    #[cfg(not(windows))]
+    let turns = Arc::clone(turns);
+    #[cfg(windows)]
+    let _ = turns;
+    let tx = tx.clone();
+    // Files Windows had no thumbnail for: not asked again this run (each try can take seconds,
+    // and a broken file stays broken). A changed file has a new key. Not when the host couldn't
+    // be asked at all: that's not the file's doing.
+    let failed: Arc<parking_lot::Mutex<HashSet<ThumbKey>>> = Arc::default();
+    Loader::new(name, workers, move |key: &MediaKey| {
+        let thumb_key = key.thumb_key();
+        let thumb = if failed.lock().contains(&thumb_key) {
+            None
+        } else if is_ts_path(&key.path)
+            && !is_ts_stream(fs.as_ref(), &key.path, key.modified, key.size)
+        {
+            // TypeScript, not a recording: Windows isn't asked.
+            failed.lock().insert(thumb_key);
+            None
+        } else {
+            let mut unavailable = false;
+            let cloud = key.kind == MediaKind::Cloud;
+            let made = thumb_cache().load(&thumb_key, || {
+                // Elsewhere a thumbnailer of the desktop's reads the file here: on a disk that
+                // seeks, in its turn, as the pictures are read.
+                #[cfg(not(windows))]
+                let turn = turns.turn(&key.path);
+                #[cfg(not(windows))]
+                let _turn = turn.as_ref().map(|turn| turn.lock());
+                let asked = if cloud {
+                    shell.cloud_thumbnail(&key.path, key.px.max(1))
+                } else {
+                    shell.video_thumbnail(&key.path, key.px.max(1))
+                };
+                asked.unwrap_or_else(|_| {
+                    unavailable = true;
+                    None
+                })
+            });
+            if unavailable {
+                let _ = tx.send(MediaEvent::Unavailable(key.clone()));
+                return;
+            }
+            if made.is_none() {
+                failed.lock().insert(thumb_key.clone());
+                if cloud {
+                    // Its type's icon from now on, this run: not "no preview" for good, since
+                    // once downloaded it is read as any file.
+                    CLOUD_NONE.lock().insert(thumb_key);
+                } else {
+                    // A type with a registered provider that made none for this file goes back
+                    // to its type icon.
+                    remember_no_preview(key);
+                }
+            }
+            made
+        };
+        let _ = tx.send(MediaEvent::Loaded(key.clone(), thumb));
+    })
+}
+
 impl MediaStore {
     /// The global media cache, if a view has made it already (a page that has no services of its
     /// own, such as the Recycle Bin's, takes what is there).
@@ -1330,58 +1429,12 @@ impl MediaStore {
                 let _ = tx.send(MediaEvent::Loaded(key.clone(), icon));
             })
         };
-        let videos = {
-            let shell = Arc::clone(&services.shell);
-            let fs = Arc::clone(&services.fs);
-            #[cfg(not(windows))]
-            let turns = Arc::clone(&turns);
-            let tx = tx.clone();
-            // Videos Windows had no thumbnail for: not asked again this run (each try can take
-            // seconds, and a broken file stays broken). A changed file has a new key. Not when the
-            // host couldn't be asked at all: that's not the file's doing.
-            let failed: Arc<parking_lot::Mutex<HashSet<ThumbKey>>> = Arc::default();
-            // One at a time: the host makes them one by one anyway.
-            Loader::new("video-thumbnail", 1, move |key: &MediaKey| {
-                let thumb_key = key.thumb_key();
-                let thumb = if failed.lock().contains(&thumb_key) {
-                    None
-                } else if is_ts_path(&key.path)
-                    && !is_ts_stream(fs.as_ref(), &key.path, key.modified, key.size)
-                {
-                    // TypeScript, not a recording: Windows isn't asked.
-                    failed.lock().insert(thumb_key);
-                    None
-                } else {
-                    let mut unavailable = false;
-                    let made = thumb_cache().load(&thumb_key, || {
-                        // Elsewhere a thumbnailer of the desktop's reads the file here: on a disk
-                        // that seeks, in its turn, as the pictures are read.
-                        #[cfg(not(windows))]
-                        let turn = turns.turn(&key.path);
-                        #[cfg(not(windows))]
-                        let _turn = turn.as_ref().map(|turn| turn.lock());
-                        shell
-                            .video_thumbnail(&key.path, key.px.max(1))
-                            .unwrap_or_else(|_| {
-                                unavailable = true;
-                                None
-                            })
-                    });
-                    if unavailable {
-                        let _ = tx.send(MediaEvent::Unavailable(key.clone()));
-                        return;
-                    }
-                    if made.is_none() {
-                        failed.lock().insert(thumb_key);
-                        // A type with a registered provider that made none for this file goes
-                        // back to its type icon.
-                        remember_no_preview(key);
-                    }
-                    made
-                };
-                let _ = tx.send(MediaEvent::Loaded(key.clone(), thumb));
-            })
-        };
+        // One at a time: the host makes them one by one anyway.
+        let videos = video_loader("video-thumbnail", 1, &services, &tx, &turns);
+        // Online-only files apart, a few at once: one OneDrive has no thumbnail of yet in the
+        // cache is waited for (about a second) while it fetches it, which mustn't hold up the
+        // videos on the disk, nor the next online-only files (their waits overlap).
+        let clouds = video_loader("cloud-thumbnail", 4, &services, &tx, &turns);
         let pdfs = {
             let shell = Arc::clone(&services.shell);
             #[cfg(not(windows))]
@@ -1481,6 +1534,7 @@ impl MediaStore {
             thumbs,
             icons,
             videos,
+            clouds,
             pdfs,
             folder_pictures,
             devices,
@@ -1511,6 +1565,7 @@ impl MediaStore {
                         self.icons.acknowledge(&key);
                     }
                     MediaKind::Video => self.videos.acknowledge(&key),
+                    MediaKind::Cloud => self.clouds.acknowledge(&key),
                     MediaKind::Pdf => self.pdfs.acknowledge(&key),
                     MediaKind::FolderPictures => self.folder_pictures.acknowledge(&key),
                     MediaKind::Device => self.devices.acknowledge(&key),
@@ -1537,6 +1592,7 @@ impl MediaStore {
             MediaEvent::Unavailable(key) => {
                 match key.kind {
                     MediaKind::Pdf => self.pdfs.acknowledge(&key),
+                    MediaKind::Cloud => self.clouds.acknowledge(&key),
                     _ => self.videos.acknowledge(&key),
                 }
                 // Asked again when the next frame ends.
@@ -1878,6 +1934,7 @@ impl MediaStore {
     fn apply_wanted(&mut self) {
         let keys = self.pins.wanted();
         let (mut thumbs, mut icons, mut videos) = (Vec::new(), Vec::new(), Vec::new());
+        let mut clouds = Vec::new();
         let (mut pdfs, mut folders, mut devices) = (Vec::new(), Vec::new(), Vec::new());
         for key in &keys {
             if self.decoded.contains(key) {
@@ -1889,6 +1946,7 @@ impl MediaStore {
                     icons.push(key.clone());
                 }
                 MediaKind::Video => videos.push(key.clone()),
+                MediaKind::Cloud => clouds.push(key.clone()),
                 MediaKind::Pdf => pdfs.push(key.clone()),
                 MediaKind::FolderPictures => folders.push(key.clone()),
                 MediaKind::Device => devices.push(key.clone()),
@@ -1914,6 +1972,7 @@ impl MediaStore {
         self.thumbs.set_wanted(thumbs);
         self.icons.set_wanted(icons);
         self.videos.set_wanted(videos);
+        self.clouds.set_wanted(clouds);
         self.pdfs.set_wanted(pdfs);
         self.folder_pictures.set_wanted(folders);
         self.devices.set_wanted(devices);
@@ -2518,10 +2577,16 @@ mod shell_fallback_tests {
         }
     }
 
+    /// Online-only files are never handed to the providers that read them (that downloads
+    /// them): only asked for their cloud thumbnail, which reads nothing (#1317).
     #[test]
-    fn online_only_files_are_never_asked() {
+    fn online_only_files_ask_only_for_a_cloud_thumbnail() {
         for attributes in [ONLINE_ONLY, 0x1000] {
-            assert_eq!(route("a.heic", 1000, attributes, true), None);
+            assert_eq!(
+                route("a.heic", 1000, attributes, true),
+                Some(MediaKind::Cloud)
+            );
+            assert_eq!(route("a.heic", 1000, attributes, false), None);
         }
     }
 

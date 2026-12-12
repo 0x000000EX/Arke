@@ -1563,6 +1563,36 @@ impl Shell for WinShell {
             .map_err(|e| ShellError::Host(e.to_string()))
     }
 
+    fn cloud_thumbnail(
+        &self,
+        path: &Path,
+        max_side: u32,
+    ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        // OneDrive makes an online-only file's thumbnail from its server, as File Explorer shows
+        // it; other sync clients may download the whole file to make one, so for theirs only what
+        // the thumbnail cache already holds.
+        let host = |e: crate::thumb_host::HostError| ShellError::Host(e.to_string());
+        if !in_onedrive(path) {
+            return crate::thumb_host::cached_thumbnail(path, max_side).map_err(host);
+        }
+        if let Some(thumb) = crate::thumb_host::video_thumbnail(path, max_side).map_err(host)? {
+            return Ok(Some(thumb));
+        }
+        // One not in the cache yet: OneDrive can't hand it over at once (0x8004B205, the file
+        // isn't here) but fetches it from its server into the cache, about a second later on a
+        // 2026-12 test, the file staying online-only. Looked for there a few times.
+        for _ in 0..8 {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            if let Some(thumb) =
+                crate::thumb_host::cached_thumbnail(path, max_side).map_err(host)?
+            {
+                return Ok(Some(thumb));
+            }
+        }
+        Ok(None)
+    }
+
     fn media_details(
         &self,
         path: &Path,
@@ -3430,6 +3460,46 @@ fn cloud_roots() -> Vec<crate::cloud_places::SyncRoot> {
         unsafe { CoUninitialize() };
     }
     roots
+}
+
+/// Whether `path` is inside one of OneDrive's sync roots ([`cloud_roots`], read again at most
+/// every five minutes, so a account signed in later is seen). Background thread.
+fn in_onedrive(path: &Path) -> bool {
+    use arke_core::path::{key, key_within};
+    const FRESH: std::time::Duration = std::time::Duration::from_secs(300);
+    static ROOTS: parking_lot::Mutex<Option<(std::time::Instant, Vec<String>)>> =
+        parking_lot::Mutex::new(None);
+    let mut roots = ROOTS.lock();
+    if roots
+        .as_ref()
+        .is_none_or(|(read, _)| read.elapsed() > FRESH)
+    {
+        let onedrive = cloud_roots()
+            .into_iter()
+            .filter(|r| r.provider.eq_ignore_ascii_case("OneDrive"))
+            .map(|r| key(&r.path))
+            .collect();
+        *roots = Some((std::time::Instant::now(), onedrive));
+    }
+    let file = key(path);
+    roots
+        .as_ref()
+        .is_some_and(|(_, onedrive)| onedrive.iter().any(|root| key_within(&file, root)))
+}
+
+#[cfg(test)]
+mod onedrive_live {
+    use std::path::Path;
+
+    /// Against this PC's own OneDrive (`ARKE_LIVE_ONEDRIVE_FILE`, a file in it): it is known as
+    /// OneDrive's, a system file isn't (#1317).
+    #[test]
+    #[ignore = "needs a signed-in OneDrive and ARKE_LIVE_ONEDRIVE_FILE"]
+    fn files_in_onedrive_are_known_as_its() {
+        let file = std::env::var("ARKE_LIVE_ONEDRIVE_FILE").unwrap();
+        assert!(super::in_onedrive(Path::new(&file)), "{file}");
+        assert!(!super::in_onedrive(Path::new(r"C:\Windows\notepad.exe")));
+    }
 }
 
 /// Which cloud folders came from where, for reports like #93. Every tab loads the places, so only

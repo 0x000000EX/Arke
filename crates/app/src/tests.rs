@@ -332,6 +332,8 @@ struct FakeShell {
     app_icon_types: Mutex<Vec<String>>,
     /// Videos asked for a thumbnail; ones named `broken*` have none.
     video_thumbs: Mutex<Vec<PathBuf>>,
+    /// Online-only cloud files asked for a thumbnail (#1317); ones named `uncached*` have none.
+    pub(crate) cloud_thumbs: Mutex<Vec<PathBuf>>,
     /// Files on a phone whose picture was asked for.
     device_thumbs: Mutex<Vec<PathBuf>>,
     /// Files asked for their details; ones named `silent*` have none.
@@ -2070,6 +2072,26 @@ impl Shell for FakeShell {
                 rgba: vec![128; (max_side * (max_side * 9 / 16) * 4) as usize],
             }),
         )
+    }
+
+    fn cloud_thumbnail(
+        &self,
+        path: &Path,
+        max_side: u32,
+    ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "cloud_thumbnail called on the UI thread"
+        );
+        self.cloud_thumbs.lock().push(path.to_path_buf());
+        let uncached = path
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("uncached"));
+        Ok((!uncached).then(|| arke_core::thumbs::Thumbnail {
+            width: max_side,
+            height: max_side,
+            rgba: vec![90; (max_side * max_side * 4) as usize],
+        }))
     }
 
     fn media_details(

@@ -474,6 +474,71 @@ fn types_with_a_thumbnail_handler_ask_windows(cx: &mut TestAppContext) {
     assert_eq!(broken.kind, MediaKind::SystemIcon);
 }
 
+/// An online-only cloud file (#1317) that would have a picture once downloaded asks the shell for
+/// its cloud thumbnail instead of being read (reading downloads it); one the shell has none for
+/// shows its type's icon and isn't asked again. Without thumbnails (Details) it isn't asked.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn online_only_files_ask_for_their_cloud_thumbnail(cx: &mut TestAppContext) {
+    const ONLINE: u32 = 0x400 | 0x40_0000;
+    let online = |name: &str| Entry::new(name, EntryKind::File, 5_000_000, None, ONLINE);
+    let dir = Path::new(r"C:\OneDrive\pics");
+    let key = |entry: &Entry, px| MediaKey::sized(dir, entry, px);
+    assert_eq!(
+        key(&online("trip.jpg"), Some(192)).map(|k| k.kind),
+        Some(MediaKind::Cloud)
+    );
+    assert_eq!(
+        key(&online("clip.mp4"), Some(192)).map(|k| k.kind),
+        Some(MediaKind::Cloud)
+    );
+    assert_ne!(
+        key(&online("trip.jpg"), None).map(|k| k.kind),
+        Some(MediaKind::Cloud),
+        "no thumbnails in Details"
+    );
+    assert_ne!(
+        key(&online("notes.txt"), Some(192)).map(|k| k.kind),
+        Some(MediaKind::Cloud),
+        "no picture once downloaded either"
+    );
+
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\OneDrive\pics",
+        vec![online("trip.jpg"), online("uncached.jpg")],
+    );
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\OneDrive\pics");
+    wait_until(cx, &view, "load", loaded(r"C:\OneDrive\pics"));
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let trip = PathBuf::from(r"C:\OneDrive\pics\trip.jpg");
+    let uncached = PathBuf::from(r"C:\OneDrive\pics\uncached.jpg");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while loaded_media(&view, cx) != [(trip.clone(), MediaKind::Cloud)]
+        || !shell.cloud_thumbs.lock().contains(&uncached)
+    {
+        assert!(
+            Instant::now() < deadline,
+            "cloud thumbnails not asked: {:?} {:?}",
+            loaded_media(&view, cx),
+            shell.cloud_thumbs.lock()
+        );
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        shell.video_thumbs.lock().is_empty(),
+        "never through the providers that read the file"
+    );
+    // The one with none: its type's icon from now on.
+    assert_ne!(
+        key(&online("uncached.jpg"), Some(192)).map(|k| k.kind),
+        Some(MediaKind::Cloud)
+    );
+}
+
 /// Grid view: videos get a frame from the shell (asked off the UI thread), shown like a photo. A
 /// video without one keeps its type icon and isn't asked again when it scrolls back into view.
 #[gpui::test]

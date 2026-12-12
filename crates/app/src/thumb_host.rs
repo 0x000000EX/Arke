@@ -57,6 +57,9 @@ enum Kind {
     Pdf,
     /// A video's or audio file's details, from the property system; no picture.
     Details,
+    /// What Windows' thumbnail cache holds of a file, running no thumbnail provider: an
+    /// online-only cloud file isn't downloaded for it (#1317).
+    Cached,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -138,6 +141,7 @@ pub(crate) fn run() {
 fn make(kind: Kind, path: &Path, max_side: u32) -> Result<Thumbnail, String> {
     match kind {
         Kind::Video => crate::platform::sys::make_video_thumbnail(path, max_side),
+        Kind::Cached => crate::platform::sys::make_cached_thumbnail(path, max_side),
         Kind::Pdf => crate::platform::sys::render_pdf_page(path, 0, (max_side, max_side))
             .map(|r| r.image)
             .map_err(|e| format!("the PDF renderer failed: {e}")),
@@ -238,6 +242,18 @@ pub(crate) fn video_thumbnail(path: &Path, max_side: u32) -> Result<Option<Thumb
     )
 }
 
+/// The thumbnail Windows' thumbnail cache holds for `path`, fitted within `max_side`, asked in the
+/// video host; no thumbnail provider runs, so an online-only cloud file stays in the cloud
+/// (#1317). `Ok(None)` when the cache has none.
+pub(crate) fn cached_thumbnail(path: &Path, max_side: u32) -> Result<Option<Thumbnail>, HostError> {
+    ask(
+        &mut STATE.get_or_init(Mutex::default).lock(),
+        Kind::Cached,
+        path,
+        max_side,
+    )
+}
+
 /// First page of a PDF fitted within `max_side`, rendered in a host process: a malformed file
 /// that stalls or crashes the renderer costs only that file. `Ok(None)` when it has none.
 pub(crate) fn pdf_thumbnail(path: &Path, max_side: u32) -> Result<Option<Thumbnail>, HostError> {
@@ -301,6 +317,7 @@ fn gave_up_note(kind: Kind, path: &Path, why: Option<&str>) -> (String, String) 
     let source = match kind {
         Kind::Pdf => "the PDF renderer",
         Kind::Video | Kind::Details => "Windows' thumbnail providers",
+        Kind::Cached => "Windows' thumbnail cache",
     };
     let why = why.unwrap_or("it gave no answer (stalled or crashed)");
     (

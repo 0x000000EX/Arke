@@ -70,9 +70,16 @@ fn grid_view_shows_the_first_page_of_pdfs(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\docs");
     wait_until(cx, &view, "load", loaded(r"C:\docs"));
     cx.simulate_keystrokes("ctrl-shift-2");
-    let expected = vec![(PathBuf::from(r"C:\docs\a.pdf"), MediaKind::Pdf)];
+    // The online-only one is never rendered (that would download it): its picture is the cloud
+    // thumbnail, which reads nothing (#1317).
+    let expected = vec![
+        (PathBuf::from(r"C:\docs\a.pdf"), MediaKind::Pdf),
+        (PathBuf::from(r"C:\docs\cloud.pdf"), MediaKind::Cloud),
+    ];
     settle(cx, "the PDF's first page never loaded", |cx| {
-        loaded_media(&view, cx) == expected
+        let mut loaded = loaded_media(&view, cx);
+        loaded.sort_by(|a, b| a.0.cmp(&b.0));
+        loaded == expected
     });
     // Let anything wrongly queued behind it run too.
     for _ in 0..20 {
