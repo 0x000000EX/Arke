@@ -18,7 +18,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::sidebar::{Sidebar, SidebarAction, display_name};
+use super::sidebar::{Sidebar, SidebarAction, display_name, place_icon};
 use super::{OpenPalette, ToggleSidebar, TooltipBelowExt as _, Workspace};
 use crate::layout::marks::{self, Mark};
 
@@ -1010,12 +1010,14 @@ impl Sidebar {
     fn rail_pins(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         // Named first, with the settings borrowed rather than the names copied on every frame:
         // drawing the buttons needs `cx` to itself.
-        let pinned: Vec<(PathBuf, String, bool)> = {
+        let pinned: Vec<(PathBuf, String, bool, Option<PlaceKind>)> = {
             let settings = &SettingsStore::global(cx).read(cx).settings;
+            let places = self.places(cx);
             if settings.is_hidden(SidebarSection::Favorites) {
                 Vec::new()
             } else {
-                // A favorite's own name (#259) shows here too.
+                // A favorite's own name (#259) shows here too, and its place's icon: Downloads
+                // keeps its own, as in the list (#1400).
                 settings
                     .pinned
                     .iter()
@@ -1025,14 +1027,26 @@ impl Sidebar {
                             .get(&crate::place_names::key(path))
                             .cloned()
                             .unwrap_or_else(|| display_name(path));
-                        (path.clone(), label, settings.is_favorite_file(path))
+                        let kind = places.iter().find(|p| p.path == *path).map(|p| p.kind);
+                        (path.clone(), label, settings.is_favorite_file(path), kind)
                     })
                     .collect()
             }
         };
+        // A folder's own icon (#274) here too, as in the list (#1162). Files have none.
+        let mut custom = self
+            .favorite_icons(
+                pinned
+                    .iter()
+                    .filter(|(_, _, file, _)| !file)
+                    .map(|(path, ..)| path.as_path()),
+                theme::icon(),
+                cx,
+            )
+            .into_iter();
         let current = self.here(cx);
         let mut out = Vec::new();
-        for (ix, (path, label, file)) in pinned.into_iter().enumerate() {
+        for (ix, (path, label, file, kind)) in pinned.into_iter().enumerate() {
             if file {
                 // A file (#348): its type's icon; a click opens it (`open_clicked`), and nothing
                 // is dropped into it.
@@ -1055,9 +1069,48 @@ impl Sidebar {
                 continue;
             }
             let here = current.as_deref() == Some(path.as_path());
+            let color = if here {
+                theme::signal()
+            } else {
+                theme::text_muted()
+            };
+            let (glyph, tag) = match (custom.next().flatten(), kind) {
+                (Some(image), _) => (
+                    gpui::img(image)
+                        .size(theme::icon())
+                        .flex_none()
+                        .object_fit(gpui::ObjectFit::Contain)
+                        .into_any_element(),
+                    None,
+                ),
+                (None, Some(PlaceKind::Drive { .. })) => (
+                    crate::assets::drive_icon(Icon::Drive, theme::icon(), color, &path),
+                    Some(Icon::Drive),
+                ),
+                (None, Some(kind)) => {
+                    let icon = place_icon(kind);
+                    (
+                        crate::assets::tinted(icon, theme::icon(), color),
+                        Some(icon),
+                    )
+                }
+                (None, None) => (
+                    kind_icon(FileKind::Folder, theme::icon()),
+                    Some(Icon::Folder),
+                ),
+            };
+            // Named by what it shows (`None`: the folder's own picture), for the tests (#1400).
+            let glyph = div()
+                .flex_none()
+                .debug_selector({
+                    let label = label.clone();
+                    move || format!("rail-pin-icon {label} {tag:?}")
+                })
+                .child(glyph)
+                .into_any_element();
             out.push(self.rail_folder(
                 ("rail-pin", ix),
-                kind_icon(FileKind::Folder, theme::icon()),
+                glyph,
                 &label,
                 path,
                 here,

@@ -165,7 +165,7 @@ impl Sidebar {
     }
 
     /// The places of the window's active pane, which the favorites are named and drawn from.
-    fn places<'a>(&self, cx: &'a App) -> &'a [Place] {
+    pub(in crate::workspace) fn places<'a>(&self, cx: &'a App) -> &'a [Place] {
         self.props
             .view
             .as_ref()
