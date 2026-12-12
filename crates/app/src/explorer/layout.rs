@@ -368,7 +368,8 @@ pub(super) fn current_room(input: &FitInput) -> Pixels {
 /// outwards, keeping the drive (first) and the current folder (last) and preferring to keep the
 /// levels nearest the current folder: the returned range is never empty and never includes the
 /// last segment. If even hiding everything between first and last doesn't fit, the drive goes too
-/// ("… › current folder") and the current folder truncates.
+/// ("… › current folder") and the current folder truncates. With nothing between them the drive
+/// is all there is to hide.
 pub(super) fn collapse_crumbs(
     widths: &[Pixels],
     avail: Pixels,
@@ -376,8 +377,11 @@ pub(super) fn collapse_crumbs(
 ) -> Option<Range<usize>> {
     let total: Pixels = widths.iter().fold(px(0.), |sum, w| sum + *w);
     let n = widths.len();
-    if total <= avail || n < 3 {
+    if total <= avail || n < 2 {
         return None;
+    }
+    if n == 2 {
+        return Some(0..1);
     }
     let shown = |hidden: &Range<usize>| {
         let hidden_w = widths[hidden.clone()]
@@ -408,6 +412,34 @@ pub(super) fn collapse_crumbs(
         hidden.start = 0;
     }
     Some(hidden)
+}
+
+/// Least room the current folder's name should have when it is cut short.
+fn crumb_name_min() -> Pixels {
+    crate::theme::scaled_px(100.)
+}
+
+/// [`collapse_crumbs`] in a bar whose blank end can give up `spare`, and whether it does: only
+/// when the current folder would otherwise be cut down to a few letters (a pane of a split
+/// window, D#620). In a wider bar a long name is cut short instead and the blank end stays.
+pub(super) fn fit_crumbs(
+    widths: &[Pixels],
+    avail: Pixels,
+    more: Pixels,
+    spare: Pixels,
+) -> (Option<Range<usize>>, bool) {
+    let hide = collapse_crumbs(widths, avail, more);
+    let hidden = hide.clone().unwrap_or_default();
+    let before = if hide.is_some() { more } else { px(0.) };
+    let shown = widths
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !hidden.contains(i))
+        .fold(before, |sum, (_, w)| sum + *w);
+    if shown <= avail || avail - before >= crumb_name_min() {
+        return (hide, false);
+    }
+    (collapse_crumbs(widths, avail + spare, more), true)
 }
 
 /// Narrowest search box that still shows its text field. Below it, an empty search box that isn't
@@ -888,15 +920,51 @@ mod tests {
             ),
             None
         );
-        // Two levels never collapse (there's no middle).
+        // A drive alone has nothing to hide.
         assert_eq!(
             collapse_crumbs(
-                &crumbs(&[40., 900.]),
+                &crumbs(&[900.]),
                 crate::theme::scaled_px(100.),
                 crate::theme::scaled_px(30.)
             ),
             None
         );
+    }
+
+    /// A folder right under a drive: the drive goes when the two don't fit (D#620).
+    #[test]
+    fn two_crumbs_give_up_the_drive() {
+        let fit = |avail| {
+            collapse_crumbs(
+                &crumbs(&[90., 80.]),
+                crate::theme::scaled_px(avail),
+                crate::theme::scaled_px(30.),
+            )
+        };
+        assert_eq!(fit(170.), None);
+        assert_eq!(fit(169.), Some(0..1));
+        assert_eq!(fit(20.), Some(0..1));
+    }
+
+    /// The blank end gives way before the current folder's name is unreadable, and only then.
+    #[test]
+    fn the_blank_end_gives_way_to_a_short_name() {
+        let fit = |widths: &[f32], avail| {
+            fit_crumbs(
+                &crumbs(widths),
+                crate::theme::scaled_px(avail),
+                crate::theme::scaled_px(46.),
+                crate::theme::scaled_px(32.),
+            )
+        };
+        // C: › Game
+        assert_eq!(fit(&[29., 72.], 101.), (None, false));
+        assert_eq!(fit(&[29., 72.], 76.), (None, true), "both fit in its room");
+        assert_eq!(fit(&[29., 72.], 60.), (Some(0..1), true));
+        // "… › Game" of a deep path fits without it.
+        assert_eq!(fit(&[29., 90., 90., 72.], 120.), (Some(0..3), false));
+        // A long name in a wide bar is cut short and the blank end stays.
+        assert_eq!(fit(&[29., 900.], 400.), (Some(0..1), false));
     }
 
     /// Too narrow: levels collapse from the middle, keeping the drive and the current folder.
