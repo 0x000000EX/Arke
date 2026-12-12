@@ -1337,6 +1337,45 @@ fn collapsed_groups_hide_their_items(cx: &mut TestAppContext) {
     assert_eq!(rows(cx), Some(9));
 }
 
+/// #1420: the items of a collapsed group with others drawn above and below it were looked up in
+/// every frame as if they were on screen: with tens of thousands of them the window froze.
+#[gpui::test]
+fn a_collapsed_group_costs_nothing_to_draw(cx: &mut TestAppContext) {
+    use gpui::SharedString;
+    let fs = FakeFs::new();
+    let names = ["a1.jpg".to_owned(), "a2.jpg".to_owned()]
+        .into_iter()
+        .chain((0..3000).map(|i| format!("m{i}.jpg")))
+        .chain(["z1.jpg".to_owned(), "z2.jpg".to_owned()]);
+    fs.insert_dir(r"C:\g", names.map(|n| file(&n, 1)).collect());
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\g");
+    wait_until(cx, &view, "load", loaded(r"C:\g"));
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.group_rows = true, cx));
+    });
+    view.update(cx, |v, cx| {
+        v.toggle_group(&SharedString::from("M".to_owned()), cx);
+    });
+    for keys in ["ctrl-shift-6", "ctrl-shift-2", "ctrl-shift-4"] {
+        cx.simulate_keystrokes(keys);
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        assert!(
+            cx.debug_bounds("name:a1.jpg").is_some() || keys == "ctrl-shift-6",
+            "{keys}: above it"
+        );
+        assert!(
+            cx.debug_bounds("name:z2.jpg").is_some() || keys == "ctrl-shift-6",
+            "{keys}: below it"
+        );
+        // What is drawn, and at most a page before and after each group.
+        let wanted = view.update(cx, |v, cx| v.media.read(cx).wanted_count());
+        assert!(wanted <= 40, "{keys}: {wanted} items asked for");
+    }
+}
+
 /// The chevron in a group header collapses it without selecting the section (#287).
 #[gpui::test]
 fn the_group_chevron_collapses_without_selecting(cx: &mut TestAppContext) {

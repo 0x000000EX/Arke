@@ -1695,6 +1695,12 @@ impl MediaStore {
         self.decoded_in_frame = false;
     }
 
+    /// How many items the views want at once (tests).
+    #[cfg(test)]
+    pub(crate) fn wanted_count(&self) -> usize {
+        self.pins.wanted().len()
+    }
+
     /// Decoded bytes held (tests).
     #[cfg(test)]
     pub(crate) const fn decoded_bytes(&self) -> usize {

@@ -777,8 +777,6 @@ impl Explorer {
         self.render_tile_rows(rows, row_h, focused, cx)
     }
 
-    /// Rows of grid tiles: each row is a contiguous run of items (when grouped, a group's last row
-    /// may be partial).
     /// A tile's name (two lines at most), or its rename box: the whole name on as many lines as
     /// it takes, over the tiles below (#982).
     fn tile_label(
@@ -851,16 +849,35 @@ impl Explorer {
             .and_then(|frame| video_badge(frame, tile.image, tile.icon, self.measured.ui_scale))
     }
 
+    /// Rows of grid tiles: each row is a contiguous run of items (when grouped, a group's last row
+    /// may be partial). `row_h` is how tall each tile is drawn: the tile's height, or in the
+    /// grouped grid what its row's whole-pixel slots add up to (up to a few pixels less), so no
+    /// tile reaches into the row below, where a click would land on it and a marquee on the row
+    /// below.
+    pub(in crate::explorer) fn render_tile_rows(
+        &mut self,
+        rows: Vec<Range<usize>>,
+        row_h: Pixels,
+        focused: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut out = Vec::with_capacity(rows.len());
+        // A collapsed group between two rows leaves a gap: its items, maybe thousands, aren't
+        // drawn and must not be looked up (#1420).
+        for run in rows.chunk_by(|row, next| row.end == next.start) {
+            out.extend(self.render_tile_run(run, row_h, focused, cx));
+        }
+        out
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "one tile's parts in order: picture, check box, badges, name, rename box"
     )]
-    /// `row_h` is how tall each tile is drawn: the tile's height, or in the grouped grid what its
-    /// row's whole-pixel slots add up to (up to a few pixels less), so no tile reaches into the
-    /// row below, where a click would land on it and a marquee on the row below.
-    pub(in crate::explorer) fn render_tile_rows(
+    /// [`Self::render_tile_rows`] for rows that follow one another without a gap.
+    fn render_tile_run(
         &mut self,
-        rows: Vec<Range<usize>>,
+        rows: &[Range<usize>],
         row_h: Pixels,
         focused: bool,
         cx: &mut Context<Self>,
@@ -889,7 +906,7 @@ impl Explorer {
             .as_ref()
             .map(|r| (Arc::clone(&r.name), (r.input.clone(), r.problem)));
         let (left, gap) = (self.measured.grid_left, self.measured.grid_gap);
-        rows.into_iter()
+        rows.iter()
             .map(|row| {
                 let tiles: Vec<AnyElement> = (row.start..row.end.min(entries.len()))
                     .map(|ix| {
