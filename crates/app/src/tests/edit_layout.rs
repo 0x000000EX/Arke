@@ -322,21 +322,20 @@ fn every_pane_bar_button_is_on_the_editors_bar(cx: &mut TestAppContext) {
     assert_eq!(actions(cx)[..3], ["paste", "cut", "new_folder"]);
 }
 
-/// With the tabs on top, the dock offers the tab strip's two places as pictures: the title bar
-/// takes it at once, its own row takes it back, from the mouse or the keyboard; screen readers
-/// hear where it went. With the tabs in the sidebar there is no such choice.
+/// The dock offers the tabs' three places as pictures, with the tabs in the sidebar too (#388):
+/// the title bar takes them from the sidebar at once, their own row takes them back, and the
+/// sidebar again, from the mouse or the keyboard; screen readers hear where they went.
 #[gpui::test]
 fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
     edit(cx);
-    assert!(
-        !drawn(cx, "layout-strip-title"),
-        "not with the tabs in the sidebar"
-    );
-    click(cx, "layout-done");
-    change(cx, |st| st.tab_layout = TabLayout::Horizontal);
-    edit(cx);
+    assert_eq!(current(cx).tab_layout, TabLayout::Vertical);
     click(cx, "layout-strip-title");
+    assert_eq!(
+        current(cx).tab_layout,
+        TabLayout::Horizontal,
+        "moved on top"
+    );
     assert_eq!(current(cx).tab_strip_place, TabStripPlace::TitleBar);
     assert!(
         drawn(cx, "title-drag"),
@@ -357,6 +356,14 @@ fn the_tab_strip_goes_to_the_title_bar_and_back(cx: &mut TestAppContext) {
     // has the drag area.
     assert!(!drawn(cx, "title-drag"), "the tabs stay in their own row");
     assert!(drawn(cx, "tab-strip"));
+
+    // And back to the sidebar, without leaving the editor for the sidebar's own button.
+    edit(cx);
+    click(cx, "layout-tabs-side");
+    assert_eq!(current(cx).tab_layout, TabLayout::Vertical);
+    assert!(told(cx, &said("settings.tabs_side")));
+    click(cx, "layout-done");
+    assert!(!drawn(cx, "tab-strip"), "the tabs are in the sidebar");
 }
 
 /// Dragged to the bin, a button or a section is hidden: the window stops drawing it, but in
