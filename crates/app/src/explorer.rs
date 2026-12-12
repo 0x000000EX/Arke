@@ -133,7 +133,7 @@ pub(crate) use view::buttons::{caption_buttons, ghost_button, ghost_button_signa
 pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;
-pub(crate) use view::cells::{entry_visual, kind_icon};
+pub(crate) use view::cells::{entry_icon, entry_visual, kind_icon, path_icon, typed_icon};
 #[cfg(test)]
 pub(crate) use view::list::grid_columns;
 pub(crate) use view::toasts::{error_toast_keyed, toast_width};

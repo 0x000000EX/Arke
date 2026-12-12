@@ -778,7 +778,8 @@ fn design_files_show_the_thumbnail_they_carry(cx: &mut TestAppContext) {
             .map(|key| key.path)
     };
     let deadline = Instant::now() + Duration::from_secs(20);
-    while loaded_media(&view, cx) != expected || plain_key() != Some(PathBuf::from("*.ai")) {
+    // Nothing is asked for the one without: Arke has an icon for the type.
+    while loaded_media(&view, cx) != expected || plain_key().is_some() {
         assert!(
             Instant::now() < deadline,
             "{:?} {:?}",
@@ -794,8 +795,8 @@ fn design_files_show_the_thumbnail_they_carry(cx: &mut TestAppContext) {
         "Windows' thumbnails aren't asked for"
     );
     assert!(
-        shell.type_icons.lock().iter().any(|ext| ext == "ai"),
-        "the type's icon is asked for in its place"
+        shell.type_icons.lock().is_empty(),
+        "nor its icon: Arke has one for the type"
     );
 }
 
@@ -1396,8 +1397,9 @@ fn a_changed_folder_gets_its_picture(cx: &mut TestAppContext) {
 }
 
 /// #280: Arke's own type icons wear the icon of their default app in a corner, asked once per
-/// type (never for a type Windows' icon stands for, which shows the app already). With Windows'
-/// icon style (#500) files take Windows' icon for their type instead, without a badge.
+/// type (never for a type Windows' icon stands for, which shows the app already), in the icons
+/// view; on a list's small icons it would hide what the file is. With Windows' icon style (#500)
+/// files take Windows' icon for their type instead, without a badge.
 #[gpui::test]
 fn type_icons_wear_their_apps_badge_or_follow_windows(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -1414,6 +1416,9 @@ fn type_icons_wear_their_apps_badge_or_follow_windows(cx: &mut TestAppContext) {
     shell.app_icon_types.lock().push("txt".to_owned());
     let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), r"C:\notes280");
     wait_until(cx, &view, "load", loaded(r"C:\notes280"));
+    draw_frames(cx, 3);
+    assert!(shell.app_icons.lock().is_empty(), "no badges in the list");
+    cx.simulate_keystrokes("ctrl-shift-2");
     let badge = (PathBuf::from("*.txt"), MediaKind::AppBadge);
     draw_until(cx, "the text files' badge", |cx| {
         loaded_media(&view, cx).contains(&badge)

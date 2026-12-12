@@ -14,6 +14,7 @@ use std::time::SystemTime;
 use parking_lot::Mutex;
 
 use crate::entry::{Entry, EntryKind};
+use crate::file_look::Look;
 use crate::fs::Fs;
 
 /// Coarse file category for icons, thumbnails and the type column.
@@ -149,11 +150,17 @@ pub fn wants_url_icon(entry: &Entry) -> bool {
     entry.kind == EntryKind::File && !entry.is_cloud_placeholder() && entry.extension() == "url"
 }
 
-/// Files of a type the theme has no icon for (CAD drawings, project files, anything not in
-/// [`kind_for_extension`]) get the icon Windows has for the type, from the program registered
-/// for it, as in File Explorer. Looked up by extension only, so it reads nothing (cloud
-/// placeholders and network files included).
+/// Files of a type the icon set has no picture for ([`Look::of_extension`]), and professional
+/// formats people tell by their program's icon (CAD, 3D), get the icon Windows has for the type,
+/// from the program registered for it, as in File Explorer. Looked up by extension only, so it
+/// reads nothing (cloud placeholders and network files included). Where no program is
+/// registered, Arke's own picture shows, with the extension on it.
 pub fn wants_type_icon(entry: &Entry) -> bool {
+    is_other_type(entry) && Look::of_extension(entry.extension()).is_none_or(|l| l.system_first)
+}
+
+/// A file of a type in none of the known kinds.
+fn is_other_type(entry: &Entry) -> bool {
     entry.kind == EntryKind::File
         && !entry.extension().is_empty()
         && !wants_system_icon(entry)
@@ -210,7 +217,7 @@ pub fn can_office_thumbnail(entry: &Entry) -> bool {
 pub fn can_handler_thumbnail(entry: &Entry) -> bool {
     let font =
         entry.kind == EntryKind::File && kind_for_extension(entry.extension()) == FileKind::Font;
-    (wants_type_icon(entry) || font) && !entry.is_cloud_placeholder() && entry.size > 0
+    (is_other_type(entry) || font) && !entry.is_cloud_placeholder() && entry.size > 0
 }
 
 /// MPEG transport stream packets are this long; each starts with [`TS_SYNC`].

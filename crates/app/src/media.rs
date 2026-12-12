@@ -603,10 +603,8 @@ impl MediaKey {
     /// themselves) and files that show their own icon, and without an extension.
     pub(crate) fn app_badge(entry: &Entry, px: u32) -> Option<Self> {
         let kind = arke_core::filetype::file_kind(entry);
-        let arke_icon = !matches!(
-            kind,
-            FileKind::Folder | FileKind::Other | FileKind::Executable
-        );
+        let arke_icon =
+            !matches!(kind, FileKind::Folder | FileKind::Executable) && !wants_type_icon(entry);
         (arke_icon && !wants_system_icon(entry) && !entry.extension().is_empty())
             .then(|| Self::of_type(entry.extension(), MediaKind::AppBadge, px))
     }
