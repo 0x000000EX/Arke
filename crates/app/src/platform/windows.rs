@@ -8,6 +8,7 @@ pub(crate) mod folder_handler;
 pub(crate) mod machine_class;
 pub(crate) mod pipe;
 mod remote_clip;
+mod remote_drop;
 
 use rust_i18n::t;
 use std::path::{Path, PathBuf};
@@ -1495,8 +1496,10 @@ impl Shell for WinShell {
         items: &Arc<crate::remote_shell::RemoteItems>,
         image: Option<&crate::shell::DragImage>,
         after_lost_press: bool,
+        copies: &flume::Sender<crate::remote_shell::DropCopy>,
     ) -> Result<crate::shell::DragOutEnd, ShellError> {
-        remote_clip::drag_out(items, image, after_lost_press).map(|outcome| match outcome {
+        let outcome = remote_clip::drag_out(items, image, after_lost_press, copies)?;
+        Ok(match outcome {
             Some(fileops::DragOutcome::Returned) => crate::shell::DragOutEnd::Returned,
             _ => crate::shell::DragOutEnd::Finished,
         })

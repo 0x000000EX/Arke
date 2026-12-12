@@ -646,6 +646,17 @@ impl OpCenter {
         subject: Option<(String, usize)>,
     ) -> (u64, Arc<OpProgress>) {
         let progress = Arc::new(OpProgress::default());
+        let id = Self::begin_with(cx, verb, subject, Arc::clone(&progress));
+        (id, progress)
+    }
+
+    /// [`Self::begin`] for a job that runs already, with its progress.
+    pub(crate) fn begin_with(
+        cx: &mut App,
+        verb: &'static str,
+        subject: Option<(String, usize)>,
+        progress: Arc<OpProgress>,
+    ) -> u64 {
         let center = cx.default_global::<Self>();
         center.next_id += 1;
         let id = center.next_id;
@@ -653,7 +664,7 @@ impl OpCenter {
             id,
             verb,
             subject,
-            progress: Arc::clone(&progress),
+            progress,
             started: Instant::now(),
             state: JobState::Running,
             undo: None,
@@ -672,7 +683,7 @@ impl OpCenter {
         // Notify views watching this global that a job was added.
         cx.update_global::<Self, _>(|_, _| {});
         Self::keep_ticking(cx);
-        (id, progress)
+        id
     }
 
     /// Starts the periodic progress task unless it runs already (a job just started).

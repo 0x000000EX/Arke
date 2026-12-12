@@ -133,6 +133,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   `\\server` lists its shares. SFTP and WebDAV locations (experimental; plain http only after you
   allow it for that location). Mapped drives and network places can get names of their own, kept in
   Arke only.
+- Files on a server or a phone can be dragged to other programs. Those that read the contents (File
+  Explorer, browsers, VS Code) get them straight from there; for the others Arke downloads the files
+  (up to 4 GB) as you let go, with progress and Cancel.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
 - Phones and other devices connected by USB show under This PC: browse them, open files and copy them
   to the PC (read-only for now, so nothing on the device changes).
