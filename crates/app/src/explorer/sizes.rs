@@ -184,6 +184,14 @@ fn shared(cx: &mut App) -> Arc<SharedSizes> {
     Arc::clone(&cx.default_global::<SizeCache>().0)
 }
 
+/// F5 on folders whose sizes were asked for: the next ask walks them again.
+pub(super) fn outdate(folders: impl Iterator<Item = PathBuf>, cx: &mut App) {
+    let shared = shared(cx);
+    for folder in folders {
+        shared.outdate_with_ancestors(&folder);
+    }
+}
+
 /// What a place that shows one folder's total size knows of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Total {

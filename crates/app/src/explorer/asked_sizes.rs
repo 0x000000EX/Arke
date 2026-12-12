@@ -39,8 +39,8 @@ impl AskedSizes {
         self.rev
     }
 
-    /// Forgets them and stops the walks (the folder was left, or F5).
-    pub(super) fn clear(&mut self) {
+    /// Forgets them and stops the walks.
+    fn clear(&mut self) {
         self.walks.clear();
         self.dir = None;
         if !self.sizes.is_empty() {
@@ -181,6 +181,16 @@ impl Explorer {
         self.asked_sizes.sizes.insert(name, Total::Known(bytes));
         self.asked_sizes.rev += 1;
         cx.notify();
+    }
+
+    /// F5: the asked sizes go, also from the cache, so neither the list nor the preview pane
+    /// takes them up again without a new walk.
+    pub(super) fn refresh_asked_sizes(&mut self, cx: &mut Context<Self>) {
+        if let Some(dir) = self.asked_sizes.dir.take() {
+            let folders = self.asked_sizes.sizes.keys().map(|name| dir.join(&**name));
+            super::sizes::outdate(folders, cx);
+        }
+        self.asked_sizes.clear();
     }
 
     /// Before each render: leaving the folder, or searching, forgets the asked sizes.

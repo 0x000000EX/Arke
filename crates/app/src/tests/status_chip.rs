@@ -176,8 +176,9 @@ fn the_row_offers_to_calculate_the_selected_folders(cx: &mut TestAppContext) {
     use crate::explorer::FolderSize;
     let fs = FakeFs::new();
     fs.insert_dir(DIR, vec![file("a.txt", 12), dir("sub"), dir("big")]);
-    fs.insert_dir(format!(r"{DIR}\sub"), vec![file("x.bin", 100)]);
-    fs.insert_dir(format!(r"{DIR}\big"), vec![file("y.bin", 1000)]);
+    // Joined as the walk joins them: on Linux `C:\chip` is a folder name of its own.
+    fs.insert_dir(Path::new(DIR).join("sub"), vec![file("x.bin", 100)]);
+    fs.insert_dir(Path::new(DIR).join("big"), vec![file("y.bin", 1000)]);
     fs.insert_many(OTHER, 2);
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), DIR);
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
