@@ -377,6 +377,36 @@ fn is_decodable_image_extension(ext: &str) -> bool {
     )
 }
 
+/// Whether `ext` (lowercase, no dot) is a picture format Arke has no decoder for, so only Windows
+/// can make its thumbnail and preview: through the provider registered for it (the Store's image
+/// extensions, or a program that installs one), as File Explorer does (#1392).
+pub fn is_shell_image_extension(ext: &str) -> bool {
+    matches!(ext, "heic" | "heif" | "avif")
+}
+
+/// A picture Arke can't decode (see [`is_shell_image_extension`]) gets Windows' thumbnail, made in
+/// the thumbnail host like a video's; with no provider registered it keeps its icon. Not cloud
+/// placeholders: making one reads the file. The limit is the one for oversized pictures.
+pub fn can_shell_image_thumbnail(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && entry.size <= MAX_OVERSIZED_SOURCE
+        && is_shell_image_extension(entry.extension())
+}
+
+/// An archive may have a thumbnail too (the cover of a comic or the first picture in it), from a
+/// program's provider (#1339). Whether one is registered for its type is looked up in the
+/// background (`media::has_thumbnail_handler`); this is the part that needs no lookup. Not cloud
+/// placeholders: making one reads the file. Not empty or beyond [`MAX_OVERSIZED_SOURCE`].
+pub fn can_shell_archive_thumbnail(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && entry.size <= MAX_OVERSIZED_SOURCE
+        && kind_for_extension(entry.extension()) == FileKind::Archive
+}
+
 /// A camera's raw file (#333): its thumbnail and preview are the JPEG it carries
 /// ([`crate::raw`]), read without a raw decoder. Only the parts holding it are read, so there is
 /// no size limit; never a cloud placeholder, which reading would download.
@@ -407,8 +437,10 @@ pub fn is_svg_extension(ext: &str) -> bool {
     ext == "svg"
 }
 
-/// Formats we can draw for thumbnails in Rust (`.ico` uses the system icon). `.cur` has the layout
-/// of `.ico` apart from its type field, and SVG is drawn by the app.
+/// Formats we can draw for thumbnails in Rust. `.ico` is decoded too, as the picture it holds
+/// (#1377), where thumbnails are shown; `wants_system_icon` still gives it its icon in views
+/// without them. `.cur` has the layout of `.ico` apart from its type field, and SVG is drawn by
+/// the app.
 pub fn can_thumbnail(entry: &Entry) -> bool {
     let ext = entry.extension();
     entry.kind == EntryKind::File
@@ -418,6 +450,7 @@ pub fn can_thumbnail(entry: &Entry) -> bool {
         && entry.size <= MAX_THUMBNAIL_SOURCE
         && (is_decodable_image_extension(ext)
             || ext == "cur"
+            || ext == "ico"
             || (is_svg_extension(ext) && entry.size <= MAX_SVG_SOURCE))
 }
 
@@ -735,7 +768,55 @@ mod tests {
         assert!(can_thumbnail(&file("a.png", 10)));
         assert!(!can_thumbnail(&file("a.png", 0)));
         assert!(!can_thumbnail(&file("a.png", MAX_THUMBNAIL_SOURCE + 1)));
-        assert!(!can_thumbnail(&file("a.ico", 10)));
+        assert!(can_thumbnail(&file("a.ico", 10)), "icons show their picture");
+        assert!(
+            wants_system_icon(&file("a.ico", 10)),
+            "and keep the icon without thumbnails"
+        );
+    }
+
+    /// Archives ask for a provider's thumbnail (#1339), never the empty, huge or online-only ones.
+    #[test]
+    fn archives_may_ask_windows() {
+        assert!(can_shell_archive_thumbnail(&file("comic.zip", 1000)));
+        assert!(can_shell_archive_thumbnail(&file("Book.RAR", 1000)));
+        assert!(!can_shell_archive_thumbnail(&file("a.zip", 0)));
+        assert!(!can_shell_archive_thumbnail(&file(
+            "a.zip",
+            MAX_OVERSIZED_SOURCE + 1
+        )));
+        assert!(!can_shell_archive_thumbnail(&file("a.png", 1000)));
+        let online_only = Entry::new("a.zip", EntryKind::File, 1000, None, 0x40_0000);
+        assert!(!can_shell_archive_thumbnail(&online_only));
+        let offline = Entry::new("a.zip", EntryKind::File, 1000, None, 0x1000);
+        assert!(!can_shell_archive_thumbnail(&offline));
+        let heic_offline = Entry::new("a.heic", EntryKind::File, 1000, None, 0x40_0000);
+        assert!(!can_shell_image_thumbnail(&heic_offline));
+    }
+
+    /// HEIC, HEIF and AVIF are pictures Arke can't decode: Windows is asked for them (#1392), and
+    /// never for the formats Arke draws itself, so those aren't slowed by a second attempt.
+    #[test]
+    fn undecodable_pictures_ask_windows() {
+        for name in ["a.heic", "B.HEIF", "c.avif"] {
+            let entry = file(name, 1000);
+            assert_eq!(file_kind(&entry), FileKind::Image, "{name}");
+            assert!(can_shell_image_thumbnail(&entry), "{name}");
+            assert!(!can_thumbnail(&entry), "{name}: Arke has no decoder");
+            assert!(!can_oversized_thumbnail(&entry), "{name}: not asked twice");
+        }
+        for name in ["a.png", "a.jpg", "a.webp", "a.svg", "a.cr2", "a.psd", "a.ico"] {
+            assert!(!can_shell_image_thumbnail(&file(name, 1000)), "{name}");
+        }
+        assert!(!can_shell_image_thumbnail(&file("empty.heic", 0)));
+        assert!(!can_shell_image_thumbnail(&file(
+            "huge.heic",
+            MAX_OVERSIZED_SOURCE + 1
+        )));
+        let online_only = Entry::new("a.heic", EntryKind::File, 1000, None, 0x40_0000);
+        assert!(!can_shell_image_thumbnail(&online_only));
+        let dir = Entry::new("a.heic", EntryKind::Dir, 0, None, 0);
+        assert!(!can_shell_image_thumbnail(&dir));
     }
 
     #[test]

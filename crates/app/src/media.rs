@@ -42,9 +42,9 @@ use arke_core::Entry;
 use arke_core::filetype::{
     FileKind, MAX_THUMBNAIL_SOURCE, can_audio_thumbnail, can_design_thumbnail,
     can_device_thumbnail, can_handler_thumbnail, can_office_thumbnail, can_oversized_thumbnail,
-    can_pdf_thumbnail, can_raw_thumbnail, can_thumbnail, can_video_thumbnail, design_file,
-    is_svg_extension, maybe_transport_stream, sniffed_kind, wants_system_icon, wants_type_icon,
-    wants_url_icon,
+    can_pdf_thumbnail, can_raw_thumbnail, can_shell_archive_thumbnail, can_shell_image_thumbnail,
+    can_thumbnail, can_video_thumbnail, design_file, is_svg_extension, maybe_transport_stream, sniffed_kind,
+    wants_system_icon, wants_type_icon, wants_url_icon,
 };
 use arke_core::loader::Loader;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
@@ -346,7 +346,7 @@ impl MediaKey {
         // document, a Visio drawing, a font): the thumbnail Windows makes in the thumbnail host,
         // until it turns out to have none for this file: then the type's icon, below.
         if let Some(px) = thumbnail_px
-            && can_handler_thumbnail(entry)
+            && (can_handler_thumbnail(entry) || can_shell_archive_thumbnail(entry))
             && !has_no_preview(&path, entry)
             && has_thumbnail_handler(entry.extension())
         {
@@ -377,18 +377,24 @@ impl MediaKey {
         }
         // An Internet shortcut may name an icon of its own (#1286): read from the file by the
         // icon loader, which leaves the type's icon when it names none.
-        let (kind, px) = if wants_system_icon(entry) || wants_url_icon(entry) {
+        // An icon file shows the picture in it where thumbnails are (#1377), else its icon.
+        let icon_file_thumbnail = thumbnail_px.is_some() && entry.extension() == "ico";
+        let (kind, px) = if (wants_system_icon(entry) && !icon_file_thumbnail)
+            || wants_url_icon(entry)
+        {
             (MediaKind::SystemIcon, 0)
         } else if can_video_thumbnail(entry)
             || can_audio_thumbnail(entry)
             || maybe_transport_stream(entry)
             || can_office_thumbnail(entry)
             || can_oversized_thumbnail(entry)
+            || can_shell_image_thumbnail(entry)
             || ((can_thumbnail(entry) || can_pdf_thumbnail(entry)) && asks_windows(&path, entry))
         {
             // Made by Windows in the thumbnail host. A `.ts` file is a video only if its first
             // bytes say so, which the loader reads (D703): TypeScript keeps its icon. An Office
-            // document without a thumbnail from Windows keeps its icon too.
+            // document without a thumbnail from Windows keeps its icon too, and so does a HEIC
+            // picture when no provider for it is installed (#1392).
             (MediaKind::Video, thumbnail_px?)
         } else if can_pdf_thumbnail(entry) {
             (MediaKind::Pdf, thumbnail_px?)
@@ -1969,5 +1975,59 @@ mod svg_thumbnail_tests {
     #[test]
     fn something_that_is_not_an_svg_gives_none() {
         assert!(render("not an svg", 96).is_none());
+    }
+}
+
+/// Which loader a picture type goes to: Arke's own decoders where it has them, Windows' thumbnail
+/// providers (in the thumbnail host) for what it can't decode (#1392, #1339).
+#[cfg(test)]
+mod shell_fallback_tests {
+    use super::{MediaKey, MediaKind};
+    use arke_core::{Entry, EntryKind};
+    use std::path::Path;
+
+    const ONLINE_ONLY: u32 = 0x40_0000;
+
+    fn route(name: &str, size: u64, attributes: u32, thumbnails: bool) -> Option<MediaKind> {
+        let entry = Entry::new(name, EntryKind::File, size, None, attributes);
+        MediaKey::for_entry(Path::new(r"C:\pics"), &entry, thumbnails).map(|key| key.kind)
+    }
+
+    #[test]
+    fn pictures_arke_cant_decode_ask_windows() {
+        for name in ["a.heic", "b.HEIF", "c.avif"] {
+            assert_eq!(route(name, 1000, 0, true), Some(MediaKind::Video), "{name}");
+            assert_eq!(route(name, 1000, 0, false), None, "{name}: no thumbnails");
+        }
+    }
+
+    #[test]
+    fn online_only_files_are_never_asked() {
+        for attributes in [ONLINE_ONLY, 0x1000] {
+            assert_eq!(route("a.heic", 1000, attributes, true), None);
+        }
+    }
+
+    #[test]
+    fn what_arke_decodes_keeps_its_own_path() {
+        for name in ["a.png", "b.jpg", "c.webp", "d.svg"] {
+            assert_eq!(
+                route(name, 1000, 0, true),
+                Some(MediaKind::Thumbnail),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_icon_file_shows_its_picture_only_where_there_are_thumbnails() {
+        assert_eq!(route("a.ico", 1000, 0, true), Some(MediaKind::Thumbnail));
+        assert_eq!(route("a.ico", 1000, 0, false), Some(MediaKind::SystemIcon));
+    }
+
+    #[test]
+    fn an_archive_waits_for_a_registered_provider() {
+        // No lookup has answered yet in a test, so no provider is known.
+        assert_eq!(route("comic.zip", 1000, 0, true), None);
     }
 }
