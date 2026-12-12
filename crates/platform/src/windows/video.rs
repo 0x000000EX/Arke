@@ -321,7 +321,7 @@ impl Player {
                     began.elapsed().as_millis()
                 ))
             }
-            other => other,
+            other @ VideoError::Adapter(_) => other,
         })?;
         // SAFETY: plain getters on the engine.
         let duration = unsafe { player.engine.GetDuration() };

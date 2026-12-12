@@ -370,7 +370,7 @@ mod tests {
             exe_place(r"C:\Users\alice\scoop\apps\arke\current\arke.exe", &roots()),
             (
                 ExePlace::Other,
-                r"C:\***\***\scoop\apps\arke\current\arke.exe".to_owned()
+                r"C:\Users\***\scoop\apps\arke\current\arke.exe".to_owned()
             )
         );
         assert_eq!(

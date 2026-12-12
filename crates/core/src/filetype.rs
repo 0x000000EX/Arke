@@ -922,7 +922,10 @@ mod tests {
         assert!(can_thumbnail(&file("a.png", 10)));
         assert!(!can_thumbnail(&file("a.png", 0)));
         assert!(!can_thumbnail(&file("a.png", MAX_THUMBNAIL_SOURCE + 1)));
-        assert!(can_thumbnail(&file("a.ico", 10)), "icons show their picture");
+        assert!(
+            can_thumbnail(&file("a.ico", 10)),
+            "icons show their picture"
+        );
         assert!(
             wants_system_icon(&file("a.ico", 10)),
             "and keep the icon without thumbnails"
@@ -959,7 +962,9 @@ mod tests {
             assert!(!can_thumbnail(&entry), "{name}: Arke has no decoder");
             assert!(!can_oversized_thumbnail(&entry), "{name}: not asked twice");
         }
-        for name in ["a.png", "a.jpg", "a.webp", "a.svg", "a.cr2", "a.psd", "a.ico"] {
+        for name in [
+            "a.png", "a.jpg", "a.webp", "a.svg", "a.cr2", "a.psd", "a.ico",
+        ] {
             assert!(!can_shell_image_thumbnail(&file(name, 1000)), "{name}");
         }
         assert!(!can_shell_image_thumbnail(&file("empty.heic", 0)));

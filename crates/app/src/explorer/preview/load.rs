@@ -524,6 +524,43 @@ pub(super) fn media_details_of(
     read
 }
 
+/// The listing of the archive at `path`, for [`load`].
+fn load_archive(
+    fs: &dyn Fs,
+    shell: &dyn Shell,
+    path: &Path,
+    entry: &Entry,
+    archive: arke_core::archive::ArchiveKind,
+) -> PreviewData {
+    let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
+    let remote = arke_core::remote::is_remote(path);
+    if archive.needs_path() || entry.name.ends_with(".001") {
+        // RAR and compressed tars are read by Windows' libarchive, which opens the file (and any
+        // further volumes) itself rather than through `Fs`, and a split set (`x.7z.001`) is
+        // several files, so neither can be read from a server.
+        if remote {
+            return PreviewData::Nothing;
+        }
+        return archive_preview(arke_core::archive::list_path(
+            archive,
+            path,
+            ARCHIVE_ITEMS,
+            &decode,
+        ));
+    }
+    let Ok(reader) = fs.open(path) else {
+        return PreviewData::Nothing;
+    };
+    let listing = arke_core::archive::list(archive, reader, ARCHIVE_ITEMS, &decode);
+    // A zip that spans disks isn't readable from this one file: read it from the disk.
+    archive_preview(match listing {
+        Err(arke_core::archive::ArchiveError::NotZip { .. }) if !remote => {
+            arke_core::archive::list_path(archive, path, ARCHIVE_ITEMS, &decode)
+        }
+        listing => listing,
+    })
+}
+
 /// Read and decode on a background thread.
 pub(super) fn load(
     fs: &dyn Fs,
@@ -545,33 +582,7 @@ pub(super) fn load(
         return load_office(fs, path, size, office, 0);
     }
     if let Some(archive) = archive_kind(&entry.name) {
-        let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
-        let remote = arke_core::remote::is_remote(path);
-        if archive.needs_path() || entry.name.ends_with(".001") {
-            // RAR and compressed tars are read by Windows' libarchive, which opens the file (and
-            // any further volumes) itself rather than through `Fs`, and a split set (`x.7z.001`)
-            // is several files, so neither can be read from a server.
-            if remote {
-                return PreviewData::Nothing;
-            }
-            return archive_preview(arke_core::archive::list_path(
-                archive,
-                path,
-                ARCHIVE_ITEMS,
-                &decode,
-            ));
-        }
-        let Ok(reader) = fs.open(path) else {
-            return PreviewData::Nothing;
-        };
-        let listing = arke_core::archive::list(archive, reader, ARCHIVE_ITEMS, &decode);
-        // A zip that spans disks isn't readable from this one file: read it from the disk.
-        return archive_preview(match listing {
-            Err(arke_core::archive::ArchiveError::NotZip { .. }) if !remote => {
-                arke_core::archive::list_path(archive, path, ARCHIVE_ITEMS, &decode)
-            }
-            listing => listing,
-        });
+        return load_archive(fs, shell, path, entry, archive);
     }
     // A plain gzip file: `.tar.gz` was listed above as an archive.
     if entry.extension() == "gz" {

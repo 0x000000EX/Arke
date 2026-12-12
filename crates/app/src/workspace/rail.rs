@@ -1108,14 +1108,7 @@ impl Sidebar {
                 })
                 .child(glyph)
                 .into_any_element();
-            out.push(self.rail_folder(
-                ("rail-pin", ix),
-                glyph,
-                &label,
-                path,
-                here,
-                cx,
-            ));
+            out.push(self.rail_folder(("rail-pin", ix), glyph, &label, path, here, cx));
         }
         out
     }

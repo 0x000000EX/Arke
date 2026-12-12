@@ -51,8 +51,8 @@ use arke_core::filetype::{
     FileKind, MAX_THUMBNAIL_SOURCE, can_audio_thumbnail, can_design_thumbnail,
     can_device_thumbnail, can_handler_thumbnail, can_office_thumbnail, can_oversized_thumbnail,
     can_pdf_thumbnail, can_raw_thumbnail, can_shell_archive_thumbnail, can_shell_image_thumbnail,
-    can_thumbnail, can_video_thumbnail, design_file, is_svg_extension, maybe_transport_stream, sniffed_kind,
-    wants_system_icon, wants_type_icon, wants_url_icon,
+    can_thumbnail, can_video_thumbnail, design_file, is_svg_extension, maybe_transport_stream,
+    sniffed_kind, wants_system_icon, wants_type_icon, wants_url_icon,
 };
 use arke_core::loader::Loader;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
@@ -2341,7 +2341,10 @@ mod network_location_tests {
         // A local disk is not, and a UNC path needs no probe.
         probed.insert(PathBuf::from(r"C:\"), true);
         assert!(!is_network_location(Path::new(r"C:\pics"), &probed));
-        assert!(is_network_location(Path::new(r"\\nas\photos"), &HashMap::new()));
+        assert!(is_network_location(
+            Path::new(r"\\nas\photos"),
+            &HashMap::new()
+        ));
         assert!(is_network_location(
             Path::new(r"\\?\UNC\nas\photos"),
             &HashMap::new()

@@ -258,7 +258,7 @@ pub fn video_thumbnail_why(path: &Path, size: u32) -> Result<Thumbnail, String> 
     let factory: IShellItemImageFactory =
         unsafe { SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None) }
             .map_err(|e| format!("Windows could not open the file as a shell item: {e}"))?;
-    let edge = i32::try_from(size).map_err(|_| format!("size {size} is out of range"))?;
+    let edge = i32::try_from(size).map_err(|e| format!("size {size} is out of range: {e}"))?;
     // The error of the last attempt; the cache-only one failing first is expected.
     let mut last_error = None;
     let picture = cache_first(|flags| {
