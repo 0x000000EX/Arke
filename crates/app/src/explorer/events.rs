@@ -96,6 +96,14 @@ impl Explorer {
             }
             AppEvent::FolderAccess { path, access } => self.folder_access_known(path, access, cx),
             AppEvent::AccessAsked { path, result } => self.access_asked(path, result, cx),
+            AppEvent::OpenFailed {
+                path,
+                error: crate::shell::ShellError::Elsewhere(server),
+            } => {
+                // Asked at the next frame, which has the window the dialog needs.
+                self.redirect_ask = Some((path, server));
+                cx.notify();
+            }
             AppEvent::OpenFailed { path, error } => {
                 let name = path.file_name().unwrap_or(path.as_os_str());
                 self.error = Some(

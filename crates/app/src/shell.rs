@@ -215,6 +215,10 @@ pub(crate) enum ShellError {
     /// The file's type opens with Arke itself, so opening it would only come back here (#913).
     #[error("{}", t!("error.opens_with_arke"))]
     OpensWithArke,
+    /// A remote server sent the file on to another server (`https://host:port`) the user hasn't
+    /// allowed for the location: they are asked (#381, #1404).
+    #[error("{}", arke_remote::RemoteError::Elsewhere(.0.clone()))]
+    Elsewhere(String),
     /// Not available on this shell (default trait implementations).
     #[error("{}", t!("undo.unsupported"))]
     Unsupported,

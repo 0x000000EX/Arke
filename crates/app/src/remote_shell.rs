@@ -782,6 +782,13 @@ pub(crate) fn start(
             remotes.set_insecure_allowed(&url, true);
         }
     }
+    for (origin, servers) in &store.read(cx).settings.dav_redirects {
+        if let Some(url) = remote(Path::new(origin)) {
+            for server in servers {
+                remotes.set_redirect_allowed(&url, server, true);
+            }
+        }
+    }
     let cache = remotes.cache_dir().to_path_buf();
     crate::explorer::spawn_thread("remote-cache-prune", move || {
         prune_cache(&cache, SystemTime::now());
@@ -833,6 +840,23 @@ pub(crate) fn revoke_insecure_http(remotes: &Remotes, path: &Path, cx: &mut gpui
     let origin = url.origin();
     crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
         s.update(|st| st.set_insecure_http(&origin, false), cx);
+    });
+}
+
+/// Lets the location of `path` be sent on to `server` from now on, as the user agreed (#381):
+/// followed without the sign-in, and remembered in the settings.
+pub(crate) fn allow_redirect(remotes: &Remotes, path: &Path, server: &str, cx: &mut gpui::App) {
+    let Some(url) = remote(path) else {
+        return;
+    };
+    remotes.set_redirect_allowed(&url, server, true);
+    let origin = url.origin();
+    log::info!(
+        "redirects from {} allowed to {server}",
+        arke_remote::redirect::shown_server(&origin)
+    );
+    crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+        s.update(|st| st.set_dav_redirect(&origin, server, true), cx);
     });
 }
 
@@ -1216,7 +1240,11 @@ impl Shell for RemoteShell {
         match remote(path) {
             // A downloaded copy has no folder to step through.
             Some(url) => {
-                let local = self.remotes.fetch(&url, OPEN_MAX)?;
+                let local = self.remotes.fetch(&url, OPEN_MAX).map_err(|e| match e {
+                    // The user is asked before it goes on there (#381, #1404).
+                    RemoteError::Elsewhere(server) => ShellError::Elsewhere(server),
+                    other => ShellError::from(std::io::Error::from(other)),
+                })?;
                 self.inner.open(&local, None)
             }
             None => self.inner.open(path, sort),

@@ -986,6 +986,9 @@ pub(crate) struct Settings {
     /// Origins (`http://user@host:port`) the user allowed to sign in over plain http, where the
     /// password crosses the network unencrypted. Per location and per user, never per network.
     pub(crate) insecure_http: Vec<String>,
+    /// By location (origin, as [`Self::insecure_http`]), the other servers (`https://host:port`)
+    /// the user allowed its requests to be sent on to, without the sign-in (#381, #1404).
+    pub(crate) dav_redirects: std::collections::BTreeMap<String, Vec<String>>,
     /// Names the user gave mapped drives, network places and saved remote locations, shown
     /// instead of the default ones (`place_names.rs`). Windows' own labels are never changed.
     pub(crate) place_names: crate::place_names::Names,
@@ -1310,6 +1313,7 @@ impl Default for Settings {
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
             insecure_http: Vec::new(),
+            dav_redirects: std::collections::BTreeMap::new(),
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
             favorite_files: Vec::new(),
@@ -1539,6 +1543,18 @@ impl Settings {
         self.insecure_http.retain(|o| o != origin);
         if allowed {
             self.insecure_http.push(origin.to_owned());
+        }
+    }
+
+    /// Allows or takes back a location's (`origin`) requests being sent on to `server`.
+    pub(crate) fn set_dav_redirect(&mut self, origin: &str, server: &str, allowed: bool) {
+        let servers = self.dav_redirects.entry(origin.to_owned()).or_default();
+        servers.retain(|s| s != server);
+        if allowed {
+            servers.push(server.to_owned());
+        }
+        if servers.is_empty() {
+            self.dav_redirects.remove(origin);
         }
     }
 
@@ -3399,6 +3415,24 @@ mod tests {
         assert_eq!(back.insecure_http, s.insecure_http);
         s.set_insecure_http("http://u@nas", false);
         assert_eq!(s.insecure_http, ["http://u@other"]);
+    }
+
+    /// The other servers a location may be sent on to (#381) are per location, kept once each,
+    /// and persist.
+    #[test]
+    fn redirect_allowances_are_per_location_and_persist() {
+        let mut s = Settings::default();
+        assert!(s.dav_redirects.is_empty(), "nothing is allowed by default");
+        let cdn = "https://cdn.example.net:443";
+        s.set_dav_redirect("https://u@nas:443", cdn, true);
+        s.set_dav_redirect("https://u@nas:443", cdn, true);
+        s.set_dav_redirect("https://u@other:443", cdn, true);
+        assert_eq!(s.dav_redirects["https://u@nas:443"], [cdn]);
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.dav_redirects, s.dav_redirects);
+        s.set_dav_redirect("https://u@nas:443", cdn, false);
+        assert!(!s.dav_redirects.contains_key("https://u@nas:443"));
+        assert_eq!(s.dav_redirects.len(), 1);
     }
 
     /// #528: the status chip is on by default, also in a settings file from before it, and

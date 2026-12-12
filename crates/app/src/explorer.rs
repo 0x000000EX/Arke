@@ -1090,6 +1090,10 @@ pub(crate) struct Explorer {
     /// no trash where they are), waiting to be asked about with why (the dialog needs a Window;
     /// asked during render, once no other dialog is open).
     pub(crate) too_big_ask: Option<(Vec<PathBuf>, ops::OpFollowUp, confirm::NoBinWhy)>,
+    /// A remote file whose server sent it on to another server not allowed for its location yet
+    /// (the file, and that server), waiting to ask whether to get it from there (#381, #1404;
+    /// asked like `too_big_ask`).
+    pub(crate) redirect_ask: Option<(PathBuf, String)>,
     /// A rename or new item refused for lack of permission, waiting to ask in its dialog whether
     /// to run it as administrator (#586).
     pub(crate) admin_ask: Option<crate::shell::FileOp>,
@@ -1443,6 +1447,7 @@ impl Explorer {
             renders: 0,
             confirm_dialog: confirm::ConfirmDialog::new(),
             too_big_ask: None,
+            redirect_ask: None,
             admin_ask: None,
             properties_ask: Vec::new(),
             folder_sizes: sizes::FolderSizes::default(),

@@ -116,6 +116,9 @@ pub(crate) struct NetDialog {
     pending_key: Option<PendingKey>,
     /// Origin of a WebDAV server over plain http waiting for the user to allow it.
     pending_insecure: Option<String>,
+    /// The location's origin and the other server it sent the sign-in check on to, waiting for
+    /// the user to allow it (#381).
+    pending_redirect: Option<(String, String)>,
     _inputs: Vec<Subscription>,
 }
 
@@ -205,6 +208,7 @@ impl NetDialog {
             error: None,
             pending_key: None,
             pending_insecure: None,
+            pending_redirect: None,
             _inputs: inputs,
         }
     }
@@ -467,6 +471,15 @@ impl NetDialog {
         if newly_allowed {
             self.remotes.set_insecure_allowed(&url, true);
         }
+        // Likewise "Go there" for the other server it was sent on to (#381).
+        let redirect = self
+            .pending_redirect
+            .take()
+            .filter(|(origin, _)| *origin == url.origin())
+            .map(|(_, server)| server);
+        if let Some(server) = &redirect {
+            self.remotes.set_redirect_allowed(&url, server, true);
+        }
         let remember = self.remember;
         self.busy = true;
         self.error = None;
@@ -503,6 +516,14 @@ impl NetDialog {
                                 s.update(|st| st.set_insecure_http(&origin, true), cx);
                             });
                         }
+                        if let Some(server) = &redirect {
+                            crate::remote_shell::allow_redirect(
+                                &this.remotes,
+                                &url.to_path(),
+                                server,
+                                cx,
+                            );
+                        }
                         // A file was named: open the folder it's in.
                         let folder = if entry.is_dir_like() {
                             url.clone()
@@ -530,10 +551,17 @@ impl NetDialog {
                     Err(RemoteError::Insecure) => {
                         this.pending_insecure = Some(url.origin());
                     }
+                    Err(RemoteError::Elsewhere(server)) => {
+                        this.pending_redirect = Some((url.origin(), server));
+                    }
                     Err(err) => {
                         if newly_allowed && !was_allowed {
                             // Not used: the consent was for a sign-in that did not happen.
                             this.remotes.set_insecure_allowed(&url, false);
+                        }
+                        if let Some(server) = &redirect {
+                            // Nor this one.
+                            this.remotes.set_redirect_allowed(&url, server, false);
                         }
                         this.error = Some(err.to_string().into());
                     }
@@ -1015,6 +1043,30 @@ impl NetDialog {
         )
     }
 
+    /// Sent on to another server: say where, and that the sign-in stays behind (#381).
+    fn render_redirect(&self) -> Option<gpui::Div> {
+        let (_, server) = self.pending_redirect.as_ref()?;
+        let host = arke_remote::redirect::shown_server(server);
+        Some(
+            div()
+                .p(theme::s_12())
+                .flex()
+                .flex_col()
+                .gap(theme::s_4())
+                .rounded(theme::r_8())
+                .bg(theme::wash())
+                .child(warning(
+                    "net-redirect-title",
+                    t!("redirect.title").into_owned(),
+                    false,
+                ))
+                .child(warning_body(
+                    "net-redirect-body",
+                    t!("redirect.sign_in_body", host = host).into_owned(),
+                )),
+        )
+    }
+
     /// First connection or changed key: the fingerprint to check.
     fn render_host_key(&self) -> Option<gpui::Div> {
         let pending = self.pending_key.as_ref()?;
@@ -1068,6 +1120,7 @@ impl Render for NetDialog {
             None if self.pending_insecure.is_some() => {
                 (t!("net.insecure_allow").into_owned(), true)
             }
+            None if self.pending_redirect.is_some() => (t!("redirect.go").into_owned(), false),
             None => (ok, false),
         };
         let this = cx.entity().downgrade();
@@ -1128,6 +1181,7 @@ impl Render for NetDialog {
             )
             .children(self.render_host_key())
             .children(self.render_insecure())
+            .children(self.render_redirect())
             // Read out as it appears, so a failed connection is heard and not only seen.
             .children(self.error.clone().map(|error| {
                 error_line(error.clone())
