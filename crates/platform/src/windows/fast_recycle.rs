@@ -2350,7 +2350,10 @@ mod tests {
     fn a_real_online_only_file_is_left_to_the_engine() {
         use std::os::windows::fs::MetadataExt as _;
         const RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
-        let file = PathBuf::from(std::env::var("ARKE_LIVE_ONEDRIVE_FILE").unwrap());
+        // CI runs this module's ignored tests too, with no OneDrive.
+        let Some(file) = std::env::var_os("ARKE_LIVE_ONEDRIVE_FILE").map(PathBuf::from) else {
+            return;
+        };
         let online_only =
             || std::fs::metadata(&file).unwrap().file_attributes() & RECALL_ON_DATA_ACCESS != 0;
         assert!(online_only(), "not online-only to begin with");
