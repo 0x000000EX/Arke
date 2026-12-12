@@ -121,6 +121,50 @@ fn kept_back(attributes: u32, in_sync_root: impl FnOnce() -> bool) -> Option<Kep
     }
 }
 
+/// Whether the item at `path` (its `attributes`) stays with the engine ([`kept_back`]): logged,
+/// and counted in `cloud` when a sync client's. `sync_roots` remembers per folder whether it is
+/// in a sync root.
+fn keeps_back(
+    sync_roots: &mut std::collections::HashMap<PathBuf, bool>,
+    cloud: &mut usize,
+    path: &Path,
+    attributes: u32,
+) -> bool {
+    let in_sync_root = || {
+        path.parent().is_some_and(|dir| {
+            *sync_roots
+                .entry(dir.to_path_buf())
+                .or_insert_with(|| crate::windows::cloud::in_sync_root(dir))
+        })
+    };
+    let Some(why) = kept_back(attributes, in_sync_root) else {
+        return false;
+    };
+    declined(|| format!("{}: {why:?}", path.display()));
+    if why != Kept::Link {
+        *cloud += 1;
+    }
+    true
+}
+
+/// The bytes an item takes in the bin: a folder's whole tree. `None` (logged) for a folder that
+/// can't be listed through, or that holds a cloud item (a sync root inside it).
+fn item_size(path: &Path, meta: &fs::Metadata) -> Option<u64> {
+    if !meta.is_dir() {
+        return Some(meta.len());
+    }
+    let size = tree_size(path);
+    if size.is_none() {
+        declined(|| {
+            format!(
+                "{}: a folder inside can't be listed, or a cloud item is inside",
+                path.display()
+            )
+        });
+    }
+    size
+}
+
 /// `$I` layout version written and accepted.
 pub(crate) const VERSION: i64 = 2;
 /// `$I` records looked at to check the bin's layout.
@@ -258,37 +302,16 @@ impl Batch {
             declined(|| format!("{}: metadata unreadable", path.display()));
             return Outcome::UNMEASURED;
         };
-        // Links, junctions and whatever a sync client manages stay with the engine, which knows
-        // what each of them needs ([`kept_back`], #1213).
-        let sync_roots = &mut self.sync_roots;
-        let in_sync_root = || {
-            path.parent().is_some_and(|dir| {
-                *sync_roots
-                    .entry(dir.to_path_buf())
-                    .or_insert_with(|| crate::windows::cloud::in_sync_root(dir))
-            })
-        };
-        if let Some(why) = kept_back(meta.file_attributes(), in_sync_root) {
-            declined(|| format!("{}: {why:?}", path.display()));
-            if why != Kept::Link {
-                self.cloud += 1;
-            }
+        if keeps_back(
+            &mut self.sync_roots,
+            &mut self.cloud,
+            path,
+            meta.file_attributes(),
+        ) {
             return Outcome::UNMEASURED;
         }
-        let size = if meta.is_dir() {
-            // Also `None` for a folder holding a cloud item (a sync root inside it).
-            let Some(size) = tree_size(path) else {
-                declined(|| {
-                    format!(
-                        "{}: a folder inside can't be listed, or a cloud item is inside",
-                        path.display()
-                    )
-                });
-                return Outcome::MEASURED;
-            };
-            size
-        } else {
-            meta.len()
+        let Some(size) = item_size(path, &meta) else {
+            return Outcome::MEASURED;
         };
         match drive.room_for(size) {
             Room::Fits => {}
