@@ -50,7 +50,9 @@ asking the registration (a change Windows has been rolling out since late 2026),
 a keyboard hook while it runs in the background: it only reacts to E while a Windows key is held and
 never records what you type. When File Explorer opens at Home or This PC anyway, the log gets one line
 saying how long ago a key and a Windows key reached the hook, and whether Shift, Ctrl or Alt was held
-with a Win+E. The same Windows change sends the taskbar's File Explorer icon straight to File Explorer,
+with a Win+E; when the program in front ran as administrator (Windows passes none of its keys to
+the hook then), also that program's file name. Where no hook runs, the line says instead what Arke
+read to decide that Windows doesn't send Win+E straight to File Explorer. The same Windows change sends the taskbar's File Explorer icon straight to File Explorer,
 which Arke does not work around: Settings › Integration says so under the setting, and the way to
 have the icon open Arke is to unpin File Explorer from the taskbar and pin Arke instead.
 
