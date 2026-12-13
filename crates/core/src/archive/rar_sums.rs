@@ -570,7 +570,7 @@ mod tests {
             assert!(got.has(5, crc32fast::hash(b"hello")));
         }
         // In an old set the files alone say that another volume follows.
-        let part = [file4(2, 2, 0x20, b"hel")];
+        let part = [file4(2, 2, 0x20, b"part")];
         assert_eq!(sums(&archive(1, &part, false)), None);
         let set = [
             archive(1, &part, false),
