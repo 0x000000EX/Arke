@@ -61,7 +61,8 @@ pub(crate) use arke_platform::windows::{long_tempdir, set_file_times};
 
 use crate::shell::WindowRef;
 use crate::shell::{
-    ClipboardFiles, CloudPin, FileOp, KnownFolder, OpOutcome, Place, PlaceKind, Shell, ShellError,
+    ClipboardFiles, CloudPin, FileOp, KnownFolder, OpOutcome, Place, PlaceKind, RegionalPart,
+    Shell, ShellError,
 };
 
 const DRIVE_REMOVABLE: u32 = 2;
@@ -1234,9 +1235,11 @@ impl Shell for WinShell {
             hour: u32::from(t.wHour),
             minute: u32::from(t.wMinute),
         };
-        // The time and full date in the user's regional format (#467).
-        crate::shell::short_time_text(wall(&then), wall(&now), || {
-            (regional_time(&then), regional_date(&then, false))
+        // In the user's regional format (#467).
+        crate::shell::short_time_text(wall(&then), wall(&now), |part| match part {
+            RegionalPart::Time => regional_time(&then),
+            RegionalPart::Date => regional_date(&then, false),
+            RegionalPart::MonthDay => regional_month_day(&then),
         })
     }
 
@@ -2680,6 +2683,33 @@ fn regional_date(local: &SYSTEMTIME, long: bool) -> Option<String> {
             flags,
             Some(std::ptr::from_ref(local)),
             PCWSTR::null(),
+            Some(&mut buf),
+            PCWSTR::null(),
+        )
+    };
+    let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
+    Some(String::from_utf16_lossy(&buf[..n - 1]))
+}
+
+/// `local`'s month and day as the user's short date has them, without its year (#1494).
+fn regional_month_day(local: &SYSTEMTIME) -> Option<String> {
+    use windows::Win32::Globalization::{
+        ENUM_DATE_FORMATS_FLAGS, GetDateFormatEx, GetLocaleInfoEx, LOCALE_SSHORTDATE,
+    };
+    let mut short = [0u16; 80];
+    // SAFETY: a null locale name is the user's locale; `short` is a valid out buffer.
+    let n = unsafe { GetLocaleInfoEx(PCWSTR::null(), LOCALE_SSHORTDATE, Some(&mut short)) };
+    let n = usize::try_from(n).ok().filter(|&n| n > 1)?;
+    let short = String::from_utf16_lossy(&short[..n - 1]);
+    let pattern = wide(crate::shell::month_day_pattern(&short)?);
+    let mut buf = [0u16; 128];
+    // SAFETY: as above; `pattern` is NUL-terminated, and it, `local` and `buf` outlive the call.
+    let n = unsafe {
+        GetDateFormatEx(
+            PCWSTR::null(),
+            ENUM_DATE_FORMATS_FLAGS(0),
+            Some(std::ptr::from_ref(local)),
+            PCWSTR(pattern.as_ptr()),
             Some(&mut buf),
             PCWSTR::null(),
         )
