@@ -2104,42 +2104,6 @@ settings.network_thumbnails_words:
   fr: "réseau, NAS, partage, SMB, lecteur réseau, serveur, miniatures, aperçu, photos, images"
   ko: "네트워크, NAS, 공유, SMB, 네트워크 드라이브, 서버, 미리 보기, 썸네일, 사진, 이미지"
   th: "เครือข่าย, NAS, แชร์, SMB, ไดรฟ์เครือข่าย, เซิร์ฟเวอร์, ภาพขนาดย่อ, ตัวอย่าง, รูปภาพ"
-settings.icon_style:
-  en: "File icons"
-  zh-TW: "檔案圖示"
-  zh-CN: "文件图标"
-  de: Dateisymbole
-  es: Iconos de archivo
-  pt-BR: Ícones de arquivo
-  ja: ファイルのアイコン
-  ru: "Значки файлов"
-  fr: "Icônes des fichiers"
-  ko: "파일 아이콘"
-  th: "ไอคอนไฟล์"
-settings.icon_style_arke:
-  en: "Arke style"
-  zh-TW: "Arke 風格"
-  zh-CN: "Arke 风格"
-  de: Arke-Stil
-  es: Estilo de Arke
-  pt-BR: Estilo do Arke
-  ja: Arke スタイル
-  ru: "Стиль Arke"
-  fr: "Style Arke"
-  ko: "Arke 스타일"
-  th: "สไตล์ Arke"
-settings.icon_style_windows:
-  en: "Windows style"
-  zh-TW: "Windows 風格"
-  zh-CN: "Windows 风格"
-  de: Windows-Stil
-  es: Estilo de Windows
-  pt-BR: Estilo do Windows
-  ja: Windows スタイル
-  ru: "Стиль Windows"
-  fr: "Style Windows"
-  ko: "Windows 스타일"
-  th: "สไตล์ Windows"
 settings.default_view:
   en: "Default view"
   zh-TW: "預設檢視"

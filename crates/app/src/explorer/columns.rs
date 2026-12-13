@@ -378,14 +378,11 @@ impl Explorer {
         let images: Vec<Option<Arc<gpui::RenderImage>>> = if self.media_ok(&dir, cx) {
             let icon_px =
                 crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
-            let style = self.display.icon_style;
             let keys: Vec<Option<MediaKey>> = range
                 .clone()
                 .map(|ix| {
-                    entries.get(ix).and_then(|e| {
-                        MediaKey::styled(MediaKey::for_entry(&dir, e, false), e, style)
-                            .map(|k| k.with_icon_px(icon_px))
-                    })
+                    let key = MediaKey::for_entry(&dir, entries.get(ix)?, false)?;
+                    Some(key.with_icon_px(icon_px))
                 })
                 .collect();
             self.side_images(&keys, cx)

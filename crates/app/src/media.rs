@@ -17,10 +17,9 @@
 //! - System icons: 1 background thread (COM STA), only for `.exe`, `.lnk`, `.ico`, and folders'
 //!   custom icons from their `desktop.ini` (#274); the same read tells Windows' own folders
 //!   (Desktop, Downloads...) apart, which get Arke's icons for them (#915).
-//! - Type icons, one per extension (no file read): Windows' for types the theme has no icon for,
-//!   and for every file without a picture of its content with Windows' icon style (#500,
-//!   [`MediaKey::styled`]); with Arke's, the default app's icon its type icons wear in a corner
-//!   (#280, [`MediaKey::app_badge`]). On the same thread as the system icons.
+//! - Type icons, one per extension (no file read): Windows' for types Arke has no icon for, and
+//!   the default app's icon that Arke's own type icons wear in a corner (#280,
+//!   [`MediaKey::app_badge`]). On the same thread as the system icons.
 //! - Both only on local fixed drives (cached per drive letter, on unix per mount point; the check
 //!   itself runs in the background).
 //! - A big JPEG's thumbnail is often the preview its EXIF block carries, read with the file's
@@ -69,7 +68,6 @@ use parking_lot::Mutex;
 use crate::disk_turns::DiskTurns;
 use crate::explorer::Services;
 use crate::media_budget::{Decoded, Pins};
-use crate::settings::IconStyle;
 use crate::shell::KnownFolder;
 
 /// System icon pixel size (the grid shows them at 64 px, the list at 16).
@@ -571,27 +569,6 @@ impl MediaKey {
             size: 0,
             kind,
             px,
-        }
-    }
-
-    /// `key`, what [`Self::at`] or [`Self::unread`] gave for `entry`, as the icon style wants it
-    /// (#500): with Windows' icons, a file with no picture of its content (none is made for it, or
-    /// none could be) takes Windows' icon for its type instead of Arke's, as in File Explorer.
-    /// Folders, and files with their own icon (programs, shortcuts), keep theirs. Arke's style
-    /// leaves `key` as it is. Reads nothing: the type's icon is one per extension.
-    pub(crate) fn styled(key: Option<Self>, entry: &Entry, style: IconStyle) -> Option<Self> {
-        if style == IconStyle::Arke || entry.is_dir_like() || entry.extension().is_empty() {
-            return key;
-        }
-        let windows = || Some(Self::of_type(entry.extension(), MediaKind::SystemIcon, 0));
-        match key {
-            None => windows(),
-            // Made by Windows in the thumbnail host, which had none for this file (a video
-            // without a frame, a document saved without a thumbnail).
-            Some(key) if key.kind == MediaKind::Video && has_no_preview(&key.path, entry) => {
-                windows()
-            }
-            key => key,
         }
     }
 
@@ -2229,61 +2206,13 @@ mod icon_fit_tests {
 }
 
 #[cfg(test)]
-mod icon_style_tests {
-    use super::{MediaKey, MediaKind, remember_no_preview};
-    use crate::settings::IconStyle;
+mod app_badge_tests {
+    use super::{MediaKey, MediaKind};
     use arke_core::{Entry, EntryKind};
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
 
     fn file(name: &str) -> Entry {
         Entry::new(name, EntryKind::File, 10, None, 0)
-    }
-
-    /// With Windows' icons a file with no picture of its content takes Windows' icon for its
-    /// type, one per extension; pictures, folders and Arke's style keep their keys (#500).
-    #[test]
-    fn windows_icons_stand_for_files_without_a_picture() {
-        let dir = Path::new(r"C:\docs500");
-        let docx = file("report.docx");
-        let details = MediaKey::sized(dir, &docx, None);
-        assert_eq!(details, None, "Arke's icon in Details");
-        assert_eq!(
-            MediaKey::styled(details.clone(), &docx, IconStyle::Arke),
-            None
-        );
-        let windows = MediaKey::styled(details, &docx, IconStyle::Windows).expect("Windows' icon");
-        assert_eq!(windows.kind, MediaKind::SystemIcon);
-        assert_eq!(windows.path, PathBuf::from("*.docx"));
-
-        let photo = file("beach.png");
-        let thumbnail = MediaKey::sized(dir, &photo, Some(192));
-        assert_eq!(
-            MediaKey::styled(thumbnail.clone(), &photo, IconStyle::Windows),
-            thumbnail,
-            "a picture keeps its thumbnail"
-        );
-
-        // A document Windows had no thumbnail for: the type's icon, not Arke's.
-        let asked = MediaKey::sized(dir, &docx, Some(192)).expect("asked of Windows");
-        assert_eq!(asked.kind, MediaKind::Video);
-        assert_eq!(
-            MediaKey::styled(Some(asked.clone()), &docx, IconStyle::Windows),
-            Some(asked.clone()),
-            "until it turns out to have none"
-        );
-        remember_no_preview(&asked);
-        assert_eq!(
-            MediaKey::styled(Some(asked), &docx, IconStyle::Windows).map(|k| k.path),
-            Some(PathBuf::from("*.docx"))
-        );
-
-        let folder = Entry::new("old.docs", EntryKind::Dir, 0, None, 0x10);
-        assert_eq!(MediaKey::styled(None, &folder, IconStyle::Windows), None);
-        assert_eq!(
-            MediaKey::styled(None, &file("README"), IconStyle::Windows),
-            None,
-            "no type to ask about"
-        );
     }
 
     /// The default app's badge is one per type and size, for Arke's own type icons only (#280).
