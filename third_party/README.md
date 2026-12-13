@@ -602,6 +602,9 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   waiting until it was done. A task that waits that way calls `run_tasks_in_nested_loop` first,
   which posts the message again. Arke's progress card for files downloaded at a drop needs it.
   (#1433)
+- `src/window.rs` `comes_back_maximized` (and a test): `window_bounds` of a minimized window that
+  was maximized is `Maximized`. Upstream said `Windowed`, so Arke, which saves it as it changes,
+  opened that window at its restored size after a shutdown, a crash or Task Manager ended it.
 
 ## accesskit_windows 0.34.0
 

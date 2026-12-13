@@ -425,6 +425,8 @@ pub(crate) struct Workspace {
     pages: pages::Pages,
     /// What this window does once settings load.
     startup: Startup,
+    /// Opened at the default place, before the settings were read: they say where it goes.
+    opened_before_settings: bool,
     /// Opened on a folder asked for (on the command line, by another program): a first run's
     /// welcome page opens in a tab beside it instead of over it.
     opened_on_folder: bool,
@@ -663,6 +665,7 @@ impl Workspace {
             } else {
                 Startup::Done
             },
+            opened_before_settings: bench.is_none() && !store.read(cx).loaded,
             opened_on_folder: false,
             dividers: Dividers::default(),
             title_layout: crate::explorer::TitleLayout::default(),
