@@ -2244,11 +2244,10 @@ impl RecycleBin {
         let Some(media) = self.media.clone() else {
             return Vec::new();
         };
-        let (thumbnails, style) = {
-            let store = crate::settings::SettingsStore::global(cx);
-            let settings = &store.read(cx).settings;
-            (settings.show_thumbnails, settings.icon_style)
-        };
+        let thumbnails = crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .show_thumbnails;
         let icon = f32::from(theme::icon());
         let icon_px = crate::media::icon_source_px(icon, self.scale);
         let thumb_px = thumbnails.then(|| arke_core::thumbs::source_size(icon, self.scale.max(1.)));
@@ -2266,7 +2265,7 @@ impl RecycleBin {
                 } else {
                     MediaKey::type_icon(&entry)
                 };
-                MediaKey::styled(key, &entry, style).map(|key| key.with_icon_px(icon_px))
+                key.map(|key| key.with_icon_px(icon_px))
             })
             .collect();
         let view = cx.entity_id();

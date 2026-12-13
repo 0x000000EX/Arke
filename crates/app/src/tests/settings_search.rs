@@ -246,7 +246,6 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.show_extensions",
                 "settings.show_thumbnails",
                 "settings.network_thumbnails",
-                "settings.icon_style",
                 "settings.folder_sizes",
                 "settings.single_click",
                 "settings.checkboxes",

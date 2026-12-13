@@ -642,7 +642,6 @@ impl Explorer {
             }),
             self.measured.ui_scale,
         );
-        let style = self.display.icon_style;
         let key = |ix: usize| {
             entries.get(ix).and_then(|e| {
                 let key = if allowed {
@@ -653,7 +652,7 @@ impl Explorer {
                 } else {
                     MediaKey::unread(&dir, e, thumb_px.is_some())
                 };
-                MediaKey::styled(key, e, style).map(|k| k.with_icon_px(icon_px))
+                key.map(|k| k.with_icon_px(icon_px))
             })
         };
         let keys: Vec<Option<MediaKey>> = range.clone().map(key).collect();
@@ -677,8 +676,8 @@ impl Explorer {
     }
 
     /// The default app's icon each item in `range` wears on Arke's own type icon (#280), once
-    /// loaded: only with Arke's icon style, and only for items drawn with that icon (`images`,
-    /// what [`Self::media_for`] gave for the same range, has no picture for them), `icon` wide.
+    /// loaded: only for items drawn with that icon (`images`, what [`Self::media_for`] gave for
+    /// the same range, has no picture for them), `icon` wide.
     /// One badge per type and size is asked of the media cache, from Windows' associations alone,
     /// so network shares get them too.
     pub(crate) fn badges_for(
@@ -689,9 +688,6 @@ impl Explorer {
         icon: Pixels,
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<RenderImage>>> {
-        if self.display.icon_style != crate::settings::IconStyle::Arke {
-            return Vec::new();
-        }
         let Some(side) = super::cells::app_badge_side(icon) else {
             return Vec::new();
         };

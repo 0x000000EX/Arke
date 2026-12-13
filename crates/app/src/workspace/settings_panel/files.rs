@@ -11,7 +11,7 @@ use super::rows::{card, choice, command_field, set, sub_row, sub_row_with, switc
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
 use crate::explorer::drop_policy::DragDefault;
-use crate::settings::{IconStyle, NavScope, Settings, SettingsStore};
+use crate::settings::{NavScope, Settings, SettingsStore};
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
@@ -123,29 +123,6 @@ fn thumbnail_controls(s: &Settings, cx: &mut Context<SettingsPanel>) -> AnyEleme
         ))
         .child(toggle)
         .into_any_element()
-}
-
-/// Whose icons files get (#500): Arke's, which carry the default app's in a corner (#280), or
-/// Windows'.
-pub(super) fn icon_style_options() -> [(IconStyle, Cow<'static, str>); 2] {
-    [
-        (IconStyle::Arke, t!("settings.icon_style_arke")),
-        (IconStyle::Windows, t!("settings.icon_style_windows")),
-    ]
-}
-
-/// A line of "Show thumbnails": what stands for a file without one.
-pub(super) fn icon_style(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    sub_row(
-        t!("settings.icon_style"),
-        choice(
-            "icon-style",
-            &icon_style_options(),
-            p.s.icon_style,
-            |st, v| st.icon_style = v,
-            p.ui,
-        ),
-    )
 }
 
 // Browsing › Clicking and navigating.

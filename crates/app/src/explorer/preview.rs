@@ -25,8 +25,8 @@
 //!   pane, slide text cards in Quick Look (page keys turn slides). Parsed by Arke itself; no
 //!   Office or preview handlers.
 //! - Anything else: large icon and details. The icon is the list's for it, as in File Explorer
-//!   (#1138): a program's own, or with Windows' icon style Windows' icon for its type, asked of
-//!   the shared media cache at the preview's size.
+//!   (#1138): a program's own, or Windows' for a type Arke has no icon for, asked of the shared
+//!   media cache at the preview's size.
 //!
 //! Quick Look is a card over the dimmed window, sized from the window: a title bar (name, details,
 //! Open, Open with, Close), the content on a stage (images and PDF pages edge to edge, text like an
@@ -492,10 +492,9 @@ impl Explorer {
 
     /// The icon the side preview shows for an item it has nothing to preview of (#1138): what the
     /// list draws for it, at the preview's size. A program shows its own icon as in File
-    /// Explorer, and with Windows' icon style a file shows Windows' icon for its type; with
-    /// Arke's, its type icon wears the default app's. Asked of the shared media cache after the
-    /// list's own pictures (read on the icon thread, kept by size), only while such an item is
-    /// shown.
+    /// Explorer, a file Arke's icon for its type, which wears the default app's. Asked of the
+    /// shared media cache after the list's own pictures (read on the icon thread, kept by size),
+    /// only while such an item is shown.
     fn preview_icon(&mut self, cx: &mut Context<Self>) -> PreviewIcon {
         if self.quick_look.open || !(self.preview_shown() || self.hosts_shared_preview()) {
             return PreviewIcon::default();
@@ -513,7 +512,6 @@ impl Explorer {
         let Some(dir) = path.parent().map(Path::to_path_buf) else {
             return PreviewIcon::default();
         };
-        let style = self.display.icon_style;
         let px = crate::media::icon_source_px(
             f32::from(pane::preview_icon_size()),
             self.measured.ui_scale,
@@ -523,11 +521,11 @@ impl Explorer {
         } else {
             crate::media::MediaKey::unread(&dir, &entry, false)
         };
-        let key = crate::media::MediaKey::styled(key, &entry, style).map(|k| k.with_icon_px(px));
+        let key = key.map(|k| k.with_icon_px(px));
         let badge_px = super::view::cells::app_badge_side(pane::nothing_icon_size())
             .map(|side| crate::media::icon_source_px(f32::from(side), self.measured.ui_scale));
         let badge = badge_px
-            .filter(|_| key.is_none() && style == crate::settings::IconStyle::Arke)
+            .filter(|_| key.is_none())
             .and_then(|px| crate::media::MediaKey::app_badge(&entry, px));
         let wanted: Vec<crate::media::MediaKey> = key.iter().chain(&badge).cloned().collect();
         if wanted.is_empty() {

@@ -1398,10 +1398,9 @@ fn a_changed_folder_gets_its_picture(cx: &mut TestAppContext) {
 
 /// #280: Arke's own type icons wear the icon of their default app in a corner, asked once per
 /// type (never for a type Windows' icon stands for, which shows the app already), in the icons
-/// view; on a list's small icons it would hide what the file is. With Windows' icon style (#500)
-/// files take Windows' icon for their type instead, without a badge.
+/// view; on a list's small icons it would hide what the file is.
 #[gpui::test]
-fn type_icons_wear_their_apps_badge_or_follow_windows(cx: &mut TestAppContext) {
+fn type_icons_wear_their_apps_badge(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
         r"C:\notes280",
@@ -1431,23 +1430,6 @@ fn type_icons_wear_their_apps_badge_or_follow_windows(cx: &mut TestAppContext) {
     let mut asked = shell.app_icons.lock().clone();
     asked.sort();
     assert_eq!(asked, ["txt", "zip"], "once per type; not for the drawing");
-
-    let windows = crate::settings::IconStyle::Windows;
-    cx.update(|_, cx| {
-        crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.icon_style = windows, cx));
-    });
-    draw_until(cx, "Windows' icons asked for", |_| {
-        let asked = shell.type_icons.lock();
-        ["txt", "zip"]
-            .iter()
-            .all(|ext| asked.iter().any(|a| a == ext))
-    });
-    draw_frames(cx, 2);
-    assert!(
-        cx.debug_bounds("app-badge").is_none(),
-        "no badge on Windows' icons"
-    );
 }
 
 /// On a disk that seeks, a photo's EXIF preview stands in for its bigger thumbnail and is drawn at
