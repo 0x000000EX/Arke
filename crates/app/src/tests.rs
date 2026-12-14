@@ -344,6 +344,8 @@ struct FakeShell {
     resource_icons: Mutex<Vec<(PathBuf, i32, u32)>>,
     system_menus: Mutex<Vec<Vec<PathBuf>>>,
     shell_invoked: Mutex<Vec<(u64, u32)>>,
+    /// What the share panel was opened for, and the title given to it.
+    shared: Mutex<Vec<(Vec<PathBuf>, String)>>,
     shell_released: Mutex<Vec<u64>>,
     /// Folders whose background "Show more options" menu was read.
     background_menus: Mutex<Vec<Vec<PathBuf>>>,
@@ -1390,6 +1392,16 @@ impl Shell for FakeShell {
             "shell menu command run on the UI thread"
         );
         self.shell_invoked.lock().push((session, id));
+        Ok(())
+    }
+
+    fn share(
+        &self,
+        files: Vec<PathBuf>,
+        title: &str,
+        _owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
+        self.shared.lock().push((files, title.to_owned()));
         Ok(())
     }
 

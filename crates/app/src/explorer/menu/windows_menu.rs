@@ -37,6 +37,18 @@ impl ContextMenu {
         }
     }
 
+    /// The verb of the Windows command a row runs.
+    pub(super) fn verb_of(&self, command: MenuCommand) -> Option<&str> {
+        fn find(entries: &[MenuEntry], command: MenuCommand) -> Option<&str> {
+            entries.iter().find_map(|entry| match entry {
+                MenuEntry::Item(item) if item.command == command => item.verb.as_deref(),
+                MenuEntry::Submenu { children, .. } => find(children, command),
+                _ => None,
+            })
+        }
+        find(&self.entries, command).or_else(|| find(&self.source, command))
+    }
+
     /// Puts the host's own "Send to" under "Show more options" in place of Windows', once both
     /// are in. Its rows run in their own menu (their session), like a pinned command's.
     pub(super) fn apply_send_to(&mut self) {
@@ -581,6 +593,33 @@ impl Explorer {
             && let Some(request) = menu.whole_request
         {
             self.learn_pin_owners(menu, request, cx);
+        }
+        cx.notify();
+    }
+
+    /// "Share" of the Windows menu: the system's share panel over this window, and the menu's
+    /// `sessions` released, as its command isn't run there ([`SHARE_VERB`]).
+    ///
+    /// [`SHARE_VERB`]: crate::shell::SHARE_VERB
+    pub(super) fn share_files(
+        &mut self,
+        targets: &[(PathBuf, bool)],
+        sessions: impl Iterator<Item = u64>,
+        cx: &mut Context<Self>,
+    ) {
+        for session in sessions {
+            self.services.shell.release_shell_menu(session);
+        }
+        let files: Vec<PathBuf> = targets.iter().map(|(path, _)| path.clone()).collect();
+        let title = match files.as_slice() {
+            [file] => file
+                .file_name()
+                .map_or_default(|name| name.to_string_lossy().into_owned()),
+            files => t!("info.items_other", count = files.len()).into_owned(),
+        };
+        if let Err(e) = self.services.shell.share(files, &title, self.owner) {
+            let text = t!("error.system_menu_failed", error = e).into_owned();
+            let _ = self.events_tx.send(AppEvent::Notice(Err(text)));
         }
         cx.notify();
     }

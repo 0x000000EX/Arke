@@ -1687,6 +1687,16 @@ impl Shell for WinShell {
         crate::shell_host::invoke(session, id, client_point, owner)
     }
 
+    fn share(
+        &self,
+        files: Vec<PathBuf>,
+        title: &str,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
+        let owner = owner.ok_or(ShellError::Unsupported)?;
+        arke_platform::windows::share::share(files, title, owner).map_err(ShellError::from)
+    }
+
     fn release_shell_menu(&self, session: u64) {
         crate::shell_host::release(session);
     }

@@ -1655,6 +1655,14 @@ impl Shell for RemoteShell {
         self.inner
             .invoke_shell_menu(session, id, client_point, owner)
     }
+    fn share(
+        &self,
+        files: Vec<PathBuf>,
+        title: &str,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
+        self.inner.share(files, title, owner)
+    }
     fn release_shell_menu(&self, session: u64) {
         self.inner.release_shell_menu(session);
     }

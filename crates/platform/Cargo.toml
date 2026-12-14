@@ -47,6 +47,7 @@ crc32fast.workspace = true
 
 # Each system's layer is its own module (`windows.rs`, `linux.rs`).
 [target.'cfg(windows)'.dependencies]
+windows-collections.workspace = true
 windows-core.workspace = true
 # Packaged apps' manifests, for which items their context menu commands are for (#278)
 quick-xml.workspace = true
@@ -55,6 +56,8 @@ zip.workspace = true
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
+    # The share panel (windows/share.rs)
+    "ApplicationModel_DataTransfer",
     # PDF previews (Windows.Data.Pdf renders a page into an in-memory stream)
     "Data_Pdf",
     # Skip background update downloads on a metered connection (ConnectionCost)

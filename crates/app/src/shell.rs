@@ -1015,6 +1015,10 @@ pub(crate) fn run_menu_verb(
     Ok(true)
 }
 
+/// The verb of "Share" in the Windows menu. It only works in the process whose window the menu is
+/// in, so it isn't run in the menu host ([`Shell::share`]).
+pub(crate) const SHARE_VERB: &str = "Windows.ModernShare";
+
 pub(crate) trait Shell: Send + Sync + 'static {
     /// Last access time and space on disk of an item. Reads attributes only: a cloud file that is
     /// not on this device is never downloaded. Background thread.
@@ -1531,6 +1535,18 @@ pub(crate) trait Shell: Send + Sync + 'static {
         client_point: (i32, i32),
         owner: Option<WindowRef>,
     ) -> Result<(), ShellError>;
+    /// Opens the system's share panel over `owner` for `files`, called `title` there, as
+    /// [`SHARE_VERB`] in the Windows menu does for a window of File Explorer's. Returns at once.
+    /// UI thread.
+    fn share(
+        &self,
+        files: Vec<PathBuf>,
+        title: &str,
+        owner: Option<WindowRef>,
+    ) -> Result<(), ShellError> {
+        let _ = (files, title, owner);
+        Err(ShellError::Unsupported)
+    }
     /// Releases the menu object when the menu closes without a choice. Fire and forget; UI thread safe.
     fn release_shell_menu(&self, session: u64);
     /// Fills and reads a submenu of menu `session` that was empty when the menu was read
