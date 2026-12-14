@@ -707,6 +707,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "explorer/columns.rs NEXT_LISTING",
         "id counter; never drawn",
     ),
+    (
+        "explorer/copying.rs NEWEST",
+        "which copy is on the clipboard, so a later one isn't overwritten; never drawn",
+    ),
+    ("explorer/copying.rs NEXT", "id counter; never drawn"),
     ("explorer/dnd.rs DRAG_ID", "id counter; never drawn"),
     ("explorer/dnd/hold.rs NEXT", "id counter; never drawn"),
     ("explorer/menu/archive.rs NEXT", "id counter; never drawn"),
@@ -1310,6 +1315,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
     (
         "open_request.rs RecentRequests",
         "counts open requests that keep coming back (#913); nothing draws from it",
+    ),
+    (
+        "explorer/copying.rs Copying",
+        "copies on their way to the clipboard and the pastes waiting for them; nothing draws \
+         from it",
     ),
     (
         "explorer/dnd.rs RecycledDragStart",
