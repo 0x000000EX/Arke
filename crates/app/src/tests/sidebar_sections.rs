@@ -506,15 +506,13 @@ fn the_tabs_stack_when_the_sidebar_is_short(cx: &mut TestAppContext) {
     assert!(tab_shown(cx, 4));
 }
 
-/// A tab opened in a short window, with animations on: the tabs become a stack while the active
-/// tab's highlight is on its way to the new one. It arrives there at once, or the card would have
-/// none from then on (#1588).
+/// The sidebar gets short (a smaller window, places that come in as Arke starts) while the active
+/// tab's highlight is on its way to a tab just switched to: on the stack's card it is there at
+/// once, or the card would have none from then on (#1588).
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_tab_opened_in_a_short_window_is_a_card(cx: &mut TestAppContext) {
-    crate::motion::force_for_test(true);
+fn tabs_stacked_while_the_highlight_moves_keep_it(cx: &mut TestAppContext) {
     let (ws, cx) = window(cx);
-    // Short enough for a stack of two, found with one to spare.
     open_tabs(&ws, cx, 1);
     let mut height = 900.;
     while !drawn(cx, "tab-stack") {
@@ -523,14 +521,18 @@ fn a_tab_opened_in_a_short_window_is_a_card(cx: &mut TestAppContext) {
         cx.simulate_resize(gpui::size(px(1200.), px(height)));
         refresh(cx);
     }
-    ws.update_in(cx, |ws, window, cx| ws.close_tab(1, window, cx));
+    cx.simulate_resize(gpui::size(px(1200.), px(900.)));
     refresh(cx);
-    assert!(!drawn(cx, "tab-stack"), "one tab: its row");
-    open_tabs(&ws, cx, 1);
+    assert!(!drawn(cx, "tab-stack"));
+
+    crate::motion::force_for_test(true);
+    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
+    cx.run_until_parked();
+    cx.simulate_resize(gpui::size(px(1200.), px(height)));
     refresh(cx);
-    assert!(drawn(cx, "tab-stack"));
     let glide = ws.update(cx, |ws, cx| ws.sidebar().read(cx).tab_glide());
     crate::motion::force_for_test(false);
+    assert!(drawn(cx, "tab-stack"));
     assert_eq!(glide, None, "the highlight is on the card");
 }
 
