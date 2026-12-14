@@ -10,6 +10,12 @@ pub(crate) use super::port::tray::{remove, set_takeover, set_update, set_visible
 #[cfg(windows)]
 pub(crate) use super::windows::tray::{remove, set_takeover, set_update, set_visible};
 
+// A notification of the system's (a title and a line of text), shown from the icon
+#[cfg(not(windows))]
+pub(crate) use super::unported::tray::notify;
+#[cfg(windows)]
+pub(crate) use super::windows::tray::notify;
+
 #[cfg(not(windows))]
 pub(crate) use super::port::tray::install;
 

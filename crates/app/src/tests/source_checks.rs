@@ -1760,6 +1760,7 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ("app/explorer/view/context_bar.rs row_debug_for_test", DRAWN),
     ("app/home.rs card_drag_for_test", MOTION),
     ("app/net_dialog.rs remote_url_for_test", INSIDE),
+    ("app/op_center.rs notified_for_test", OUTSIDE),
     ("app/properties.rs cancel_for_test", INSIDE),
     ("app/properties.rs columns_for_test", DRAWN),
     ("app/properties.rs height_for_test", DRAWN),

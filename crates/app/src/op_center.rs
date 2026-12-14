@@ -88,6 +88,8 @@ const RATE_WINDOW: Duration = Duration::from_secs(4);
 const LET_GO_AFTER: Duration = Duration::from_secs(3);
 /// Estimate time left only past this fraction and running time (early estimates jump around)
 const ETA_MIN_FRACTION: f64 = 0.03;
+/// A job shorter than this ends without a system notification ([`OpCenter::notify_ended`]).
+const NOTICE_AFTER: Duration = Duration::from_secs(10);
 const ETA_MIN_ELAPSED: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -348,6 +350,15 @@ impl Job {
         } = self.detail_parts();
         let parts: Vec<String> = [Some(status), speed, left].into_iter().flatten().collect();
         parts.join(&t!("ops.separator"))
+    }
+
+    /// What a system notification says of it once it is done or failed, if it took long enough for
+    /// someone to have gone on to something else: a title and a line of text. Whoever cancelled it
+    /// knows.
+    fn notice(&self) -> Option<(String, String)> {
+        let ended = matches!(self.state, JobState::Done { .. } | JobState::Failed(_));
+        (ended && self.started.elapsed() >= NOTICE_AFTER)
+            .then(|| (self.title_parts().text(), self.detail()))
     }
 
     /// [`Self::detail`] for the toast, in two lines that each fit its width in every language:
@@ -661,6 +672,11 @@ pub(crate) struct OpCenter {
     taskbar: TaskbarProgress,
     /// What a screen reader is told of the jobs.
     news: crate::op_news::OpNews,
+    /// Long jobs that just ended, for a system notification: a title and a line of text.
+    ended: Vec<(String, String)>,
+    /// Tests: the notifications asked for.
+    #[cfg(test)]
+    notified: Vec<(String, String)>,
 }
 
 impl Global for OpCenter {}
@@ -725,6 +741,7 @@ impl OpCenter {
                 let more = cx.update(|cx| {
                     let more = cx.update_global::<Self, _>(|center, _| center.tick());
                     Self::show_on_taskbar(cx);
+                    Self::notify_ended(cx);
                     more
                 });
                 if !more {
@@ -793,6 +810,35 @@ impl OpCenter {
         }
     }
 
+    /// Long jobs that just ended get a notification of the system's when no window of Arke is the
+    /// active one: whoever waits for them is in another program, where neither the list nor what a
+    /// screen reader is told ([`crate::op_news`]) reaches them.
+    fn notify_ended(cx: &mut App) {
+        if cx
+            .try_global::<Self>()
+            .is_none_or(|center| center.ended.is_empty())
+        {
+            return;
+        }
+        let away = cx.active_window().is_none();
+        cx.update_global::<Self, _>(|center, _| {
+            for (title, text) in std::mem::take(&mut center.ended) {
+                if away {
+                    crate::platform::tray::notify(&title, &text);
+                    #[cfg(test)]
+                    center.notified.push((title, text));
+                }
+            }
+        });
+    }
+
+    /// Tests: the notifications asked for, a title and a line of text each.
+    #[cfg(test)]
+    pub(crate) fn notified_for_test(cx: &App) -> Vec<(String, String)> {
+        cx.try_global::<Self>()
+            .map_or_default(|center| center.notified.clone())
+    }
+
     /// Job done (or canceled, failed). `verb` may be more specific than at start (paste turns out
     /// to be copy or move). A failure is kept as its display text for the list.
     pub(crate) fn finish<E: std::fmt::Display>(
@@ -859,10 +905,12 @@ impl OpCenter {
                 Err(why) => JobState::Failed(why.to_string()),
             };
             center.news.finished(job, Instant::now());
+            center.ended.extend(job.notice());
             let failed = matches!(job.state, JobState::Failed(_));
             center.unseen = Some(center.unseen.unwrap_or(false) || failed);
             center.trim();
         });
+        Self::notify_ended(cx);
     }
 
     /// Drops a job that stopped only to ask something (an archive's password, #346): the retry
@@ -1126,6 +1174,7 @@ impl OpCenter {
                     took: job.started.elapsed(),
                 };
                 self.news.finished(job, now);
+                self.ended.extend(job.notice());
                 continue;
             }
             // Cancelled, and not stopped a while later: it is stuck in Windows (a drive that
