@@ -490,7 +490,7 @@ impl Explorer {
     fn dual_toggle_items(&self) -> Vec<MenuEntry> {
         use MenuCommand as C;
         let mut items = vec![MenuEntry::Separator];
-        if !self.locked {
+        if self.pane.syncable {
             items.push(checked_item(
                 lab("sync", t!("compare.sync_tip")),
                 Some("Ctrl+Shift+S"),
