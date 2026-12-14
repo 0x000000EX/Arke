@@ -506,6 +506,34 @@ fn the_tabs_stack_when_the_sidebar_is_short(cx: &mut TestAppContext) {
     assert!(tab_shown(cx, 4));
 }
 
+/// A tab opened in a short window, with animations on: the tabs become a stack while the active
+/// tab's highlight is on its way to the new one. It arrives there at once, or the card would have
+/// none from then on (#1588).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_tab_opened_in_a_short_window_is_a_card(cx: &mut TestAppContext) {
+    crate::motion::force_for_test(true);
+    let (ws, cx) = window(cx);
+    // Short enough for a stack of two, found with one to spare.
+    open_tabs(&ws, cx, 1);
+    let mut height = 900.;
+    while !drawn(cx, "tab-stack") {
+        height -= 20.;
+        assert!(height > 200., "the tabs stack before that");
+        cx.simulate_resize(gpui::size(px(1200.), px(height)));
+        refresh(cx);
+    }
+    ws.update_in(cx, |ws, window, cx| ws.close_tab(1, window, cx));
+    refresh(cx);
+    assert!(!drawn(cx, "tab-stack"), "one tab: its row");
+    open_tabs(&ws, cx, 1);
+    refresh(cx);
+    assert!(drawn(cx, "tab-stack"));
+    let glide = ws.update(cx, |ws, cx| ws.sidebar().read(cx).tab_glide());
+    crate::motion::force_for_test(false);
+    assert_eq!(glide, None, "the highlight is on the card");
+}
+
 fn right_click(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
     cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
     cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
