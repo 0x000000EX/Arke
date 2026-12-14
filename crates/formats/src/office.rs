@@ -853,6 +853,19 @@ const DEFAULT_ROW_HEIGHT: u32 = 1500;
 const MAX_COL_WIDTH: u32 = 25_500;
 const MAX_ROW_HEIGHT: u32 = 40_900;
 
+/// A range of merged cells, drawn as one: from 0-based `row` and `col`, `rows` × `cols` of them
+/// (more than one), all within the cells shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Merge {
+    pub row: u32,
+    pub col: u32,
+    pub rows: u32,
+    pub cols: u32,
+}
+
+/// Most merged ranges kept from a sheet, so a corrupt list can't grow without bound.
+const MAX_MERGES: usize = 4_000;
+
 /// The top-left part of a sheet.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Sheet {
@@ -877,6 +890,62 @@ pub struct Sheet {
     pub row_heights: Vec<u32>,
     /// The height of the rows it sets none for, in hundredths of a point (0: not set)
     pub default_row_height: u32,
+    /// Merged ranges, cut to the cells shown; the text is the top-left cell's
+    pub merges: Vec<Merge>,
+}
+
+/// The ranges a sheet part merges (`<mergeCells>`, which follows the cells), as 0-based
+/// [`Merge`]s cut to [`SHEET_ROWS`] × [`SHEET_COLS`]; one outside them, or of a single cell, is
+/// left out. The list is found from the end of the part, where it is, so a sheet whose cells
+/// weren't all read (more rows than shown) isn't read through again for it.
+fn parse_merges(bytes: &[u8]) -> Vec<Merge> {
+    let rfind = |hay: &[u8], needle: &[u8]| hay.windows(needle.len()).rposition(|w| w == needle);
+    let Some(last) = rfind(bytes, b"mergeCells") else {
+        return Vec::new();
+    };
+    // The opening tag is the one before the closing tag's name (a list with no cells is empty).
+    let Some(open) = rfind(&bytes[..last], b"mergeCells") else {
+        return Vec::new();
+    };
+    let from = bytes[..open].iter().rposition(|&b| b == b'<').unwrap_or(0);
+    let mut reader = Reader::from_reader(&bytes[from..]);
+    let mut merges = Vec::new();
+    while let Ok(event) = reader.read_event() {
+        match event {
+            Event::Start(e) | Event::Empty(e) => {
+                if !matches!(e.local_name().as_ref(), "mergeCell") {
+                    continue;
+                }
+                let Some(range) = attr(&e, "ref") else {
+                    continue;
+                };
+                let (first, end) = range.split_once(':').unwrap_or((range.as_str(), ""));
+                let (Some(col), Some(row)) = parse_ref(first) else {
+                    continue;
+                };
+                let (Some(end_col), Some(end_row)) = parse_ref(end) else {
+                    continue;
+                };
+                if row == 0 || col == 0 || row > SHEET_ROWS || col > SHEET_COLS {
+                    continue;
+                }
+                let rows = end_row.min(SHEET_ROWS).saturating_sub(row) + 1;
+                let cols = end_col.min(SHEET_COLS).saturating_sub(col) + 1;
+                if rows * cols > 1 && merges.len() < MAX_MERGES {
+                    merges.push(Merge {
+                        row: row - 1,
+                        col: col - 1,
+                        rows,
+                        cols,
+                    });
+                }
+            }
+            Event::End(e) if matches!(e.local_name().as_ref(), "mergeCells") => break,
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    merges
 }
 
 impl Sheet {
@@ -1496,6 +1565,7 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
         ..Sheet::default()
     };
     let cells = parse_sheet(&part, &mut sheet)?;
+    sheet.merges = parse_merges(&part.bytes);
     drop(part);
     let formats = match rel_of(&rels, "/styles") {
         Some(styles) => pkg
@@ -1567,6 +1637,19 @@ pub fn read_workbook(reader: impl Read + Seek, index: usize) -> Result<Workbook,
         })
         .collect();
     sheet.row_heights.resize(sheet.rows.len(), 0);
+    // A merge reaches no further than the cells there are to draw.
+    let shown = (
+        u32::try_from(sheet.rows.len()).unwrap_or(0),
+        u32::try_from(width).unwrap_or(0),
+    );
+    sheet.merges.retain_mut(|m| {
+        if m.row >= shown.0 || m.col >= shown.1 {
+            return false;
+        }
+        m.rows = m.rows.min(shown.0 - m.row);
+        m.cols = m.cols.min(shown.1 - m.col);
+        m.rows * m.cols > 1
+    });
     book.sheet = sheet;
     Ok(book)
 }
@@ -2090,6 +2173,16 @@ pub mod fixtures {
         styles: &str,
         before_data: &str,
     ) -> Vec<u8> {
+        xlsx_around(sheets, shared, styles, (before_data, ""))
+    }
+
+    /// [`xlsx_with`], and `after_data` (`<mergeCells>`) after every `</sheetData>`.
+    pub fn xlsx_around(
+        sheets: &[(&str, &str)],
+        shared: &[&str],
+        styles: &str,
+        (before_data, after_data): (&str, &str),
+    ) -> Vec<u8> {
         const S: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         let mut book = format!(
             r#"<?xml version="1.0"?><workbook xmlns="{S}" xmlns:r="{REL}"><workbookPr/><sheets>"#
@@ -2117,7 +2210,7 @@ pub mod fixtures {
             parts.push((
                 format!("xl/worksheets/sheet{n}.xml"),
                 format!(
-                    r#"<?xml version="1.0"?><worksheet xmlns="{S}">{before_data}<sheetData>{data}</sheetData></worksheet>"#
+                    r#"<?xml version="1.0"?><worksheet xmlns="{S}">{before_data}<sheetData>{data}</sheetData>{after_data}</worksheet>"#
                 )
                 .into_bytes(),
             ));
@@ -2523,6 +2616,34 @@ mod tests {
         // Not set: `defaultRowHeight`
         assert_eq!(sheet.row_height(1), Some(1500));
         assert_eq!(sheet.row_height(2), Some(1275));
+    }
+
+    /// #1402: merged ranges are read from the list that follows the cells, cut to the cells
+    /// shown; one cell, or one outside them, isn't a merge.
+    #[test]
+    fn workbook_merged_cells() {
+        let data = r#"<row r="1"><c r="A1" t="inlineStr"><is><t>Title</t></is></c></row><row r="2"><c r="A2"><v>1</v></c><c r="D2"><v>2</v></c></row><row r="3"><c r="A3"><v>3</v></c></row>"#;
+        let merges = r#"<mergeCells count="5"><mergeCell ref="A1:C1"/><mergeCell ref="B2:B3"/><mergeCell ref="C2:C2"/><mergeCell ref="D3:F9"/><mergeCell ref="AZ1:BA2"/></mergeCells>"#;
+        let bytes = fixtures::xlsx_around(&[("S", data)], &[], "", ("", merges));
+        let sheet = read_workbook(Cursor::new(bytes), 0).unwrap().sheet;
+        let merge = |row, col, rows, cols| Merge {
+            row,
+            col,
+            rows,
+            cols,
+        };
+        // D3:F9 is cut to the last row and column with cells (3 × 4): one cell is no merge.
+        assert_eq!(sheet.merges, [merge(0, 0, 1, 3), merge(1, 1, 2, 1)]);
+        assert_eq!(sheet.rows.len(), 3);
+        assert_eq!(sheet.columns(), 4);
+        let none = fixtures::xlsx(&[("S", data)], &[], "");
+        assert!(
+            read_workbook(Cursor::new(none), 0)
+                .unwrap()
+                .sheet
+                .merges
+                .is_empty()
+        );
     }
 
     #[test]
