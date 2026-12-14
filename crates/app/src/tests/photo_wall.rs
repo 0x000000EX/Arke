@@ -322,6 +322,56 @@ fn only_the_column_that_changed_moves(cx: &mut TestAppContext) {
     stays(&renamed, &added, "one added at the end");
 }
 
+/// Sorted another way and back, the wall is laid out anew in the list's order: the wall from
+/// before, patched around a picture that came into the middle, doesn't return.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn sorting_back_lays_the_wall_out_in_order(cx: &mut TestAppContext) {
+    let fs = wall_fs();
+    let (view, cx) = setup(
+        cx,
+        Arc::clone(&fs),
+        Arc::new(FakeShell::default()),
+        r"C:\wall",
+    );
+    wait_until(cx, &view, "load", loaded(r"C:\wall"));
+    cx.simulate_keystrokes("ctrl-shift-9");
+    wait_until(cx, &view, "headers", |v| {
+        v.photo_headers_known_for_test() == SHAPES.len()
+    });
+    redraw(cx);
+    add_picture(&fs, 0, 2, "2026-12-01 b.png");
+    refresh_to(&view, cx, SHAPES.len() + 2, SHAPES.len() + 1);
+    let patched = cells(&view, cx);
+
+    for (ascending, first) in [(false, "2026-12-12"), (true, "2026-12-01")] {
+        view.update(cx, |v, cx| {
+            v.set_sort(
+                arke_core::SortSpec::by(arke_core::SortColumn::Name, ascending, false),
+                cx,
+            );
+        });
+        wait_until(cx, &view, "sorted", |v| {
+            v.view().is_some_and(|l| {
+                l.iter()
+                    .find(|e| &*e.name != "albums")
+                    .is_some_and(|e| e.name.starts_with(first))
+            })
+        });
+        redraw(cx);
+    }
+    let (cols, back) = view
+        .update(cx, |v, _| v.photo_cells_for_test())
+        .expect("laid out");
+    assert_ne!(back, patched, "laid out anew");
+    for pair in back[..cols].windows(2) {
+        assert!(
+            pair[0].x < pair[1].x && (pair[0].y - pair[1].y).abs() < 0.5,
+            "the first row runs in the list's order: {pair:?}"
+        );
+    }
+}
+
 /// Many pictures at once at the end (an import), with a document sorted after them: they go
 /// into the shortest columns and nothing on the wall moves.
 #[gpui::test]

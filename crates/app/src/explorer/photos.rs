@@ -243,17 +243,22 @@ impl Explorer {
             return Rc::clone(laid);
         }
         let old = self.photos.laid.borrow_mut().take();
-        let laid = Rc::new(self.lay_out_photos(list, &frame, key, old.as_deref()));
-        if let Some(old) = old.as_ref().filter(|old| {
+        let changed = old.as_ref().filter(|old| {
             !Arc::ptr_eq(&old.list, list)
                 && (old.key.0, old.key.1, old.key.2) == (key.0, key.1, key.2)
-        }) {
-            self.note_moves(old, &laid);
+        });
+        if let Some(old) = changed {
+            // Before laying out: a wall laid out anew (the list sorted anew) forgets them all, this
+            // one too, so going back to the first order doesn't bring an old patched wall back.
             let mut before = self.photos.before.borrow_mut();
             before.push(Rc::clone(old));
             if before.len() > BEFORE_AT_MOST {
                 before.remove(0);
             }
+        }
+        let laid = Rc::new(self.lay_out_photos(list, &frame, key, old.as_deref()));
+        if let Some(old) = changed {
+            self.note_moves(old, &laid);
         }
         let top = self.photo_scroll_top();
         if let Some(old) = old.filter(|old| Arc::ptr_eq(&old.list, list))
