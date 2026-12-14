@@ -1,7 +1,6 @@
 [package]
 name = "arke-platform"
 description = "Arke's operating system layer: what the app asks of the system (file operations, the shell's menus, drives, the Recycle Bin, ...), behind neutral types"
-version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
