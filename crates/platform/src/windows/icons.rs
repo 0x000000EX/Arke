@@ -292,7 +292,7 @@ fn thumbnail_why(path: &Path, size: u32, cached_only: bool) -> Result<Thumbnail,
     let picture = if cached_only {
         request(SIIGBF_THUMBNAILONLY | SIIGBF_RESIZETOFIT | SIIGBF_INCACHEONLY)
     } else {
-        cache_first(request)
+        cache_first(cached_side_wanted(size), request)
     };
     picture.ok_or_else(|| {
         last_error.unwrap_or_else(|| "the thumbnail's bitmap could not be read".to_owned())
@@ -302,9 +302,32 @@ fn thumbnail_why(path: &Path, size: u32, cached_only: bool) -> Result<Thumbnail,
 /// Asks `request` for a thumbnail already in Windows' thumbnail cache first (instant), and only
 /// on a miss for one Windows has to generate (seconds for a cold 8K video). The cached picture
 /// may be another size than the one asked for; callers fit it.
-fn cache_first(mut request: impl FnMut(SIIGBF) -> Option<Thumbnail>) -> Option<Thumbnail> {
+///
+/// A cached picture whose long side is under `min_side` doesn't count as a hit: a preview asks
+/// for a large picture, and the 256 px one File Explorer cached for the list would be all it got
+/// (#1392). Windows makes the large one then; 0 takes whatever is cached.
+fn cache_first(
+    min_side: u32,
+    mut request: impl FnMut(SIIGBF) -> Option<Thumbnail>,
+) -> Option<Thumbnail> {
     let generate = SIIGBF_THUMBNAILONLY | SIIGBF_RESIZETOFIT;
-    request(generate | SIIGBF_INCACHEONLY).or_else(|| request(generate))
+    request(generate | SIIGBF_INCACHEONLY)
+        .filter(|cached| cached.width.max(cached.height) >= min_side)
+        .or_else(|| request(generate))
+}
+
+/// The longest side of what a list asks for (`arke_core::thumbs::SOURCE_SIZES`): what is cached
+/// at any size is taken for these. Past it a picture is for a preview, which wants the size.
+const LIST_SIDE_AT_MOST: u32 = 512;
+
+/// The smallest cached picture taken for one asked at `size`: any for a list's, three quarters of
+/// it for a preview's.
+fn cached_side_wanted(size: u32) -> u32 {
+    if size > LIST_SIDE_AT_MOST {
+        size / 4 * 3
+    } else {
+        0
+    }
 }
 
 /// Reads an HBITMAP as straight-alpha RGBA.
@@ -579,7 +602,7 @@ mod tests {
     #[test]
     fn a_cached_thumbnail_is_used_without_generating() {
         let mut asked = Vec::new();
-        let got = cache_first(|flags| {
+        let got = cache_first(0, |flags| {
             asked.push(flags);
             Some(picture())
         });
@@ -588,10 +611,36 @@ mod tests {
         assert_eq!(asked[0] & SIIGBF_INCACHEONLY, SIIGBF_INCACHEONLY);
     }
 
+    /// A preview asking for a large picture isn't given the small one a list cached (#1392),
+    /// while a list's own size takes what is cached.
+    #[test]
+    fn a_cached_picture_too_small_for_a_preview_is_made_again() {
+        let sized = |side: u32| Thumbnail {
+            width: side,
+            height: side * 3 / 4,
+            rgba: Vec::new(),
+        };
+        let mut asked = 0;
+        let got = cache_first(cached_side_wanted(1600), |flags| {
+            asked += 1;
+            Some(if flags.0 & SIIGBF_INCACHEONLY.0 != 0 {
+                sized(256)
+            } else {
+                sized(1600)
+            })
+        });
+        assert_eq!(got.map(|t| t.width), Some(1600));
+        assert_eq!(asked, 2, "the cache, then the provider");
+        assert_eq!(cached_side_wanted(256), 0, "a list takes what is cached");
+        assert_eq!(cached_side_wanted(512), 0);
+        let big = cache_first(cached_side_wanted(1600), |_| Some(sized(1280)));
+        assert_eq!(big.map(|t| t.width), Some(1280), "a large cached one stays");
+    }
+
     #[test]
     fn a_cache_miss_falls_back_to_generating() {
         let mut asked = Vec::new();
-        let got = cache_first(|flags| {
+        let got = cache_first(0, |flags| {
             asked.push(flags);
             (flags.0 & SIIGBF_INCACHEONLY.0 == 0).then(picture)
         });
@@ -606,7 +655,7 @@ mod tests {
     fn no_thumbnail_anywhere_gives_none() {
         let mut calls = 0;
         assert!(
-            cache_first(|_| {
+            cache_first(0, |_| {
                 calls += 1;
                 None
             })
