@@ -1,7 +1,7 @@
 //! The photo wall (#289): a view for folders of pictures, beside Details, Icons and Columns.
 //!
-//! - Masonry (`photos/layout.rs`): each picture goes into the shortest column at its own shape,
-//!   nothing cropped, with narrow gaps. The column width follows the icon size (Ctrl+wheel and the
+//! - Masonry (`photos/layout.rs`): the pictures fill the columns from left to right, each at its own
+//!   shape, nothing cropped, with narrow gaps. The column width follows the icon size (Ctrl+wheel and the
 //!   view options' slider), remembered per folder with the view.
 //! - Shapes and days come from the pictures' headers, read in the background nearest to the screen
 //!   first and cached with the thumbnails (`photos/meta.rs`). Until a header is read, its picture
@@ -161,7 +161,7 @@ impl Moves {
     }
 }
 
-/// Where the wall's end is for new items (they go into the shortest columns from there): after
+/// Where the wall's end is for new items (they go on from the last picture there): after
 /// the last picture or video that stays. Documents or folders after it (a `notes.txt` sorted
 /// last) don't make new pictures before them count as coming into the middle.
 fn wall_end(list: &[Entry], places: &[Place]) -> usize {
@@ -195,9 +195,21 @@ pub(crate) struct Laid {
     /// by date instead, so it stays, and the wall doesn't move up when the order stops
     /// following time.
     pub(crate) sort_hint: bool,
+    /// The headers' revision it was laid out with.
+    headers: u64,
+    /// A wall laid out from scratch whose shapes are still coming in: how many of its first items
+    /// have been looked at and stay in their columns, while the others are laid out anew as their
+    /// shapes are read ([`layout::settle`]). `None` once pictures came or went: all stay then.
+    settled: Option<usize>,
 }
 
 impl Laid {
+    /// How many items, from the first on, start above `bottom`.
+    fn down_to(&self, bottom: f32) -> usize {
+        let last = self.wall.cells.iter().rposition(|c| c.y < bottom);
+        last.map_or(0, |ix| ix + 1)
+    }
+
     /// The bar over the wall: the timeline, or the offer to sort by date; nothing for a list
     /// with hardly any pictures.
     pub(crate) fn bar_height(&self) -> Pixels {
@@ -342,16 +354,25 @@ impl Explorer {
                 aspect
             })
             .collect();
-        let wall = in_place
+        let headers = self.photos.headers.revision;
+        let (wall, settled) = in_place
             .and_then(|(old, places)| {
+                let settled = self.photos_settled(old, list, &places, headers);
+                if let Some(keep) = settled
+                    && Arc::ptr_eq(&old.list, list)
+                {
+                    let wall = layout::settle(&old.wall, keep, &aspects, frame)?;
+                    return Some((wall, settled));
+                }
                 let end = wall_end(list, &places);
-                layout::rearrange(&old.wall, &places, &aspects, frame, end)
+                let wall = layout::rearrange(&old.wall, &places, &aspects, frame, end)?;
+                Some((wall, settled))
             })
             .unwrap_or_else(|| {
                 self.photos.gone.borrow_mut().clear();
                 self.photos.before.borrow_mut().clear();
                 self.photos.renamed.borrow_mut().clear();
-                layout::masonry(&aspects, frame)
+                (layout::masonry(&aspects, frame), Some(0))
             });
         let timeline = self.photo_timeline(list);
         let (run_labels, year_marks) = timeline.as_ref().map_or_else(Default::default, |t| {
@@ -381,7 +402,34 @@ impl Explorer {
             run_labels,
             year_marks,
             sort_hint,
+            headers,
+            settled,
         }
+    }
+
+    /// [`Laid::settled`] for `list` laid out again from `old`. While a folder just opened reads its
+    /// headers (the first ones first), the wall takes shape under a screen that shows no pictures
+    /// yet, and nothing is kept; what was on screen is once the wall was scrolled, or when it isn't
+    /// headers that came (a thumbnail on screen that gave its video a shape, more items).
+    fn photos_settled(
+        &self,
+        old: &Laid,
+        list: &Arc<Vec<Entry>>,
+        places: &[Place],
+        headers: u64,
+    ) -> Option<usize> {
+        let settled = old.settled?;
+        let same = Arc::ptr_eq(&old.list, list);
+        let stays = |(n, place): (usize, &Place)| *place == Place::Was(n);
+        let before = places.get(..old.list.len())?;
+        if !same && !before.iter().enumerate().all(stays) {
+            return None;
+        }
+        let top = self.photo_scroll_top();
+        if same && headers != old.headers && top < 1. {
+            return Some(settled);
+        }
+        Some(settled.max(old.down_to(top + self.photo_view_height(old))))
     }
 
     /// The latest earlier wall of the same items in the same order as `list`, in the same frame.

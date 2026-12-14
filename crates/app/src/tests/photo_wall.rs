@@ -345,20 +345,7 @@ fn sorting_back_lays_the_wall_out_in_order(cx: &mut TestAppContext) {
     let patched = cells(&view, cx);
 
     for (ascending, first) in [(false, "2026-12-12"), (true, "2026-12-01")] {
-        view.update(cx, |v, cx| {
-            v.set_sort(
-                arke_core::SortSpec::by(arke_core::SortColumn::Name, ascending, false),
-                cx,
-            );
-        });
-        wait_until(cx, &view, "sorted", |v| {
-            v.view().is_some_and(|l| {
-                l.iter()
-                    .find(|e| &*e.name != "albums")
-                    .is_some_and(|e| e.name.starts_with(first))
-            })
-        });
-        redraw(cx);
+        sort_by_name(&view, cx, ascending, first);
     }
     let (cols, back) = view
         .update(cx, |v, _| v.photo_cells_for_test())
@@ -372,8 +359,37 @@ fn sorting_back_lays_the_wall_out_in_order(cx: &mut TestAppContext) {
     }
 }
 
+/// A folder whose shapes were read while it was open looks the same after sorting it another way
+/// and back (#1545).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_wall_is_the_same_sorted_another_way_and_back(cx: &mut TestAppContext) {
+    let (view, cx) = open_wall(cx);
+    let opened = cells(&view, cx);
+    for (ascending, first) in [(false, "2026-12-12"), (true, "2026-12-01")] {
+        sort_by_name(&view, cx, ascending, first);
+    }
+    assert_eq!(cells(&view, cx), opened);
+}
+
+/// Sorts `C:\wall` by name, and waits until picture `first` is the first one.
+fn sort_by_name(view: &Entity<Explorer>, cx: &mut VisualTestContext, ascending: bool, first: &str) {
+    view.update(cx, |v, cx| {
+        let sort = arke_core::SortSpec::by(arke_core::SortColumn::Name, ascending, false);
+        v.set_sort(sort, cx);
+    });
+    wait_until(cx, view, "sorted", |v| {
+        v.view().is_some_and(|l| {
+            l.iter()
+                .find(|e| &*e.name != "albums")
+                .is_some_and(|e| e.name.starts_with(first))
+        })
+    });
+    redraw(cx);
+}
+
 /// Many pictures at once at the end (an import), with a document sorted after them: they go
-/// into the shortest columns and nothing on the wall moves.
+/// on from the last one and nothing on the wall moves.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn many_pictures_at_the_end_leave_the_wall_alone(cx: &mut TestAppContext) {
