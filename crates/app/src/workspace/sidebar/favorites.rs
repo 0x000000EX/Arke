@@ -458,12 +458,17 @@ impl Sidebar {
 
     /// The Recycle Bin, a section of its own (#1026): its row, which takes files dropped on it
     /// (recycled; Shift: deleted).
-    pub(super) fn render_recycle_section(&self, cx: &mut Context<Self>) -> AnyElement {
+    /// `indent`: it stands under the favorites' list, so its icon lines up with theirs.
+    pub(super) fn render_recycle_section(
+        &self,
+        indent: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         div()
             .id("recycle-drop")
             .debug_selector(|| "recycle-drop".to_owned())
             .relative()
-            .child(self.render_recycle_row(cx))
+            .child(self.render_recycle_row(indent, cx))
             .with_file_drop(Workspace::recycle_drop_place(&self.workspace), cx)
             .into_any_element()
     }
@@ -471,7 +476,7 @@ impl Sidebar {
     /// The Recycle Bin's row. Click opens it here (Ctrl: new tab; middle click: a new tab
     /// behind). Its menu has its own commands, then the section's: hide it, move it among the
     /// sections (#1026).
-    fn render_recycle_row(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_recycle_row(&self, indent: bool, cx: &mut Context<Self>) -> AnyElement {
         let open = self.props.recycle_open;
         let mut menu = vec![
             (
@@ -510,7 +515,9 @@ impl Sidebar {
             .flex_none()
             .items_center()
             .gap(theme::s_4())
-            .pl(theme::s_4())
+            // Standing alone, its icon is where Home's and the headings' are (the row's 8 px);
+            // under the favorites' list it makes room for the tree's chevron instead (#1028).
+            .pl(if indent { theme::s_4() } else { theme::s_8() })
             .pr(theme::s_8())
             .rounded(theme::r_8())
             .cursor_pointer()
@@ -519,9 +526,10 @@ impl Sidebar {
             .when(open, |d| d.bg(theme::selection()))
             .when(!open, |d| d.hover(|s| s.bg(theme::wash())))
             // Same width as a tree chevron, so the icon lines up with the folders above.
-            .child(div().size(theme::s_20()).flex_none())
+            .when(indent, |d| d.child(div().size(theme::s_20()).flex_none()))
             .child(
                 svg()
+                    .debug_selector(|| "recycle-icon".to_owned())
                     .path(Icon::Trash.path())
                     .size(theme::icon())
                     .flex_none()

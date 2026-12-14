@@ -325,7 +325,10 @@ impl Sidebar {
                     .flex_1()
                     .min_w_0()
                     .h(theme::h_ctl_sm())
-                    .px(theme::s_6())
+                    // The tab's own 4 px and this 4 make the 8 a single tab's icon starts at, so the
+                    // folder icons of the two line up (#1504).
+                    .pl(theme::s_4())
+                    .pr(theme::s_6())
                     .flex()
                     .items_center()
                     .gap(theme::s_6())

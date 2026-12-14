@@ -320,11 +320,9 @@ impl Explorer {
             entries =
                 crate::menu_order::arrange(entries, ranks, order_slot, || MenuEntry::Separator);
         }
-        // Shift asks for the Windows menu (#885): "More options" stays even where it was hidden.
-        let hidden: Vec<String> = hidden
-            .into_iter()
-            .filter(|key| !extended || key.as_str() != "more_options")
-            .collect();
+        // Shift asks for the whole menu (#885), as File Explorer shows more with it: what the
+        // settings turned off comes back, "More options" included.
+        let hidden: Vec<String> = if extended { Vec::new() } else { hidden };
         let entries = hide_entries(entries, &hidden);
         let on_server = targets.first().map_or_else(
             || self.on_remote(),
@@ -579,8 +577,9 @@ impl Explorer {
             children,
             shell: false,
             lazy: None,
-            // No entry of its own in Settings › Context menu: it goes with View.
-            key: None,
+            // No entry of its own in Settings › Context menu: it is shown or hidden with View,
+            // whose switch covers "Sort by" (#1372).
+            key: Some("view"),
             pin: None,
         }
     }

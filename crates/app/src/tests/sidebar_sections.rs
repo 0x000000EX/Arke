@@ -781,6 +781,33 @@ fn the_recycle_bin_comes_back_from_the_sidebars_menu(cx: &mut TestAppContext) {
     assert!(drawn(cx, "recycle-drop"));
 }
 
+/// The Recycle Bin and the Shelf, as sections of their own, have their icon where the headings'
+/// are; under the favorites' list they line up with the folders' (#1028).
+#[gpui::test]
+fn the_recycle_bin_and_the_shelf_line_up_with_the_other_rows(cx: &mut TestAppContext) {
+    let (_ws, cx) = window(cx);
+    change(cx, |st| st.set_hidden(SidebarSection::Favorites, true));
+    for density in [Density::Compact, Density::Standard, Density::Comfortable] {
+        change(cx, move |st| st.density = density);
+        refresh(cx);
+        let heading = bounds(cx, "this-pc-header-icon").left();
+        assert_eq!(bounds(cx, "recycle-icon").left(), heading, "{density:?}");
+        assert_eq!(bounds(cx, "shelf-icon").left(), heading, "{density:?}");
+    }
+    let heading = bounds(cx, "this-pc-header-icon").left();
+
+    // Under a list of favorites they keep the room of a tree's chevron, as before.
+    change(cx, |st| {
+        st.set_hidden(SidebarSection::Favorites, false);
+        st.pinned = vec![std::path::PathBuf::from(r"C:\")];
+    });
+    refresh(cx);
+    assert!(
+        bounds(cx, "recycle-icon").left() > heading,
+        "under the list"
+    );
+}
+
 /// Network hides from its heading's menu and comes back from the sidebar's empty space (#387).
 #[gpui::test]
 fn network_hides_and_comes_back(cx: &mut TestAppContext) {
