@@ -292,7 +292,7 @@ fn thumbnail_why(path: &Path, size: u32, cached_only: bool) -> Result<Thumbnail,
     let picture = if cached_only {
         request(SIIGBF_THUMBNAILONLY | SIIGBF_RESIZETOFIT | SIIGBF_INCACHEONLY)
     } else {
-        cache_first(cached_side_wanted(size), request)
+        cache_first(cached_side_wanted(path, size), request)
     };
     picture.ok_or_else(|| {
         last_error.unwrap_or_else(|| "the thumbnail's bitmap could not be read".to_owned())
@@ -303,27 +303,35 @@ fn thumbnail_why(path: &Path, size: u32, cached_only: bool) -> Result<Thumbnail,
 /// on a miss for one Windows has to generate (seconds for a cold 8K video). The cached picture
 /// may be another size than the one asked for; callers fit it.
 ///
-/// A cached picture whose long side is under `min_side` doesn't count as a hit: a preview asks
-/// for a large picture, and the 256 px one File Explorer cached for the list would be all it got
-/// (#1392). Windows makes the large one then; 0 takes whatever is cached.
+/// With a cached picture whose long side is under `min_side`, Windows is asked to make a larger one
+/// (see [`cached_side_wanted`]); the cached one is taken if it can't. 0 takes whatever is cached.
 fn cache_first(
     min_side: u32,
     mut request: impl FnMut(SIIGBF) -> Option<Thumbnail>,
 ) -> Option<Thumbnail> {
     let generate = SIIGBF_THUMBNAILONLY | SIIGBF_RESIZETOFIT;
-    request(generate | SIIGBF_INCACHEONLY)
-        .filter(|cached| cached.width.max(cached.height) >= min_side)
-        .or_else(|| request(generate))
+    let cached = request(generate | SIIGBF_INCACHEONLY);
+    if let Some(cached) = &cached
+        && cached.width.max(cached.height) >= min_side
+    {
+        return Some(cached.clone());
+    }
+    request(generate).or(cached)
 }
 
 /// The longest side of what a list asks for (`arke_core::thumbs::SOURCE_SIZES`): what is cached
 /// at any size is taken for these. Past it a picture is for a preview, which wants the size.
 const LIST_SIDE_AT_MOST: u32 = 512;
 
-/// The smallest cached picture taken for one asked at `size`: any for a list's, three quarters of
-/// it for a preview's.
-fn cached_side_wanted(size: u32) -> u32 {
-    if size > LIST_SIDE_AT_MOST {
+/// The smallest cached picture taken for `path` asked at `size`: three quarters of it for the
+/// preview of a picture only Windows can decode, as that is all the preview has to show and the
+/// 256 px one File Explorer cached for its list sat small in it (#1392). Any for everything else:
+/// a list's, and a video's frame, which can take seconds to make.
+fn cached_side_wanted(path: &Path, size: u32) -> u32 {
+    let picture = path.extension().is_some_and(|ext| {
+        arke_core::filetype::is_shell_image_extension(&ext.to_string_lossy().to_lowercase())
+    });
+    if picture && size > LIST_SIDE_AT_MOST {
         size / 4 * 3
     } else {
         0
@@ -620,21 +628,31 @@ mod tests {
             height: side * 3 / 4,
             rgba: Vec::new(),
         };
+        let cached = |flags: SIIGBF| flags.0 & SIIGBF_INCACHEONLY.0 != 0;
+        let photo = Path::new(r"C:\a\IMG_1.HEIC");
+        let wanted = cached_side_wanted(photo, 1600);
         let mut asked = 0;
-        let got = cache_first(cached_side_wanted(1600), |flags| {
+        let got = cache_first(wanted, |flags| {
             asked += 1;
-            Some(if flags.0 & SIIGBF_INCACHEONLY.0 != 0 {
-                sized(256)
-            } else {
-                sized(1600)
-            })
+            Some(sized(if cached(flags) { 256 } else { 1600 }))
         });
         assert_eq!(got.map(|t| t.width), Some(1600));
         assert_eq!(asked, 2, "the cache, then the provider");
-        assert_eq!(cached_side_wanted(256), 0, "a list takes what is cached");
-        assert_eq!(cached_side_wanted(512), 0);
-        let big = cache_first(cached_side_wanted(1600), |_| Some(sized(1280)));
+        let big = cache_first(wanted, |_| Some(sized(1280)));
         assert_eq!(big.map(|t| t.width), Some(1280), "a large cached one stays");
+        let only = cache_first(wanted, |flags| cached(flags).then(|| sized(256)));
+        assert_eq!(only.map(|t| t.width), Some(256), "better than none");
+
+        assert_eq!(
+            cached_side_wanted(photo, 512),
+            0,
+            "a list takes what is cached"
+        );
+        assert_eq!(
+            cached_side_wanted(Path::new(r"C:\a\clip.mp4"), 1600),
+            0,
+            "a video's frame is slow to make"
+        );
     }
 
     #[test]

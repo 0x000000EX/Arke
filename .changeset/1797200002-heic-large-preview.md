@@ -2,10 +2,10 @@
 default: patch
 ---
 
-Quick Look and the preview pane show a HEIC picture, or a video frame, at a size that fills them instead of the small list thumbnail (#1392)
+Quick Look and the preview pane show HEIC, HEIF and AVIF pictures large, not at the size of the list's small thumbnail (#1392)
 
 <!-- zh-TW -->
-快速預覽與預覽窗格顯示 HEIC 圖片或影片畫面時，會用填滿視窗的大小，不再是列表那張小縮圖 (#1392)
+快速預覽和預覽窗格會用大圖顯示 HEIC、HEIF 和 AVIF 圖片，不再只有清單縮圖那麼小 (#1392)
 
 <!-- zh-CN -->
-快速预览与预览窗格显示 HEIC 图片或视频画面时，会用填满窗口的大小，不再是列表那张小缩略图 (#1392)
+快速预览和预览窗格会用大图显示 HEIC、HEIF 和 AVIF 图片，不再只有列表缩略图那么小 (#1392)

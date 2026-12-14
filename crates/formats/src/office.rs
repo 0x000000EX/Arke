@@ -853,13 +853,16 @@ const DEFAULT_ROW_HEIGHT: u32 = 1500;
 const MAX_COL_WIDTH: u32 = 25_500;
 const MAX_ROW_HEIGHT: u32 = 40_900;
 
-/// A range of merged cells, drawn as one: from 0-based `row` and `col`, `rows` × `cols` of them
-/// (more than one), all within the cells shown.
+/// A range of merged cells (more than one), drawn as one, all within the cells shown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Merge {
+    /// Its first row, from 0
     pub row: u32,
+    /// Its first column, from 0
     pub col: u32,
+    /// Rows it spans
     pub rows: u32,
+    /// Columns it spans
     pub cols: u32,
 }
 
