@@ -10,7 +10,7 @@
 //! The old binary formats (`.doc`, `.xls`, `.ppt`) are deliberately not parsed: OLE binary
 //! formats are large to support for little gain, so they keep the kind icon like other files.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -597,78 +597,67 @@ pub(super) type SheetBars = (
     crate::scrollbar::ScrollbarDrag,
 );
 
-/// The merged ranges reaching rows `first..last`, and every cell (row, column) inside one: those
-/// cells are drawn empty, and the range once over them ([`merged_cells`]).
-fn merges_in_view(
-    sheet: &Sheet,
-    first: usize,
-    last: usize,
-) -> (Vec<Merge>, HashSet<(usize, usize)>) {
-    let end = |m: &Merge| m.row as usize + m.rows as usize;
-    let merges: Vec<Merge> = sheet
-        .merges
-        .iter()
-        .copied()
-        .filter(|m| (m.row as usize) < last && end(m) > first)
-        .collect();
-    let mut covered = HashSet::new();
-    for m in &merges {
-        for r in (m.row as usize).max(first)..end(m).min(last) {
+/// The cells (row, column) of rows `first..last` inside a merged range, each with its range.
+fn merges_in_view(sheet: &Sheet, first: usize, last: usize) -> HashMap<(usize, usize), Merge> {
+    let mut covered = HashMap::new();
+    for m in &sheet.merges {
+        let end = m.row as usize + m.rows as usize;
+        for r in (m.row as usize).max(first)..end.min(last) {
             for c in m.col as usize..(m.col + m.cols) as usize {
-                covered.insert((r, c));
+                covered.insert((r, c), *m);
             }
         }
     }
-    (merges, covered)
+    covered
 }
 
-/// Each of `merges` as one cell as wide as its columns and as tall as its rows, positioned from
-/// the top of row `first` (`tops`: where each row starts, and last where the sheet ends), with the
-/// text of its top-left cell.
-fn merged_cells(
+/// The cell at `row` and `col`, inside the merged range `merge`: it has a line only at the range's
+/// edges, so those meet the other cells' lines whatever the heights round to. The range's first
+/// cell from row `first` on (the first one built) also has its text, laid out over the whole range
+/// (`tops`: where each row starts, and last where the sheet ends).
+fn merged_cell(
     sheet: &Sheet,
-    merges: &[Merge],
+    merge: Merge,
+    (row, col): (usize, usize),
+    first: usize,
     widths: &[Pixels],
     tops: &[Pixels],
-    first: usize,
-) -> Vec<gpui::Div> {
+) -> gpui::Div {
     let rows = tops.len().saturating_sub(1);
-    let span = |from: usize, to: usize| {
-        let to = to.min(widths.len());
-        widths[from.min(to)..to]
-            .iter()
-            .fold(px(0.), |sum, w| sum + *w)
-    };
-    merges
-        .iter()
-        .map(|m| {
-            let (row, col) = (m.row as usize, m.col as usize);
-            let (top, bottom) = (tops[row.min(rows)], tops[(row + m.rows as usize).min(rows)]);
-            let cell = sheet.rows.get(row).and_then(|r| r.get(col));
-            div()
-                .absolute()
-                .left(span(0, col))
-                .top(top - tops[first.min(rows)])
-                .w(span(col, col + m.cols as usize))
-                .h(bottom - top)
-                .flex()
-                .items_center()
-                .px(theme::s_6())
-                .border_color(theme::line())
-                .border_r_1()
-                .border_b_1()
-                .when(cell.is_some_and(|c| c.numeric), Styled::justify_end)
-                .when(cell.is_some_and(|c| c.bold), |d| {
-                    d.font_weight(theme::FW_STRONG)
-                })
-                .child(
-                    div()
-                        .min_w_0()
-                        .truncate()
-                        .child(SharedString::from(cell.map_or_default(|c| c.text.clone()))),
-                )
-        })
-        .collect()
+    let (top, left) = (merge.row as usize, merge.col as usize);
+    let bottom = (top + merge.rows as usize).min(rows);
+    let right = (left + merge.cols as usize).min(widths.len());
+    let text = (row == top.max(first) && col == left).then(|| {
+        let cell = sheet.rows.get(top).and_then(|r| r.get(left));
+        div()
+            .absolute()
+            .left_0()
+            .top(tops[top] - tops[row])
+            .w(widths[left..right].iter().fold(px(0.), |sum, w| sum + *w))
+            .h(tops[bottom] - tops[top])
+            .flex()
+            .items_center()
+            .px(theme::s_6())
+            .when(cell.is_some_and(|c| c.numeric), Styled::justify_end)
+            .when(cell.is_some_and(|c| c.bold), |d| {
+                d.font_weight(theme::FW_STRONG)
+            })
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .child(SharedString::from(cell.map_or_default(|c| c.text.clone()))),
+            )
+    });
+    div()
+        .w(widths[col])
+        .h_full()
+        .flex_none()
+        .relative()
+        .border_color(theme::line())
+        .when(col + 1 == right, Styled::border_r_1)
+        .when(row + 1 == bottom, Styled::border_b_1)
+        .children(text)
 }
 
 /// A sheet as a grid: column letters and row numbers stay in place while the cells scroll both
@@ -816,8 +805,7 @@ fn sheet_grid_at(
             .text_color(theme::text_subtle()),
     )
     .child(numbers);
-    let (ranges, covered) = merges_in_view(sheet, first, last);
-    let merged = merged_cells(sheet, &ranges, &widths, &tops, first);
+    let covered = merges_in_view(sheet, first, last);
     let cells =
         div()
             .absolute()
@@ -828,9 +816,9 @@ fn sheet_grid_at(
             .children(sheet.rows[first..last].iter().enumerate().map(|(i, row)| {
                 div().h(heights[first + i]).flex().flex_none().children(
                     widths.iter().enumerate().map(|(c, w)| {
-                        // Inside a merged range: the range is drawn over the cells, once.
-                        if covered.contains(&(first + i, c)) {
-                            return div().w(*w).h_full().flex_none();
+                        let at = (first + i, c);
+                        if let Some(merge) = covered.get(&at) {
+                            return merged_cell(sheet, *merge, at, first, &widths, &tops);
                         }
                         let cell = row.get(c);
                         hairline(
@@ -856,8 +844,7 @@ fn sheet_grid_at(
                         )
                     }),
                 )
-            }))
-            .children(merged);
+            }));
     // Both axes scroll, so the plain wheel goes up and down and Shift+wheel (or a sideways swipe)
     // goes along the columns. The bars sit over the cells, not over the header or the note.
     let body = div()
@@ -1186,8 +1173,8 @@ mod tests {
         assert!(widths[2] > text_width("abcdefghijkl"));
     }
 
-    /// #1402: a merged range is drawn once over its cells, which stay empty; a title merged across
-    /// columns doesn't widen the first one.
+    /// #1402: every cell of a merged range in view knows its range; a title merged across columns
+    /// doesn't widen the first one.
     #[test]
     fn merged_ranges_cover_their_cells() {
         let cell = |text: &str| office::Cell {
@@ -1216,13 +1203,13 @@ mod tests {
         };
         assert!((column_widths(&book)[0] - COL_MIN).abs() < f32::EPSILON);
         // Rows 2 and 3 only: the title above is out of view, the second range reaches both.
-        let (merges, covered) = merges_in_view(&book.sheet, 1, 3);
-        assert_eq!(merges, [merge(1, 2, 2, 1)]);
-        assert_eq!(covered, HashSet::from([(1, 2), (2, 2)]));
+        let side = merge(1, 2, 2, 1);
+        assert_eq!(
+            merges_in_view(&book.sheet, 1, 3),
+            HashMap::from([((1, 2), side), ((2, 2), side)])
+        );
         // Rows 1 to 3: both.
-        let (merges, covered) = merges_in_view(&book.sheet, 0, 3);
-        assert_eq!(merges.len(), 2);
-        assert_eq!(covered.len(), 5);
+        assert_eq!(merges_in_view(&book.sheet, 0, 3).len(), 5);
     }
 
     /// #1402: a sheet's own widths and heights win over the text, with its defaults for the rest.
