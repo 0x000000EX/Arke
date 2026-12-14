@@ -2,3 +2,5 @@
 *.pdb
 /dist
 /dist-fast
+file-map.ja.md
+CLAUDE.md
