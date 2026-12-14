@@ -69,6 +69,35 @@ fn open_list(cx: &mut VisualTestContext, view: &Entity<Explorer>) {
     );
 }
 
+/// A copy that took a while is said to be done in a status line, which a screen reader reads
+/// without the keyboard going there; a short one isn't.
+#[gpui::test]
+fn a_screen_reader_hears_that_a_long_copy_is_done(cx: &mut TestAppContext) {
+    fn heard(cx: &mut VisualTestContext) -> Vec<String> {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        super::screen::Screen::read(cx)
+            .labels("Status")
+            .into_iter()
+            .filter(|label| label.contains(LONG_NAME))
+            .collect()
+    }
+    let (_view, cx) = pane(cx, 1200., 800.);
+    super::screen::connect(cx);
+    let copy = |cx: &mut VisualTestContext, took: Duration| {
+        cx.update(|_, cx| {
+            let (id, _) = OpCenter::begin(cx, "op.copy", Some((LONG_NAME.to_owned(), 1)));
+            OpCenter::backdate(cx, took);
+            OpCenter::finish::<String>(cx, id, "op.copy", &Ok(OpOutcome::Done));
+        });
+    };
+    copy(cx, Duration::from_secs(1));
+    assert_eq!(heard(cx), Vec::<String>::new());
+    copy(cx, Duration::from_secs(30));
+    let lines = heard(cx);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+}
+
 /// The header spans the rows' width and its buttons end where the rows' buttons do, set apart
 /// from them by a hairline; jobs are separated by hairlines (none after the last); a job's icon
 /// and Cancel sit on the middle of its text; and the title keeps "(4 items)" whole while the

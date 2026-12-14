@@ -243,8 +243,29 @@ impl Job {
     }
 
     /// Progress in whole percent; 100 only says that it is over, which a running job isn't.
-    fn percent(fraction: f32) -> u32 {
+    pub(crate) fn percent(fraction: f32) -> u32 {
         ((fraction * 100.).floor() as u32).min(99)
+    }
+
+    /// It is getting on with its work: past the queue and the questions, and neither paused nor
+    /// stopping.
+    pub(crate) fn moving(&self) -> bool {
+        self.can_pause() && !self.paused() && !self.progress.checking.load(Ordering::Relaxed)
+    }
+
+    /// How far it got and the time left, to be read out ([`crate::op_news`]): the percent rather
+    /// than the items done, and no speed.
+    pub(crate) fn spoken_progress(&self) -> String {
+        let done = match self.fraction() {
+            Some(f) if !self.finishing() => {
+                t!("ops.state_percent", percent = Self::percent(f)).into_owned()
+            }
+            _ => self.detail_parts().status,
+        };
+        match self.left_text() {
+            Some(left) => format!("{done}{}{left}", t!("ops.separator")),
+            None => done,
+        }
     }
 
     /// Bytes done: progress times total size when the total is known (counts a half-copied large
@@ -367,11 +388,15 @@ impl Job {
     fn pace(&self, done: String) -> Detail {
         Detail {
             status: done,
-            left: self
-                .remaining()
-                .map(|left| t!("ops.eta", time = duration_text(round_eta(left))).into_owned()),
+            left: self.left_text(),
             speed: self.speed_text(),
         }
+    }
+
+    /// "about 3 min left", once it can be told.
+    fn left_text(&self) -> Option<String> {
+        self.remaining()
+            .map(|left| t!("ops.eta", time = duration_text(round_eta(left))).into_owned())
     }
 
     fn detail_parts(&self) -> Detail {
@@ -634,6 +659,8 @@ pub(crate) struct OpCenter {
     unseen: Option<bool>,
     /// What the windows' taskbar buttons were last told (#895): sent again only when it changes.
     taskbar: TaskbarProgress,
+    /// What a screen reader is told of the jobs.
+    news: crate::op_news::OpNews,
 }
 
 impl Global for OpCenter {}
@@ -831,6 +858,7 @@ impl OpCenter {
                 Ok(OpOutcome::Cancelled) => JobState::Cancelled,
                 Err(why) => JobState::Failed(why.to_string()),
             };
+            center.news.finished(job, Instant::now());
             let failed = matches!(job.state, JobState::Failed(_));
             center.unseen = Some(center.unseen.unwrap_or(false) || failed);
             center.trim();
@@ -1097,6 +1125,7 @@ impl OpCenter {
                 job.state = JobState::Done {
                     took: job.started.elapsed(),
                 };
+                self.news.finished(job, now);
                 continue;
             }
             // Cancelled, and not stopped a while later: it is stuck in Windows (a drive that
@@ -1156,8 +1185,27 @@ impl OpCenter {
                 job.samples.pop_front();
             }
         }
+        self.news.progress(&self.jobs, now);
         self.ticking = self.jobs.iter().any(Job::running);
         self.ticking
+    }
+
+    /// Makes every job `by` older than it is (tests).
+    #[cfg(test)]
+    pub(crate) fn backdate(cx: &mut App, by: Duration) {
+        cx.update_global::<Self, _>(|center, _| {
+            for job in &mut center.jobs {
+                job.started = job.started.checked_sub(by).unwrap();
+                job.pace_from = job.pace_from.checked_sub(by).unwrap();
+            }
+        });
+    }
+
+    /// What a screen reader is to be told of the jobs now, with the line's number
+    /// ([`crate::op_news`]).
+    pub(crate) fn news(cx: &App) -> Option<(usize, String)> {
+        let (turn, line) = cx.try_global::<Self>()?.news.line()?;
+        Some((turn, line.to_owned()))
     }
 
     /// Keep only the latest finished jobs.
@@ -1637,6 +1685,79 @@ mod tests {
             center.jobs[0].samples.is_empty(),
             "the speed starts over too"
         );
+    }
+
+    /// A long job is read out once under way, then at every tenth of its work but not more often
+    /// than every ten seconds, and when it is done; a short one, a paused one, and one that gets
+    /// nowhere are not.
+    #[test]
+    fn a_long_job_is_read_out_now_and_then() {
+        let progress = Arc::new(OpProgress::default());
+        let start = Instant::now();
+        let mut job = Job {
+            id: 7,
+            verb: "op.copy",
+            subject: Some(("big.iso".into(), 1)),
+            progress: Arc::clone(&progress),
+            started: start,
+            state: JobState::Running,
+            undo: None,
+            redo: None,
+            retry: None,
+            admin: None,
+            failures: None,
+            answers: Vec::new(),
+            was_queued: false,
+            pace_from: start.checked_sub(Duration::from_secs(60)).unwrap(),
+            stopping_since: None,
+            paused_at: None,
+            samples: VecDeque::new(),
+        };
+        let mut news = crate::op_news::OpNews::default();
+        // Whether a line came `secs` after the start with `done` percent, and which.
+        let at = |news: &mut crate::op_news::OpNews, job: &Job, secs: u64, done: u64| {
+            progress.work_total.store(100, Ordering::Relaxed);
+            progress.work_done.store(done, Ordering::Relaxed);
+            let before = news.line().map(|(turn, _)| turn);
+            // Lines are dated now, so they stay fresh for this test.
+            news.progress(std::slice::from_ref(job), start + Duration::from_secs(secs));
+            news.line()
+                .filter(|(turn, _)| Some(*turn) != before)
+                .map(|(_, line)| line.to_owned())
+        };
+        assert_eq!(
+            at(&mut news, &job, 2, 4),
+            None,
+            "it may be over in a moment"
+        );
+        let first = at(&mut news, &job, 5, 8).expect("under way");
+        assert!(first.contains("big.iso"), "{first}");
+        assert!(
+            first.contains(&*t!("ops.state_percent", percent = 8)),
+            "{first}"
+        );
+        assert_eq!(at(&mut news, &job, 12, 15), None, "too soon");
+        assert!(at(&mut news, &job, 16, 19).is_some(), "the next tenth");
+        assert_eq!(at(&mut news, &job, 60, 19), None, "no further");
+        crate::op_queue::pause_job(&job.progress, true);
+        assert_eq!(at(&mut news, &job, 70, 40), None, "paused");
+        crate::op_queue::pause_job(&job.progress, false);
+        assert!(at(&mut news, &job, 71, 40).is_some());
+
+        job.state = JobState::Done {
+            took: Duration::from_secs(90),
+        };
+        news.finished(&job, Instant::now());
+        let (_, done) = news.line().expect("done");
+        assert!(done.contains(&job.detail()), "{done}");
+
+        // A short one ends without a word.
+        let mut quiet = crate::op_news::OpNews::default();
+        job.state = JobState::Done {
+            took: Duration::from_secs(2),
+        };
+        quiet.finished(&job, Instant::now());
+        assert_eq!(quiet.line(), None);
     }
 
     /// A paused job says so, with neither speed nor time left, and shows yellow on the taskbar;
