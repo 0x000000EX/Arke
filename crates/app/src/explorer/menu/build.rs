@@ -579,8 +579,9 @@ impl Explorer {
             children,
             shell: false,
             lazy: None,
-            // No entry of its own in Settings › Context menu: it goes with View.
-            key: None,
+            // No entry of its own in Settings › Context menu: it is shown or hidden with View,
+            // whose switch covers "Sort by" (#1372).
+            key: Some("view"),
             pin: None,
         }
     }
