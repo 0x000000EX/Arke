@@ -816,8 +816,8 @@ fn sheet_grid_at(
             .text_color(theme::text_subtle()),
     )
     .child(numbers);
-    let (merges, covered) = merges_in_view(sheet, first, last);
-    let merged = merged_cells(sheet, &merges, &widths, &tops, first);
+    let (ranges, covered) = merges_in_view(sheet, first, last);
+    let merged = merged_cells(sheet, &ranges, &widths, &tops, first);
     let cells =
         div()
             .absolute()
