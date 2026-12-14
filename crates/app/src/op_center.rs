@@ -810,8 +810,8 @@ impl OpCenter {
         }
     }
 
-    /// Long jobs that just ended get a notification of the system's when no window of Arke is the
-    /// active one: whoever waits for them is in another program, where neither the list nor what a
+    /// Long jobs that just ended get a notification of the system's when no window of Arke is in
+    /// front: whoever waits for them is in another program, where neither the list nor what a
     /// screen reader is told ([`crate::op_news`]) reaches them.
     fn notify_ended(cx: &mut App) {
         if cx
@@ -820,7 +820,9 @@ impl OpCenter {
         {
             return;
         }
-        let away = cx.active_window().is_none();
+        // Tests have no window on the desktop to be in front.
+        let in_front = cfg!(test) || crate::platform::sys::owns_foreground();
+        let away = cx.active_window().is_none() || !in_front;
         cx.update_global::<Self, _>(|center, _| {
             for (title, text) in std::mem::take(&mut center.ended) {
                 if away {

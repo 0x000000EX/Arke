@@ -107,6 +107,12 @@ pub(crate) use super::windows::ui_activity;
 pub(crate) use super::unported::sys::set_taskbar_progress;
 #[cfg(windows)]
 pub(crate) use super::windows::taskbar_progress::set as set_taskbar_progress;
+// Whether the window in front on the desktop is one of Arke's (elsewhere than on Windows, GPUI's
+// active window says it)
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::owns_foreground;
+#[cfg(windows)]
+pub(crate) use super::windows::process::owns_foreground;
 // Arke's identity on the taskbar: the process takes it before its first window, and each window
 // as it opens, so that a pin starts a plain Arke (#589)
 #[cfg(not(windows))]
