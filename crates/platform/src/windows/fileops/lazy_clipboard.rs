@@ -708,6 +708,28 @@ mod tests {
         assert_eq!(calls.get(), 0);
     }
 
+    /// A request that comes in while one is worked on (parsing paths dispatches messages) is done
+    /// after it. Done in the middle, a copy of 32 files from a slow server went on the clipboard
+    /// before the copy of one file it came after, which then replaced it.
+    #[test]
+    fn requests_are_done_in_order_even_if_one_dispatches_the_next() {
+        let (requests, queue) = flume::unbounded();
+        QUEUE.with(|q| *q.borrow_mut() = Some(queue));
+        let (note, done) = flume::unbounded();
+        let (next, later) = (requests.clone(), note.clone());
+        let first = move || {
+            let job = move || later.send("second").unwrap();
+            next.send(Request::Run(Box::new(job))).unwrap();
+            // What the window procedure does as the message for it is dispatched.
+            drain(HWND::default());
+            note.send("first").unwrap();
+        };
+        requests.send(Request::Run(Box::new(first))).unwrap();
+        drain(HWND::default());
+        assert_eq!(done.drain().collect::<Vec<_>>(), ["first", "second"]);
+        assert!(!DRAINING.get(), "the next message is worked on again");
+    }
+
     /// A server's files get their IDs made ahead of time once they are on the clipboard; another
     /// request stops that, and it is done again after it.
     #[test]
