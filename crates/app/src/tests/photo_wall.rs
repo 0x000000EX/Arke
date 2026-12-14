@@ -252,9 +252,9 @@ fn the_picked_picture_stays_put_when_the_columns_change(cx: &mut TestAppContext)
     assert!(after >= 0. && bottom > 0., "on screen: {after}..{bottom}");
 }
 
-/// A picture deleted, the delete undone, one renamed in place and one added at the end: each
-/// time only the column the change is in moves; the others stay where they were, and the one
-/// put back or renamed is where it was.
+/// A picture deleted from a wall of one row: the ones before it stay and the ones after close the
+/// gap (#1148). The delete undone, one renamed in place and one added at the end: the others stay
+/// where they were, and the one put back or renamed is where it was.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn only_the_column_that_changed_moves(cx: &mut TestAppContext) {
@@ -274,17 +274,12 @@ fn only_the_column_that_changed_moves(cx: &mut TestAppContext) {
     let dir = std::path::Path::new(r"C:\wall");
     let start = cells_by_name(&view, cx);
     let full = SHAPES.len() + 1;
-    // Others stay unless they are in `column` (by its x) under `y`.
     let stays =
         |before: &std::collections::HashMap<String, crate::explorer::photos::layout::Cell>,
          after: &std::collections::HashMap<String, crate::explorer::photos::layout::Cell>,
-         x: f32,
-         y: f32,
          what: &str| {
             for (name, now) in after {
-                if let Some(was) = before.get(name)
-                    && ((was.x - x).abs() > 0.5 || was.y < y)
-                {
+                if let Some(was) = before.get(name) {
                     assert_eq!(was, now, "{what}: {name} stays");
                 }
             }
@@ -295,7 +290,17 @@ fn only_the_column_that_changed_moves(cx: &mut TestAppContext) {
     fs.remove(dir, "2026-12-05.png");
     refresh_to(&view, cx, full - 1, SHAPES.len());
     let deleted = cells_by_name(&view, cx);
-    stays(&start, &deleted, gone.x, gone.y, "a delete");
+    for (name, now) in &deleted {
+        if name.as_str() < "2026-12-05" {
+            assert_eq!(&start[name], now, "{name} is before it");
+        }
+    }
+    assert!(
+        deleted
+            .values()
+            .any(|c| (c.x - gone.x).abs() < 0.5 && (c.y - gone.y).abs() < 0.5),
+        "its place is taken"
+    );
 
     // Put back: everything as it was.
     add_picture(&fs, 4, 5, "2026-12-05.png");
@@ -308,13 +313,13 @@ fn only_the_column_that_changed_moves(cx: &mut TestAppContext) {
     refresh_to(&view, cx, full, SHAPES.len() + 1);
     let renamed = cells_by_name(&view, cx);
     assert_eq!(renamed["2026-12-07 edited.png"], start["2026-12-07.png"]);
-    stays(&start, &renamed, -1., f32::MAX, "a rename");
+    stays(&start, &renamed, "a rename");
 
     // One more at the end: the others don't move.
     add_picture(&fs, 0, 31, "2026-12-31.png");
     refresh_to(&view, cx, full + 1, SHAPES.len() + 2);
     let added = cells_by_name(&view, cx);
-    stays(&renamed, &added, -1., f32::MAX, "one added at the end");
+    stays(&renamed, &added, "one added at the end");
 }
 
 /// Many pictures at once at the end (an import), with a document sorted after them: they go

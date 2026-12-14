@@ -108,9 +108,11 @@ pub(crate) enum Place {
 
 /// The wall `old` laid out again for a list that changed a little (`places`, one per item of the
 /// new list): every picture that stays keeps its column, so only the columns that lost or gained
-/// one move. A new picture goes where [`masonry`] would put it among the ones before it, in one
-/// column ([`place_new`]); from `end` on (past the last picture that stays; what stays after it
-/// isn't a picture), into the shortest column. `None` when `frame` doesn't take the same columns.
+/// one move, but for the ones at the wall's end, which are laid out again to leave no holes there
+/// ([`lift_end`]). A new picture goes where [`masonry`] would put it among the ones before it, in
+/// one column ([`place_new`]); from `end` on (past the last picture that stays; what stays after
+/// it isn't a picture), into the shortest column. `None` when `frame` doesn't take the same
+/// columns.
 pub(crate) fn rearrange(
     old: &Wall,
     places: &[Place],
@@ -171,7 +173,51 @@ pub(crate) fn rearrange(
             Place::New => place_new(&mut columns, &mut column_of, n, rule, &mut appended),
         }
     }
+    // Only where pictures went, or came among the others, can a column end out of line. New ones
+    // at the end go into the shortest columns anyway, and a header read that gave a picture its
+    // shape moves none to another column.
+    let stayed = places.iter().filter(|p| matches!(p, Place::Was(_)));
+    let went = stayed.count() < old.len();
+    let came_among = places.iter().take(end).any(|p| !matches!(p, Place::Was(_)));
+    if went || came_among {
+        lift_end(&mut columns, &mut appended, frame, &height_of);
+    }
     Some(stack(columns, &appended, aspects, frame, col_w))
+}
+
+/// Takes the items that start below the end of the shortest column off `columns`, into `appended`
+/// in list order, for the shortest columns. Where a picture went, its column ends higher than the
+/// others, and one that came pushes its column's last down alone: both left holes at the wall's
+/// end (#1148). A wall just laid out by [`masonry`] comes out of this as it was: those are the
+/// last ones it placed, and they go where they were.
+fn lift_end(
+    columns: &mut [Vec<u32>],
+    appended: &mut Vec<usize>,
+    frame: &Frame,
+    height_of: &dyn Fn(usize) -> f32,
+) {
+    let next_top = |column: &[u32]| {
+        column
+            .iter()
+            .fold(frame.top, |y, &n| y + height_of(n as usize) + frame.gap)
+    };
+    let shortest = columns
+        .iter()
+        .map(|c| next_top(c))
+        .fold(f32::INFINITY, f32::min);
+    for column in columns {
+        let mut y = next_top(column);
+        while let Some(&last) = column.last() {
+            y -= height_of(last as usize) + frame.gap;
+            // Half a pixel for the sums' rounding.
+            if y + 0.5 < shortest {
+                break;
+            }
+            column.pop();
+            appended.push(last as usize);
+        }
+    }
+    appended.sort_unstable();
 }
 
 /// A new item `n`, by [`masonry`]'s own rule where it is: in each column, the place after the
@@ -506,7 +552,8 @@ mod tests {
             .collect()
     }
 
-    /// A picture gone: the ones under it in its column move up, every other column stays put.
+    /// A picture gone: the ones under it in its column move up, every other column stays put, but
+    /// for the wall's last picture, which takes the place left at the end (#1148).
     #[test]
     fn a_picture_gone_moves_only_its_column() {
         let f = frame(308., 100.);
@@ -527,6 +574,11 @@ mod tests {
                 unreachable!()
             };
             let (was, now) = (old.cells[o], new.cells[n]);
+            if o == MIXED.len() - 1 {
+                assert_eq!(new.column_of[n] as usize, column, "where one went");
+                assert!(now.bottom() < was.bottom(), "the wall ends higher");
+                continue;
+            }
             assert_eq!(new.column_of[n], old.column_of[o], "{o} keeps its column");
             if old.column_of[o] as usize != column || was.y < old.cells[gone].y {
                 assert_eq!(was, now, "{o} doesn't move");
@@ -537,6 +589,38 @@ mod tests {
         // A full layout of the same list would have moved pictures in other columns.
         let fresh = masonry(&aspects, &f);
         assert_ne!(cells_of(&fresh), cells_of(&new));
+    }
+
+    /// #1148: pictures of one shape deleted in the middle, then one added, leave no holes at the
+    /// wall's end: its last row fills from the left, and every row above is full.
+    #[test]
+    fn the_last_row_has_no_holes_after_pictures_go_and_come() {
+        let f = frame(620., 100.);
+        let row_ends = |wall: &Wall| {
+            let cols = wall.cols();
+            for (c, column) in wall.columns.iter().enumerate() {
+                let full = wall.len() / cols + usize::from(c < wall.len() % cols);
+                assert_eq!(column.len(), full, "column {c} of {:?}", wall.columns);
+            }
+        };
+        let old = masonry(&[1.6; 18], &f);
+        assert_eq!(old.cols(), 6);
+        let gone = [4, 5, 6, 13];
+        let kept: Vec<Place> = (0..18)
+            .filter(|o| !gone.contains(o))
+            .map(Place::Was)
+            .collect();
+        let fewer = rearranged(&old, &kept, &[1.6; 14], &f).expect("same columns");
+        row_ends(&fewer);
+        let mut places: Vec<Place> = (0..14).map(Place::Was).collect();
+        places.insert(3, Place::New);
+        let more = rearranged(&fewer, &places, &[1.6; 15], &f).expect("same columns");
+        row_ends(&more);
+        // Nothing above the end moved to another column.
+        for (o, column) in fewer.column_of.iter().enumerate().take(6) {
+            let n = if o < 3 { o } else { o + 1 };
+            assert_eq!(*column, more.column_of[n]);
+        }
     }
 
     /// New pictures past the end go into the shortest columns, as a fresh layout would put them;

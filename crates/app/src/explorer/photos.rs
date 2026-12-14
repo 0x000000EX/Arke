@@ -67,6 +67,9 @@ pub(crate) struct PhotoWall {
     /// Where pictures that just went were (their column, the one over them), so one that comes
     /// back (a delete undone) returns to its place.
     gone: RefCell<HashMap<Arc<str>, GoneFrom>>,
+    /// The walls before the last few changes of the list, latest last: a list that is as it was
+    /// (a delete undone) gets its wall back, the pictures that had filled its end included.
+    before: RefCell<Vec<Rc<Laid>>>,
     /// Pictures renamed in place, by their new name: what they were, so the old thumbnail shows
     /// until the new name's is loaded, and they don't fade in as if new.
     pub(super) renamed: RefCell<HashMap<Arc<str>, Entry>>,
@@ -90,6 +93,9 @@ const INTO_MIDDLE_AT_MOST: usize = 256;
 
 /// How many pictures that went the wall remembers the places of.
 const GONE_AT_MOST: usize = 512;
+
+/// How many earlier walls are kept.
+const BEFORE_AT_MOST: usize = 4;
 
 /// At most this many pictures coming and going at once slide: more, and the wall is simply
 /// drawn anew (a folder refilled, a big paste).
@@ -243,6 +249,11 @@ impl Explorer {
                 && (old.key.0, old.key.1, old.key.2) == (key.0, key.1, key.2)
         }) {
             self.note_moves(old, &laid);
+            let mut before = self.photos.before.borrow_mut();
+            before.push(Rc::clone(old));
+            if before.len() > BEFORE_AT_MOST {
+                before.remove(0);
+            }
         }
         let top = self.photo_scroll_top();
         if let Some(old) = old.filter(|old| Arc::ptr_eq(&old.list, list))
@@ -301,11 +312,16 @@ impl Explorer {
         key: LayoutKey,
         old: Option<&Laid>,
     ) -> Laid {
+        let before = old
+            .filter(|old| !Arc::ptr_eq(&old.list, list))
+            .and_then(|_| self.wall_before(list, key));
         // Where each goes first: it notes the renames, whose shapes come from their old names.
-        let in_place = old
+        let in_place = before
+            .as_deref()
+            .or(old)
             .filter(|old| (old.key.0, old.key.1, old.key.2) == (key.0, key.1, key.2))
             .and_then(|old| {
-                let places = if Arc::ptr_eq(&old.list, list) {
+                let places = if before.is_some() || Arc::ptr_eq(&old.list, list) {
                     (0..list.len()).map(Place::Was).collect()
                 } else {
                     self.photo_places(old, list)?
@@ -328,6 +344,7 @@ impl Explorer {
             })
             .unwrap_or_else(|| {
                 self.photos.gone.borrow_mut().clear();
+                self.photos.before.borrow_mut().clear();
                 self.photos.renamed.borrow_mut().clear();
                 layout::masonry(&aspects, frame)
             });
@@ -360,6 +377,16 @@ impl Explorer {
             year_marks,
             sort_hint,
         }
+    }
+
+    /// The latest earlier wall of the same items in the same order as `list`, in the same frame.
+    fn wall_before(&self, list: &[Entry], key: LayoutKey) -> Option<Rc<Laid>> {
+        let same = |old: &&Rc<Laid>| {
+            (old.key.0, old.key.1, old.key.2) == (key.0, key.1, key.2)
+                && old.list.len() == list.len()
+                && old.list.iter().zip(list).all(|(a, b)| a.name == b.name)
+        };
+        self.photos.before.borrow().iter().rev().find(same).cloned()
     }
 
     /// Where each item of `list` goes when the wall `old` is laid out again in place, or `None`
