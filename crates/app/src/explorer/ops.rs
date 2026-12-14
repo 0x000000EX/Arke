@@ -1856,6 +1856,11 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // With a context menu open its keys are the menu's: Delete does nothing, as in File
+        // Explorer; the menu's own D and its Delete button still delete (#845).
+        if self.context_menu.open.is_some() {
+            return;
+        }
         self.delete(true, window, cx);
     }
 
@@ -1865,6 +1870,9 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.context_menu.open.is_some() {
+            return;
+        }
         self.delete(false, window, cx);
     }
 
