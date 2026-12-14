@@ -34,6 +34,7 @@ mod compare;
 mod confirm;
 mod conflict_dialog;
 mod conflicts;
+mod copying;
 mod details;
 mod dimensions;
 mod dnd;

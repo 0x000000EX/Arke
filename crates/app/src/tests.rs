@@ -556,6 +556,8 @@ struct FakeShell {
     elevation: std::sync::atomic::AtomicBool,
     /// While set, a file operation waits for a message on it before it does anything.
     op_gate: Mutex<Option<flume::Receiver<()>>>,
+    /// When set, putting files on the clipboard waits for a message on it.
+    clipboard_gate: Mutex<Option<flume::Receiver<()>>>,
     /// While set, an operation run as administrator reports its first item done and waits for a
     /// message on it, or for its cancel.
     elevate_gate: Mutex<Option<flume::Receiver<()>>>,
@@ -1170,6 +1172,10 @@ impl Shell for FakeShell {
             !arke_core::fs::is_ui_thread(),
             "clipboard opened on the UI thread"
         );
+        let gate = self.clipboard_gate.lock().clone();
+        if let Some(gate) = gate {
+            let _ = gate.recv();
+        }
         let seq = self.seq.fetch_add(1, Ordering::SeqCst) + 1;
         *self.clipboard.lock() = Some((files.clone(), seq));
         *self.remote_clipboard.lock() = None;
