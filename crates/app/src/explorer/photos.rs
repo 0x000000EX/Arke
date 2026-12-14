@@ -195,8 +195,8 @@ pub(crate) struct Laid {
     /// by date instead, so it stays, and the wall doesn't move up when the order stops
     /// following time.
     pub(crate) sort_hint: bool,
-    /// The headers' revision it was laid out with.
-    headers: u64,
+    /// A picture's header wasn't read yet.
+    waiting: bool,
     /// A wall laid out from scratch whose shapes are still coming in: how many of its first items
     /// have been looked at and stay in their columns, while the others are laid out anew as their
     /// shapes are read ([`layout::settle`]). `None` once pictures came or went: all stay then.
@@ -354,13 +354,13 @@ impl Explorer {
                 aspect
             })
             .collect();
-        let headers = self.photos.headers.revision;
+        let waiting = list
+            .iter()
+            .any(|e| can_read_photo_header(e) && self.photos.headers.get(e).is_none());
         let (wall, settled) = in_place
             .and_then(|(old, places)| {
-                let settled = self.photos_settled(old, list, &places, headers);
-                if let Some(keep) = settled
-                    && Arc::ptr_eq(&old.list, list)
-                {
+                let settled = self.photos_settled(old, list, &places);
+                if let Some(keep) = settled {
                     let wall = layout::settle(&old.wall, keep, &aspects, frame)?;
                     return Some((wall, settled));
                 }
@@ -402,21 +402,21 @@ impl Explorer {
             run_labels,
             year_marks,
             sort_hint,
-            headers,
+            waiting,
             settled,
         }
     }
 
     /// [`Laid::settled`] for `list` laid out again from `old`. While a folder just opened reads its
     /// headers (the first ones first), the wall takes shape under a screen that shows no pictures
-    /// yet, and nothing is kept; what was on screen is once the wall was scrolled, or when it isn't
-    /// headers that came (a thumbnail on screen that gave its video a shape, more items).
+    /// yet, and nothing is kept, also when the folder is listed again meanwhile. What was on screen
+    /// is once the wall was scrolled or all its headers were read (a thumbnail on screen gave its
+    /// video a shape, more items came).
     fn photos_settled(
         &self,
         old: &Laid,
         list: &Arc<Vec<Entry>>,
         places: &[Place],
-        headers: u64,
     ) -> Option<usize> {
         let settled = old.settled?;
         let same = Arc::ptr_eq(&old.list, list);
@@ -426,7 +426,7 @@ impl Explorer {
             return None;
         }
         let top = self.photo_scroll_top();
-        if same && headers != old.headers && top < 1. {
+        if old.waiting && top < 1. {
             return Some(settled);
         }
         Some(settled.max(old.down_to(top + self.photo_view_height(old))))

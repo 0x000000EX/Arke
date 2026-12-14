@@ -194,14 +194,14 @@ pub(crate) fn rearrange(
     Some(stack(columns, &appended, fill, aspects, frame, col_w))
 }
 
-/// The wall `old` of the same items, whose shapes are being read: the first `keep` stay in their
-/// columns (they have been looked at), the others are laid out as [`masonry`] would go on from
-/// there. With nothing kept it is what [`masonry`] gives, so a folder looks the same whether its
+/// The wall `old` of the same items, whose shapes are being read, with any more after them: the
+/// first `keep` stay in their columns (they have been looked at), the others are laid out as
+/// [`masonry`] would go on from there. With nothing kept it is what [`masonry`] gives, so a folder looks the same whether its
 /// shapes were known from the start or came in one by one. `None` when `frame` doesn't take the
 /// same columns.
 pub(crate) fn settle(old: &Wall, keep: usize, aspects: &[f32], frame: &Frame) -> Option<Wall> {
     let (cols, col_w) = columns_in(frame);
-    if cols != old.columns.len() || old.len() != aspects.len() {
+    if cols != old.columns.len() || old.len() > aspects.len() {
         return None;
     }
     let keep = keep.min(old.len());
@@ -210,7 +210,7 @@ pub(crate) fn settle(old: &Wall, keep: usize, aspects: &[f32], frame: &Frame) ->
         .iter()
         .map(|c| c.iter().copied().filter(|&n| (n as usize) < keep).collect())
         .collect();
-    let rest: Vec<usize> = (keep..old.len()).collect();
+    let rest: Vec<usize> = (keep..aspects.len()).collect();
     Some(stack(columns, &rest, Fill::InTurn, aspects, frame, col_w))
 }
 

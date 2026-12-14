@@ -364,7 +364,15 @@ fn sorting_back_lays_the_wall_out_in_order(cx: &mut TestAppContext) {
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_wall_is_the_same_sorted_another_way_and_back(cx: &mut TestAppContext) {
-    let (view, cx) = open_wall(cx);
+    let (view, cx) = setup(cx, wall_fs(), Arc::new(FakeShell::default()), r"C:\wall");
+    wait_until(cx, &view, "load", loaded(r"C:\wall"));
+    cx.simulate_keystrokes("ctrl-shift-9");
+    // Listed again before its headers are in, which must not settle the first screen.
+    cx.simulate_keystrokes("f5");
+    wait_until(cx, &view, "headers", |v| {
+        v.photo_headers_known_for_test() == SHAPES.len()
+    });
+    redraw(cx);
     let opened = cells(&view, cx);
     for (ascending, first) in [(false, "2026-12-12"), (true, "2026-12-01")] {
         sort_by_name(&view, cx, ascending, first);
