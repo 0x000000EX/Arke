@@ -1097,7 +1097,13 @@ impl PreviewPane {
             // Compute the fit rect ourselves; GPUI's img sizes by the image ratio and crops
             // portrait photos.
             let area = Bounds::new(Point::default(), self.look_area());
-            let fit = shown_rect(area, width, height, window.scale_factor());
+            // A picture Windows made (HEIC, a video frame) isn't the file's own pixels: it fills
+            // the stage rather than sitting at its size in the middle of it.
+            let fit = if shows_pixel_size(&preview.path, &preview.entry) {
+                shown_rect(area, width, height, window.scale_factor())
+            } else {
+                fit_rect(area, width, height)
+            };
             img(Arc::clone(image))
                 .absolute()
                 .left(fit.origin.x)
