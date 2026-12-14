@@ -41,7 +41,7 @@ pub(crate) const fn available() -> bool {
 /// thread.
 #[cfg(windows)]
 pub(crate) fn install() -> Option<flume::Receiver<TrayCommand>> {
-    super::windows::tray::install(labels)
+    super::windows::tray::install(labels, !crate::update::installed_by_setup())
 }
 
 /// The menu's words in the current language; `update` is the version of an update found.

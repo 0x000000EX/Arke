@@ -61,6 +61,8 @@ static LABELS: OnceLock<fn(Option<&str>) -> Labels> = OnceLock::new();
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 /// The icon is only there for a notification: the setting has it off.
 static FOR_NOTICE: AtomicBool = AtomicBool::new(false);
+/// Windows doesn't know this copy's name ([`install`]).
+static UNNAMED: AtomicBool = AtomicBool::new(false);
 /// Takes such an icon away when Windows never said that its notification is gone.
 const NOTICE_TIMER: usize = 1;
 const NOTICE_AT_MOST_MS: u32 = 60_000;
@@ -72,10 +74,15 @@ static UPDATE: parking_lot::Mutex<Option<String>> = parking_lot::Mutex::new(None
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
 /// Set up the command receiver (once); `labels` gives the menu's words each time it opens. Show
-/// the icon separately with [`set_visible`]. Call on the UI thread.
-pub fn install(labels: fn(Option<&str>) -> Labels) -> Option<flume::Receiver<TrayCommand>> {
+/// the icon separately with [`set_visible`]. `unnamed`: this copy has no shortcut of the
+/// installer's, which tells Windows its name for notifications. Call on the UI thread.
+pub fn install(
+    labels: fn(Option<&str>) -> Labels,
+    unnamed: bool,
+) -> Option<flume::Receiver<TrayCommand>> {
     let (tx, rx) = flume::unbounded();
     COMMANDS.set(tx).ok()?;
+    UNNAMED.store(unnamed, Ordering::Relaxed);
     // Ignored: only the first install gets here (COMMANDS is set once), and it sets this.
     let _ = LABELS.set(labels);
     Some(rx)
@@ -197,6 +204,10 @@ fn make_window() -> Option<HWND> {
         )
     };
     let hwnd = created.ok()?;
+    if UNNAMED.load(Ordering::Relaxed) {
+        // Before the icon is added: that is when Windows looks who its notifications are from.
+        crate::windows::app_id::name_notifier(hwnd.0 as isize);
+    }
     WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
     Some(hwnd)
 }
@@ -224,6 +235,7 @@ pub fn remove() {
     // has it, it goes once the window does.
     // SAFETY: data describes the icon we added, on a window we created.
     let _ = unsafe { Shell_NotifyIconW(NIM_DELETE, &raw const data) };
+    crate::windows::app_id::forget_window(raw);
     // Ignored: nothing to do if it fails; the window ends with the process.
     // SAFETY: a window we created, on the thread that created it.
     let _ = unsafe { DestroyWindow(hwnd) };
