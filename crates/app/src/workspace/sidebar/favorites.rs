@@ -610,23 +610,32 @@ pub(in crate::workspace) struct FavoriteRename {
     _subscriptions: [Subscription; 2],
 }
 
-/// The favorites with their names and icons, in order: the sidebar's tiles and Home's cards
-/// (#173) show the same list.
-pub(in crate::workspace) fn favorite_tiles(
+/// Home's favorite cards (#173) with their names and icons, in order: the same as the sidebar's
+/// tiles, also while the sidebar shows them as a list.
+pub(in crate::workspace) fn home_favorites(
     places: &[Place],
     cx: &mut App,
 ) -> Vec<(PathBuf, String, Icon)> {
     let store = SettingsStore::global(cx);
-    tiles_of(&store.read(cx).settings, places)
+    let settings = &store.read(cx).settings;
+    named(settings, places, settings.home_favorites(places))
 }
 
-/// [`favorite_tiles`] from the settings, for a caller that holds the places borrowed.
+/// The sidebar's tiles with their names and icons, in order.
 fn tiles_of(
     settings: &crate::settings::Settings,
     places: &[Place],
 ) -> Vec<(PathBuf, String, Icon)> {
-    settings
-        .tiles(places)
+    named(settings, places, settings.tiles(places))
+}
+
+/// The favorites `paths` with the names and icons they show.
+fn named(
+    settings: &crate::settings::Settings,
+    places: &[Place],
+    paths: Vec<PathBuf>,
+) -> Vec<(PathBuf, String, Icon)> {
+    paths
         .into_iter()
         .map(|path| {
             // A name the user gave the favorite (#259) comes first.

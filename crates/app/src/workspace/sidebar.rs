@@ -54,7 +54,7 @@ mod tabs;
 mod tiles;
 mod tree;
 
-pub(super) use favorites::favorite_tiles;
+pub(super) use favorites::home_favorites;
 pub(super) use layout::{SectionRuns, TABS_GIVE_WAY, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
 pub(super) use sections::{section_hidden, section_menu};

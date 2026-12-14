@@ -435,7 +435,13 @@ impl Workspace {
                 },
                 SidebarAction::MoveToList(place.clone()),
             ));
-        } else if in_list && top && settings.tiles(places).len() < FAVORITES_MAX {
+        // Not from Home's card of one in the list: the others' cards would go, as the list would
+        // no longer be all there is.
+        } else if in_list
+            && top
+            && at != MenuFor::HomeFavorite
+            && settings.tiles(places).len() < FAVORITES_MAX
+        {
             items.push(row(
                 t!("sidebar.move_to_tiles"),
                 SidebarAction::MoveToTiles(place.clone()),
