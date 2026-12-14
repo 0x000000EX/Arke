@@ -177,6 +177,47 @@ fn button(
         .on_click(on_click)
 }
 
+/// The focus handles of the rows `shown`, and the command whose row is the list's Tab stop: one
+/// for the whole list, which moves with the keyboard (#881). It is the row that has the focus (or
+/// a button of its own that has it), else the one it was last on, else the first.
+fn row_stops(
+    page: &Page,
+    shown: &[(usize, &'static Command)],
+    window: &Window,
+    cx: &mut Context<SettingsPanel>,
+) -> (Option<&'static str>, Rc<[FocusHandle]>) {
+    let handles: Vec<FocusHandle> = {
+        let mut known = page.rows.borrow_mut();
+        shown
+            .iter()
+            .map(|(_, command)| {
+                known
+                    .entry(command.id)
+                    .or_insert_with(|| cx.focus_handle().tab_index(0))
+                    .clone()
+            })
+            .collect()
+    };
+    let current = shown
+        .iter()
+        .zip(&handles)
+        .find(|(_, handle)| handle.contains_focused(window, cx))
+        .map(|((_, command), _)| command.id)
+        .or_else(|| {
+            page.current
+                .get()
+                .filter(|id| shown.iter().any(|(_, command)| command.id == *id))
+        })
+        .or_else(|| shown.first().map(|(_, command)| command.id));
+    page.current.set(current);
+    let stops = shown
+        .iter()
+        .zip(handles)
+        .map(|((_, command), handle)| handle.tab_stop(Some(command.id) == current))
+        .collect();
+    (current, stops)
+}
+
 /// The category: search box with "Reset all", then one row per command.
 pub(super) fn section(
     overrides: &Overrides,
@@ -230,37 +271,7 @@ pub(super) fn section(
         .into_any_element();
 
     let recording = page.recording.as_ref();
-    let handles: Vec<FocusHandle> = {
-        let mut known = page.rows.borrow_mut();
-        shown
-            .iter()
-            .map(|(_, command)| {
-                known
-                    .entry(command.id)
-                    .or_insert_with(|| cx.focus_handle().tab_index(0))
-                    .clone()
-            })
-            .collect()
-    };
-    // The list is one Tab stop that moves with the keyboard (#881): the row that has it (or has
-    // a button of its own that has it), else the one it was last on, else the first.
-    let current = shown
-        .iter()
-        .zip(&handles)
-        .find(|(_, handle)| handle.contains_focused(window, cx))
-        .map(|((_, command), _)| command.id)
-        .or_else(|| {
-            page.current
-                .get()
-                .filter(|id| shown.iter().any(|(_, command)| command.id == *id))
-        })
-        .or_else(|| shown.first().map(|(_, command)| command.id));
-    page.current.set(current);
-    let stops: Rc<[FocusHandle]> = shown
-        .iter()
-        .zip(handles)
-        .map(|((_, command), handle)| handle.tab_stop(Some(command.id) == current))
-        .collect();
+    let (current, stops) = row_stops(page, &shown, window, cx);
     let rows: Vec<AnyElement> = shown
         .iter()
         .enumerate()

@@ -9,6 +9,7 @@ use gpui::{Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels,
 
 use super::*;
 use crate::settings::{Settings, SettingsStore, SidebarSection};
+use crate::theme::Density;
 
 fn p(name: &str) -> PathBuf {
     PathBuf::from(r"C:\w").join(name)

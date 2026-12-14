@@ -1465,7 +1465,7 @@ impl Explorer {
     /// Pastes the clipboard's files (or a picture or text, as a new file) into `dest`: the folder
     /// shown, or one of its folders from that folder's menu (#1087).
     pub(super) fn paste_into(&mut self, dest: PathBuf, cx: &mut Context<Self>) {
-        if self.paste_after_copying(&dest, cx) {
+        if Self::paste_after_copying(&dest, cx) {
             return;
         }
         // Items cut on the Recycle Bin page, still what the clipboard holds: moved out of the

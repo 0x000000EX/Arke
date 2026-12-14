@@ -83,11 +83,7 @@ impl Explorer {
 
     /// Leaves a paste into `dest` for when the copies under way are on the clipboard. `false`
     /// when there are none: paste now.
-    pub(super) fn paste_after_copying(
-        &self,
-        dest: &std::path::Path,
-        cx: &mut Context<Self>,
-    ) -> bool {
+    pub(super) fn paste_after_copying(dest: &std::path::Path, cx: &mut Context<Self>) -> bool {
         if cx.try_global::<Copying>().is_none_or(|c| c.running == 0) {
             return false;
         }
