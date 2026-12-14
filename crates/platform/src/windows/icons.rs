@@ -319,23 +319,16 @@ fn cache_first(
     request(generate).or(cached)
 }
 
-/// The longest side of what a list asks for (`arke_core::thumbs::SOURCE_SIZES`): what is cached
-/// at any size is taken for these. Past it a picture is for a preview, which wants the size.
-const LIST_SIDE_AT_MOST: u32 = 512;
-
-/// The smallest cached picture taken for `path` asked at `size`: three quarters of it for the
-/// preview of a picture only Windows can decode, as that is all the preview has to show and the
-/// 256 px one File Explorer cached for its list sat small in it (#1392). Any for everything else:
-/// a list's, and a video's frame, which can take seconds to make.
+/// The smallest cached picture taken for `path` asked at `size`: three quarters of it. Windows gives
+/// the one it has at any size asked for, so a file first seen at small icons stayed at 96 px, drawn
+/// blurry at large ones (#1377) and small in a preview (#1392). Any for a video, whose frame can
+/// take seconds to make.
 fn cached_side_wanted(path: &Path, size: u32) -> u32 {
-    let picture = path.extension().is_some_and(|ext| {
-        arke_core::filetype::is_shell_image_extension(&ext.to_string_lossy().to_lowercase())
+    let video = path.extension().is_some_and(|ext| {
+        let ext = ext.to_string_lossy().to_lowercase();
+        arke_core::filetype::kind_for_extension(&ext) == arke_core::filetype::FileKind::Video
     });
-    if picture && size > LIST_SIDE_AT_MOST {
-        size / 4 * 3
-    } else {
-        0
-    }
+    if video { 0 } else { size / 4 * 3 }
 }
 
 /// Reads an HBITMAP as straight-alpha RGBA.
@@ -643,10 +636,20 @@ mod tests {
         let only = cache_first(wanted, |flags| cached(flags).then(|| sized(256)));
         assert_eq!(only.map(|t| t.width), Some(256), "better than none");
 
+        // A list's, enlarged after small icons had Windows cache a small one (#1377).
+        let drawing = Path::new(r"C:\a\logo.eps");
+        let wanted = cached_side_wanted(drawing, 512);
+        let larger = cache_first(wanted, |flags| {
+            Some(sized(if cached(flags) { 96 } else { 512 }))
+        });
+        assert_eq!(larger.map(|t| t.width), Some(512));
         assert_eq!(
-            cached_side_wanted(photo, 512),
-            0,
-            "a list takes what is cached"
+            cache_first(cached_side_wanted(drawing, 96), |flags| {
+                assert!(cached(flags), "what is cached is large enough");
+                Some(sized(96))
+            })
+            .map(|t| t.width),
+            Some(96)
         );
         assert_eq!(
             cached_side_wanted(Path::new(r"C:\a\clip.mp4"), 1600),
