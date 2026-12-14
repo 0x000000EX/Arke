@@ -1328,6 +1328,26 @@ impl Shell for RemoteShell {
             None => self.inner.open(path, sort),
         }
     }
+    fn open_many(
+        &self,
+        paths: &[PathBuf],
+        sort: Option<arke_core::SortSpec>,
+    ) -> Vec<(PathBuf, ShellError)> {
+        // Remote files are downloaded and opened one by one.
+        let (remote, local): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.iter().cloned().partition(|p| remote(p).is_some());
+        let mut failed = if local.is_empty() {
+            Vec::new()
+        } else {
+            self.inner.open_many(&local, sort)
+        };
+        failed.extend(
+            remote
+                .into_iter()
+                .filter_map(|path| self.open(&path, sort).err().map(|e| (path, e))),
+        );
+        failed
+    }
     fn opens_with_arke(&self, path: &Path) -> bool {
         // By its type: a downloaded copy of it would open the same way.
         self.inner.opens_with_arke(path)
@@ -1561,6 +1581,9 @@ impl Shell for RemoteShell {
     fn clipboard_has_files(&self) -> bool {
         self.inner.clipboard_has_files()
     }
+    fn clipboard_can_paste(&self) -> bool {
+        self.inner.clipboard_can_paste()
+    }
     fn clipboard_has_data(&self) -> bool {
         self.inner.clipboard_has_data()
     }
@@ -1597,6 +1620,16 @@ impl Shell for RemoteShell {
             return Ok(None);
         }
         self.inner.video_thumbnail(path, max_side)
+    }
+    fn cloud_thumbnail(
+        &self,
+        path: &Path,
+        max_side: u32,
+    ) -> Result<crate::shell::CloudThumb, ShellError> {
+        if remote(path).is_some() {
+            return Ok(crate::shell::CloudThumb::default());
+        }
+        self.inner.cloud_thumbnail(path, max_side)
     }
     fn device_thumbnail(&self, path: &Path) -> Result<Option<Vec<u8>>, ShellError> {
         remote(path).map_or(Ok(None), |url| Ok(self.remotes.thumbnail(&url)?))
@@ -1759,6 +1792,15 @@ impl Shell for RemoteShell {
     }
     fn open_namespace_in_explorer(&self, target: &str) -> Result<(), ShellError> {
         self.inner.open_namespace_in_explorer(target)
+    }
+    fn hand_drive_to_explorer(&self, root: &Path) {
+        self.inner.hand_drive_to_explorer(root);
+    }
+    fn run_path_verb(&self, path: &Path, verb: &str) -> Result<(), ShellError> {
+        if remote(path).is_some() {
+            return Err(ShellError::NotOnRemote);
+        }
+        self.inner.run_path_verb(path, verb)
     }
     fn file_details(&self, path: &Path) -> crate::shell::FileDetails {
         if remote(path).is_some() {

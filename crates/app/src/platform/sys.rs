@@ -340,9 +340,9 @@ pub(crate) use super::windows::process::{in_helper_job, process_alive};
 // as the system's file manager shows it, and a PDF page. Test builds fake what the host makes.
 #[cfg(all(windows, not(test)))]
 pub(crate) use super::windows::icons::video_thumbnail_why as make_video_thumbnail;
-// What the system's thumbnail cache holds of a file, running no thumbnail provider (#1317).
+// An online-only cloud file's, without downloading it (#1317).
 #[cfg(all(windows, not(test)))]
-pub(crate) use super::windows::icons::cached_thumbnail_why as make_cached_thumbnail;
+pub(crate) use super::windows::icons::cloud_thumbnail as make_cloud_thumbnail;
 #[cfg(all(windows, not(test)))]
 pub(crate) use super::windows::pdf::render_page as render_pdf_page;
 // A video's or audio file's details (frame size, length, bitrate) from the system's property

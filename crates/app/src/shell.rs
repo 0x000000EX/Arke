@@ -31,10 +31,11 @@ pub(crate) use crate::platform::types::AssocApp;
 #[cfg(test)]
 pub(crate) use crate::platform::types::Holder;
 pub(crate) use crate::platform::types::{
-    Access, ClipboardData, ClipboardFiles, CloudScan, DragImage, DragImageRequest, DragOffers,
-    FileDetails, FileOp, FolderVisit, Found, ItemFailure, Landing, NetConnect, OpOutcome,
-    OpProgress, OsError, PdfRender, PickRequest, Placed, PutBack, RecycleIds, RecycledItem, Seen,
-    SettledOp, ShellMenu, ShellMenuEntry, TypeApp, Undo, VolumeInfo, WindowRef, tidy_separators,
+    Access, ClipboardData, ClipboardFiles, CloudScan, CloudThumb, DragImage, DragImageRequest,
+    DragOffers, FileDetails, FileOp, FolderVisit, Found, ItemFailure, Landing, NetConnect,
+    OpOutcome, OpProgress, OsError, PdfRender, PickRequest, Placed, PutBack, RecycleIds,
+    RecycledItem, Seen, SettledOp, ShellMenu, ShellMenuEntry, TypeApp, Undo, VolumeInfo, WindowRef,
+    tidy_separators,
 };
 
 /// The system window GPUI draws `window` in, where the platform has one.
@@ -1451,14 +1452,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
 
     /// The thumbnail of an online-only cloud file (#1317), fitted within `max_side`, without
     /// downloading it: what the system's thumbnail cache holds, or what a sync client known to
-    /// make thumbnails from its server (OneDrive) gives. Background thread. `Ok(None)`: none.
-    fn cloud_thumbnail(
-        &self,
-        path: &Path,
-        max_side: u32,
-    ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
+    /// make thumbnails from its server (OneDrive) gives, which may say it is still getting one.
+    /// Background thread. `Err`: none could be asked for, as for [`Self::video_thumbnail`].
+    fn cloud_thumbnail(&self, path: &Path, max_side: u32) -> Result<CloudThumb, ShellError> {
         let _ = (path, max_side);
-        Ok(None)
+        Ok(CloudThumb::default())
     }
 
     /// The small picture a phone has of one of its photos or videos (#1009), undecoded. Background

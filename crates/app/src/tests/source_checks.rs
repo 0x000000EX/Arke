@@ -430,6 +430,30 @@ const WORDS: &[&str] = &[
 /// What a function that draws returns.
 const ELEMENTS: &[&str] = &["Div", "AnyElement", "IntoElement", "Stateful", "Svg"];
 
+/// Arke only ever asks the system through `RemoteShell`, which sends what isn't on a server on to
+/// the system's own `Shell`. A function it leaves out answers with the trait's default there,
+/// silently: no thumbnail was ever asked of OneDrive in 0.13.0 (#1626), while the system's own
+/// answered in every test of it. So it has every one, also those the default would do for.
+#[test]
+fn the_remote_shell_passes_everything_on() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let functions = |file: &str, start: &str| -> std::collections::BTreeSet<String> {
+        let source = std::fs::read_to_string(src.join(file)).unwrap();
+        let body = source.split_once(start).expect(start).1;
+        // Up to the closing brace of the trait or `impl`, the first one at the margin.
+        let body = body.lines().take_while(|line| *line != "}");
+        body.filter_map(|line| line.strip_prefix("    fn "))
+            .filter_map(|rest| rest.split(['(', '<']).next())
+            .map(str::to_owned)
+            .collect()
+    };
+    let all = functions("shell.rs", "pub(crate) trait Shell:");
+    let sent = functions("remote_shell.rs", "impl Shell for RemoteShell {");
+    assert!(all.len() > 100, "found only {} functions", all.len());
+    let missing: Vec<&String> = all.difference(&sent).collect();
+    assert!(missing.is_empty(), "RemoteShell leaves out {missing:?}");
+}
+
 /// Controls come from `arke_ui::components` (`docs/design.md`): a function in the app named like
 /// a control (`...button`, `...toggle`, `...switch`, `...checkbox`, `...card`, `...chip`,
 /// `...menu_row`, `...dialog_button`, `...keycap`, `...segment`) that returns an element draws
@@ -818,8 +842,16 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "images and PDFs Windows makes the thumbnail of; the failed load that adds one redraws",
     ),
     (
-        "media.rs CLOUD_NONE",
+        "media/cloud.rs NONE_UNTIL",
         "online-only files with no cloud thumbnail; the failed load that adds one redraws",
+    ),
+    (
+        "media/cloud.rs LONGEST",
+        "the longest wait logged so far; never drawn",
+    ),
+    (
+        "thumb_host.rs CLOUD_STATE",
+        "the host process for online-only files; pictures reach the views through the media store",
     ),
     (
         "media.rs PER_FILE_ICONS",

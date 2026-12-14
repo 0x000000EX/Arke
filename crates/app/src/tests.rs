@@ -24,7 +24,7 @@ use crate::explorer::{
 use crate::media::{MediaKey, MediaKind};
 use crate::shell::WindowRef;
 use crate::shell::{
-    ClipboardFiles, FileOp, KnownFolder, OpOutcome, Place, PlaceKind, Shell, ShellError,
+    ClipboardFiles, CloudThumb, FileOp, KnownFolder, OpOutcome, Place, PlaceKind, Shell, ShellError,
 };
 use crate::workspace::{CloseTab, NewTab, Workspace};
 
@@ -2092,24 +2092,34 @@ impl Shell for FakeShell {
         )
     }
 
-    fn cloud_thumbnail(
-        &self,
-        path: &Path,
-        max_side: u32,
-    ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
+    fn cloud_thumbnail(&self, path: &Path, max_side: u32) -> Result<CloudThumb, ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "cloud_thumbnail called on the UI thread"
         );
         self.cloud_thumbs.lock().push(path.to_path_buf());
-        let uncached = path
+        let times = self
+            .cloud_thumbs
+            .lock()
+            .iter()
+            .filter(|p| *p == path)
+            .count();
+        let name = path
             .file_name()
-            .is_some_and(|n| n.to_string_lossy().starts_with("uncached"));
-        Ok((!uncached).then(|| arke_core::thumbs::Thumbnail {
+            .map_or_default(|n| n.to_string_lossy().into_owned());
+        // `later*`: on its way the first two times it is asked for.
+        if name.starts_with("later") && times < 3 {
+            return Ok(CloudThumb {
+                pending: true,
+                ..CloudThumb::default()
+            });
+        }
+        let picture = (!name.starts_with("uncached")).then(|| arke_core::thumbs::Thumbnail {
             width: max_side,
             height: max_side,
             rgba: vec![90; (max_side * max_side * 4) as usize],
-        }))
+        });
+        Ok(CloudThumb::from(picture))
     }
 
     fn media_details(
