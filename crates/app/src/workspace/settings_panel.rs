@@ -263,6 +263,8 @@ pub(super) enum Browse {
     BackgroundImage,
     OpenWithProgram,
     ImportSettings,
+    /// The folder "New windows open to" opens: a folder dialog.
+    StartFolder,
 }
 
 impl Browse {
@@ -290,12 +292,19 @@ impl Browse {
                 "*.json",
                 downloads,
             ),
+            Self::StartFolder => (
+                t!("settings.start_folder_pick_title"),
+                std::borrow::Cow::Borrowed(""),
+                "",
+                s.start_folder.clone(),
+            ),
         };
         crate::shell::PickRequest {
             title: title.into_owned(),
             filter_name: filter_name.into_owned(),
             patterns: patterns.to_owned(),
             folder,
+            folders: matches!(self, Self::StartFolder),
         }
     }
 }
@@ -641,6 +650,10 @@ impl Workspace {
             }),
             // Imported even if the page closed meanwhile; only its note then goes nowhere.
             Browse::ImportSettings => backup::import_settings(path, self.settings_view(), cx),
+            Browse::StartFolder => set(cx, |s| {
+                s.start_folder = Some(path);
+                s.start_location = crate::settings::StartLocation::Folder;
+            }),
         }
         cx.notify();
     }

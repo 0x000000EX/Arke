@@ -31,6 +31,8 @@ pub struct Request<'a> {
     pub patterns: &'a str,
     /// The folder the dialog opens in.
     pub folder: Option<&'a Path>,
+    /// Pick a folder instead of a file; the filter is not used then.
+    pub folders: bool,
 }
 
 /// Shows the dialog and waits for the user: the file chosen, `None` when they cancelled it. Blocks
@@ -89,8 +91,11 @@ fn options(
     options.insert("handle_token", Value::from(token.to_owned()));
     options.insert("multiple", Value::from(false));
     options.insert("modal", Value::from(true));
+    if request.folders {
+        options.insert("directory", Value::from(true));
+    }
     let globs = globs(request.patterns);
-    if !globs.is_empty() {
+    if !globs.is_empty() && !request.folders {
         let item = <(String, Vec<(u32, String)>) as Type>::SIGNATURE.clone();
         let mut filters = Array::new(&item);
         filters.append(Value::Structure(filter(request.filter_name, &globs)?))?;

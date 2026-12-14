@@ -5,11 +5,11 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, App, Context, div, prelude::*};
+use gpui::{AnyElement, App, ClickEvent, Context, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, needs, sub_row, sub_row_with, switch};
-use super::{Page, SettingsPanel};
+use super::rows::{card, choice, needs, sub_row, sub_row_with, switch, text_button};
+use super::{Browse, Page, SettingsEvent, SettingsPanel};
 use crate::assets::Icon;
 use crate::settings::StartLocation;
 
@@ -80,17 +80,19 @@ pub(super) fn keep_running(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
 }
 
 /// Where a new window opens.
-pub(super) fn start_options() -> [(StartLocation, Cow<'static, str>); 4] {
+pub(super) fn start_options() -> [(StartLocation, Cow<'static, str>); 5] {
     [
         (StartLocation::HomePage, t!("home.title")),
         (StartLocation::Home, t!("settings.start_home")),
         (StartLocation::LastFolder, t!("settings.start_last")),
         (StartLocation::LastSession, t!("settings.start_session")),
+        (StartLocation::Folder, t!("settings.start_folder")),
     ]
 }
 
-pub(super) fn start_location(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    card(
+/// "New windows open to", and with "A folder" the folder it is, picked with the folder dialog.
+pub(super) fn start_location(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let row = card(
         Icon::WindowStart,
         t!("settings.start"),
         None,
@@ -101,7 +103,31 @@ pub(super) fn start_location(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
             |st, v| st.start_location = v,
             p.ui,
         ),
-    )
+    );
+    if p.s.start_location != StartLocation::Folder {
+        return row;
+    }
+    let browse = text_button(
+        "start-folder-browse",
+        t!("settings.browse"),
+        cx.listener(|_, _: &ClickEvent, _, cx| {
+            cx.emit(SettingsEvent::Browse(Browse::StartFolder));
+        }),
+    );
+    let folder = p.s.start_folder.as_ref().map_or_else(
+        || t!("settings.start_folder_none"),
+        |path| Cow::Owned(path.display().to_string()),
+    );
+    div()
+        .flex()
+        .flex_col()
+        .child(row)
+        .child(sub_row_with(
+            t!("settings.start_folder"),
+            Some(folder),
+            browse,
+        ))
+        .into_any_element()
 }
 
 pub(super) fn single_window(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {

@@ -232,6 +232,12 @@ impl Workspace {
         match start {
             crate::settings::StartLocation::Home => {}
             crate::settings::StartLocation::HomePage => self.open_home_as(false, true, window, cx),
+            crate::settings::StartLocation::Folder => {
+                if let Some(folder) = store.settings.start_folder.clone() {
+                    self.active_view()
+                        .update(cx, |v, cx| v.navigate(folder, NavKind::New, cx));
+                }
+            }
             crate::settings::StartLocation::LastFolder => {
                 if let Some(last) = store.last_session_folder.clone() {
                     self.active_view()

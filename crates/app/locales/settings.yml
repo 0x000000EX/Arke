@@ -3138,6 +3138,42 @@ settings.start_session:
   fr: "Derniers onglets"
   ko: "마지막 탭"
   th: "แท็บล่าสุด"
+settings.start_folder:
+  en: A folder
+  zh-TW: 指定的資料夾
+  zh-CN: 指定的文件夹
+  de: Ein Ordner
+  es: Una carpeta
+  pt-BR: Uma pasta
+  ja: 指定したフォルダー
+  ru: "Выбранная папка"
+  fr: "Un dossier"
+  ko: "지정한 폴더"
+  th: "โฟลเดอร์ที่เลือก"
+settings.start_folder_none:
+  en: No folder chosen yet; the user folder opens
+  zh-TW: 尚未選擇資料夾，會開啟使用者資料夾
+  zh-CN: 尚未选择文件夹，将打开用户文件夹
+  de: Noch kein Ordner gewählt; der Benutzerordner wird geöffnet
+  es: Aún no hay carpeta elegida; se abre la carpeta del usuario
+  pt-BR: Nenhuma pasta escolhida; abre a pasta do usuário
+  ja: フォルダーが未選択です（ユーザーフォルダーを開きます）
+  ru: "Папка не выбрана; открывается папка пользователя"
+  fr: "Aucun dossier choisi ; le dossier de l'utilisateur s'ouvre"
+  ko: "선택한 폴더가 없어 사용자 폴더가 열립니다"
+  th: "ยังไม่ได้เลือกโฟลเดอร์ จะเปิดโฟลเดอร์ผู้ใช้"
+settings.start_folder_pick_title:
+  en: Folder for new windows
+  zh-TW: 新視窗開啟的資料夾
+  zh-CN: 新窗口打开的文件夹
+  de: Ordner für neue Fenster
+  es: Carpeta para ventanas nuevas
+  pt-BR: Pasta para novas janelas
+  ja: 新しいウィンドウで開くフォルダー
+  ru: "Папка для новых окон"
+  fr: "Dossier des nouvelles fenêtres"
+  ko: "새 창에서 열 폴더"
+  th: "โฟลเดอร์สำหรับหน้าต่างใหม่"
 settings.confirm_recycle:
   en: "Ask before moving to the Recycle Bin"
   zh-TW: "移到資源回收筒前先確認"

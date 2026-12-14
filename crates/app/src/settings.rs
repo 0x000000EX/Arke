@@ -401,6 +401,8 @@ pub(crate) enum StartLocation {
     LastSession,
     /// Home page (recent files, drives, network locations).
     HomePage,
+    /// The folder the user picked ([`Settings::start_folder`]); the user folder while none is.
+    Folder,
 }
 
 /// A saved tab: the folder of each of its one or two panes.
@@ -1044,6 +1046,8 @@ pub(crate) struct Settings {
     /// Show hidden items (Ctrl+H, applies to all tabs).
     pub(crate) show_hidden: bool,
     pub(crate) start_location: StartLocation,
+    /// The folder [`StartLocation::Folder`] opens, picked in Settings with the folder dialog.
+    pub(crate) start_folder: Option<PathBuf>,
     /// Show file extensions. When off the list shows only the stem; rename still edits the full name.
     pub(crate) show_extensions: bool,
     /// Thumbnails for images in grid view; type icons when off.
@@ -1332,6 +1336,7 @@ impl Default for Settings {
             sidebar_split: 0.,
             show_hidden: false,
             start_location: StartLocation::default(),
+            start_folder: None,
             show_extensions: true,
             show_thumbnails: true,
             network_thumbnails: false,

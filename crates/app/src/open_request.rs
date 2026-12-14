@@ -421,7 +421,11 @@ pub(crate) fn open_fresh(cx: &mut App, services: &Services, received: Instant) -
     if let Some(host) = tab_host(cx) {
         let target = {
             let s = &settings::SettingsStore::global(cx).read(cx).settings;
-            fresh_tab(s.start_location, s.recent.first().cloned(), home_folder())
+            let last = match s.start_location {
+                settings::StartLocation::Folder => s.start_folder.clone(),
+                _ => s.recent.first().cloned(),
+            };
+            fresh_tab(s.start_location, last, home_folder())
         };
         if show_in_tab(cx, host, target, Vec::new(), None) {
             return true;
@@ -431,13 +435,14 @@ pub(crate) fn open_fresh(cx: &mut App, services: &Services, received: Instant) -
 }
 
 /// What a tab opened with no folder shows, after "New windows open to": the last tabs are open
-/// already, so that one shows Home, as a second window does (#178).
+/// already, so that one shows Home, as a second window does (#178). `last` is the last folder,
+/// or the picked one for [`settings::StartLocation::Folder`].
 fn fresh_tab(start: settings::StartLocation, last: Option<PathBuf>, home: PathBuf) -> Target {
     use settings::StartLocation;
     match start {
         StartLocation::HomePage | StartLocation::LastSession => Target::Home,
         StartLocation::Home => Target::Folder(home),
-        StartLocation::LastFolder => Target::Folder(last.unwrap_or(home)),
+        StartLocation::LastFolder | StartLocation::Folder => Target::Folder(last.unwrap_or(home)),
     }
 }
 
@@ -714,6 +719,19 @@ mod tests {
         assert_eq!(
             fresh_tab(StartLocation::LastFolder, None, home()),
             Target::Folder(home())
+        );
+        assert_eq!(
+            fresh_tab(
+                StartLocation::Folder,
+                Some(PathBuf::from(r"D:\work")),
+                home()
+            ),
+            Target::Folder(PathBuf::from(r"D:\work"))
+        );
+        assert_eq!(
+            fresh_tab(StartLocation::Folder, None, home()),
+            Target::Folder(home()),
+            "no folder picked yet: the user folder"
         );
     }
 }
