@@ -297,8 +297,8 @@ pub(crate) struct OpFollowUp {
     /// Start renaming once this item appears (new folder); `true`: a file from "New file…", whose
     /// whole name is selected.
     rename: Option<(Arc<str>, bool)>,
-    /// After delete: deleted names and the old cursor index. Once they leave the list, select the
-    /// item at that index.
+    /// After delete: deleted names and where the item after them is without them. Once they leave
+    /// the list, select the item at that index.
     deleted: Option<(Vec<Arc<str>>, usize)>,
     /// How to undo this operation (whatever completed, including before a cancel).
     undo: Option<Undo>,
@@ -435,7 +435,7 @@ pub(super) struct Awaited {
     rename_after_compress: Option<Arc<str>>,
     /// "New folder…" / "New file…" on a folder item, waiting for that folder's listing.
     create: Option<PendingCreate>,
-    /// After delete, wait for the items to disappear, then select the item at the old position.
+    /// After delete, wait for the items to disappear, then select the item at this index.
     reselect: Option<(Vec<Arc<str>>, usize)>,
 }
 
@@ -1881,10 +1881,32 @@ impl Explorer {
         if targets.is_empty() {
             return;
         }
-        let cursor = self.current_cursor().unwrap_or(0);
         let (paths, names): (Vec<_>, Vec<_>) = targets.into_iter().unzip();
-        let reselect = (!self.search.mode).then_some((names, cursor));
+        let reselect = (!self.search.mode).then(|| {
+            let ix = self.place_once_gone(&names);
+            (names, ix)
+        });
         self.delete_paths(paths, recycle, reselect, window, cx);
+    }
+
+    /// Where the item to select is once the items `names` have left the list: the one after the
+    /// cursor (or the cursor's own, if it stays), counted without the ones that go, which the
+    /// cursor may be in the middle or at the end of (#1587). A folder expanded in place takes the
+    /// rows under it along. Without a cursor, the one after the last item that goes.
+    fn place_once_gone(&self, names: &[Arc<str>]) -> usize {
+        let Some(view) = self.view() else {
+            return 0;
+        };
+        let gone: HashSet<&str> = names.iter().map(|n| &**n).collect();
+        let goes = |name: &str| {
+            std::iter::successors(Some(name), |n| arke_core::tree::parent(n))
+                .any(|n| gone.contains(n))
+        };
+        let cursor = self
+            .cursor
+            .or_else(|| view.iter().rposition(|e| gone.contains(&*e.name)))
+            .unwrap_or(0);
+        view.iter().take(cursor).filter(|e| !goes(&e.name)).count()
     }
 
     /// Files let go on the Recycle Bin (`dnd.rs`): recycled, or deleted permanently, asking first
@@ -1902,8 +1924,8 @@ impl Explorer {
         self.delete_paths(paths, recycle, None, window, cx);
     }
 
-    /// Recycles or deletes `paths`; `reselect` is the selection's names and the cursor, for the
-    /// list to select what takes their place.
+    /// Recycles or deletes `paths`; `reselect` is the selection's names and where the item after
+    /// them is without them ([`Self::place_once_gone`]), for the list to select it.
     fn delete_paths(
         &mut self,
         paths: Vec<PathBuf>,
@@ -1954,8 +1976,9 @@ impl Explorer {
         }
     }
 
-    /// Deleted items have left the list: select the item at the old position so Delete can be
-    /// pressed again.
+    /// Deleted items have left the list: select the item after them, or the last one left, so
+    /// Delete can be pressed again. One in a collapsed section can't be seen, so the nearest one
+    /// on screen is taken instead (none when every section is collapsed).
     pub(super) fn try_reselect_after_delete(&mut self) {
         let Some((names, ix)) = &self.awaited.reselect else {
             return;
@@ -1966,8 +1989,10 @@ impl Explorer {
         }
         let ix = *ix;
         self.awaited.reselect = None;
-        if !view.is_empty() {
-            let ix = ix.min(view.len() - 1);
+        let on_screen = self
+            .skip_collapsed(ix, true)
+            .or_else(|| self.skip_collapsed(ix, false));
+        if let Some(ix) = on_screen {
             self.selection.select_only(&view, ix);
             self.cursor = Some(ix);
             if self.photos_active() {
