@@ -170,6 +170,33 @@ mod tests {
         assert_eq!(details.bitrate, Some(320_000));
     }
 
+    /// A video filmed upright is stored sideways with a rotation: it is as big as it looks once
+    /// turned, whether the rotation comes as a display matrix (newer `ffprobe`) or a `rotate` tag.
+    #[test]
+    fn upright_videos_give_the_size_one_sees() {
+        let stream = |extra: &str| {
+            format!(
+                r#"{{"streams": [{{"codec_type": "video", "width": 1920, "height": 1080,
+                {extra} "disposition": {{"attached_pic": 0}}}}], "format": {{"duration": "5.0"}}}}"#
+            )
+        };
+        let size = |json: String| parse(json.as_bytes()).unwrap().resolution();
+        let matrix = |degrees: i32| {
+            stream(&format!(
+                r#""side_data_list": [{{"side_data_type": "Display Matrix", "rotation": {degrees}}}],"#
+            ))
+        };
+        assert_eq!(size(matrix(-90)), Some((1080, 1920)));
+        assert_eq!(size(matrix(90)), Some((1080, 1920)));
+        assert_eq!(size(matrix(180)), Some((1920, 1080)));
+        assert_eq!(size(matrix(0)), Some((1920, 1080)));
+        assert_eq!(
+            size(stream(r#""tags": {"rotate": "270"},"#)),
+            Some((1080, 1920))
+        );
+        assert_eq!(size(stream("")), Some((1920, 1080)));
+    }
+
     #[test]
     fn nothing_known_is_none() {
         assert_eq!(parse(b"{}"), None);
