@@ -16,6 +16,7 @@ mod frame_gate;
 mod keyboard;
 mod platform;
 mod system_notifications;
+mod system_menu;
 mod system_settings;
 mod touch;
 mod ui_activity;

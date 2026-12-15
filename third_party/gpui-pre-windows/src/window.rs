@@ -583,17 +583,14 @@ impl WindowsWindow {
         } else if params.kind == WindowKind::PopUp {
             (WS_EX_TOOLWINDOW | WS_EX_TOPMOST, WINDOW_STYLE(0x0))
         } else {
-            let mut dwstyle = WS_SYSMENU;
-
-            if params.is_resizable {
-                dwstyle |= WS_THICKFRAME | WS_MAXIMIZEBOX;
-            }
-
-            if params.is_minimizable {
-                dwstyle |= WS_MINIMIZEBOX;
-            }
-            let dwexstyle = if params.kind == WindowKind::Dialog {
-                dwstyle |= WS_POPUP | WS_CAPTION;
+            let is_dialog = params.kind == WindowKind::Dialog;
+            let dwstyle = crate::system_menu::normal_window_style(
+                is_dialog,
+                hide_title_bar,
+                params.is_resizable,
+                params.is_minimizable,
+            );
+            let dwexstyle = if is_dialog {
                 WS_EX_DLGMODALFRAME
             } else {
                 WS_EX_APPWINDOW
