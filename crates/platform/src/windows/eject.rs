@@ -16,6 +16,9 @@
 //! ISO as an optical one. It has no device to remove, so Eject runs the same shell verb at once,
 //! which detaches it (#1326). The media steps must not run on an ISO: they all report success, yet
 //! the image stays attached, and opening the same file again fails (#1622).
+//!
+//! Nor may they run on a disc that programs write files to: File Explorer closes its session
+//! before the tray opens, which is part of the shell verb, not of ejecting the media (#1678).
 
 use crate::error::EjectError;
 use std::path::Path;
@@ -30,8 +33,8 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
 use windows::Win32::Foundation::{GENERIC_READ, HANDLE, HWND};
 use windows::Win32::Storage::FileSystem::{
     BusType1394, BusTypeFileBackedVirtual, BusTypeMmc, BusTypeSd, BusTypeUsb, CreateFileW,
-    FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW, OPEN_EXISTING,
-    STORAGE_BUS_TYPE,
+    FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, GetDriveTypeW,
+    GetVolumeInformationW, OPEN_EXISTING, STORAGE_BUS_TYPE,
 };
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::Ioctl::{
@@ -52,6 +55,8 @@ use windows::core::{Owned, PCSTR, PCWSTR};
 use crate::error::PlatformError;
 use crate::windows::shell_drop::{pump_forever, ui_object_of};
 
+/// `FILE_READ_ONLY_VOLUME`, of a volume's flags.
+const FILE_READ_ONLY_VOLUME: u32 = 0x0008_0000;
 const DRIVE_REMOVABLE: u32 = 2;
 const DRIVE_FIXED: u32 = 3;
 const DRIVE_CDROM: u32 = 5;
@@ -312,14 +317,53 @@ enum EjectPlan {
     /// disk an administrator attached), so the drive is only ejected once its letter is gone
     /// ([`wait_gone`]).
     Shell,
+    /// A disc formatted "like a USB flash drive", which programs write files to: the shell's
+    /// `eject` verb too. File Explorer closes the disc's session first, which makes what was
+    /// written readable elsewhere, and only then opens the tray; ejecting the media alone leaves
+    /// the disc unfinished (#1678). That can take minutes, so the drive is only ejected once the
+    /// disc is out.
+    WritableDisc,
     /// Everything else: ask Plug and Play to remove the device.
     Device,
 }
 
-/// `virtual_disk`: the drive is a file mounted as a disk ([`is_virtual_disk`]).
-fn eject_plan(drive_type: u32, virtual_disk: bool) -> EjectPlan {
+/// Whether the disc in drive `c` can be written to as files are: it has a file system that isn't
+/// read-only. A blank disc has none, and a finished one, or a film, is read-only.
+fn is_writable(c: char) -> bool {
+    let root = wide(format!("{c}:\\"));
+    let mut flags = 0;
+    // SAFETY: root is NUL-terminated and flags writable for the call.
+    unsafe {
+        GetVolumeInformationW(
+            PCWSTR(root.as_ptr()),
+            None,
+            None,
+            None,
+            Some(&raw mut flags),
+            None,
+        )
+    }
+    .is_ok_and(|()| flags & FILE_READ_ONLY_VOLUME == 0)
+}
+
+/// Whether drive `c` holds a disc with a file system.
+fn holds_disc(c: char) -> bool {
+    let root = wide(format!("{c}:\\"));
+    // SAFETY: root is NUL-terminated.
+    unsafe { GetVolumeInformationW(PCWSTR(root.as_ptr()), None, None, None, None, None) }.is_ok()
+}
+
+/// `virtual_disk`: the drive is a file mounted as a disk ([`is_virtual_disk`]). `writable_disc`:
+/// asked of an optical drive alone, whether its disc can be written to ([`is_writable`]).
+fn eject_plan(
+    drive_type: u32,
+    virtual_disk: bool,
+    writable_disc: impl FnOnce() -> bool,
+) -> EjectPlan {
     if virtual_disk && matches!(drive_type, DRIVE_FIXED | DRIVE_CDROM) {
         EjectPlan::Shell
+    } else if drive_type == DRIVE_CDROM && writable_disc() {
+        EjectPlan::WritableDisc
     } else if drive_type == DRIVE_CDROM {
         EjectPlan::Media
     } else {
@@ -464,6 +508,8 @@ fn decide(
 /// How long a mounted image may take to go after the shell's verb started: long enough to answer
 /// an administrator prompt.
 const VERB_WAIT: std::time::Duration = std::time::Duration::from_mins(1);
+/// How long closing a writable disc's session may take after that.
+const SESSION_WAIT: std::time::Duration = std::time::Duration::from_mins(10);
 /// How often the drive letters are read meanwhile.
 const VERB_POLL: std::time::Duration = std::time::Duration::from_millis(250);
 
@@ -594,7 +640,7 @@ pub fn eject_drive(
     let virtual_disk = is_virtual_disk(drive_type, || {
         open(&format!(r"\\.\{c}:")).and_then(|h| bus_type(&h))
     });
-    let plan = eject_plan(drive_type, virtual_disk);
+    let plan = eject_plan(drive_type, virtual_disk, || is_writable(c));
     match decide(
         plan,
         || eject_media(c),
@@ -602,6 +648,13 @@ pub fn eject_drive(
     ) {
         Step::Done if plan == EjectPlan::Shell => {
             return if wait_gone(|| !drive_letter_present(c), VERB_WAIT, VERB_POLL) {
+                Ok(())
+            } else {
+                Err(EjectError::StillThere)
+            };
+        }
+        Step::Done if plan == EjectPlan::WritableDisc => {
+            return if wait_gone(|| !holds_disc(c), SESSION_WAIT, VERB_POLL) {
                 Ok(())
             } else {
                 Err(EjectError::StillThere)
@@ -654,17 +707,47 @@ mod tests {
 
     #[test]
     fn optical_drives_eject_media_and_the_rest_the_device() {
-        assert_eq!(eject_plan(DRIVE_CDROM, false), EjectPlan::Media);
-        assert_eq!(eject_plan(DRIVE_REMOVABLE, false), EjectPlan::Device);
-        assert_eq!(eject_plan(DRIVE_FIXED, false), EjectPlan::Device);
-        assert_eq!(eject_plan(0, false), EjectPlan::Device);
+        let plan = |drive_type| eject_plan(drive_type, false, || false);
+        assert_eq!(plan(DRIVE_CDROM), EjectPlan::Media);
+        assert_eq!(plan(DRIVE_REMOVABLE), EjectPlan::Device);
+        assert_eq!(plan(DRIVE_FIXED), EjectPlan::Device);
+        assert_eq!(plan(0), EjectPlan::Device);
     }
 
     #[test]
     fn a_mounted_vhd_is_ejected_by_the_shell_verb() {
-        assert_eq!(eject_plan(DRIVE_FIXED, true), EjectPlan::Shell);
+        assert_eq!(eject_plan(DRIVE_FIXED, true, || false), EjectPlan::Shell);
         // Only a fixed or an optical drive can be one.
-        assert_eq!(eject_plan(DRIVE_REMOVABLE, true), EjectPlan::Device);
+        assert_eq!(
+            eject_plan(DRIVE_REMOVABLE, true, || false),
+            EjectPlan::Device
+        );
+    }
+
+    /// #1678: a disc programs write files to isn't just ejected: the shell's verb finishes it
+    /// first. Its media is never ejected past that, even when the verb can't run.
+    #[test]
+    fn a_writable_disc_is_finished_before_it_comes_out() {
+        let disc = eject_plan(DRIVE_CDROM, false, || true);
+        assert_eq!(disc, EjectPlan::WritableDisc);
+        for verb in [Some(Ok(())), Some(Err("busy".to_owned())), None] {
+            let _ = decide(disc, || panic!("its media was ejected unfinished"), || verb);
+        }
+        // Only an optical drive is asked about its disc, and an image isn't one.
+        let asked = || -> bool { panic!("not an optical drive with a disc") };
+        assert_eq!(eject_plan(DRIVE_REMOVABLE, false, asked), EjectPlan::Device);
+        assert_eq!(eject_plan(DRIVE_CDROM, true, asked), EjectPlan::Shell);
+    }
+
+    /// The system drive can be written to; a drive letter nothing has holds no disc.
+    #[test]
+    fn a_volume_says_whether_it_can_be_written_to() {
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        let c = system.chars().next().unwrap();
+        assert!(is_writable(c) && holds_disc(c));
+        if let Some(free) = ('D'..='Z').find(|c| !drive_letter_present(*c)) {
+            assert!(!is_writable(free) && !holds_disc(free), "{free}");
+        }
     }
 
     /// #1622: ejecting the media of a mounted ISO reports success but leaves the image attached,
@@ -672,7 +755,8 @@ mod tests {
     /// disc, or an emulated one on another bus, still ejects its media.
     #[test]
     fn a_mounted_iso_is_ejected_by_the_shell_verb() {
-        let plan = |drive_type, bus| eject_plan(drive_type, is_virtual_disk(drive_type, || bus));
+        let plan =
+            |drive_type, bus| eject_plan(drive_type, is_virtual_disk(drive_type, || bus), || false);
         assert_eq!(
             plan(DRIVE_CDROM, Some(BusTypeFileBackedVirtual)),
             EjectPlan::Shell
