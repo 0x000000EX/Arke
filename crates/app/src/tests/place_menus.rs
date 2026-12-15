@@ -76,26 +76,35 @@ fn settle(
     }
 }
 
-/// `C:\work` in the list (`docs` and `a.txt`), the drive open in the tree (`other` and `work`),
-/// `C:\work` a favorite, the share `\\nas\docs` in the sidebar and `a.txt` a recent file.
+/// `C:\work` in the list (`docs` and `a.txt`), the drive open in the tree (`other`, `work` and
+/// `papers`, which is the user's Documents), `C:\work` a favorite, the share `\\nas\docs` in the
+/// sidebar and `a.txt` a recent file.
 fn window(
     cx: &mut TestAppContext,
     shell: Arc<FakeShell>,
 ) -> (Entity<Explorer>, &mut VisualTestContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\", vec![dir("other"), dir("work")]);
+    fs.insert_dir(r"C:\", vec![dir("other"), dir("papers"), dir("work")]);
     fs.insert_dir(r"C:\other", Vec::new());
+    fs.insert_dir(r"C:\papers", Vec::new());
     fs.insert_dir(r"C:\work", vec![dir("docs"), file("a.txt", 1)]);
     fs.insert_dir(r"C:\work\docs", Vec::new());
     fs.insert_dir(r"\\nas\docs", Vec::new());
-    shell.extra_places.lock().push(Place {
-        label: "Local Disk (C:)".into(),
-        path: PathBuf::from(r"C:\"),
-        kind: PlaceKind::Drive {
-            remote: false,
-            space: None,
+    shell.extra_places.lock().extend([
+        Place {
+            label: "Local Disk (C:)".into(),
+            path: PathBuf::from(r"C:\"),
+            kind: PlaceKind::Drive {
+                remote: false,
+                space: None,
+            },
         },
-    });
+        Place {
+            label: "Documents".into(),
+            path: PathBuf::from(r"C:\papers"),
+            kind: PlaceKind::Folder(crate::shell::KnownFolder::Documents),
+        },
+    ]);
     *shell.recent.lock() = vec![RecentFile {
         path: PathBuf::from(r"C:\work\a.txt"),
         used: SystemTime::now(),
@@ -103,7 +112,7 @@ fn window(
     let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\work");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", |v| {
-        loaded(r"C:\work")(v) && v.places.len() > 1
+        loaded(r"C:\work")(v) && v.places.len() > 2
     });
     change(cx, |st| {
         st.favorites = Some(vec![PathBuf::from(r"C:\work")]);
@@ -309,6 +318,221 @@ fn windows_items_join_every_menu_once(cx: &mut TestAppContext) {
     });
 }
 
+/// Picks the row or button worded `key` in the menu of `spot`.
+fn pick(view: &Entity<Explorer>, cx: &mut VisualTestContext, spot: Spot, key: &str) {
+    open(view, cx, spot, false);
+    let rows = labels(cx, "the menu");
+    let label = t!(key).into_owned();
+    assert!(rows.contains(&label), "no {label:?} in {rows:?}");
+    side_menus::pick(cx, &label);
+    refresh(cx);
+}
+
+/// A folder of the sidebar's tree.
+const OTHER: Spot = Spot::Drawn("sidebar other");
+
+/// Cut, Paste, Rename and Delete are in the menu of a folder of the tree, and of nothing else
+/// outside the file list: not of a drive, a share, one of the user's own folders (Documents), a
+/// favorite, which is only a link to its folder, or a folder of the path bar. Windows' own rows
+/// for them aren't there either, with the whole menu shown.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn only_a_folder_of_the_tree_is_cut_renamed_and_deleted(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let windows_row = |id, key: &str, verb: &str| ShellMenuEntry::Item {
+        access: None,
+        id,
+        verb: Some(verb.into()),
+        label: format!("Windows' {}", t!(key)),
+        enabled: true,
+        checked: false,
+        default: false,
+        icon: None,
+    };
+    shell.extra_menu.lock().extend([
+        windows_row(20, "menu.cut", "cut"),
+        windows_row(21, "menu.paste", "paste"),
+        windows_row(22, "menu.rename", "rename"),
+        windows_row(23, "menu.delete", "delete"),
+    ]);
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    // Something to paste.
+    right_click(&view, cx, Some(1));
+    run_command(&view, cx, MenuCommand::Copy);
+    wait_shell_in(cx, "a file on the clipboard", || {
+        shell.clipboard().is_some()
+    });
+    let words = |keys: &[&str]| -> Vec<String> {
+        keys.iter().map(|key| t!(*key).into_owned()).collect()
+    };
+    let all = words(&["menu.cut", "menu.paste", "menu.rename", "menu.delete"]);
+    // A favorite and a network place have a "Rename" of their own, for the name Arke shows.
+    let rest = words(&["menu.cut", "menu.paste", "menu.delete"]);
+    let windows_own = |rows: &[String]| rows.iter().any(|r| r.starts_with("Windows' "));
+
+    open(&view, cx, OTHER, true);
+    let rows = with_windows_command(cx, "a folder of the tree");
+    for row in &all {
+        assert!(rows.contains(row), "no {row:?} in {rows:?}");
+    }
+    assert!(!windows_own(&rows), "{rows:?}");
+    close(cx, "a folder of the tree");
+
+    let beside = [
+        (
+            "a drive in the sidebar",
+            Spot::Drawn("sidebar Local Disk (C:)"),
+        ),
+        ("the user's Documents", Spot::Drawn("sidebar papers")),
+        ("a favorite", Spot::Drawn("tile-slot-0")),
+        ("the drive in the path bar", Spot::Drawn("crumb-0")),
+        ("a folder of the path bar", Spot::Drawn("crumb-1")),
+    ];
+    let on_home = &ON_HOME[..2];
+    for (home, spots) in [(false, &beside[..]), (true, on_home)] {
+        if home {
+            open_home(cx, false);
+            refresh(cx);
+        }
+        for &(what, spot) in spots {
+            open(&view, cx, spot, true);
+            let rows = with_windows_command(cx, what);
+            for row in &rest {
+                assert!(!rows.contains(row), "{what} has {row:?}: {rows:?}");
+            }
+            assert!(!windows_own(&rows), "{what}: {rows:?}");
+            close(cx, what);
+        }
+    }
+    let (what, spot) = SHARE;
+    open(&view, cx, spot, true);
+    let rows = labels(cx, what);
+    for row in &rest {
+        assert!(!rows.contains(row), "{what} has {row:?}: {rows:?}");
+    }
+}
+
+/// Cut and Paste in the tree's menus are the file list's: the folder goes on the clipboard as cut,
+/// and is moved into the folder it is pasted into, not the one shown.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_of_the_tree_is_cut_and_pasted(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    pick(&view, cx, Spot::Drawn("sidebar work"), "menu.cut");
+    let cut = PathBuf::from(r"C:\work");
+    wait_shell_in(cx, "the folder cut", || {
+        shell
+            .clipboard()
+            .is_some_and(|c| c.cut && c.paths == std::slice::from_ref(&cut))
+    });
+    pick(&view, cx, OTHER, "menu.paste");
+    wait_shell_in(cx, "the folder moved", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Move {
+            sources: vec![cut],
+            dest: PathBuf::from(r"C:\other"),
+        }]
+    );
+}
+
+/// Rename in the tree's menu puts the folder's row in a box, and what is typed there renames the
+/// folder itself, as in the list; a name that can't be one leaves the box open.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_of_the_tree_is_renamed_in_its_row(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    pick(&view, cx, OTHER, "menu.rename");
+    cx.simulate_input("new:er");
+    cx.simulate_keystrokes("enter");
+    refresh(cx);
+    assert!(shell.ops().is_empty(), "no such name: {:?}", shell.ops());
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("newer");
+    cx.simulate_keystrokes("enter");
+    wait_shell_in(cx, "the folder renamed", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Rename {
+            path: PathBuf::from(r"C:\other"),
+            new_name: "newer".into(),
+        }]
+    );
+    // No pane shows the drive, whose watcher would tell the tree.
+    settle(cx, "the row has the new name", |cx| {
+        cx.debug_bounds("sidebar newer").is_some() && cx.debug_bounds("sidebar other").is_none()
+    });
+    let given = settings(cx);
+    assert!(
+        given.place_names.is_empty(),
+        "no name of Arke's own for it: {:?}",
+        given.place_names
+    );
+}
+
+/// Delete in the tree's menu recycles the folder as the list's Delete does: with the same question
+/// first when that is set, which Esc answers no, and to be undone the same way.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_of_the_tree_is_deleted_as_in_the_list(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    change(cx, |st| st.confirm_recycle = true);
+    let question = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.confirm_title());
+    let asks = Some(t!("confirm.recycle_title").into_owned());
+
+    pick(&view, cx, OTHER, "menu.delete");
+    assert_eq!(question(cx), asks);
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
+    assert_eq!(question(cx), None);
+    assert!(shell.ops().is_empty(), "Esc keeps it: {:?}", shell.ops());
+
+    pick(&view, cx, OTHER, "menu.delete");
+    assert_eq!(question(cx), asks);
+    press_as(cx, "Button", &t!("confirm.recycle_ok"));
+    wait_until(cx, &view, "the folder recycled", |v| {
+        v.running.count() == 0 && !shell.ops().is_empty()
+    });
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Delete {
+            paths: vec![PathBuf::from(r"C:\other")],
+            recycle: true,
+        }]
+    );
+    let undo = cx.update(|_, cx| crate::explorer::UndoHistory::last(cx).map(|e| e.verb));
+    assert!(undo.is_some(), "it can be undone");
+    settle(cx, "the folder leaves the tree", |cx| {
+        cx.debug_bounds("sidebar other").is_none()
+    });
+}
+
+/// On Home the question about a delete shows too, over the page, which has the keyboard again once
+/// it is answered.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_delete_asked_about_on_home_is_asked_there(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    change(cx, |st| st.confirm_recycle = true);
+    open_home(cx, false);
+    refresh(cx);
+    let home = Some(t!("home.title").into_owned());
+    assert_eq!(shown_page(cx), home);
+    pick(&view, cx, OTHER, "menu.delete");
+    press_as(cx, "Button", &t!("confirm.recycle_ok"));
+    wait_shell_in(cx, "the folder recycled", || !shell.ops().is_empty());
+    refresh(cx);
+    assert_eq!(shown_page(cx), home, "Home is still there");
+    let on_page = screen::Screen::read(cx)
+        .focus_holder()
+        .is_some_and(|n| n.made_as("home-scroll"));
+    assert!(on_page, "the keyboard is back on Home");
+}
+
 /// A recent file's menu on Home has Copy and "Add to favorites", as the same file's in the list:
 /// the file itself goes on the clipboard, and into the favorites as a file. Once it is there, the
 /// row takes it out again.
@@ -322,25 +546,18 @@ fn a_recent_file_is_copied_and_made_a_favorite_from_its_menu(cx: &mut TestAppCon
         cx.debug_bounds("home-recent a.txt").is_some()
     });
     let file = PathBuf::from(r"C:\work\a.txt");
-    let pick = |cx: &mut VisualTestContext, key: &str| {
-        open(&view, cx, Spot::Drawn("home-recent a.txt"), false);
-        let rows = labels(cx, "a recent file");
-        let label = t!(key).into_owned();
-        assert!(rows.contains(&label), "no {label:?} in {rows:?}");
-        side_menus::pick(cx, &label);
-        refresh(cx);
-    };
+    let recent = Spot::Drawn("home-recent a.txt");
 
-    pick(cx, "menu.copy");
+    pick(&view, cx, recent, "menu.copy");
     wait_shell_in(cx, "the file on the clipboard", || {
         shell
             .clipboard()
             .is_some_and(|c| !c.cut && c.paths == std::slice::from_ref(&file))
     });
 
-    pick(cx, "sidebar.add_favorite");
+    pick(&view, cx, recent, "sidebar.add_favorite");
     assert!(settings(cx).is_favorite_file(&file));
-    pick(cx, "sidebar.remove_favorite");
+    pick(&view, cx, recent, "sidebar.remove_favorite");
     assert!(!settings(cx).is_favorite_file(&file));
 }
 
