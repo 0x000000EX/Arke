@@ -759,3 +759,17 @@ fn alt_enter_opens_no_properties_window_on_a_server(cx: &mut TestAppContext) {
         .count();
     assert_eq!(windows, 0, "no Properties window for an item on a server");
 }
+
+/// The menu's "Open in new window" is not offered for a folder on a server, so Ctrl+N doesn't
+/// open a window on one either: the new window starts where any new window does.
+#[gpui::test]
+fn ctrl_n_on_a_server_folder_opens_a_window_without_it(cx: &mut TestAppContext) {
+    let (ws, cx) = setup_workspace(cx, server_fs(&["a.txt"]), SERVER);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(SERVER));
+    // Nothing left over from other tests on this thread.
+    crate::instance::take_new_windows();
+    cx.dispatch_action(crate::workspace::NewWindow);
+    cx.run_until_parked();
+    assert_eq!(crate::instance::take_new_windows(), [None]);
+}
