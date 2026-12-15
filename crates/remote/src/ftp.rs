@@ -461,13 +461,7 @@ impl Session {
         if cancel() {
             return Err(RemoteError::Cancelled);
         }
-        let addrs: Vec<SocketAddr> = (login.host.as_str(), login.port)
-            .to_socket_addrs()
-            .map_err(|e| {
-                log::info!("ftp: {} not found: {e}", login.host);
-                RemoteError::NoSuchHost(login.host.clone())
-            })?
-            .collect();
+        let addrs = resolve(&login.host, login.port, tuning.connect)?;
         let stream = addrs.iter().find_map(|addr| {
             TcpStream::connect_timeout(addr, tuning.connect)
                 .inspect_err(|e| log::info!("ftp: can't connect to {addr}: {e}"))
@@ -1023,6 +1017,36 @@ impl Session {
             }
             other => other,
         }
+    }
+}
+
+/// The addresses of a host name. The system's lookup has no time limit of its own, so it runs on a
+/// thread that is left behind when it takes longer than `limit`.
+fn resolve(host: &str, port: u16, limit: Duration) -> RemoteResult<Vec<SocketAddr>> {
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        return Ok(vec![SocketAddr::new(ip, port)]);
+    }
+    let (tx, rx) = flume::bounded(1);
+    let name = host.to_owned();
+    let spawned = std::thread::Builder::new()
+        .name("ftp-resolve".into())
+        .spawn(move || {
+            let found: io::Result<Vec<SocketAddr>> = (name.as_str(), port)
+                .to_socket_addrs()
+                .map(Iterator::collect);
+            let _ = tx.send(found);
+        });
+    if let Err(err) = spawned {
+        log::warn!("ftp: no thread to look up {host}: {err}");
+        return Err(RemoteError::NoSuchHost(host.to_owned()));
+    }
+    match rx.recv_timeout(limit) {
+        Ok(Ok(addrs)) => Ok(addrs),
+        Ok(Err(err)) => {
+            log::info!("ftp: {host} not found: {err}");
+            Err(RemoteError::NoSuchHost(host.to_owned()))
+        }
+        Err(_) => Err(RemoteError::Timeout),
     }
 }
 
