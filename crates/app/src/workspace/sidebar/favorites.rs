@@ -17,7 +17,7 @@ use super::tiles::tile_icon_size;
 use super::tree::TreeIcon;
 use super::{DraggedPin, FileDropTarget as _, Sidebar, SidebarAction, display_name, place_icon};
 use crate::a11y::A11yExt as _;
-use crate::assets::Icon;
+use crate::assets::{Icon, folder_glyph};
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
 use crate::explorer::{Added, DropPlace, Edges, Look, TakesDrops as _};
 use crate::settings::{PinSlot, SettingsStore, SidebarSection};
@@ -45,7 +45,11 @@ impl Sidebar {
         let dragged = DraggedPin {
             path: path.to_path_buf(),
             label: label.into(),
-            icon: if file { Icon::PageLine } else { Icon::Folder },
+            icon: if file {
+                Icon::PageLine
+            } else {
+                folder_glyph(path)
+            },
             from_tile: false,
             look: None,
         };
@@ -649,7 +653,7 @@ fn named(
                 // Neither a known folder nor a listed drive: drive roots (e.g. an unplugged USB
                 // stick) get the drive icon, the rest a folder.
                 None if path.parent().is_none() => Icon::Drive,
-                None => Icon::Folder,
+                None => folder_glyph(&path),
             };
             (path, label, icon)
         })

@@ -236,6 +236,9 @@ pub(crate) enum PreviewBody {
     /// An archive that can't be listed, with the localized reason (e.g. a RAR on a Windows without
     /// a RAR reader), so it doesn't look like an empty preview
     Unreadable(SharedString),
+    /// In an archive whose password isn't given yet, with a button to give it: looking at a file
+    /// never asks by itself
+    Locked,
 }
 
 /// A picture a Markdown file shows from its own folder, decoded.
@@ -300,6 +303,7 @@ pub(crate) enum PreviewData {
         thumb: Option<Arc<RenderImage>>,
     },
     Unreadable(String),
+    Locked,
     Nothing,
 }
 
@@ -588,7 +592,8 @@ impl Explorer {
                     self.open_file(path.clone(), cx);
                 }
             }
-            PreviewEvent::OpenWith(path) => self.choose_app(path.clone(), window),
+            PreviewEvent::OpenWith(path) => self.choose_app(path.clone(), window, cx),
+            PreviewEvent::GivePassword(path) => self.give_password(path.clone()),
             PreviewEvent::CopyPath { path, is_dir } => {
                 self.copy_paths(&[(path.clone(), *is_dir)], cx);
             }
@@ -657,8 +662,13 @@ impl Explorer {
     /// to the preview, which redraws on its own (this pane doesn't).
     pub(super) fn preview_result(&mut self, event: AppEvent, cx: &mut Context<Self>) {
         let folder_total = matches!(event, AppEvent::PreviewFolderTotal { .. });
+        if matches!(event, AppEvent::PreviewUnpacked { .. }) {
+            // Quick Look's video starts when the pane is drawn (`sync_video`).
+            cx.notify();
+        }
         self.preview.update(cx, |p, cx| match event {
             AppEvent::Preview { generation, data } => p.handle_preview(generation, data, cx),
+            AppEvent::PreviewUnpacked { generation, copy } => p.unpacked(generation, copy),
             AppEvent::PanePdfPage(page) => p.handle_pane_pdf_page(page, cx),
             AppEvent::PreviewText { generation, update } => {
                 p.handle_preview_text(generation, update, cx);

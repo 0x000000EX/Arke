@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::archive::{ArchiveListing, archive_kind};
+use arke_core::archive_path::in_archive;
 use arke_core::filetype::{FileKind, file_kind, known_kind, sniffed_kind};
 use arke_core::format::format_size;
 use arke_core::site::off_disk;
@@ -564,6 +565,63 @@ fn load_archive(
     })
 }
 
+/// Largest file that is unpacked from an archive only to be looked at.
+const UNPACK_MAX: u64 = 512 << 20;
+
+/// Why a file in an archive isn't read for its preview.
+enum Refused {
+    /// Its password isn't given yet.
+    Locked,
+    TooLarge,
+    Failed(String),
+    /// Another item is previewed by now.
+    MovedOn,
+}
+
+/// Whether the preview of a file in an archive is made from a copy on the disk: by Windows, or
+/// by reading here and there in the file. Everything else is read out of the archive as it is.
+fn wants_file(kind: FileKind, entry: &Entry) -> bool {
+    if arke_core::office::office_kind(&entry.name).is_some() {
+        return false;
+    }
+    if let Some(archive) = archive_kind(&entry.name) {
+        return archive.needs_path() || entry.name.ends_with(".001");
+    }
+    entry.extension() == "gz"
+        || arke_core::filetype::design_file(entry.extension()).is_some()
+        || arke_core::filetype::can_raw_thumbnail(entry)
+        || arke_core::filetype::can_shell_image_thumbnail(entry)
+        || matches!(kind, FileKind::Pdf | FileKind::Video | FileKind::Audio)
+}
+
+/// Where the preview of `path` is read from: `path` itself, or for a file in an archive its copy
+/// in the download cache when the preview needs one ([`wants_file`]). Background thread.
+fn readable(
+    fs: &dyn Fs,
+    shell: &dyn Shell,
+    path: &Path,
+    entry: &Entry,
+    unpacking: &crate::shell::OpProgress,
+) -> Result<PathBuf, Refused> {
+    if !in_archive(path) || entry.is_dir_like() {
+        return Ok(path.to_path_buf());
+    }
+    if shell.needs_password(path) {
+        return Err(Refused::Locked);
+    }
+    if !wants_file(sniffed_kind(fs, path, entry), entry) {
+        return Ok(path.to_path_buf());
+    }
+    if entry.size > UNPACK_MAX {
+        return Err(Refused::TooLarge);
+    }
+    match shell.local_copies(&[path.to_path_buf()], false, unpacking) {
+        Ok(mut copies) => copies.pop().ok_or(Refused::MovedOn),
+        Err(error) if error.is_cancelled() => Err(Refused::MovedOn),
+        Err(error) => Err(Refused::Failed(error.to_string())),
+    }
+}
+
 /// Read and decode on a background thread.
 pub(super) fn load(
     fs: &dyn Fs,
@@ -855,6 +913,7 @@ impl PreviewPane {
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
+        let unpacking = Arc::clone(&self.previewer.unpacking);
         let svg = cx.svg_renderer();
         self.previewer.task = Some(cx.spawn(async move |this, cx| {
             if !PREVIEW_DELAY.is_zero() {
@@ -878,10 +937,30 @@ impl PreviewPane {
                         created,
                     });
                 }
+                let file = match readable(&*fs, &*shell, &path, &target, &unpacking) {
+                    Ok(file) => file,
+                    Err(refused) => {
+                        let data = match refused {
+                            Refused::Locked => PreviewData::Locked,
+                            Refused::TooLarge => {
+                                let reason = t!("preview.office_too_large");
+                                PreviewData::Unreadable(reason.into_owned())
+                            }
+                            Refused::Failed(reason) => PreviewData::Unreadable(reason),
+                            Refused::MovedOn => return,
+                        };
+                        let _ = tx.send(AppEvent::Preview { generation, data });
+                        return;
+                    }
+                };
+                if file != path {
+                    let copy = file.clone();
+                    let _ = tx.send(AppEvent::PreviewUnpacked { generation, copy });
+                }
                 let data = load(
                     fs.as_ref(),
                     shell.as_ref(),
-                    &path,
+                    &file,
                     &target,
                     show_hidden,
                     sort,
@@ -904,7 +983,7 @@ impl PreviewPane {
                     }
                 }
                 // A video's or audio file's details after its picture, which shows first.
-                if let Some(details) = media_details_of(shell.as_ref(), &path, &target) {
+                if let Some(details) = media_details_of(shell.as_ref(), &file, &target) {
                     let _ = tx.send(AppEvent::PreviewMedia {
                         generation,
                         details,
@@ -912,6 +991,27 @@ impl PreviewPane {
                 }
             });
         }));
+    }
+
+    /// The file on the disk that has the content of `path`: itself, or the copy of a file in an
+    /// archive once its preview unpacked it.
+    pub(super) fn on_disk<'a>(&'a self, path: &'a Path) -> Option<&'a Path> {
+        if !off_disk(path) {
+            return Some(path);
+        }
+        let unpacked = self.previewer.unpacked.as_ref();
+        unpacked
+            .filter(|(of, _)| of == path)
+            .map(|(_, copy)| copy.as_path())
+    }
+
+    /// The file on screen was unpacked to `copy`.
+    pub(in crate::explorer) fn unpacked(&mut self, generation: u64, copy: PathBuf) {
+        if generation == self.previewer.generation
+            && let Some(preview) = &self.preview
+        {
+            self.previewer.unpacked = Some((preview.path.clone(), copy));
+        }
     }
 
     /// Lets go of the picture kept while the next item loaded (`Previewer::leaving`), from the
@@ -932,6 +1032,10 @@ impl PreviewPane {
         self.reset_text_selection();
         // A folder's size being worked out belongs to the item that goes.
         self.previewer.stop_folder_total();
+        // And so does what is unpacked for it, when none comes after it.
+        if preview.is_none() {
+            self.previewer.stop_unpacking();
+        }
         // A picture going while the next item loads stays for Quick Look to draw meanwhile
         // (#1184), also through several items stepped past quickly; anything else shown lets it go.
         let loading = preview
@@ -1082,6 +1186,7 @@ impl PreviewPane {
                     PreviewBody::Slides(SlidesView::new(deck, thumb))
                 }
                 PreviewData::Unreadable(reason) => PreviewBody::Unreadable(reason.into()),
+                PreviewData::Locked => PreviewBody::Locked,
                 PreviewData::Nothing => PreviewBody::Nothing,
             };
             cx.notify();

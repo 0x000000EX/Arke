@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
+use arke_core::path::shown_name;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 use rust_i18n::t;
 
@@ -18,6 +19,7 @@ use super::{
 };
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
+use crate::explorer::enter::as_folder;
 use crate::explorer::{Explorer, PendingDrop, ViewMode};
 use crate::settings::SettingsStore;
 
@@ -667,6 +669,15 @@ impl Explorer {
             entries.extend([
                 item(lab("refresh", t!("menu.refresh")), Some("F5"), C::Refresh),
                 MenuEntry::Separator,
+            ]);
+            // In an archive: all of it, beside the archive, as File Explorer's "Extract all".
+            if let Some(archive) = self.archive_to_extract() {
+                let folder = menu_name(&folder_name_for(&shown_name(&archive)));
+                let label = t!("menu.extract_to", name = folder);
+                entries.push(item(label, None, C::ExtractAll));
+                entries.push(MenuEntry::Separator);
+            }
+            entries.extend([
                 item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
                 item(
                     lab("open_explorer", super::open_in_file_manager_label()),
@@ -709,6 +720,13 @@ impl Explorer {
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        // Open may hand them to a program; this always goes in.
+        if targets
+            .iter()
+            .all(|(path, dir)| !dir && as_folder(path).is_some())
+        {
+            entries.push(item(t!("menu.open_as_folder"), None, C::OpenAsFolder));
+        }
         if all_folders {
             entries.push(item(
                 lab("open_tab", t!("menu.open_in_new_tab")),
@@ -1225,7 +1243,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::OpenInNewWindow => Some("new_window"),
             C::TogglePin => Some("pin"),
             C::OpenTerminal => Some("terminal"),
-            C::Compress | C::ExtractToFolder | C::ExtractHere => Some("archive"),
+            C::Compress | C::ExtractToFolder | C::ExtractHere | C::ExtractAll => Some("archive"),
             C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Some("open_with"),
             C::CopyPath => Some("copy_path"),
             C::CopyRelativePath => Some("relative_path"),
@@ -1305,15 +1323,17 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     menu_without(entries, local_only)
 }
 
-/// Commands that change what is in an archive or copy out of it, or read a link there. None of
-/// them is there yet: each comes back off this list with what does it.
+/// Commands that change what is in an archive, or read a link there. None of them is there yet:
+/// each comes back off this list with what does it.
 const fn not_in_archive(command: &MenuCommand) -> bool {
     use MenuCommand as C;
-    local_only(command)
+    // Properties shows what the archive says, without asking the system; the others are given a
+    // copy on the disk.
+    let there = matches!(command, C::Properties | C::Compress | C::ChooseApp);
+    (local_only(command) && !there)
         || matches!(
             command,
             C::Cut
-                | C::Copy
                 | C::Paste
                 | C::Rename
                 | C::Delete
@@ -1323,7 +1343,6 @@ const fn not_in_archive(command: &MenuCommand) -> bool {
                 | C::NewFolderIn
                 | C::NewFileIn
                 | C::MoveToNewFolder
-                | C::CopyToPeer
                 | C::MoveToPeer
                 | C::GoToLinkTarget
         )
@@ -1343,12 +1362,16 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
         .filter_map(|mut entry| {
             match &mut entry {
                 MenuEntry::Item(item) if left_out(&item.command) => return None,
-                // A file's "Open with": its apps are this PC's.
-                MenuEntry::Submenu { shell: true, .. }
-                | MenuEntry::Submenu {
+                MenuEntry::Submenu { shell: true, .. } => return None,
+                // A file's "Open with": its apps are this PC's, and come all or none.
+                MenuEntry::Submenu {
                     key: Some(super::open_with::OPEN_WITH),
                     ..
-                } => return None,
+                } => {
+                    if left_out(&MenuCommand::ChooseApp) {
+                        return None;
+                    }
+                }
                 MenuEntry::Submenu { children, .. } => {
                     *children = menu_without(std::mem::take(children), left_out);
                     if children.is_empty() {

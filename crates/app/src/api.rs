@@ -395,6 +395,11 @@ fn location_json(location: &Location) -> Value {
             }
             search
         }
+        Location::Archive { file, inside } => json!({
+            "kind": "archive",
+            "path": file.to_string_lossy(),
+            "inside": inside,
+        }),
         Location::Home => json!({ "kind": "home" }),
         Location::RecycleBin => json!({ "kind": "recycle_bin" }),
         Location::Other => json!({ "kind": "other" }),
@@ -467,10 +472,12 @@ pub(crate) enum Action {
 }
 
 /// What a path is, as far as could be told in time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Probe {
     Folder,
     File,
+    /// A path through an archive file, or one with a separator behind it: this place in it
+    Archive(PathBuf),
     Missing,
     /// Not told in time, not readable, or a remote location: opening it tells
     Unknown,
@@ -579,6 +586,7 @@ fn respond(
                         None => path,
                     }
                 }
+                Probe::Archive(place) => place,
                 Probe::Folder | Probe::Unknown => path,
             };
             Ok((
@@ -700,11 +708,22 @@ pub(crate) fn probe(path: &Path) -> Probe {
     let spawned = std::thread::Builder::new()
         .name("api-probe".into())
         .spawn(move || {
+            // `C:\docs\pack.zip\`: the archive as a folder, where `C:\docs\pack.zip` is the file.
+            let as_folder = matches!(
+                owned.as_os_str().as_encoded_bytes().last(),
+                Some(b'/' | b'\\')
+            );
+            let place = || crate::explorer::enter::place_through(&owned).map(Probe::Archive);
             let found = match std::fs::metadata(&owned) {
                 Ok(meta) if meta.is_dir() => Probe::Folder,
-                Ok(_) => Probe::File,
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => Probe::Missing,
-                Err(_) => Probe::Unknown,
+                Ok(_) => as_folder.then(place).flatten().unwrap_or(Probe::File),
+                Err(err) => place().unwrap_or_else(|| {
+                    if err.kind() == std::io::ErrorKind::NotFound {
+                        Probe::Missing
+                    } else {
+                        Probe::Unknown
+                    }
+                }),
             };
             let _ = tx.send(found);
         });
@@ -727,10 +746,16 @@ pub(crate) enum Location {
         path: Option<PathBuf>,
         query: String,
     },
+    /// A folder in an archive: it has no path another program could open
+    Archive {
+        /// The archive file
+        file: PathBuf,
+        /// Where in it, `/` between the names; empty at its top
+        inside: String,
+    },
     Home,
     RecycleBin,
-    /// Settings, What's new and other pages; a folder in an archive, which has no path another
-    /// program could open
+    /// Settings, What's new and other pages
     Other,
 }
 
@@ -941,8 +966,18 @@ fn location_of(pane: &PaneInput<'_>) -> Location {
     match site_of(path) {
         Site::Disk => Location::Folder(path.to_path_buf()),
         Site::Server(url) => Location::Remote(url.to_string()),
-        // A tool would take either for a folder it can open.
-        Site::Archive(_) | Site::Unknown => Location::Other,
+        Site::Archive(place) => {
+            // Through every archive, for one in another: as the path bar shows it.
+            let shown = place.shown();
+            let inside = shown.strip_prefix(place.file()).unwrap_or(&shown);
+            Location::Archive {
+                file: place.file().to_path_buf(),
+                inside: inside
+                    .to_string_lossy()
+                    .replace(std::path::MAIN_SEPARATOR, "/"),
+            }
+        }
+        Site::Unknown => Location::Other,
     }
 }
 
@@ -1176,7 +1211,7 @@ mod tests {
         }
 
         fn probe(&self, _: &Path) -> Probe {
-            self.probe
+            self.probe.clone()
         }
 
         fn search(&self, _: &str, _: usize) -> Result<Vec<Hit>, ApiError> {
@@ -1365,6 +1400,17 @@ mod tests {
                 select: vec!["report.docx".into()],
             })
         );
+        // A path through an archive: the place in it.
+        let place = PathBuf::from("archive://C:/work/a.zip!/in");
+        let (_, action) = reply(
+            r#"{"v":1,"cmd":"open","path":"C:\\work\\a.zip\\in"}"#,
+            Probe::Archive(place.clone()),
+        );
+        let opened = match action {
+            Some(Action::Open { path, .. }) => Some(path),
+            _ => None,
+        };
+        assert_eq!(opened, Some(place));
         // A share that doesn't answer in time is opened as it is.
         let (value, action) = reply(
             r#"{"v":1,"cmd":"open","path":"\\\\nas\\x"}"#,
@@ -1498,6 +1544,14 @@ mod tests {
             json!({ "kind": "recycle_bin" })
         );
         assert_eq!(location_json(&Location::Other), json!({ "kind": "other" }));
+        let archive = Location::Archive {
+            file: PathBuf::from("pack.zip"),
+            inside: String::from("photos/2024"),
+        };
+        assert_eq!(
+            location_json(&archive),
+            json!({ "kind": "archive", "path": "pack.zip", "inside": "photos/2024" })
+        );
     }
 
     #[test]
@@ -1707,5 +1761,21 @@ mod tests {
         assert_eq!(probe(&here), Probe::Folder);
         assert_eq!(probe(&here.join("arke-api-no-such-thing")), Probe::Missing);
         assert_eq!(probe(Path::new("sftp://host/x")), Probe::Unknown);
+    }
+
+    /// An archive's own path stays a file's, whose folder opens with it selected: the answer
+    /// version 1 promised. With a separator behind it, or a path into it, it is a folder.
+    #[test]
+    fn a_path_through_an_archive_probes_as_the_place_in_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.zip");
+        std::fs::write(&file, b"PK").unwrap();
+        assert_eq!(probe(&file), Probe::File);
+        let place = |inner| {
+            let place = arke_core::archive_path::ArchivePath::new(&file, inner);
+            Probe::Archive(place.unwrap().to_path())
+        };
+        assert_eq!(probe(&file.join("in").join("b")), place("in/b"));
+        assert_eq!(probe(&file.join("")), place(""));
     }
 }

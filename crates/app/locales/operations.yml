@@ -414,6 +414,18 @@ archive_password.wrong:
   fr: "Le mot de passe est incorrect. Réessayez."
   ko: "암호가 올바르지 않습니다. 다시 시도하세요."
   th: "รหัสผ่านไม่ถูกต้อง ลองอีกครั้ง"
+archive.opened_copy:
+  en: This is a copy. Changes to it aren't saved in the archive.
+  zh-TW: 開啟的是副本，對它的變更不會存回壓縮檔。
+  zh-CN: 打开的是副本，对它的更改不会保存到压缩文件中。
+  de: Dies ist eine Kopie. Änderungen daran werden nicht im Archiv gespeichert.
+  es: Esto es una copia. Los cambios no se guardan en el archivo comprimido.
+  pt-BR: Esta é uma cópia. As alterações não são salvas no arquivo compactado.
+  ja: 開いたのはコピーです。変更は圧縮ファイルに保存されません。
+  ru: "Открыта копия. Изменения в ней не сохраняются в архиве."
+  fr: "Ceci est une copie. Les modifications ne sont pas enregistrées dans l'archive."
+  ko: "복사본이 열렸습니다. 변경한 내용은 압축 파일에 저장되지 않습니다."
+  th: "ไฟล์ที่เปิดเป็นสำเนา การเปลี่ยนแปลงจะไม่ถูกบันทึกลงในไฟล์บีบอัด"
 error.not_on_remote:
   en: Not available for items on a server
   zh-TW: 伺服器上的項目無法使用這項功能

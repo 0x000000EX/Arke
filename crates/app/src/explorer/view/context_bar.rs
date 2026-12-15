@@ -6,6 +6,7 @@ use rust_i18n::t;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use arke_core::archive_path::in_archive;
 use arke_core::format::format_count;
 use arke_core::search::MAX_HITS;
 use gpui::{
@@ -231,10 +232,26 @@ impl Explorer {
 
     /// Whether paste (the clipboard holds files) and new folder are drawn with nothing selected:
     /// a folder is loaded, not a server's share list (it takes no new items), and not searched.
+    /// Nothing new is made in an archive yet.
     fn folder_buttons(&self) -> (bool, bool) {
-        let loaded =
-            self.model.is_some() && !lists_shares(self.current_path()) && !self.search.mode;
-        (loaded && self.can_paste_here(), loaded)
+        let here = self.current_path();
+        let loaded = self.model.is_some() && !lists_shares(here) && !self.search.mode;
+        let archived = here.is_some_and(in_archive);
+        (loaded && self.can_paste_here(), loaded && !archived)
+    }
+
+    /// "Extract" in an archive, where File Explorer has "Extract all".
+    fn extract_button(&self, compact: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.archive_to_extract()?;
+        let button = action_button(
+            "extract-all",
+            Icon::Zip,
+            t!("ctx.extract"),
+            Tone::Normal,
+            compact,
+            cx.listener(|this, _: &ClickEvent, _, cx| this.extract_all(cx)),
+        );
+        Some(button.into_any_element())
     }
 
     /// Whether Paste has something for this folder: files, or a picture or text to make a file of
@@ -316,6 +333,7 @@ impl Explorer {
             .items_center()
             .gap(theme::s_4())
             .children(self.render_compare_chip(cx))
+            .children(self.extract_button(compact, cx))
             .children(buttons)
     }
 

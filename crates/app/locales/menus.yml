@@ -681,6 +681,18 @@ menu.open:
   fr: "Ouvrir"
   ko: "열기"
   th: "เปิด"
+menu.open_as_folder:
+  en: Open as a folder
+  zh-TW: 當成資料夾開啟
+  zh-CN: 作为文件夹打开
+  de: Als Ordner öffnen
+  es: Abrir como carpeta
+  pt-BR: Abrir como pasta
+  ja: フォルダーとして開く
+  ru: "Открыть как папку"
+  fr: "Ouvrir comme un dossier"
+  ko: "폴더로 열기"
+  th: "เปิดเป็นโฟลเดอร์"
 menu.open_in_new_tab:
   en: Open in new tab
   zh-TW: 在新分頁開啟

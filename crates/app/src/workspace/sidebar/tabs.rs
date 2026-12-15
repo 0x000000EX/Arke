@@ -1,18 +1,17 @@
 //! The tab list's rows (the strip on top draws them too): a tab, its halves and buttons,
 //! the buttons of the Tabs heading, and a tab dropped past the last.
 
-use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent, Pixels,
     SharedString, Stateful, Window, div, prelude::*, px, svg,
 };
 use rust_i18n::t;
 
-use super::{Sidebar, here_layer, here_look};
+use super::{Sidebar, TabRow, here_layer, here_look};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{IconButton, IconButtonSize};
-use crate::explorer::{TakesDrops as _, kind_icon};
+use crate::explorer::TakesDrops as _;
 use crate::settings::SettingsStore;
 use crate::theme;
 use crate::workspace::{DraggedTab, TooltipBelowExt as _, Workspace};
@@ -339,14 +338,10 @@ impl Sidebar {
     }
 
     /// Dual-pane tab: one row split in half, the active half tinted; clicking a half focuses that pane.
-    fn tab_halves(
-        &self,
-        ix: usize,
-        active_pane: Option<usize>,
-        titles: Vec<SharedString>,
-    ) -> Vec<AnyElement> {
-        titles
-            .into_iter()
+    fn tab_halves(&self, ix: usize, active_pane: Option<usize>, tab: &TabRow) -> Vec<AnyElement> {
+        tab.titles
+            .iter()
+            .cloned()
             .enumerate()
             .map(|(pane, title)| {
                 div()
@@ -363,7 +358,7 @@ impl Sidebar {
                     .gap(theme::s_6())
                     .rounded(theme::r_4())
                     .when(active_pane == Some(pane), |d| d.bg(theme::signal_wash()))
-                    .child(kind_icon(FileKind::Folder, theme::icon()))
+                    .child(tab.folder_icon(pane))
                     .child(div().min_w_0().truncate().child(title))
                     .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
                         cx.stop_propagation();
@@ -425,7 +420,6 @@ impl Sidebar {
         let active = ix == tabs.active;
         let split = tab.is_split();
         let group = SharedString::from(format!("tab-{ix}"));
-        let titles = tab.titles.clone();
         let close_button = self.tab_close_button(ix);
         let horizontal = Workspace::horizontal_tabs(cx);
         // Tabs on top: the close button sits over the end of the tab and takes its room from the
@@ -556,9 +550,9 @@ impl Sidebar {
             },
         );
         let row = if split {
-            row.children(self.tab_halves(ix, active.then_some(tab.active_pane), titles))
+            row.children(self.tab_halves(ix, active.then_some(tab.active_pane), tab))
         } else {
-            let title = titles.into_iter().next().unwrap_or_default();
+            let title = tab.titles.first().cloned().unwrap_or_default();
             // Home, Settings and Recycle Bin use their own page icon.
             let icon = match tab.page {
                 Some(icon) => svg()
@@ -567,7 +561,7 @@ impl Sidebar {
                     .flex_none()
                     .text_color(theme::text_muted())
                     .into_any_element(),
-                None => kind_icon(FileKind::Folder, theme::icon()),
+                None => tab.folder_icon(0),
             };
             // A pinned tab being renamed: the title is the box it is typed in.
             let title = match self.tab_rename_input(tab.id) {

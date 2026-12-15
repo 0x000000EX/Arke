@@ -145,19 +145,25 @@ impl Explorer {
             return;
         }
         let fs = Arc::clone(&self.services.fs);
+        let shell = Arc::clone(&self.services.shell);
         let probe = path.clone();
         let (tx, rx) = flume::bounded(1);
         spawn_thread("locked-nav-probe", move || {
             let (stat_tx, stat_rx) = flume::bounded(1);
             spawn_thread("locked-nav-stat", move || {
-                let _ = stat_tx.send(fs.stat(&probe).is_ok_and(|e| !e.is_dir_like()));
+                let is_file = fs.stat(&probe).is_ok_and(|e| !e.is_dir_like());
+                // An archive Arke goes into is a folder to open a tab on.
+                let folder = super::enter::as_folder(&probe)
+                    .filter(|_| is_file && super::enter::opens_here(&*shell, &probe));
+                let _ = stat_tx.send((is_file, folder));
             });
-            let _ = tx.send(stat_rx.recv_timeout(LOCKED_PROBE_WAIT).unwrap_or(false));
+            let _ = tx.send(stat_rx.recv_timeout(LOCKED_PROBE_WAIT).unwrap_or_default());
         });
         cx.spawn(async move |this, cx| {
-            let is_file = rx.recv_async().await.unwrap_or(false);
-            let _ = this.update(cx, |this, cx| {
-                this.finish_locked_nav(path, select, is_file, cx);
+            let (is_file, folder) = rx.recv_async().await.unwrap_or_default();
+            let _ = this.update(cx, |this, cx| match folder {
+                Some(path) => cx.emit(ExplorerEvent::LockedNav { path, select }),
+                None => this.finish_locked_nav(path, select, is_file, cx),
             });
         })
         .detach();
@@ -204,7 +210,7 @@ impl Explorer {
         self.go_to(path, kind, Vec::new(), cx);
     }
 
-    fn go_to(
+    pub(super) fn go_to(
         &mut self,
         path: PathBuf,
         kind: NavKind,
@@ -327,6 +333,7 @@ impl Explorer {
             ErrorAction::Retry(path) => self.retry(path, cx),
             ErrorAction::RetryOp(op) => self.retry_op(*op, cx),
             ErrorAction::OpenDefault(path) => self.open_file(path, cx),
+            ErrorAction::ArchivePassword(path) => self.give_password(path),
             ErrorAction::Login(path) => {
                 // Arke's own dialog (opened by Workspace) asks for credentials and reopens this tab
                 // on success. The message and button stay as they are, to be used again after a

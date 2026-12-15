@@ -57,6 +57,11 @@ fn after_scheme(text: &str) -> Option<&str> {
     in_archive(Path::new(text)).then(|| &text[SCHEME.len()..])
 }
 
+/// Whether `path` is an archive opened as a folder, rather than a folder in one or any other.
+pub fn is_archive_root(path: &Path) -> bool {
+    ArchivePath::from_path(path).is_some_and(|place| place.is_root())
+}
+
 /// Splits `text` behind the first name that ends in an odd number of `!`s, the archive's: its
 /// path, with the doubled `!`s single again and `/` between the names, and what follows the mark.
 fn split_archive(text: &str) -> Option<(String, &str)> {

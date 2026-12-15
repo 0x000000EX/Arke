@@ -68,6 +68,7 @@ pub(super) const fn list_command(action: &SidebarAction) -> Option<MenuCommand> 
         A::Properties(..) => C::Properties,
         A::MoreOptions(_) => C::MoreOptions,
         A::OpenFile(_) => C::Open,
+        A::OpenAsFolder(_) => C::OpenAsFolder,
         A::RevealFile(_) => C::OpenFileLocation,
         _ => return None,
     })
@@ -149,6 +150,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::Properties(..)
         | A::MoreOptions(_)
         | A::OpenFile(_)
+        | A::OpenAsFolder(_)
         | A::RevealFile(_)
         | A::ToggleFollow(false)
         | A::FavoritesAsList(false)
@@ -214,8 +216,9 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::MoreOptions(_) => "more",
         A::HidePlace(_) => "hide_place",
         // The icon buttons have the list's own letters (`explorer/menu/side.rs`), and Paste has
-        // none, as in the menu of a folder in the list.
-        A::CutItem(_)
+        // none, as in the menu of a folder in the list. Nor has "Open as a folder".
+        A::OpenAsFolder(_)
+        | A::CutItem(_)
         | A::RenameFolder(_)
         | A::DeleteFolder { .. }
         | A::PasteInto(_)
@@ -268,6 +271,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::OpenInSplit(_)
         | A::OpenRecycleInNewTab
         | A::OpenFile(_)
+        | A::OpenAsFolder(_)
         | A::RevealFile(_)
         | A::ShelfReveal(_) => 0,
         A::TogglePin(_)
@@ -403,8 +407,14 @@ pub(in crate::workspace) fn file_menu(
     settings: &Settings,
 ) -> Vec<SidebarRow> {
     let path = path.to_path_buf();
-    let mut items = vec![
-        row(t!("menu.open"), SidebarAction::OpenFile(path.clone())),
+    let mut items = vec![row(t!("menu.open"), SidebarAction::OpenFile(path.clone()))];
+    if let Some(folder) = crate::explorer::enter::as_folder(&path) {
+        items.push(row(
+            t!("menu.open_as_folder"),
+            SidebarAction::OpenAsFolder(folder),
+        ));
+    }
+    items.extend([
         row(
             t!("menu.open_file_location"),
             SidebarAction::RevealFile(path.clone()),
@@ -417,7 +427,7 @@ pub(in crate::workspace) fn file_menu(
             },
             SidebarAction::TogglePinFile(path.clone()),
         ),
-    ];
+    ]);
     if favorite {
         items.push(row(
             t!("menu.rename"),
@@ -701,7 +711,8 @@ impl Workspace {
             t!("menu.copy_path"),
             SidebarAction::CopyPath(place.clone()),
         ));
-        if !remote && !server {
+        // An archive says itself what is in it.
+        if (!remote && !server) || in_archive(path) {
             items.push(row(
                 t!("menu.properties"),
                 SidebarAction::Properties(place.clone(), true),

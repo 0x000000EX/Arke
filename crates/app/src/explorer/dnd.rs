@@ -258,6 +258,9 @@ pub(crate) struct PendingDragOut {
     pub(crate) paths: Vec<PathBuf>,
     /// Remote items, handed over as virtual files (#529), listed already.
     pub(crate) remote: Option<Arc<crate::remote_shell::RemoteItems>>,
+    /// One of them whose archive needs its password first: another program couldn't ask for it,
+    /// so the drag stays in Arke.
+    pub(crate) locked: Option<PathBuf>,
     /// Image that follows the cursor, once the background job finishes.
     pub(crate) image: Option<DragImage>,
     /// Dragged from the shelf, which only holds its items: they go out as copies or shortcuts,
@@ -474,6 +477,7 @@ impl DragPreview {
             cx.set_global(PendingDragOut {
                 paths,
                 remote: None,
+                locked: None,
                 image: None,
                 shelf,
                 recycled: None,
@@ -526,6 +530,7 @@ impl DragPreview {
         cx.set_global(PendingDragOut {
             paths: Vec::new(),
             remote: None,
+            locked: None,
             image: None,
             shelf: false,
             recycled: Some(RecycledOut {
@@ -593,27 +598,28 @@ impl DragPreview {
         services: &super::Services,
         cx: &mut App,
     ) {
-        if !paths.iter().all(|p| arke_core::remote::is_remote(p)) {
-            // Local and remote items in one drag, or some in an archive: only Arke takes them.
+        let items = if paths.iter().all(|p| arke_core::remote::is_remote(p)) {
+            let remotes = Arc::clone(&services.remotes);
+            crate::remote_shell::RemoteItems::new(remotes, paths.clone(), false)
+        } else if let Some(items) = services.shell.archive_items(&paths) {
+            items
+        } else {
+            // Items on the disk and others in one drag: only Arke takes them.
             return;
-        }
+        };
         let (tx, rx) = flume::bounded(1);
-        let items = crate::remote_shell::RemoteItems::new(
-            Arc::clone(&services.remotes),
-            paths.clone(),
-            false,
-        );
         let listed = Arc::clone(&items);
         spawn_thread("drag-list", move || {
-            let _ = tx.send(listed.listing().map(|_| ()));
+            let _ = tx.send(listed.listing().map(|_| listed.locked().cloned()));
         });
         cx.spawn(async move |cx| {
             let listed = rx.recv_async().await;
             cx.update(|cx| match listed {
-                Ok(Ok(())) if cx.has_active_drag() && DRAG_ID.load(Ordering::Relaxed) == id => {
+                Ok(Ok(locked)) if cx.has_active_drag() && DRAG_ID.load(Ordering::Relaxed) == id => {
                     cx.set_global(PendingDragOut {
                         paths,
                         remote: Some(items),
+                        locked,
                         image: None,
                         shelf,
                         recycled: None,
@@ -1242,9 +1248,12 @@ impl FileDrag {
     /// whether the dragged items are all in `dest` already ([`Dest::here`]).
     fn useful(&self, target: Target, dest: &Path) -> (bool, bool) {
         if target == Target::Program {
-            // A program opens files on disk, and not itself.
+            // A program opens files on disk, or copies of ones in an archive, and not itself. One
+            // in an archive isn't started.
+            let opens = |p: &PathBuf| !off_disk(p) || in_archive(p);
             let useful = !self.paths.is_empty()
-                && !self.paths.iter().any(|p| off_disk(p))
+                && self.paths.iter().all(opens)
+                && !in_archive(dest)
                 && !into_itself(&self.paths, dest);
             return (useful, false);
         }
@@ -2496,6 +2505,9 @@ impl Explorer {
         let tx = self.events_tx.clone();
         spawn_thread("drop-on-program", move || {
             if let Err(error) = shell.run_with_files(&program, &files) {
+                if error.is_cancelled() {
+                    return;
+                }
                 log::warn!("starting {} with dropped files: {error}", program.display());
                 let name = program_name(&program);
                 let _ = tx.send(super::AppEvent::Notice(Err(t!(
@@ -2724,6 +2736,7 @@ mod tests {
             PendingDragOut {
                 paths: Vec::new(),
                 remote: None,
+                locked: None,
                 image: None,
                 shelf,
                 recycled: None,

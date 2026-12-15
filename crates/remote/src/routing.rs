@@ -9,10 +9,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use arke_core::Entry;
-use arke_core::archive_fs::{ArchiveFs, NoArchives};
+use arke_core::archive_fs::{ArchiveFs, FolderFacts, NoArchives};
 use arke_core::archive_path::ArchivePath;
 use arke_core::fs::{
-    ChangeCallback, ChangeEvent, DirIter, Fs, SizeItem, WatchCallback, WatchEvent,
+    ChangeCallback, ChangeEvent, DirIter, Fs, SizeItem, Stale, WatchCallback, WatchEvent,
     scan_sizes_by_listing,
 };
 use arke_core::site::{Site, off_disk, site_of};
@@ -98,6 +98,14 @@ impl Fs for RoutingFs {
         }
     }
 
+    fn read_dir_until(&self, path: &Path, stale: Stale) -> io::Result<DirIter> {
+        match site_of(path) {
+            Site::Disk => self.local.read_dir_until(path, stale),
+            Site::Archive(place) => self.archives.list_until(&place, stale),
+            Site::Server(_) | Site::Unknown => self.read_dir(path),
+        }
+    }
+
     fn stat(&self, path: &Path) -> io::Result<Entry> {
         match site_of(path) {
             Site::Disk => self.local.stat(path),
@@ -129,6 +137,14 @@ impl Fs for RoutingFs {
             return scan_sizes_by_listing(self, dir, each);
         }
         self.local.scan_sizes(dir, each)
+    }
+
+    fn archive_facts(&self, folder: &Path) -> io::Result<FolderFacts> {
+        match site_of(folder) {
+            Site::Archive(place) => self.archives.facts(&place),
+            Site::Disk => self.local.archive_facts(folder),
+            Site::Server(_) | Site::Unknown => Err(unsupported()),
+        }
     }
 
     fn watch(&self, path: &Path, on_event: WatchCallback) -> io::Result<Box<dyn Send>> {

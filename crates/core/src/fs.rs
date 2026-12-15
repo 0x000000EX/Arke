@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use crate::archive_fs::FolderFacts;
 use crate::entry::{Entry, EntryKind};
 
 /// Directory listing stream; each item is one entry or a per-entry error.
@@ -107,10 +108,19 @@ pub enum SizeItem {
     Skip,
 }
 
+/// Says whether a listing isn't wanted any more ([`Fs::read_dir_until`]).
+pub type Stale = Box<dyn Fn() -> bool + Send + Sync>;
+
 /// File system operations used by the directory service, search and previews.
 pub trait Fs: Send + Sync + 'static {
     /// Starts listing. The iterator is consumed on a background thread.
     fn read_dir(&self, path: &Path) -> io::Result<DirIter>;
+    /// [`Fs::read_dir`] for a folder the user opened: where waiting for an item can take long
+    /// (a compressed archive is read through for it), the wait ends once `stale` says so.
+    fn read_dir_until(&self, path: &Path, stale: Stale) -> io::Result<DirIter> {
+        drop(stale);
+        self.read_dir(path)
+    }
     /// Stats a single entry without following symlinks.
     fn stat(&self, path: &Path) -> io::Result<Entry>;
     /// The name `path`'s item has in its folder, when it differs from the last part of `path`: a
@@ -168,6 +178,14 @@ pub trait Fs: Send + Sync + 'static {
     /// [`Fs::read_dir`]; the real file system skips building an [`Entry`] for each file.
     fn scan_sizes(&self, dir: &Path, each: &mut dyn FnMut(SizeItem)) -> io::Result<()> {
         scan_sizes_by_listing(self, dir, each)
+    }
+    /// What the archive says of the folder `folder` in it and of its items
+    /// ([`crate::archive_fs::ArchiveFs::facts`]). Only places in archives have any.
+    fn archive_facts(&self, folder: &Path) -> io::Result<FolderFacts> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("archive_facts({})", folder.display()),
+        ))
     }
     /// Watches a whole tree (recursive, used by the global search index). The default only
     /// watches one level, like [`Fs::watch`].

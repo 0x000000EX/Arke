@@ -103,6 +103,7 @@ pub(super) fn read_items(
         photo,
         blocked,
         places,
+        archived: None,
     }
 }
 

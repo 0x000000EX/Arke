@@ -102,6 +102,10 @@ impl Explorer {
                 }
             }
             C::Open => self.open_targets(&targets, cx),
+            C::OpenAsFolder => {
+                let archives: Vec<PathBuf> = targets.into_iter().map(|(path, _)| path).collect();
+                self.open_as_folder(&archives, cx);
+            }
             C::OpenInNewTab => {
                 if !Self::open_folders_in_tabs(&targets, cx)
                     && let Some((path, true)) = targets.first().cloned()
@@ -117,6 +121,7 @@ impl Explorer {
                     cx.emit(ExplorerEvent::OpenInSplit { path });
                 }
             }
+            C::ExtractAll => self.extract_all(cx),
             C::ExtractToFolder | C::ExtractHere => {
                 // Several selected: each in turn, in the order of the selection (#407).
                 for (path, dir) in &targets {
@@ -222,16 +227,22 @@ impl Explorer {
                     .into_iter()
                     .nth(ix)
                     .map(|a| a.exe);
-                if let (Some((path, _)), Some(app)) = (targets.first().cloned(), app) {
-                    crate::explorer::spawn_thread("open-with", move || {
-                        if let Err(err) = std::process::Command::new(&app).arg(&path).spawn() {
-                            log::warn!(
-                                "failed to use {} to open {}: {err}",
-                                app.display(),
-                                path.display()
-                            );
-                        }
-                    });
+                match (targets.first().cloned(), app) {
+                    (Some((path, _)), Some(app)) if in_archive(&path) => {
+                        self.open_packed_with(path, app, cx);
+                    }
+                    (Some((path, _)), Some(app)) => {
+                        crate::explorer::spawn_thread("open-with", move || {
+                            if let Err(err) = std::process::Command::new(&app).arg(&path).spawn() {
+                                log::warn!(
+                                    "failed to use {} to open {}: {err}",
+                                    app.display(),
+                                    path.display()
+                                );
+                            }
+                        });
+                    }
+                    _ => {}
                 }
             }
             // An app Windows offers for the file's type, from its "Open with" submenu (#821).
@@ -255,7 +266,7 @@ impl Explorer {
             // Windows' "Choose another app" dialog, with "Always", as Explorer opens it.
             C::ChooseApp => {
                 if let Some((path, false)) = targets.first().cloned() {
-                    self.choose_app(path, window);
+                    self.choose_app(path, window, cx);
                 }
             }
             C::ToggleSearchNetwork => {
@@ -533,9 +544,13 @@ impl Explorer {
     }
 
     /// Windows' own "Open with" dialog for `path`, owned by this window.
-    pub(crate) fn choose_app(&self, path: PathBuf, window: &Window) {
-        let shell = Arc::clone(&self.services.shell);
+    pub(crate) fn choose_app(&self, path: PathBuf, window: &Window, cx: &mut gpui::App) {
         let owner = Self::owner_from(window);
+        if in_archive(&path) {
+            self.choose_app_for_packed(path, owner, cx);
+            return;
+        }
+        let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         crate::explorer::spawn_thread("choose-app", move || {
             if let Err(err) = shell.choose_app(&path, owner) {
@@ -572,15 +587,12 @@ impl Explorer {
     }
 
     /// Arke's own Properties window for `targets` (full path, whether it is a folder). None for
-    /// items on a server or in an archive, whose menu has no Properties either: the window would
-    /// walk their folders and read their pictures, which means downloading or unpacking them.
+    /// items on a server, whose menu has no Properties either: the window would walk their folders
+    /// and read their pictures, which means downloading them. Of items in an archive it shows what
+    /// the archive says (`properties/archived.rs`).
     pub(crate) fn open_properties(&self, targets: Vec<(PathBuf, bool)>, cx: &mut Context<Self>) {
-        if targets.iter().any(|(path, _)| in_archive(path)) {
-            let why = arke_core::archive_fs::not_available();
-            let _ = self.events_tx.send(AppEvent::Notice(Err(why)));
-            return;
-        }
-        if targets.iter().any(|(path, _)| off_disk(path)) {
+        let outside = |path: &PathBuf| off_disk(path) && !in_archive(path);
+        if targets.iter().any(|(path, _)| outside(path)) {
             return;
         }
         let services = self.services.clone();

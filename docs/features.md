@@ -152,6 +152,16 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - A folder you have no permission to open offers "Get access permanently…", File Explorer's
   Continue: after administrator approval your account is added to the folder's permissions and
   the folder opens. Windows' own folders, which File Explorer can't open either, say so instead.
+- Archives open as folders, with their own place in the path bar, tabs, history and favorites. A
+  double click goes in unless another program is the default for the type; "Open as a folder" in the
+  menu always does. `arke.exe pack.zip`, a path through an archive, and an archive another program
+  opens as a folder (with "Open folders in Arke" on) lead into it too. A zip shows compressed size
+  and ratio as columns, and what needs a password has a lock. Properties shows what the archive
+  says of an item, and "Extract" in the toolbar and the background menu extracts all of it.
+- Out of an archive, files open, copy, drag to folders and other programs, compress and preview
+  like any others. Programs get a copy, so changes aren't saved back. A password is asked for once,
+  when something is taken out or the archive hides its names, and kept until Arke quits. Nothing in
+  an archive can be changed yet.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
   and RAR, compress to zip. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
   libarchive built into it; 23H2 and later reads them all).

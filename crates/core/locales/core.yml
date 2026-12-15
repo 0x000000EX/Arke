@@ -927,6 +927,18 @@ archive.not_there:
   fr: "%{name} n'est pas dans l'archive"
   ko: "%{name}이(가) 압축 파일에 없습니다"
   th: "ไม่มี %{name} ในไฟล์บีบอัด"
+archive.declined:
+  en: The archive's password is needed
+  zh-TW: 需要這個壓縮檔的密碼
+  zh-CN: 需要此压缩文件的密码
+  de: Das Passwort des Archivs wird benötigt
+  es: Se necesita la contraseña del archivo comprimido
+  pt-BR: A senha do arquivo compactado é necessária
+  ja: アーカイブのパスワードが必要です
+  ru: Требуется пароль архива
+  fr: "Le mot de passe de l'archive est nécessaire"
+  ko: 압축 파일의 암호가 필요합니다
+  th: ต้องใช้รหัสผ่านของไฟล์บีบอัด
 archive.into_itself:
   en: "%{name} can't be moved into itself"
   zh-TW: "無法把 %{name} 移到它自己裡面"

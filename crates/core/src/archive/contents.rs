@@ -360,7 +360,7 @@ impl ArchiveTree {
     }
 
     /// `id` and everything below it, each folder before what is in it.
-    pub(super) fn with_contents(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+    pub(crate) fn with_contents(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         let mut pending = vec![id];
         std::iter::from_fn(move || {
             let next = pending.pop()?;
@@ -388,7 +388,7 @@ impl ArchiveTree {
 }
 
 /// `name` with a number, before a file's extension.
-fn numbered(name: &str, folder: bool, n: u32) -> String {
+pub(super) fn numbered(name: &str, folder: bool, n: u32) -> String {
     match name.rfind('.').filter(|dot| !folder && *dot > 0) {
         Some(dot) => format!("{} ({n}){}", &name[..dot], &name[dot..]),
         None => format!("{name} ({n})"),

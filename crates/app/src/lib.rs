@@ -358,6 +358,7 @@ fn app_main(mut args: Args) {
     {
         args.path = Some(abs);
     }
+    args.path = args.path.take().map(open_request::into_archive);
 
     // `arke --quit` (the installer before it replaces the exe): returns once the resident Arke is
     // gone, so its files are free.
@@ -563,15 +564,14 @@ fn app_main(mut args: Args) {
         follow_language_setting(&store, cx);
         follow_update_route(&store, cx);
         let remotes = remote_shell::start(&store, cx);
+        let system: Arc<dyn shell::Shell> = Arc::new(SystemShell);
+        let archives = remote_shell::start_archives(Arc::clone(&system), &remotes, cx);
+        let files = arke_remote::RoutingFs::new(Arc::new(RealFs), Arc::clone(&remotes));
+        let shell = remote_shell::RemoteShell::new(system, Arc::clone(&remotes));
+        let listed = Arc::clone(&archives);
         let services = Services {
-            fs: Arc::new(arke_remote::RoutingFs::new(
-                Arc::new(RealFs),
-                Arc::clone(&remotes),
-            )),
-            shell: Arc::new(remote_shell::RemoteShell::new(
-                Arc::new(SystemShell),
-                Arc::clone(&remotes),
-            )),
+            fs: Arc::new(files.with_archives(listed)),
+            shell: Arc::new(shell.with_archives(archives)),
             remotes,
         };
         // The integration API (`api.rs`): `WM_COPYDATA` to any window, and the resident pipe.

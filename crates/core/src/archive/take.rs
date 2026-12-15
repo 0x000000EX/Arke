@@ -10,14 +10,14 @@
 //! Entries are told by their number in the archive. So the archive has to be the one the tree was
 //! read from, which its [`ArchiveStamp`] says ([`ArchiveError::Changed`] if it isn't).
 
-use super::contents::{ArchiveStamp, ArchiveTree, NodeId};
+use super::contents::{ArchiveNode, ArchiveStamp, ArchiveTree, NodeId, numbered};
 use super::{
     ArchiveError, Dest, ExtractOptions, ExtractSummary, Places, Written, cancelled, take_out,
 };
 use parking_lot::Mutex;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// The entries a pass over an archive is to take out.
@@ -50,6 +50,40 @@ impl<'a> Wanted<'a> {
         }
         entries.sort_unstable_by_key(|(entry, _, _)| *entry);
         Self { tree, entries }
+    }
+
+    /// `items` with everything in them, each at its own path. The archive has an entry once: where
+    /// it is to go to several places, it comes out to the first of them, and the others are
+    /// returned, each with that one.
+    fn placed(tree: &'a ArchiveTree, items: &[(NodeId, PathBuf)]) -> (Self, Vec<Twin>) {
+        let mut first: HashMap<usize, PathBuf> = HashMap::new();
+        let mut entries = Vec::new();
+        let mut twins = Vec::new();
+        for (item, to) in items {
+            let mut pending = vec![(*item, to.clone())];
+            while let Some((id, to)) = pending.pop() {
+                let mut taken = HashSet::new();
+                for child in tree.children(id) {
+                    let name = own_name(&tree.node(child), &mut taken);
+                    pending.push((child, to.join(name)));
+                }
+                let Some(entry) = tree.entry(id) else {
+                    continue;
+                };
+                if let Some(first) = first.get(&entry) {
+                    twins.push(Twin {
+                        from: first.clone(),
+                        to,
+                        folder: tree.node(id).is_dir,
+                    });
+                } else {
+                    first.insert(entry, to.clone());
+                    entries.push((entry, id, to));
+                }
+            }
+        }
+        entries.sort_unstable_by_key(|(entry, _, _)| *entry);
+        (Self { tree, entries }, twins)
     }
 
     /// Whether the tree was read from an archive in this state.
@@ -88,6 +122,180 @@ impl<'a> Wanted<'a> {
             .map(|(_, id, to)| (PathBuf::from(self.tree.path(*id)), to.as_path()))
             .collect()
     }
+}
+
+/// An item that goes to a second place, `to`, where `from` is the first.
+struct Twin {
+    from: PathBuf,
+    to: PathBuf,
+    folder: bool,
+}
+
+impl Twin {
+    /// Copies it from its first place, and counts it.
+    fn make(&self, summary: &mut ExtractSummary) -> Result<(), ArchiveError> {
+        let create = |path: &Path| {
+            fs::create_dir_all(path).map_err(|source| ArchiveError::Create {
+                path: path.to_path_buf(),
+                source,
+            })
+        };
+        if self.folder {
+            summary.dirs += 1;
+            return create(&self.to);
+        }
+        if let Some(parent) = self.to.parent() {
+            create(parent)?;
+        }
+        if fs::symlink_metadata(&self.to).is_ok() {
+            summary.skipped_existing += 1;
+            return Ok(());
+        }
+        fs::copy(&self.from, &self.to).map_err(|source| ArchiveError::Write {
+            path: self.to.clone(),
+            source,
+        })?;
+        summary.files += 1;
+        Ok(())
+    }
+}
+
+/// The name of `node` in a folder on the disk that has `taken` already: an archive can hold names
+/// side by side that are one on Windows (`A.txt` and `a.txt`), and none may get lost.
+fn own_name(node: &ArchiveNode<'_>, taken: &mut HashSet<String>) -> String {
+    let fold = |name: &str| {
+        if cfg!(windows) {
+            name.to_lowercase()
+        } else {
+            name.to_owned()
+        }
+    };
+    let mut name = node.name.to_owned();
+    let mut n = 1;
+    while !taken.insert(fold(&name)) {
+        n += 1;
+        name = numbered(node.name, node.is_dir, n);
+    }
+    name
+}
+
+/// Items that go each to a path of its own ([`extract_to`]).
+#[derive(Clone, Copy)]
+pub(super) struct Placing<'a> {
+    /// The folder one of them goes into, for what has to be written beside them first.
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "only tar.exe writes beside them first")
+    )]
+    pub(super) beside: &'a Path,
+    /// Told of every file once it is there.
+    pub(super) placed: &'a (dyn Fn(&Path) + Sync),
+}
+
+/// Takes items out of the archive `tree` was read from, each to the path given with it, folders
+/// with everything in them, all in one pass. Names in a folder that are one on Windows get a
+/// number, so each of them comes out. `placed` is told of every file once it is complete, with
+/// the path it has.
+///
+/// Nothing is to be at those paths yet: a file that is there is left as it is and counted
+/// ([`ExtractSummary::skipped_existing`]). The rest is as for [`extract_items`].
+pub fn extract_to(
+    archive: &Path,
+    tree: &ArchiveTree,
+    items: &[(NodeId, PathBuf)],
+    placed: &(dyn Fn(&Path) + Sync),
+    opts: &ExtractOptions<'_>,
+) -> Result<ExtractSummary, ArchiveError> {
+    crate::fs::debug_assert_not_ui_thread("extract_to", archive);
+    let Some(beside) = items.first().and_then(|(_, to)| to.parent()) else {
+        return Ok(ExtractSummary::default());
+    };
+    let (wanted, twins) = Wanted::placed(tree, items);
+    let dest = Dest::Placed(Placing { beside, placed });
+    let into = Places::new(dest, Some(&wanted));
+    let mut summary = take_out(archive, tree.kind(), &into, opts)?;
+    for twin in &twins {
+        if summary.cancelled || cancelled(opts) {
+            summary.cancelled = true;
+            break;
+        }
+        let files = summary.files;
+        twin.make(&mut summary)?;
+        if summary.files > files {
+            placed(&twin.to);
+        }
+    }
+    Ok(summary)
+}
+
+/// Hands the file `item` of the archive `tree` was read from to `out`, piece by piece, without
+/// writing it to the disk. `false`: cancelled. An error of `out` ends it ([`ArchiveError::Write`]).
+pub fn copy_item(
+    archive: &Path,
+    tree: &ArchiveTree,
+    item: NodeId,
+    out: &mut (dyn Write + Send),
+    opts: &ExtractOptions<'_>,
+) -> Result<bool, ArchiveError> {
+    crate::fs::debug_assert_not_ui_thread("copy_item", archive);
+    let not_there = || ArchiveError::NotThere {
+        name: tree.path(item),
+    };
+    if tree.node(item).is_dir {
+        return Err(not_there());
+    }
+    let out = Mutex::new(out);
+    let pour = |bytes: &[u8]| out.lock().write_all(bytes);
+    let wanted = Wanted::new(tree, &[item]);
+    let places = Places::new(Dest::Stream(&pour), Some(&wanted));
+    let summary = take_out(archive, tree.kind(), &places, opts)?;
+    if summary.files == 1 {
+        Ok(true)
+    } else if summary.cancelled {
+        Ok(false)
+    } else {
+        Err(not_there())
+    }
+}
+
+/// Reads all of `reader`, the file `rel`, into `pour`; `expected` is its size where the archive
+/// states it reliably.
+pub(super) fn pour_all(
+    rel: &Path,
+    mut reader: impl Read,
+    expected: Option<u64>,
+    pour: &dyn Fn(&[u8]) -> io::Result<()>,
+    on_bytes: &mut dyn FnMut(u64),
+    opts: &ExtractOptions<'_>,
+) -> Result<Written, ArchiveError> {
+    let failed = |source| ArchiveError::Read {
+        path: rel.to_path_buf(),
+        source,
+    };
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut poured = 0u64;
+    loop {
+        if cancelled(opts) {
+            return Ok(Written::Cancelled);
+        }
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(_) if cancelled(opts) => return Ok(Written::Cancelled),
+            Err(source) => return Err(failed(source)),
+        };
+        pour(&buf[..n]).map_err(|source| ArchiveError::Write {
+            path: rel.to_path_buf(),
+            source,
+        })?;
+        poured += n as u64;
+        on_bytes(n as u64);
+    }
+    // A tar stream that ends early just reads as the end of the entry.
+    if expected.is_some_and(|size| poured < size) {
+        return Err(failed(io::ErrorKind::UnexpectedEof.into()));
+    }
+    Ok(Written::Done)
 }
 
 /// Takes `items` out of the archive `tree` was read from, folders with everything in them, into the

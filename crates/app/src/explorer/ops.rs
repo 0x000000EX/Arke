@@ -12,7 +12,6 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::Selection;
-use arke_core::archive_path::in_archive;
 use arke_core::path::NameError;
 use arke_core::site::off_disk;
 use gpui::{
@@ -857,9 +856,9 @@ impl JobEnv {
         if !failed.is_empty() {
             return (Err(ShellError::Items { failed }), None, false, None, None);
         }
-        // Before anything is asked or waited for: archives can't be changed or copied out of yet.
+        // Before anything is asked or waited for: archives can't be changed yet.
         let paths = op_paths(op);
-        if paths.iter().any(|p| in_archive(p)) {
+        if crate::remote_shell::changes_archive(op) {
             return (Err(ShellError::NotInArchive), None, false, None, None);
         }
         // Servers (SFTP, WebDAV) are Arke's own: the external copy program and verify-after-copy
@@ -1707,7 +1706,8 @@ impl Explorer {
     /// Puts the selected files on the clipboard, to be moved (`cut`) or copied.
     pub(super) fn put_on_clipboard(&mut self, cut: bool, cx: &mut Context<Self>) {
         let targets = self.selected_targets();
-        if targets.is_empty() || self.refused_in_archive(&targets[0].0, cx) {
+        // Moving something out of an archive would change it.
+        if targets.is_empty() || (cut && self.refused_in_archive(&targets[0].0, cx)) {
             return;
         }
         // Marked against the folder shown (where the names come from), so items inside expanded
@@ -1775,6 +1775,8 @@ impl Explorer {
                     });
                 }
             }
+            // The user said no to the question for an archive's password.
+            Err(e) if e.is_cancelled() => {}
             Err(e) => self.error = Some(t!("clip.failed", error = e).into_owned()),
         }
         cx.notify();

@@ -29,6 +29,7 @@ use crate::shell::{
 use crate::workspace::{CloseTab, NewTab, Workspace};
 
 mod a11y_tree;
+mod archive_out;
 mod archive_password;
 mod archives;
 mod arrange;
@@ -562,6 +563,9 @@ struct FakeShell {
     pub(crate) namespace_opened: Mutex<Vec<String>>,
     /// Extensions (lowercase, no dot) Windows opens with Arke itself (`opens_with_arke`, #913).
     pub(crate) arke_types: Mutex<Vec<String>>,
+    /// Extensions of archives File Explorer shows as folders (`opens_as_folder`); any other opens
+    /// in a program of its own.
+    pub(crate) folder_types: Mutex<Vec<&'static str>>,
     /// Operations run as administrator ("Continue as administrator", #586).
     elevated: Mutex<Vec<crate::shell::SettledOp>>,
     /// Copies and moves run as settled with the user (`Shell::file_op_settled`).
@@ -682,6 +686,15 @@ impl Shell for FakeShell {
         };
         let ext = ext.to_string_lossy().to_lowercase();
         self.arke_types.lock().contains(&ext)
+    }
+
+    fn opens_as_folder(&self, path: &Path) -> bool {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "opens_as_folder called on the UI thread"
+        );
+        let ext = path.extension().map(|ext| ext.to_string_lossy());
+        ext.is_some_and(|ext| self.folder_types.lock().iter().any(|t| *t == ext))
     }
 
     fn expand_env(&self, input: &str) -> String {
