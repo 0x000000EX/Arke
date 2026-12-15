@@ -1,0 +1,349 @@
+//! One table over every place that opens the menu of a folder, a drive or a file: the file list
+//! and its empty space, the sidebar's rows and tiles, and Home's cards and recent files. What
+//! Settings › Context menu, Shift and the pins do is the same in all of them.
+
+use std::sync::Arc;
+
+use gpui::{Modifiers, MouseButton};
+
+use super::*;
+use crate::home::RecentFile;
+use crate::settings::SettingsStore;
+use crate::shell::{Place, PlaceKind, ShellMenuEntry};
+
+/// A command of another program in the Windows menu every [`FakeShell`] item has.
+const ZIP: &str = "Compress with 7-Zip";
+/// Windows Terminal's packaged command, which is Arke's own "Open in Terminal".
+const TERMINAL: &str = "{9F156763-7844-4DC4-B2B1-901F640F5155}";
+
+/// What is right-clicked.
+#[derive(Clone, Copy)]
+enum Spot {
+    /// A row of the file list, or (`None`) its empty space.
+    List(Option<usize>),
+    /// What is drawn as this `debug_selector`.
+    Drawn(&'static str),
+}
+
+/// The places whose items Windows has a menu for, with a folder shown.
+const BESIDE: [(&str, Spot); 6] = [
+    ("a folder in the list", Spot::List(Some(0))),
+    ("a file in the list", Spot::List(Some(1))),
+    ("the list's empty space", Spot::List(None)),
+    (
+        "a drive in the sidebar",
+        Spot::Drawn("sidebar Local Disk (C:)"),
+    ),
+    ("a folder of the tree", Spot::Drawn("sidebar other")),
+    ("a favorite", Spot::Drawn("tile-slot-0")),
+];
+
+/// The same on Home, which covers the list.
+const ON_HOME: [(&str, Spot); 3] = [
+    ("a drive on Home", Spot::Drawn("home-card Local Disk (C:)")),
+    ("a favorite on Home", Spot::Drawn("home-favorite work")),
+    ("a recent file", Spot::Drawn("home-recent a.txt")),
+];
+
+/// A place Arke has no Windows menu for.
+const SHARE: (&str, Spot) = ("a network share", Spot::Drawn("sidebar docs (nas)"));
+
+fn change(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings) + 'static) {
+    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
+    cx.run_until_parked();
+}
+
+fn refresh(cx: &mut VisualTestContext) {
+    for _ in 0..3 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+}
+
+fn settle(
+    cx: &mut VisualTestContext,
+    what: &str,
+    mut done: impl FnMut(&mut VisualTestContext) -> bool,
+) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        refresh(cx);
+        if done(cx) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// `C:\work` in the list (`docs` and `a.txt`), the drive open in the tree (`other` and `work`),
+/// `C:\work` a favorite, the share `\\nas\docs` in the sidebar and `a.txt` a recent file.
+fn window(
+    cx: &mut TestAppContext,
+    shell: Arc<FakeShell>,
+) -> (Entity<Explorer>, &mut VisualTestContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\", vec![dir("other"), dir("work")]);
+    fs.insert_dir(r"C:\other", Vec::new());
+    fs.insert_dir(r"C:\work", vec![dir("docs"), file("a.txt", 1)]);
+    fs.insert_dir(r"C:\work\docs", Vec::new());
+    fs.insert_dir(r"\\nas\docs", Vec::new());
+    shell.extra_places.lock().push(Place {
+        label: "Local Disk (C:)".into(),
+        path: PathBuf::from(r"C:\"),
+        kind: PlaceKind::Drive {
+            remote: false,
+            space: None,
+        },
+    });
+    *shell.recent.lock() = vec![RecentFile {
+        path: PathBuf::from(r"C:\work\a.txt"),
+        used: SystemTime::now(),
+    }];
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\work");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", |v| {
+        loaded(r"C:\work")(v) && v.places.len() > 1
+    });
+    change(cx, |st| {
+        st.favorites = Some(vec![PathBuf::from(r"C:\work")]);
+        st.net_places = vec![PathBuf::from(r"\\nas\docs")];
+        st.pin_hint_seen = true;
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    refresh(cx);
+    click_drawn(cx, r"chev-0-C:\");
+    settle(cx, "the drive lists its folders", |cx| {
+        cx.debug_bounds("sidebar other").is_some()
+    });
+    (view, cx)
+}
+
+/// Opens the menu of `spot` with a right click, with Shift held or not.
+fn open(view: &Entity<Explorer>, cx: &mut VisualTestContext, spot: Spot, shift: bool) {
+    let held = if shift {
+        Modifiers::shift()
+    } else {
+        Modifiers::none()
+    };
+    cx.simulate_modifiers_change(held);
+    match spot {
+        Spot::List(row) => right_click(view, cx, row),
+        Spot::Drawn(selector) => {
+            refresh(cx);
+            let at = cx
+                .debug_bounds(selector)
+                .unwrap_or_else(|| panic!("{selector} should be drawn"))
+                .center();
+            cx.simulate_mouse_down(at, MouseButton::Right, held);
+            cx.simulate_mouse_up(at, MouseButton::Right, held);
+        }
+    }
+    cx.simulate_modifiers_change(Modifiers::none());
+    cx.run_until_parked();
+}
+
+fn labels(cx: &mut VisualTestContext, what: &str) -> Vec<String> {
+    side_menus::labels(cx).unwrap_or_else(|| panic!("{what}: no menu opened"))
+}
+
+fn close(cx: &mut VisualTestContext, what: &str) {
+    cx.simulate_keystrokes("escape");
+    refresh(cx);
+    assert_eq!(side_menus::labels(cx), None, "{what}: Esc closes its menu");
+}
+
+/// The rows of the open menu of `what` once the Windows menu's command [`ZIP`] is among them.
+fn with_windows_command(cx: &mut VisualTestContext, what: &str) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        cx.executor().advance_clock(Duration::from_millis(500));
+        refresh(cx);
+        let rows = labels(cx, what);
+        if rows.iter().any(|r| r == ZIP) {
+            return rows;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{what}: no Windows command on the menu's first level: {rows:?}"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Runs `check` for every place, with its menu open: `beside` first, then Home's.
+fn everywhere(
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+    beside: &[(&str, Spot)],
+    shift: bool,
+    mut check: impl FnMut(&mut VisualTestContext, &str),
+) {
+    for &(what, spot) in beside {
+        open(view, cx, spot, shift);
+        check(cx, what);
+        close(cx, what);
+    }
+    open_home(cx, false);
+    settle(cx, "Home lists the recent file", |cx| {
+        cx.debug_bounds("home-recent a.txt").is_some()
+    });
+    for (what, spot) in ON_HOME {
+        open(view, cx, spot, shift);
+        check(cx, what);
+        close(cx, what);
+    }
+}
+
+/// The keys of Settings › Context menu these tests turn off.
+const OFF: [&str; 6] = [
+    "new_tab",
+    "new_window",
+    "pin",
+    "terminal",
+    "copy_path",
+    "properties",
+];
+
+/// Their rows, as one menu or another words them.
+fn turned_off() -> [String; 8] {
+    [
+        "sidebar.open_in_new_tab",
+        "menu.open_in_new_tab",
+        "menu.open_new_window",
+        "sidebar.add_favorite",
+        "sidebar.remove_favorite",
+        "menu.open_terminal",
+        "menu.copy_path",
+        "menu.properties",
+    ]
+    .map(|key| t!(key).into_owned())
+}
+
+/// A row turned off in Settings › Context menu is off in every menu that has it, not only in the
+/// file list's.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn rows_turned_off_stay_off_everywhere(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx, Arc::new(FakeShell::default()));
+    change(cx, |st| st.menu_hidden = Vec::from(OFF.map(str::to_owned)));
+    let off = turned_off();
+    let mut beside = BESIDE.to_vec();
+    beside.push(SHARE);
+    everywhere(&view, cx, &beside, false, |cx, what| {
+        let rows = labels(cx, what);
+        let shown: Vec<&String> = rows.iter().filter(|r| off.contains(r)).collect();
+        assert!(shown.is_empty(), "{what} still has {shown:?}");
+    });
+}
+
+/// Shift+right click shows the whole menu everywhere: the rows turned off, and Windows' items,
+/// asked for with their Shift-only commands.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn shift_shows_the_whole_menu_everywhere(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    change(cx, |st| {
+        st.menu_hidden = Vec::from(OFF.map(str::to_owned));
+        st.menu_hidden.push("more_options".into());
+    });
+    let more = t!("menu.more_options").into_owned();
+    let path = t!("menu.copy_path").into_owned();
+    everywhere(&view, cx, &BESIDE, true, |cx, what| {
+        let rows = with_windows_command(cx, what);
+        assert!(rows.contains(&path), "{what}: {rows:?}");
+        assert!(!rows.contains(&more), "{what}: {rows:?}");
+        assert_eq!(shell.menu_extended.lock().last(), Some(&true), "{what}");
+    });
+}
+
+/// "Show More options in the menu itself" does so in every menu, and what Arke's menu has is
+/// there once: not again as Windows' row, nor as a packaged app's command read on its own.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn windows_items_join_every_menu_once(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    *shell.packaged_types.lock() = vec![(
+        TERMINAL.into(),
+        vec![".txt".into(), r"Directory\Background".into()],
+    )];
+    let windows_row = |id, key: &str, verb: &str| ShellMenuEntry::Item {
+        access: None,
+        id,
+        verb: Some(verb.into()),
+        label: t!(key).into_owned(),
+        enabled: true,
+        checked: false,
+        default: false,
+        icon: None,
+    };
+    shell.extensions.lock().push((
+        crate::shell::MenuHandler::command(TERMINAL),
+        vec![windows_row(1, "menu.open_terminal", TERMINAL)],
+    ));
+    shell.extra_menu.lock().extend([
+        windows_row(20, "menu.copy_path", "copyaspath"),
+        windows_row(21, "menu.properties", "properties"),
+        windows_row(22, "menu.delete", "delete"),
+        windows_row(23, "menu.rename", "rename"),
+    ]);
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    change(cx, |st| st.expand_more_options = true);
+    let more = t!("menu.more_options").into_owned();
+    everywhere(&view, cx, &BESIDE, false, |cx, what| {
+        with_windows_command(cx, what);
+        wait_until(cx, &view, "the packaged command read", |v| {
+            v.context_menu
+                .open
+                .as_ref()
+                .is_some_and(|m| m.parts_read() == 1)
+        });
+        refresh(cx);
+        let rows = labels(cx, what);
+        assert!(!rows.contains(&more), "{what}: {rows:?}");
+        for (ix, row) in rows.iter().enumerate() {
+            let again = rows[..ix].contains(row);
+            assert!(!again, "{what} has {row:?} twice: {rows:?}");
+        }
+    });
+}
+
+/// #1535: a Windows command pinned from "More options" is on the first level of every menu, as in
+/// the file list's (#1290), with "More options" still there.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_pinned_command_is_on_the_first_level_everywhere(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx, Arc::new(FakeShell::default()));
+    change(cx, |st| st.menu_pinned = vec![ZIP.into()]);
+    let more = t!("menu.more_options").into_owned();
+    everywhere(&view, cx, &BESIDE, false, |cx, what| {
+        let rows = with_windows_command(cx, what);
+        assert!(rows.contains(&more), "{what}: {rows:?}");
+    });
+}
+
+/// #1535: the pin beside a command in the "More options" of a folder in the sidebar puts it on the
+/// first level of the menu that is open, and takes it away again.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_pin_in_the_sidebars_more_options_works_at_once(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx, Arc::new(FakeShell::default()));
+    open(&view, cx, Spot::Drawn("sidebar other"), false);
+    side_menus::pick(cx, &t!("menu.more_options"));
+    wait_until(cx, &view, "the Windows menu is in", |v| {
+        v.context_menu
+            .open
+            .as_ref()
+            .is_some_and(|m| m.shell_state().1.is_some())
+    });
+    let on_first = |cx: &mut VisualTestContext| {
+        let rows = menu_labels(&view, cx).unwrap_or_default();
+        rows.iter().any(|r| r == ZIP)
+    };
+    assert!(!on_first(cx), "not pinned yet");
+    view.update(cx, |v, cx| v.toggle_shell_pin(ZIP, cx));
+    assert!(on_first(cx), "pinned");
+    view.update(cx, |v, cx| v.toggle_shell_pin(ZIP, cx));
+    assert!(!on_first(cx), "and unpinned");
+}
