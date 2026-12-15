@@ -1008,8 +1008,9 @@ mod tests {
         }
     }
 
-    /// #905: a folder never set takes the nearest remembered folder's view above it, and each of
-    /// grouping, folder order and columns from the nearest folder that set it.
+    /// #905, #478: a folder never set takes the nearest remembered folder's view above it, and
+    /// each of folder order and columns from the nearest folder that set it. Not its grouping:
+    /// that is the folder's own, or else Settings' default.
     #[test]
     #[cfg_attr(not(windows), ignore = "written with Windows paths")]
     fn folders_take_what_the_nearest_folder_above_set() {
@@ -1026,7 +1027,7 @@ mod tests {
         let deep = views.resolve(Path::new(r"c:\a\b\c\d")).unwrap();
         assert!(!deep.own);
         assert_eq!(deep.view, middle, "the nearest remembered folder's view");
-        assert_eq!(deep.picked.group, Some(grouped_by(Some(SortColumn::Type))));
+        assert_eq!(deep.picked.group, None, "the grouping isn't passed down");
         assert_eq!(
             deep.picked.folders,
             Some(FolderOrder::Mixed),
@@ -1037,9 +1038,35 @@ mod tests {
         let own = views.resolve(Path::new(r"C:\a\b")).unwrap();
         assert!(own.own);
         assert_eq!(own.picked.folders, Some(FolderOrder::Mixed));
+        assert_eq!(
+            own.picked.group,
+            Some(grouped_by(Some(SortColumn::Type))),
+            "its own grouping"
+        );
         // Elsewhere: nothing.
         assert_eq!(views.resolve(Path::new(r"D:\a\b")), None);
         assert_eq!(views.resolve(Path::new(r"C:\other")), None);
+    }
+
+    /// #478: a folder that has a view of its own but no grouping isn't grouped by the folder
+    /// above it either: its grouping is Settings' default.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_folder_without_a_grouping_does_not_take_the_one_above() {
+        let mut views = FolderViews::default();
+        let mut top = fv(ViewMode::Details, SortColumn::Name, true);
+        top.picked.group = Some(grouped_by(None));
+        views.insert(Path::new(r"C:\a"), top);
+        // Its own view and sort, nothing picked about grouping.
+        let child = fv(ViewMode::Icons, SortColumn::Size, false);
+        views.insert(Path::new(r"C:\a\b"), child);
+
+        let own = views.resolve(Path::new(r"C:\a\b")).unwrap();
+        assert!(own.own);
+        assert_eq!(own.picked.group, None);
+        let below = views.resolve(Path::new(r"C:\a\b\c")).unwrap();
+        assert_eq!(below.view, child, "the view is still inherited");
+        assert_eq!(below.picked.group, None);
     }
 
     /// Grouping, folder order and columns survive the file, are left out when not set, and one
