@@ -20,7 +20,7 @@ use crate::explorer::{
     Cues, MenuCommand, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight,
     MenuUp, access_key_text, access_text, assign_access, glyph_for, kind_icon, submenu_chevron,
 };
-use crate::settings::{FAVORITES_MAX, SettingsStore};
+use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
 use crate::shell::{Access, PlaceKind};
 use crate::theme::{self, UiFont as _};
 use crate::workspace::{Tab, Workspace};
@@ -51,7 +51,7 @@ pub(super) const fn list_command(action: &SidebarAction) -> Option<MenuCommand> 
         A::OpenInNewTab(_) => C::OpenInNewTab,
         A::OpenInNewWindow(_) => C::OpenInNewWindow,
         A::OpenInSplit(_) => C::OpenInSplit,
-        A::TogglePin(_) => C::TogglePin,
+        A::TogglePin(_) | A::TogglePinFile(_) => C::TogglePin,
         A::ToggleSearchNetwork(_) => C::ToggleSearchNetwork,
         A::OpenTerminal(_) => C::OpenTerminal,
         A::OpenInExplorer(_) => C::RevealInExplorer,
@@ -128,6 +128,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::OpenInNewWindow(_)
         | A::OpenInSplit(_)
         | A::TogglePin(_)
+        | A::TogglePinFile(_)
         | A::ToggleSearchNetwork(_)
         | A::OpenTerminal(_)
         | A::OpenInExplorer(_)
@@ -157,6 +158,9 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         // "Add" and "Remove" are one row with two texts, and each has its own letter.
         A::TogglePin(_) if label != t!("sidebar.remove_favorite") => "fav_add",
         A::TogglePin(_) => "fav_remove",
+        // Clear of a file's own rows, as in the list.
+        A::TogglePinFile(_) if label != t!("sidebar.remove_favorite") => "fav_file_add",
+        A::TogglePinFile(_) => "fav_file_remove",
         A::EmptyRecycleBin => "empty_bin",
         A::RestoreAllRecycled => "restore_all",
         A::MoveToList(_) => "move_list",
@@ -249,6 +253,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::RevealFile(_)
         | A::ShelfReveal(_) => 0,
         A::TogglePin(_)
+        | A::TogglePinFile(_)
         | A::MoveToList(_)
         | A::MoveToTiles(_)
         | A::RenamePlace(_)
@@ -317,10 +322,14 @@ fn is_system_drive(path: &Path) -> bool {
 }
 
 /// The menu of a file outside the file list: a recent file on Home, or (`favorite`) a favorite
-/// that is a file (#348), with what only that one has. "Open file location" goes to the file in
+/// that is a file (#348), each with a row only it has. "Open file location" goes to the file in
 /// Arke, as the same row does for a shortcut in the file list (File Explorer's rows say "Windows
 /// File Explorer").
-pub(in crate::workspace) fn file_menu(path: &Path, favorite: bool) -> Vec<SidebarRow> {
+pub(in crate::workspace) fn file_menu(
+    path: &Path,
+    favorite: bool,
+    settings: &Settings,
+) -> Vec<SidebarRow> {
     let path = path.to_path_buf();
     let mut items = vec![
         row(t!("menu.open"), SidebarAction::OpenFile(path.clone())),
@@ -328,21 +337,23 @@ pub(in crate::workspace) fn file_menu(path: &Path, favorite: bool) -> Vec<Sideba
             t!("menu.open_file_location"),
             SidebarAction::RevealFile(path.clone()),
         ),
+        row(
+            if settings.is_favorite_file(&path) {
+                t!("sidebar.remove_favorite")
+            } else {
+                t!("sidebar.add_favorite")
+            },
+            SidebarAction::TogglePinFile(path.clone()),
+        ),
     ];
     if favorite {
-        items.extend([
-            row(
-                t!("sidebar.remove_favorite"),
-                SidebarAction::TogglePin(path.clone()),
-            ),
-            row(
-                t!("menu.rename"),
-                SidebarAction::RenameFavorite(path.clone()),
-            ),
-            row(t!("menu.copy"), SidebarAction::CopyItem(path.clone())),
-        ]);
+        items.push(row(
+            t!("menu.rename"),
+            SidebarAction::RenameFavorite(path.clone()),
+        ));
     }
     items.extend([
+        row(t!("menu.copy"), SidebarAction::CopyItem(path.clone())),
         row(t!("menu.copy_path"), SidebarAction::CopyPath(path.clone())),
         row(
             t!("menu.properties"),
@@ -438,7 +449,7 @@ impl Workspace {
         let settings = &store.read(cx).settings;
         let favorite = matches!(at, MenuFor::Favorite | MenuFor::HomeFavorite);
         if favorite && settings.is_favorite_file(path) {
-            return file_menu(path, true);
+            return file_menu(path, true, settings);
         }
         // The place itself (a drive, a network place, a favorite), not a folder in its tree.
         let top = !matches!(at, MenuFor::Tree { depth } if depth > 0);

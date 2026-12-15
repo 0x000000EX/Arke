@@ -337,7 +337,10 @@ impl Workspace {
                 let items = match of {
                     MenuOf::Place => self.tree_menu(path, 0, cx),
                     MenuOf::Favorite => self.folder_menu(path, MenuFor::HomeFavorite, cx),
-                    MenuOf::File => super::sidebar::file_menu(path, false),
+                    MenuOf::File => {
+                        let settings = &SettingsStore::global(cx).read(cx).settings;
+                        super::sidebar::file_menu(path, false, settings)
+                    }
                 };
                 self.open_folder_menu(*position, items, *by_key, window, cx);
                 return;

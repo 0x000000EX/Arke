@@ -74,6 +74,8 @@ pub(super) enum SidebarAction {
     /// A folder in the other side of the active tab, which is split first if it isn't (#1024).
     OpenInSplit(PathBuf),
     TogglePin(PathBuf),
+    /// Adds a file to the favorites, or takes it out (#348).
+    TogglePinFile(PathBuf),
     /// Move a tile down to the pinned list.
     MoveToList(PathBuf),
     /// Move a pinned list entry up to the tiles.

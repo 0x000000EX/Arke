@@ -202,6 +202,23 @@ impl Workspace {
                     });
                 }
             }
+            SidebarAction::TogglePinFile(path) => {
+                let settings = &SettingsStore::global(cx).read(cx).settings;
+                if settings.is_favorite_file(&path) {
+                    // With Undo on the toast, as for a folder above.
+                    self.remove_favorite(&path, cx);
+                } else {
+                    SettingsStore::global(cx).update(cx, |s, cx| {
+                        s.update(
+                            |st| {
+                                st.pin_file(&path);
+                            },
+                            cx,
+                        );
+                    });
+                    crate::workspace::flash_pin(path);
+                }
+            }
             SidebarAction::MoveToList(path) => {
                 let places = Arc::clone(&self.active_view().read(cx).places);
                 SettingsStore::global(cx).update(cx, |s, cx| {
