@@ -1,5 +1,6 @@
-//! What comes out of archives, in the shell layer ([`RemoteShell`]): the same file operations as
-//! for servers, with [`arke_core::archive_service`] for the connection.
+//! What comes out of archives, in the shell layer ([`RemoteShell`]), with
+//! [`arke_core::archive_service`] for what servers have a connection for. The file operations are
+//! in `archive_ops`.
 //!
 //! - Copying out takes all the items in one pass over each archive, straight to where they go,
 //!   with the copy's own progress, pause and cancel. Names that are taken there were settled
@@ -9,7 +10,6 @@
 //! - Other programs get virtual files ([`super::RemoteItems`]). A zip's are read as the program
 //!   reads them; any other archive is decoded once for all of them, in the background
 //!   (`unpacking`).
-//! - Nothing is changed in an archive yet: what would is refused whole ([`changes_archive`]).
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -27,23 +27,12 @@ use arke_remote::hub::local_name;
 use arke_remote::{RemoteError, Remotes};
 use parking_lot::Mutex;
 
-use super::{RemoteShell, StageGuard, all_on_disk, on_disk, outcome, remote, stage_dir};
+use super::{RemoteShell, StageGuard, all_on_disk, on_disk, stage_dir};
 use crate::archive_password::PasswordQuestion;
-use crate::shell::{
-    FileOp, ItemFailure, Landing, OpOutcome, OpProgress, Placed, Seen, SettledOp, Shell,
-    ShellError, Undo, WindowRef,
-};
+use crate::shell::{ItemFailure, Landing, OpProgress, Placed, Seen, SettledOp, Shell, ShellError};
 
 /// How long the list of an archive's contents is kept after it was last asked for.
 const KEEP_TREES: Duration = Duration::from_mins(10);
-
-/// Whether `op` would change an archive: anything but copying out of one to somewhere else.
-pub(crate) fn changes_archive(op: &FileOp) -> bool {
-    match op {
-        FileOp::Copy { dest, .. } => in_archive(dest),
-        op => RemoteShell::touches(op, in_archive),
-    }
-}
 
 /// The archives open as folders, for the app: their files taken out go where downloads go, and
 /// passwords are asked for in the window used last.
@@ -110,7 +99,7 @@ fn wait_for_password(
 }
 
 /// The place in an archive `path` is, if it is one.
-fn place_of(path: &Path) -> Option<ArchivePath> {
+pub(super) fn place_of(path: &Path) -> Option<ArchivePath> {
     match site_of(path) {
         Site::Archive(place) => Some(place),
         Site::Disk | Site::Server(_) | Site::Unknown => None,
@@ -154,15 +143,6 @@ impl<'a> Meter<'a> {
         add(&to.done, now.files, before.files);
         to.wait_if_paused();
     }
-}
-
-/// How the items of a staging are called ([`RemoteShell::staged`]).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Staging {
-    /// Side by side: the second of one name gets a number.
-    Together,
-    /// Each in a folder of its own, under its own name.
-    Apart,
 }
 
 /// Copies of some items in a folder of their own, which goes with this.
@@ -243,12 +223,11 @@ impl RemoteShell {
             .collect()
     }
 
-    /// Copies of `paths`, folders with everything in them, in a new staging folder; what isn't in
-    /// an archive stays where it is.
+    /// Copies of `paths`, folders with everything in them, side by side in a new staging folder;
+    /// what isn't in an archive stays where it is.
     pub(super) fn staged(
         &self,
         paths: &[PathBuf],
-        names: Staging,
         progress: &OpProgress,
     ) -> Result<Staged, ShellError> {
         if !paths.iter().any(|path| in_archive(path)) {
@@ -259,22 +238,15 @@ impl RemoteShell {
         let mut taken = HashSet::new();
         let mut wanted = Vec::new();
         let mut out = Vec::with_capacity(paths.len());
-        for (n, path) in paths.iter().enumerate() {
+        for path in paths {
             let Some(place) = place_of(path) else {
                 out.push(path.clone());
                 continue;
             };
             // As Windows can have it.
-            let name = local_name(&place.name());
-            let to = if names == Staging::Apart {
-                let own = folder.join(n.to_string());
-                std::fs::create_dir(&own)?;
-                own.join(name)
-            } else {
-                let name = super::free_name(&name, false, &taken);
-                taken.insert(name.to_lowercase());
-                folder.join(name)
-            };
+            let name = super::free_name(&local_name(&place.name()), false, &taken);
+            taken.insert(name.to_lowercase());
+            let to = folder.join(name);
             out.push(to.clone());
             wanted.push((place, to));
         }
@@ -286,7 +258,7 @@ impl RemoteShell {
     }
 
     /// Takes `items` out, each to its path; the user may be asked for passwords.
-    fn take(
+    pub(super) fn take(
         &self,
         items: &[(ArchivePath, PathBuf)],
         progress: &OpProgress,
@@ -316,94 +288,20 @@ impl RemoteShell {
         Ok(())
     }
 
-    /// A settled copy with items in archives among its sources. Those go straight to where they
-    /// were settled, and through a staging folder to a server; the others are copied as ever.
-    pub(super) fn copy_out(
-        &self,
-        op: &SettledOp,
-        owner: Option<WindowRef>,
-        progress: &Arc<OpProgress>,
-    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
-        let mut created = Vec::new();
-        let mut failed = Vec::new();
-        let result = self.copy_parts(op, owner, progress, &mut created, &mut failed);
-        let result = match result {
-            Ok(OpOutcome::Done) if !failed.is_empty() => Err(ShellError::Items { failed }),
-            Err(ShellError::Items { failed: more }) => {
-                failed.extend(more);
-                Err(ShellError::Items { failed })
-            }
-            Ok(done) => Ok(done),
-            Err(error) => outcome(Err(error)),
-        };
-        // Stopped halfway, some aren't there. What replaced something can't be taken back at all:
-        // the old file is gone.
-        created.retain(|path| std::fs::symlink_metadata(path).is_ok());
-        let undo = !created.is_empty() && op.replaced.is_empty();
-        (result, undo.then_some(Undo::Remove(created)))
-    }
-
-    /// [`Self::copy_out`], one kind of item after the other: what it made goes to `created`, what
-    /// it couldn't copy to `failed`.
-    fn copy_parts(
-        &self,
-        op: &SettledOp,
-        owner: Option<WindowRef>,
-        progress: &Arc<OpProgress>,
-        created: &mut Vec<PathBuf>,
-        failed: &mut Vec<ItemFailure>,
-    ) -> Result<OpOutcome, ShellError> {
-        let FileOp::Copy { dest, .. } = &op.op else {
-            return Err(ShellError::NotInArchive);
-        };
-        let (packed, mut rest): (Vec<Placed>, Vec<Placed>) = op
-            .items
-            .iter()
-            .cloned()
-            .partition(|item| in_archive(&item.source));
-        let (upload, here): (Vec<Placed>, Vec<Placed>) = packed
-            .into_iter()
-            .partition(|item| remote(&item.folder).is_some());
-        self.copy_here(op, &here, progress, created, failed)?;
-        // Kept until they are uploaded.
-        let sources: Vec<PathBuf> = upload.iter().map(|item| item.source.clone()).collect();
-        let staged = self.staged(&sources, Staging::Apart, progress)?;
-        for (item, copy) in upload.into_iter().zip(&staged.paths) {
-            rest.push(Placed {
-                source: copy.clone(),
-                ..item
-            });
-        }
-        if rest.is_empty() {
-            return Ok(OpOutcome::Done);
-        }
-        let rest = SettledOp {
-            op: FileOp::Copy {
-                sources: rest.iter().map(|item| item.source.clone()).collect(),
-                dest: dest.clone(),
-            },
-            ..op.with_items(rest)
-        };
-        let (result, undo) = self.file_op_settled(&rest, owner, progress);
-        if let Some(Undo::Remove(made)) = undo {
-            created.extend(made);
-        }
-        result
-    }
-
     /// Takes `items` of `op` out to folders on this PC, each to where it was settled. One whose
     /// place was taken since goes to `failed`; `created` gets the others, also when it stops
-    /// halfway.
-    fn copy_here(
+    /// halfway. Returns those that are out, and where.
+    pub(super) fn copy_here(
         &self,
         op: &SettledOp,
         items: &[Placed],
         progress: &OpProgress,
         created: &mut Vec<PathBuf>,
         failed: &mut Vec<ItemFailure>,
-    ) -> Result<(), ShellError> {
+    ) -> Result<Vec<(Placed, PathBuf)>, ShellError> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let mut wanted = Vec::with_capacity(items.len());
+        let mut out = Vec::with_capacity(items.len());
         // Files that replace one: complete beside it first.
         let mut swaps: Vec<(PathBuf, PathBuf)> = Vec::new();
         for item in items {
@@ -423,6 +321,7 @@ impl RemoteShell {
                 failed.push(taken);
                 continue;
             }
+            out.push((item.clone(), target.clone()));
             if found.is_some() {
                 let n = NEXT.fetch_add(1, Ordering::Relaxed);
                 let part = format!("arke-new-{}-{n}.tmp", std::process::id());
@@ -443,6 +342,6 @@ impl RemoteShell {
                 result = Err(error.into());
             }
         }
-        result
+        result.map(|()| out)
     }
 }

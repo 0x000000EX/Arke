@@ -244,7 +244,8 @@ impl Explorer {
             Site::Disk => shell.clipboard_can_paste(),
             // It can't be filled in with a picture or text.
             Site::Server(_) => shell.clipboard_has_files(),
-            Site::Archive(_) | Site::Unknown => false,
+            Site::Archive(_) => self.fixed_archive(dest).is_none() && shell.clipboard_can_paste(),
+            Site::Unknown => false,
         }
     }
 

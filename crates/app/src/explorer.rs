@@ -98,10 +98,11 @@ pub(crate) use dnd::{
     Added, DragPreview, DraggedFiles, DraggingOutside, DropPlace, Edges, FileDrag, Look,
     PendingDragOut, PendingDrop, RecycledDrag, RightDrag, ScrollAxis, ShelfDrag, TakesDrops,
     clear_drop_hover, decide_other, edge_scroller, end_list_drag, favorite_leaves_at, hovered_at,
-    list_drag_ended, new_drop_folder, report_nothing, stop_drag, told_highlight,
+    in_drop_folder, list_drag_ended, new_drop_folder, report_nothing, stop_drag, told_highlight,
 };
 #[cfg(test)]
 pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
+pub(crate) use facts::fixed_by_path;
 pub(crate) use icons::IconSize;
 pub(crate) use layout::{SharedPreview, shared_preview};
 pub(crate) use menu::{app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};

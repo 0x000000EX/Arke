@@ -38,8 +38,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
-use arke_core::remote::RemoteUrl;
-use arke_remote::{RemoteError, Remotes, TransferSink};
+use arke_remote::{RemoteError, TransferSink};
 use parking_lot::Mutex;
 use windows::Win32::Foundation::{
     CLIPBRD_E_CANT_OPEN, DV_E_FORMATETC, DV_E_LINDEX, DV_E_TYMED, E_ABORT, E_FAIL, E_INVALIDARG,
@@ -279,16 +278,33 @@ unsafe fn describe_medium(medium: &STGMEDIUM) -> String {
 
 /// Deletes the originals of items another program moved, read in full (with the paths the panes
 /// show them under), on a thread of its own; then the panes showing their folders relist.
-fn delete_moved(remotes: &Arc<Remotes>, moved: Vec<(RemoteUrl, PathBuf)>) {
+fn delete_moved(items: &Arc<RemoteItems>, moved: Vec<(Origin, PathBuf)>) {
     if moved.is_empty() {
         return;
     }
     log::debug!(target: LOG, "deleting originals moved to another program: {moved:?}");
-    let remotes = Arc::clone(remotes);
+    let items = Arc::clone(items);
     crate::platform::spawn_thread("remote-moved-out", move || {
+        // The items given are all in one archive, which is written anew once for all of them; the
+        // panes on it hear of that as of any change of the file.
+        let packed: Vec<_> = moved
+            .iter()
+            .filter_map(|(origin, _)| match origin {
+                Origin::Archive(place) => Some(place),
+                Origin::Server(_) => None,
+            })
+            .collect();
+        match items.delete_moved(&packed) {
+            Ok(()) if packed.is_empty() => {}
+            Ok(()) => log::info!("{} items moved out of an archive", packed.len()),
+            Err(err) => log::warn!("not deleted from an archive after a move: {err}"),
+        }
         let mut folders: Vec<PathBuf> = Vec::new();
-        for (url, path) in moved {
-            match remotes.delete(&url, &arke_remote::NoProgress) {
+        for (origin, path) in &moved {
+            let Origin::Server(url) = origin else {
+                continue;
+            };
+            match items.remotes.delete(url, &arke_remote::NoProgress) {
                 Ok(()) => log::info!("{url} moved to another program, original deleted"),
                 Err(err) => log::warn!("{url} not deleted after a move to another program: {err}"),
             }
@@ -504,7 +520,7 @@ impl Position {
             source.listing.mark_read(source.index);
             log::debug!(target: LOG, "read in full by another program: {}", source.url);
             if source.listing.moved_out() {
-                delete_moved(&source.items.remotes, source.listing.take_fully_read());
+                delete_moved(&source.items, source.listing.take_fully_read());
             }
         }
         Ok(filled)
@@ -788,7 +804,7 @@ impl RemoteData {
             return;
         };
         listing.set_moved_out();
-        delete_moved(&self.items.remotes, listing.take_fully_read());
+        delete_moved(&self.items, listing.take_fully_read());
     }
 }
 
@@ -1126,6 +1142,8 @@ mod tests {
     use crate::platform::windows::virtual_drop::{ComThread, VirtualDrop};
     use crate::remote_shell::test_remotes_with;
     use crate::shell::{OpOutcome, OpProgress};
+    use arke_core::remote::RemoteUrl;
+    use arke_remote::Remotes;
     use arke_remote::testing_mtp::{FakeDevices, Node};
     use windows::Win32::System::Ole::ReleaseStgMedium;
 

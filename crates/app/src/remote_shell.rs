@@ -14,11 +14,13 @@
 //!
 //! It is also where places in archives ([`arke_core::archive_path`]) stop: every call with a path
 //! asks whether that is one on this PC's file system before the Windows shell sees it. What comes
-//! out of an archive does so in `unpack`.
+//! out of an archive does so in `unpack`, and file operations with one are in `archive_ops`.
 
+mod archive_ops;
 mod unpack;
 
-pub(crate) use unpack::{Staged, changes_archive, start as start_archives};
+pub(crate) use archive_ops::barred;
+pub(crate) use unpack::{Staged, start as start_archives};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -482,9 +484,8 @@ impl Listing {
             .is_some_and(|read| read.load(Ordering::Relaxed))
     }
 
-    /// The items given that a program read in full, all of what is under them included: after
-    /// it moved them, only these originals may be deleted. (None in an archive: those are only
-    /// copied out.)
+    /// The items given on a server that a program read in full, all of what is under them
+    /// included: after it moved them, only these originals may be deleted.
     pub(crate) fn fully_read(&self) -> Vec<RemoteUrl> {
         self.tops
             .iter()
@@ -506,14 +507,14 @@ impl Listing {
 
     /// The items given that are read in full (as [`Self::fully_read`]) and not handed over for
     /// deletion yet, with their paths; each is handed over once.
-    pub(crate) fn take_fully_read(&self) -> Vec<(RemoteUrl, PathBuf)> {
+    pub(crate) fn take_fully_read(&self) -> Vec<(Origin, PathBuf)> {
         self.tops
             .iter()
             .zip(&self.taken)
             .filter(|(top, _)| top.whole && !top.range.is_empty())
             .filter(|(top, _)| top.range.clone().all(|i| self.was_read(i)))
             .filter(|(_, taken)| !taken.swap(true, Ordering::Relaxed))
-            .filter_map(|(top, _)| Some((top.url.url()?.clone(), top.path.clone())))
+            .map(|(top, _)| (top.url.clone(), top.path.clone()))
             .collect()
     }
 }
@@ -661,6 +662,32 @@ impl RemoteItems {
         self.sources.iter().find(|path| {
             ArchivePath::from_path(path).is_some_and(|place| archives.needs_password(&place))
         })
+    }
+
+    /// Deletes `places`, which another program moved out of their zip. Links aren't given to it,
+    /// so a folder stays where there are any. Background thread.
+    #[cfg(windows)]
+    pub(crate) fn delete_moved(&self, places: &[&ArchivePath]) -> Result<(), RemoteError> {
+        use arke_core::archive::ZipChange;
+        let (Some(archives), Some(first)) = (&self.archives, places.first()) else {
+            return Ok(());
+        };
+        let never = std::sync::atomic::AtomicBool::new(false);
+        let job = arke_core::archive_service::Job::quiet(&never);
+        let plan = &mut |tree: &arke_core::archive::ArchiveTree| {
+            let left_out = tree.left_out();
+            let links = left_out.links + left_out.unsafe_names > 0;
+            let items = places.iter().filter_map(|place| tree.find(place.inner()));
+            let items = items.filter(|id| !(links && tree.node(*id).is_dir));
+            let path = |id| ZipChange::Delete {
+                path: tree.path(id),
+            };
+            Ok(items.map(path).collect())
+        };
+        archives
+            .change(first, plan, &job)
+            .map(drop)
+            .map_err(unpack::as_remote)
     }
 
     /// Hands item `index` of `listing` to `out`: from the server as it comes, out of a zip as it
@@ -1188,6 +1215,8 @@ pub(crate) struct RemoteShell {
     remotes: Arc<Remotes>,
     /// The archives whose items may be taken out; `None` where there are no archives as folders.
     archives: Option<Arc<Archives>>,
+    /// The operations on archives that can be undone, the last one last.
+    archive_done: Mutex<Vec<archive_ops::Done>>,
     /// Remote items last copied or cut to the clipboard.
     clip: Mutex<Option<ClipRecord>>,
 }
@@ -1208,6 +1237,7 @@ impl RemoteShell {
             inner,
             remotes,
             archives: None,
+            archive_done: Mutex::default(),
             clip: Mutex::new(None),
         }
     }
@@ -1250,9 +1280,7 @@ impl RemoteShell {
                 return Err(ShellError::RemoteClipTooLarge);
             }
             let progress = OpProgress::default();
-            paths = self
-                .staged(&paths, unpack::Staging::Together, &progress)?
-                .keep();
+            paths = self.staged(&paths, &progress)?.keep();
         }
         let staged = match stage_local_copies(&self.remotes, &paths, STAGE_MAX) {
             Ok(staged) => staged,
@@ -1269,14 +1297,14 @@ impl RemoteShell {
         Self::touches(op, |path| remote(path).is_some())
     }
 
-    /// Nothing is changed in an archive yet: an operation that would is refused whole, before any
-    /// of it is done. `true` for one that copies out of an archive.
+    /// Whether `op` has nothing to do with archives. One that has is `archive_ops`' business, and
+    /// refused whole where there are none as folders.
     fn outside_archives(&self, op: &FileOp) -> Result<bool, ShellError> {
-        let copies_out = Self::touches(op, in_archive);
-        if copies_out && (changes_archive(op) || self.archives.is_none()) {
+        let outside = !Self::touches(op, in_archive);
+        if !outside && self.archives.is_none() {
             return Err(ShellError::NotInArchive);
         }
-        Ok(copies_out)
+        Ok(outside)
     }
 
     /// Whether any path of `op` is one of `these`.
@@ -1623,10 +1651,10 @@ impl Shell for RemoteShell {
         self.inner.format_time_short(time)
     }
     fn file_op(&self, op: &FileOp, owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
-        if self.outside_archives(op)? {
+        if !self.outside_archives(op)? {
             let progress = Arc::new(OpProgress::default());
             let op = SettledOp::unchecked(op.clone());
-            return self.copy_out(&op, owner, &progress).0;
+            return self.run_in_archives(&op, owner, &progress).0;
         }
         if Self::touches_remote(op) {
             let progress = Arc::new(OpProgress::default());
@@ -1641,11 +1669,11 @@ impl Shell for RemoteShell {
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         match self.outside_archives(op) {
             Err(refused) => return (Err(refused), None),
-            Ok(true) => {
+            Ok(false) => {
                 let op = SettledOp::unchecked(op.clone());
-                return self.copy_out(&op, owner, &Arc::default());
+                return self.run_in_archives(&op, owner, &Arc::default());
             }
-            Ok(false) => {}
+            Ok(true) => {}
         }
         if Self::touches_remote(op) {
             return (self.file_op(op, owner), None);
@@ -1660,10 +1688,11 @@ impl Shell for RemoteShell {
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         match self.outside_archives(op) {
             Err(refused) => return (Err(refused), None),
-            Ok(true) => {
-                return self.copy_out(&SettledOp::unchecked(op.clone()), owner, progress);
+            Ok(false) => {
+                let op = SettledOp::unchecked(op.clone());
+                return self.run_in_archives(&op, owner, progress);
             }
-            Ok(false) => {}
+            Ok(true) => {}
         }
         if Self::touches_remote(op) {
             // No undo on servers: there is no recycle bin to put things back from.
@@ -1679,8 +1708,8 @@ impl Shell for RemoteShell {
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         match self.outside_archives(&op.op) {
             Err(refused) => return (Err(refused), None),
-            Ok(true) => return self.copy_out(op, owner, progress),
-            Ok(false) => {}
+            Ok(false) => return self.run_in_archives(op, owner, progress),
+            Ok(true) => {}
         }
         if Self::touches_remote(&op.op) {
             // No undo on servers, as above.
@@ -1699,7 +1728,7 @@ impl Shell for RemoteShell {
         progress: &Arc<OpProgress>,
     ) -> Result<OpOutcome, ShellError> {
         // The helper that runs as administrator reads files, not archives.
-        if self.outside_archives(&op.op)? {
+        if !self.outside_archives(&op.op)? {
             return Err(ShellError::NotInArchive);
         }
         if Self::touches_remote(&op.op) {
@@ -1766,7 +1795,8 @@ impl Shell for RemoteShell {
         self.inner.drag_image(base, request)
     }
     fn undo(&self, undo: &Undo, owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
-        self.inner.undo(undo, owner)
+        self.undo_in_archives(undo, owner, &Arc::default())
+            .unwrap_or_else(|| self.inner.undo(undo, owner))
     }
     fn undo_tracked(
         &self,
@@ -1774,7 +1804,8 @@ impl Shell for RemoteShell {
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> Result<OpOutcome, ShellError> {
-        self.inner.undo_tracked(undo, owner, progress)
+        self.undo_in_archives(undo, owner, progress)
+            .unwrap_or_else(|| self.inner.undo_tracked(undo, owner, progress))
     }
     fn recycle_bin(
         &self,
@@ -1827,8 +1858,13 @@ impl Shell for RemoteShell {
             .filter_map(|path| ArchivePath::from_path(path))
             .collect();
         if !packed.is_empty() {
+            // Moving something out of an archive changes it.
             if files.cut {
-                return Err(ShellError::NotInArchive);
+                let cut = FileOp::Delete {
+                    paths: files.paths.clone(),
+                    recycle: false,
+                };
+                barred(&cut).map_or(Ok(()), Err)?;
             }
             // Asked now, while the user is here: the program that pastes can't ask.
             self.archives()?.unlock(&packed, &|| false)?;
@@ -1890,7 +1926,7 @@ impl Shell for RemoteShell {
         if !paths.iter().any(|path| in_archive(path)) {
             return Ok(Staged::none_needed(paths.to_vec()));
         }
-        self.staged(paths, unpack::Staging::Together, progress)
+        self.staged(paths, progress)
     }
     fn needs_password(&self, path: &Path) -> bool {
         match (site_of(path), &self.archives) {

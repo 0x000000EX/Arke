@@ -10,9 +10,9 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use arke_core::archive::{ArchiveKind, archive_kind};
+use arke_core::archive::{ArchiveKind, Unchangeable, archive_kind};
 use arke_core::archive_fs::{FolderFacts, ItemFacts};
-use arke_core::archive_path::{ArchivePath, in_archive, is_archive_root};
+use arke_core::archive_path::{ArchivePath, holding_file, in_archive, is_archive_root};
 use arke_core::format::format_size_column;
 use arke_core::{Entry, EntryKind, Gen, tree};
 use gpui::Context;
@@ -51,6 +51,15 @@ impl Facts {
     fn here(&self) -> Option<&Arc<FolderFacts>> {
         self.folders.get("")?.facts.as_ref()
     }
+}
+
+/// Why the archive `path` is in can't be changed, as far as its path tells. `None` for a zip, and
+/// for a path that isn't in an archive.
+pub(crate) fn fixed_by_path(path: &Path) -> Option<Unchangeable> {
+    if !in_archive(path) {
+        return None;
+    }
+    arke_core::archive_service::fixed_by_name(&ArchivePath::from_path(path)?)
 }
 
 /// Whether the archive `place` is in is a zip.
@@ -143,22 +152,39 @@ impl Explorer {
         }
     }
 
+    /// Why the archive `path` is in can't be changed: what its path tells, and, of the one shown,
+    /// what is in it (a signed zip, or a program with one in it). `None` for any other path.
+    pub(crate) fn fixed_archive(&self, path: &Path) -> Option<Unchangeable> {
+        if !in_archive(path) {
+            return None;
+        }
+        if let Some(reason) = fixed_by_path(path) {
+            return Some(reason);
+        }
+        let reason = self.facts.here()?.fixed?;
+        let shown = self.facts.dir.as_deref()?;
+        (holding_file(shown) == holding_file(path)).then_some(reason)
+    }
+
     /// The folder shown is in a zip: its columns show.
     pub(super) const fn zip_columns(&self) -> bool {
         self.facts.zip
     }
 
     /// What an archive without items to show says instead: its title, and at the top of one whether
-    /// there is something Arke leaves out.
+    /// there is something Arke leaves out; else, in a zip, how to put something in, as any folder.
     pub(crate) fn empty_archive_texts(&self) -> (String, Option<String>) {
-        if !self.current_path().is_some_and(is_archive_root) {
-            return (t!("list.empty").into_owned(), None);
+        let here = self.current_path();
+        let fixed = here.is_some_and(|here| self.fixed_archive(here).is_some());
+        let fill = (!fixed).then(|| t!("list.empty_hint").into_owned());
+        if !here.is_some_and(is_archive_root) {
+            return (t!("list.empty").into_owned(), fill);
         }
         let left_out = self.facts.here().map(|facts| facts.left_out);
         let hint = left_out
             .filter(|out| out.links + out.unsafe_names > 0)
             .map(|_| t!("list.archive_left_out").into_owned());
-        (t!("list.empty_archive").into_owned(), hint)
+        (t!("list.empty_archive").into_owned(), hint.or(fill))
     }
 
     /// How much is in the folder of the row named `row`, when an archive says so.

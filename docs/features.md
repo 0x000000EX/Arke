@@ -160,8 +160,14 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   says of an item, and "Extract" in the toolbar and the background menu extracts all of it.
 - Out of an archive, files open, copy, drag to folders and other programs, compress and preview
   like any others. Programs get a copy, so changes aren't saved back. A password is asked for once,
-  when something is taken out or the archive hides its names, and kept until Arke quits. Nothing in
-  an archive can be changed yet.
+  when something is taken out or the archive hides its names, and kept until Arke quits.
+- A zip can be changed like a folder: paste into it, drop files in it or on its icon, cut or move
+  items out, rename, delete (for good, after asking), make folders and files, and undo all but a
+  deletion or a replaced file, as long as nothing else changed the zip. Arke writes the new zip
+  beside the old one, reads it back and only then puts it in its place, so a full disk, a cancel or
+  a crash leaves the old one whole; what isn't touched is copied as it is, without compressing it
+  again. What goes into a zip with a password gets the same password. Other formats, split or
+  signed zips and archives in archives say why they can't be changed, and don't offer it.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
   and RAR, compress to zip. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
   libarchive built into it; 23H2 and later reads them all).

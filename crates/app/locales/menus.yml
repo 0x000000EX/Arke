@@ -1560,6 +1560,18 @@ dnd.will_ask:
   fr: "Relâchez pour choisir une action"
   ko: "놓으면 작업을 선택할 수 있습니다"
   th: "ปล่อยเพื่อเลือกการดำเนินการ"
+dnd.archive_fixed:
+  en: This archive can't be changed
+  zh-TW: 無法更動這個壓縮檔
+  zh-CN: 无法更改此压缩文件
+  de: Dieses Archiv kann nicht geändert werden
+  es: Este archivo no se puede modificar
+  pt-BR: Este arquivo não pode ser alterado
+  ja: このアーカイブは変更できません
+  ru: "Этот архив нельзя изменить"
+  fr: "Cette archive ne peut pas être modifiée"
+  ko: "이 압축 파일은 변경할 수 없습니다"
+  th: "เปลี่ยนไฟล์บีบอัดนี้ไม่ได้"
 dnd.no_target:
   en: Drag onto a folder
   zh-TW: 拖到資料夾上

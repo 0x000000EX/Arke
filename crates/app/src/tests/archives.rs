@@ -12,7 +12,7 @@ use crate::explorer::{MenuEntryForTest, PreviewBody};
 use crate::remote_shell::RemoteShell;
 use crate::settings::SettingsStore;
 use crate::shelf::ShelfStore;
-use arke_core::archive::ArchiveKind;
+use arke_core::archive::{ArchiveKind, Unchangeable};
 use arke_core::archive_fs::fake::FakeArchives;
 use arke_core::archive_fs::{FolderFacts, ItemFacts, not_available};
 
@@ -62,8 +62,8 @@ const fn changes(what: &'static str, does: &'static str, test: &'static str) -> 
     EntryPoint {
         what,
         zip: does,
-        read_only: "not offered, and its key says it isn't available",
-        open: Some("changing a zip: refused as in the others"),
+        read_only: "not offered, and its key says why not",
+        open: None,
         test,
     }
 }
@@ -184,28 +184,29 @@ const ENTRIES: &[EntryPoint] = &[
     changes(
         "cutting",
         "moves out of it",
-        "keys_for_what_is_missing_say_so",
+        "a_zip_takes_and_gives_what_is_pasted",
     ),
-    changes("pasting", "adds to it", "keys_for_what_is_missing_say_so"),
     changes(
-        "renaming",
-        "renames in it",
-        "keys_for_what_is_missing_say_so",
+        "pasting",
+        "adds to it, asking about names that are taken",
+        "a_zip_takes_and_gives_what_is_pasted",
     ),
+    changes("renaming", "renames in it", "the_keys_change_a_zip"),
     changes(
         "deleting",
         "deletes for good, after asking",
-        "keys_for_what_is_missing_say_so",
+        "the_keys_change_a_zip",
     ),
-    changes(
-        "a new folder or file",
-        "makes it",
-        "keys_for_what_is_missing_say_so",
-    ),
+    changes("a new folder or file", "makes it", "the_keys_change_a_zip"),
     changes(
         "undo and redo",
-        "puts it back",
-        "operations_on_archives_are_refused_whole",
+        "puts it back, while nobody else changed the zip",
+        "changes_are_undone_while_nobody_else_changed_the_zip",
+    ),
+    changes(
+        "a key for any of these",
+        "does it",
+        "keys_say_why_an_archive_stays_as_it_is",
     ),
     works(
         "Properties",
@@ -223,9 +224,19 @@ const ENTRIES: &[EntryPoint] = &[
         "items_are_copied_out_of_an_archive",
     ),
     changes(
-        "dropping on it",
+        "dragging out to move",
+        "moves out of it in Arke; another program gets a copy",
+        "items_move_out_of_a_zip_and_back",
+    ),
+    changes(
+        "dropping in it",
         "adds to it",
-        "nothing_is_dragged_in_or_out",
+        "what_is_dragged_in_and_out",
+    ),
+    changes(
+        "dropping on its icon",
+        "adds to it",
+        "files_are_dropped_on_the_icon_of_a_zip",
     ),
     works(
         "the shelf",
@@ -315,7 +326,7 @@ const ENTRIES: &[EntryPoint] = &[
     works(
         "messages",
         "name it as it is shown",
-        "nothing_is_dragged_in_or_out",
+        "what_is_dragged_in_and_out",
     ),
 ];
 
@@ -806,18 +817,21 @@ fn commands_in(entries: &[MenuEntryForTest], found: &mut Vec<MenuCommand>) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
     use MenuCommand as C;
-    /// Takes a path on the disk, or changes what is in the archive.
+    /// Changes what is in the archive: what a folder, a file and the background have of it.
+    const CHANGES: [&[MenuCommand]; 3] = [
+        &[
+            C::Cut,
+            C::Rename,
+            C::Delete,
+            C::NewFolderIn,
+            C::NewFileIn,
+            C::Paste,
+        ],
+        &[C::Cut, C::Rename, C::Delete, C::MoveToNewFolder],
+        &[C::NewFolder, C::NewTextFile, C::Paste],
+    ];
+    /// Takes a path on the disk.
     const NOT_THERE: &[MenuCommand] = &[
-        C::Cut,
-        C::Paste,
-        C::Rename,
-        C::Delete,
-        C::DeleteForever,
-        C::NewFolder,
-        C::NewTextFile,
-        C::NewFolderIn,
-        C::NewFileIn,
-        C::MoveToNewFolder,
         C::ExtractHere,
         C::ExtractToFolder,
         C::OpenTerminal,
@@ -846,6 +860,20 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
             let wrong: Vec<_> = found.iter().filter(|c| NOT_THERE.contains(c)).collect();
             assert!(wrong.is_empty(), "{root} {row:?}: {wrong:?}");
         }
+        // With something to paste.
+        let files = ClipboardFiles {
+            paths: vec![PathBuf::from(r"C:\t\docs\out.txt")],
+            cut: false,
+        };
+        *world.shell.clipboard.lock() = Some((files, 0));
+        for (row, changes) in [Some(0), Some(1), None].into_iter().zip(CHANGES) {
+            let found = menu(cx, row);
+            for command in changes {
+                let there = found.contains(command);
+                assert_eq!(there, root == ROOTS[0], "{root} {row:?}: {command:?}");
+            }
+        }
+        *world.shell.clipboard.lock() = None;
         for row in [Some(0), Some(1), None] {
             assert!(menu(cx, row).contains(&C::Properties), "{root} {row:?}");
         }
@@ -897,66 +925,88 @@ fn the_menu_of_a_place_offers_only_what_works(cx: &mut TestAppContext) {
     world.assert_kept_in(cx);
 }
 
-/// A key for something that isn't there yet says so right away: no question first, nothing
-/// half begun, and nothing on the clipboard that a paste elsewhere would fail on.
+/// In an archive that can't be changed, a key that would says why right away: no question first,
+/// nothing half begun, and nothing on the clipboard that a paste elsewhere would fail on.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn keys_for_what_is_missing_say_so(cx: &mut TestAppContext) {
+fn keys_say_why_an_archive_stays_as_it_is(cx: &mut TestAppContext) {
     let world = World::new();
+    let why = Some(Unchangeable::Format.to_string());
     let on_clipboard = ClipboardFiles {
         paths: vec![PathBuf::from(r"C:\t\docs\out.txt")],
         cut: false,
     };
     *world.shell.clipboard.lock() = Some((on_clipboard.clone(), 0));
-    let (_ws, view, cx) = world.window(cx, r"C:\t");
-    for root in ROOTS {
-        go(&view, cx, root);
-        click_drawn(cx, "name:a.txt");
-        for keys in [
-            "ctrl-x",
-            "ctrl-v",
-            "delete",
-            "shift-delete",
-            "f2",
-            "ctrl-shift-n",
-        ] {
-            view.update(cx, |v, cx| {
-                v.error = None;
-                v.select_index(1, cx);
-            });
-            cx.simulate_keystrokes(keys);
-            for _ in 0..10 {
-                cx.run_until_parked();
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            view.update(cx, |v, _| {
-                assert_eq!(v.error, Some(not_available()), "{root}: {keys}");
-                assert!(v.confirm_title().is_none(), "{keys} asks nothing");
-                assert!(v.renaming.is_none(), "{keys} opens no name box");
-            });
+    let (_ws, view, cx) = world.window(cx, ROOTS[1]);
+    click_drawn(cx, "name:a.txt");
+    for keys in [
+        "ctrl-x",
+        "ctrl-v",
+        "delete",
+        "shift-delete",
+        "f2",
+        "ctrl-shift-n",
+    ] {
+        view.update(cx, |v, cx| {
+            v.error = None;
+            v.select_index(1, cx);
+        });
+        cx.simulate_keystrokes(keys);
+        for _ in 0..10 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(world.shell.clipboard(), Some(on_clipboard.clone()));
-        assert!(world.shell.ops().is_empty());
+        view.update(cx, |v, _| {
+            assert_eq!(v.error, why, "{keys}");
+            assert!(v.confirm_title().is_none(), "{keys} asks nothing");
+            assert!(v.renaming.is_none(), "{keys} opens no name box");
+        });
     }
+    assert_eq!(world.shell.clipboard(), Some(on_clipboard));
+    assert!(world.shell.ops().is_empty());
     world.assert_kept_in(cx);
+}
+
+/// A zip says why it can't be changed, too, when that is in it: it is signed, say.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_zip_that_stays_as_it_is_says_why(cx: &mut TestAppContext) {
+    let world = World::new();
+    let mut facts = FolderFacts::empty(ArchiveKind::Zip);
+    facts.fixed = Some(Unchangeable::Signed);
+    world.archives.set_facts(ROOTS[0], facts);
+    let (_ws, view, cx) = world.window(cx, ROOTS[0]);
+    click_drawn(cx, "name:a.txt");
+    let inside = Path::new(ROOTS[0]).join("photos");
+    wait_until(cx, &view, "it is known", |v| {
+        v.fixed_archive(&inside) == Some(Unchangeable::Signed)
+    });
+    cx.simulate_keystrokes("delete");
+    view.update(cx, |v, _| {
+        assert_eq!(v.error, Some(Unchangeable::Signed.to_string()));
+        assert!(v.confirm_title().is_none());
+    });
+    let other = Path::new("archive://C:/t/docs/other.zip!");
+    assert_eq!(view.update(cx, |v, _| v.fixed_archive(other)), None);
 }
 
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn nothing_is_dragged_in_or_out(cx: &mut TestAppContext) {
+fn what_is_dragged_in_and_out(cx: &mut TestAppContext) {
     let world = World::new();
     let (_ws, view, cx) = world.window(cx, r"C:\t");
     for root in ROOTS {
-        // Into it: a file beside it, and itself.
+        // Into it: a folder and an archive beside it, and itself. Only a zip takes anything.
         go(&view, cx, r"C:\t");
-        for row in [0, 1, 2] {
+        for (row, name) in [(0, "docs"), (1, "pack.7z"), (2, "pack.zip")] {
             let dragged = crate::explorer::DraggedFiles::from_list(view.downgrade(), row);
             let takes = cx.update(|window, cx| {
                 let dest = Some(Path::new(root));
                 crate::explorer::decide_for_test(&dragged, ROW, dest, window, cx)
                     .is_some_and(|decision| decision.accepts)
             });
-            assert!(!takes, "{root} takes row {row}");
+            let should = root == ROOTS[0] && name != "pack.zip";
+            assert_eq!(takes, should, "{root}: {name}");
         }
 
         // Out of it, where nothing takes items out (no service here): told in the pane, with
