@@ -1036,6 +1036,24 @@ mod tests {
         assert!(copied.contains("exception 1999 ") && !copied.contains("exception 0 "));
     }
 
+    /// The form on GitHub gets only some of the log, so the page and the form both say where the
+    /// complete report is and how to bring it in: on the clipboard, Ctrl+V in the Log box; too long
+    /// for that, the saved file dragged in. In every language the page has.
+    #[test]
+    fn the_page_and_the_form_say_how_to_bring_in_the_whole_report() {
+        for locale in [
+            "en", "zh-TW", "zh-CN", "de", "es", "pt-BR", "ja", "ru", "fr", "ko", "th",
+        ] {
+            let text = t!("report.paste_hint", locale = locale);
+            assert!(text != "report.paste_hint", "{locale}: not translated");
+            assert!(text.contains("+V"), "{locale}: {text}");
+        }
+        let form = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.github/ISSUE_TEMPLATE/bug_report.yml");
+        let form = std::fs::read_to_string(form).unwrap();
+        assert!(form.contains("Ctrl+V") && form.contains("drag"), "the form's Log field");
+    }
+
     /// What the address holds is what helps: the warnings and errors, a crash, the lines around
     /// the latest error, then the newest lines; in time order, with a mark where lines are left
     /// out. Start-up chatter of a long log doesn't push them out.
