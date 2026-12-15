@@ -36,7 +36,18 @@ impl Explorer {
             // Its source is still being read: it runs as soon as it is in (`run_pending_pin`).
             if let Some(menu) = self.context_menu.open.as_mut() {
                 menu.pending = menu.coming.get(ix).cloned();
+                menu.forget_picked();
             }
+            cx.notify();
+            return;
+        }
+        if let C::Recalled(ix) = command {
+            // The same: it runs once it is read, or now if it was since it was drawn.
+            if let Some(menu) = self.context_menu.open.as_mut() {
+                menu.pick_waiting(ix);
+            }
+            self.run_picked(cx);
+            cx.notify();
             return;
         }
         let keep = match command {
@@ -367,7 +378,7 @@ impl Explorer {
             }
             C::Side(_) => Self::run_side_row(command, cx),
             // Disabled rows like "Loading..."; never executed.
-            C::DropCancel | C::MoreOptions | C::PinPending(_) => {}
+            C::DropCancel | C::MoreOptions | C::PinPending(_) | C::Recalled(_) => {}
             C::Shell(_) | C::ShellPart { .. } if shares => {
                 self.share_files(&targets, keep.into_iter().chain(others), cx);
             }

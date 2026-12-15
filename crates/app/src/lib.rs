@@ -97,13 +97,10 @@ mod localized;
 mod locked_drives;
 mod media;
 mod media_budget;
-#[cfg_attr(
-    all(not(windows), not(test)),
-    expect(dead_code, reason = "what the menu host learns of a menu, on Windows")
-)]
 mod menu_names;
 mod menu_order;
 mod menu_pin_looks;
+mod menu_rows;
 mod net_dialog;
 mod net_space;
 mod onboarding;
@@ -691,7 +688,8 @@ fn app_main(mut args: Args) {
             prewarm_shell_host();
             // What the system drive's Recycle Bin holds, for the first delete (#379).
             platform::sys::warm_up_recycle_bin();
-            // How pinned Windows commands looked, for the first menu (#278).
+            // How pinned Windows commands looked, for the first menu (#278), and what the menus
+            // had.
             let pinned = settings::SettingsStore::global(cx)
                 .read(cx)
                 .settings
@@ -699,7 +697,10 @@ fn app_main(mut args: Args) {
                 .clone();
             let _ = std::thread::Builder::new()
                 .name("menu-icons-load".into())
-                .spawn(move || menu_pin_looks::load(&pinned));
+                .spawn(move || {
+                    menu_pin_looks::load(&pinned);
+                    menu_rows::load();
+                });
         }
         if !background {
             cx.activate(true);

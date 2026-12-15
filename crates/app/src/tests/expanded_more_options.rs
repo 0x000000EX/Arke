@@ -507,6 +507,51 @@ fn items_that_differ_this_time_move_no_row(cx: &mut TestAppContext) {
     assert_eq!(rows(&view, cx), next);
 }
 
+/// Clicks row `ix` of the open menu with the mouse.
+fn click_row(view: &Entity<Explorer>, cx: &mut VisualTestContext, ix: usize) {
+    let popup = view.update(cx, |v, _| {
+        let menu = v.context_menu.open.as_ref();
+        menu.and_then(|m| m.popup_for_test(0))
+    });
+    let (window, _) = popup.expect("the menu has a window");
+    let mut menu = VisualTestContext::from_window(window, &cx.cx);
+    menu.run_until_parked();
+    let row: &'static str = format!("menu-row-0-{ix}").leak();
+    let at = menu.debug_bounds(row).expect("the row is drawn").center();
+    menu.simulate_click(at, gpui::Modifiers::none());
+    cx.run_until_parked();
+}
+
+/// A row that just came under the pointer can't be clicked for a moment: the click was meant for
+/// what was there before.
+#[gpui::test]
+fn a_click_on_a_row_that_just_came_does_nothing(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\x", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\x");
+    wait_until(cx, &view, "load", loaded(r"C:\x"));
+    expand(cx, None, true);
+    learn(&view, cx, 0);
+
+    *shell.extra_menu.lock() = vec![item(40, "Sign it")];
+    let go = hold(&shell);
+    right_click(&view, cx, Some(0));
+    let_go(&shell, &go, &view, cx);
+    let now = rows(&view, cx);
+    let new = at(&now, "Sign it");
+    click_row(&view, cx, new);
+    let open = view.update(cx, |v, _| v.context_menu.open.is_some());
+    assert!(open, "the click does nothing");
+    assert!(shell.shell_invoked.lock().is_empty());
+
+    cx.executor().advance_clock(Duration::from_millis(400));
+    cx.run_until_parked();
+    click_row(&view, cx, new);
+    wait_shell_in(cx, "it runs", || !shell.shell_invoked.lock().is_empty());
+    assert_eq!(shell.shell_invoked.lock()[0].1, 40);
+}
+
 /// A command only some files have (#325) isn't drawn before it is read once it was found missing:
 /// it comes after the others, until it has been there a few times in a row.
 #[gpui::test]

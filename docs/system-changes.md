@@ -5,7 +5,9 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
 ## Files and shortcuts
 
 - Settings live in `%APPDATA%\Arke`; the search index, the log and downloaded updates in
-  `%LOCALAPPDATA%\Arke`.
+  `%LOCALAPPDATA%\Arke`, and so do the names and icons of the items other programs had in the last
+  context menus, without names of files. Nothing is kept of those while "Remember folders you visit" is
+  off.
 - "Start when I sign in to Windows" is a shortcut in your Startup folder, and "Show Arke in the Start
   menu" one in your Start menu folder.
 - Passwords for SFTP, WebDAV and FTP locations go to Windows Credential Manager, and only when you tick

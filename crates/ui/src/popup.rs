@@ -274,6 +274,8 @@ pub struct PopupState {
     panel: Cell<Option<Bounds<Pixels>>>,
     /// The panel's place on the screen, once placed.
     placed: Cell<Option<ScreenRect>>,
+    /// How often it was placed with its top elsewhere than before ([`Self::moves`]).
+    moves: Cell<u32>,
     /// The window's place (the panel and the room for its shadow).
     frame: Cell<Option<ScreenRect>>,
     left: Cell<bool>,
@@ -391,6 +393,12 @@ impl PopupState {
         self.opened_up.get()
     }
 
+    /// How often all of its rows moved on the screen since it opened: it grew, and was placed
+    /// again to fit, or to end at the point it opened up from.
+    pub const fn moves(&self) -> u32 {
+        self.moves.get()
+    }
+
     /// The panel's place on the screen (physical pixels), once placed.
     #[cfg(any(test, feature = "test-support"))]
     pub const fn placed(&self) -> Option<ScreenRect> {
@@ -485,6 +493,9 @@ impl PopupState {
             right: panel.right + phys(SHADOW_X, scale),
             bottom: panel.bottom + phys(SHADOW_BOTTOM, scale),
         };
+        if self.placed.get().is_some_and(|was| was.top != panel.top) {
+            self.moves.set(self.moves.get().wrapping_add(1));
+        }
         self.placed.set(Some(panel));
         self.frame.set(Some(frame));
         self.left.set(left);
@@ -663,6 +674,7 @@ pub fn open(
         monitor: Cell::new(monitor),
         panel: Cell::new(None),
         placed: Cell::new(None),
+        moves: Cell::new(0),
         frame: Cell::new(None),
         left: Cell::new(false),
         opened_up: Cell::new(None),

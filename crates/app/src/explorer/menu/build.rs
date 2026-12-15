@@ -376,6 +376,11 @@ impl Explorer {
             if let Some(request) = menu.shell_request {
                 self.request_menu_parts(menu, request, cx);
             }
+            if menu.expanded && menu.recalled() {
+                // The items as they were the last time, without the ones pinned to the top.
+                let settings = &SettingsStore::global(cx).read(cx).settings;
+                menu.sync_pinned(&settings.menu_pinned);
+            }
             // Not asked for after all (nothing to ask about): no rows held.
             menu.refresh_inline();
         }

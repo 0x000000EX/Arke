@@ -1124,6 +1124,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "a write in progress; never drawn",
     ),
     (
+        "menu_rows.rs MEMORY",
+        "other programs' items in the last menus, copied into a menu as it is made",
+    ),
+    ("menu_rows.rs SAVING", "a write in progress; never drawn"),
+    (
         "finish_first.rs TABLESS",
         "where operations report once their tab closed; set once, never drawn",
     ),

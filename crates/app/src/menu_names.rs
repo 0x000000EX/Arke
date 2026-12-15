@@ -13,33 +13,65 @@ const ITEMS: usize = 4;
 
 /// `label` without what is in quotes, usually a file's name.
 pub(crate) fn without_quoted(label: &str) -> String {
+    let closing = |open| match open {
+        '"' => Some('"'),
+        '“' => Some('”'),
+        // CJK corner brackets, used in localized labels on zh/ja systems.
+        '「' => Some('」'),
+        '『' => Some('』'),
+        _ => None,
+    };
+    between(label, closing).trim().to_string()
+}
+
+/// The same for the other quotes there are. Not part of [`without_quoted`], which the commands
+/// users pinned are known by.
+fn without_other_quoted(label: &str) -> String {
+    let closing = |open| match open {
+        '«' => Some('»'),
+        '„' => Some('“'),
+        '‘' => Some('’'),
+        '《' => Some('》'),
+        _ => None,
+    };
+    // `'a.txt'`, but not the apostrophe in "Don't": only one that starts a word.
+    let parts: Vec<&str> = label.split(" '").collect();
+    let mut out = between(parts[0], closing);
+    for part in &parts[1..] {
+        out.push_str(" '");
+        if let Some((_, rest)) = part.rsplit_once('\'') {
+            out.push(CUT);
+            out.push('\'');
+            out.push_str(&between(rest, closing));
+        } else {
+            out.push_str(&between(part, closing));
+        }
+    }
+    out
+}
+
+/// `label` with [`CUT`] for what is between two marks, the second of which `closing` gives for the
+/// first.
+fn between(label: &str, closing: impl Fn(char) -> Option<char>) -> String {
     let mut out = String::with_capacity(label.len());
-    let mut closing: Option<char> = None;
+    let mut until: Option<char> = None;
     for c in label.chars() {
-        match closing {
+        match until {
             Some(end) if c == end => {
                 out.push(c);
-                closing = None;
+                until = None;
             }
             Some(_) => {}
             None => {
                 out.push(c);
-                let end = match c {
-                    '"' => Some('"'),
-                    '“' => Some('”'),
-                    // CJK corner brackets, used in localized labels on zh/ja systems.
-                    '「' => Some('」'),
-                    '『' => Some('』'),
-                    _ => None,
-                };
-                if end.is_some() {
+                until = closing(c);
+                if until.is_some() {
                     out.push(CUT);
-                    closing = end;
                 }
             }
         }
     }
-    out.trim().to_string()
+    out
 }
 
 /// The names `cut` looks for in the labels of a menu for `paths`: the items' own, with and without
@@ -63,7 +95,8 @@ pub(crate) fn of_items<'a>(paths: impl IntoIterator<Item = &'a Path>) -> Vec<Str
 /// `label` without what is in quotes and without any of `names`, an ellipsis in their place. Where
 /// a program shortened a long name, what follows its start goes too.
 pub(crate) fn cut(label: &str, names: &[String]) -> String {
-    let mut text: Vec<char> = without_quoted(label).chars().collect();
+    let label = without_quoted(&without_other_quoted(label));
+    let mut text: Vec<char> = label.chars().collect();
     let names: Vec<Vec<char>> = names.iter().map(|name| name.chars().collect()).collect();
     for name in &names {
         let mut from = 0;
@@ -132,6 +165,22 @@ mod tests {
         }
         let cjk = names(&["報告.docx", "報告"]);
         assert_eq!(cut("加入到報告.zip", &cjk), "加入到….zip");
+    }
+
+    /// What is in quotes goes even when it is none of the items' names: a program may name a file
+    /// picked before ("Compare to ..."). An apostrophe is no quote.
+    #[test]
+    fn another_files_name_in_quotes_is_cut_out() {
+        for (label, cut_to) in [
+            ("Compare to 'old plan.txt'", "Compare to '…'"),
+            ("Compare 'a.txt' and 'b.txt' now", "Compare '…' and '…' now"),
+            ("Comparer à «vieux.txt»", "Comparer à «…»"),
+            ("Compare to ‘old.txt’", "Compare to ‘…’"),
+            ("Don't scan", "Don't scan"),
+        ] {
+            assert_eq!(cut(label, &[]), cut_to, "{label}");
+        }
+        assert_eq!(without_quoted("Mark 'it'"), "Mark 'it'", "pins stay");
     }
 
     /// A long name is often shortened in a label: nothing of it stays.

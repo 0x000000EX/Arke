@@ -212,6 +212,11 @@ pub fn menu_learned_file() -> Option<PathBuf> {
     cache_file("menu-learned.json")
 }
 
+/// `menu-rows.json` in the cache folder: what other programs' items in the context menu were last.
+pub fn menu_rows_file() -> Option<PathBuf> {
+    cache_file("menu-rows.json")
+}
+
 /// `menu-warm` in the cache folder: the empty files a menu host warms up with, there only while it
 /// does.
 pub fn menu_warm_dir() -> Option<PathBuf> {
@@ -271,6 +276,7 @@ mod tests {
             assert_eq!(index_cache_file(), Some(dir.join("index.bin")));
             assert_eq!(menu_icons_file(), Some(dir.join("menu-icons.bin")));
             assert_eq!(menu_learned_file(), Some(dir.join("menu-learned.json")));
+            assert_eq!(menu_rows_file(), Some(dir.join("menu-rows.json")));
             assert_eq!(menu_warm_dir(), Some(dir.join("menu-warm")));
             assert_eq!(thumbs_dir(), Some(dir.join("thumbs")));
             assert_eq!(updates_dir(), Some(dir.join("updates")));
