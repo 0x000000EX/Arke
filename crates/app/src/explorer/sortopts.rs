@@ -142,9 +142,18 @@ impl SortOptions {
 
 impl Explorer {
     /// The columns this folder can be sorted and grouped by, in the order of [`SORT_COLUMNS`].
-    #[expect(clippy::unused_self, reason = "which columns depends on the folder")]
+    /// A server lists no created time and no picture sizes (reading those would download every
+    /// picture), so there they are left out of the flyout, the menus and the headers.
     pub(super) fn sort_columns(&self) -> Vec<SortColumn> {
-        SORT_COLUMNS.to_vec()
+        SORT_COLUMNS
+            .into_iter()
+            .filter(|column| self.sort_offered(*column))
+            .collect()
+    }
+
+    /// Whether the folder can be sorted by `column` (see [`Self::sort_columns`]).
+    pub(super) fn sort_offered(&self, column: SortColumn) -> bool {
+        !(self.on_remote() && matches!(column, SortColumn::Created | SortColumn::Dimensions))
     }
 
     /// Opens or closes the flyout from the keyboard or a screen reader: open, it takes the focus
