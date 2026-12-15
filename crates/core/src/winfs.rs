@@ -1257,6 +1257,218 @@ mod tests {
         let _ = std::fs::remove_dir(dir.join("link"));
     }
 
+    /// What a listing says of one item: name, lowercase name, kind, size, times and attributes.
+    type Row = (
+        String,
+        String,
+        EntryKind,
+        u64,
+        Option<SystemTime>,
+        Option<SystemTime>,
+        u32,
+    );
+
+    fn row(e: &Entry) -> Row {
+        (
+            e.name.to_string(),
+            e.sort_key.to_string(),
+            e.kind,
+            e.size,
+            e.modified,
+            e.created,
+            e.attributes,
+        )
+    }
+
+    fn rows(dir: &Path) -> Vec<Row> {
+        read_dir(dir)
+            .unwrap()
+            .unwrap()
+            .map(|e| row(&e.unwrap()))
+            .collect()
+    }
+
+    /// [`rows`] as std lists `dir`.
+    fn std_rows(dir: &Path) -> Vec<Row> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| row(&Entry::from_dir_entry(&e.unwrap()).unwrap()))
+            .collect()
+    }
+
+    /// Makes `count` folders in `dir`, with names long enough that a few hundred of them fill the
+    /// buffer of a directory read. Folders, because an antivirus doesn't scan them.
+    fn fill(dir: &Path, count: usize) {
+        std::fs::create_dir_all(dir).unwrap();
+        let padding = "x".repeat(180);
+        for i in 0..count {
+            std::fs::create_dir(dir.join(format!("{i:04} Name {padding}"))).unwrap();
+        }
+    }
+
+    /// Names that are easy to get wrong come out as std lists them, in the same order: emoji,
+    /// unpaired surrogates (not valid Unicode, valid on NTFS), 255 characters, capitals outside
+    /// ASCII, hidden and system files, a junction and a symlink.
+    #[test]
+    fn awkward_names_are_listed_as_std_lists_them() {
+        use windows::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, SetFileAttributesW,
+        };
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path();
+        let names: [OsString; 14] = [
+            "\u{1F389} party.txt".into(),
+            "ÉCLAIR Über.TXT".into(),
+            "İstanbul ΟΔΟΣ.md".into(),
+            "報告 ２０２６.docx".into(),
+            "MiXeD.JpG".into(),
+            "no-capitals.txt".into(),
+            ".dot".into(),
+            "...three".into(),
+            " space".into(),
+            OsString::from_wide(&[0xD83D, 0x61]),
+            OsString::from_wide(&[0x62, 0xDE00, 0xD83D]),
+            "X".repeat(255).into(),
+            "長".repeat(255).into(),
+            "hidden.ini".into(),
+        ];
+        for (i, name) in names.iter().enumerate() {
+            std::fs::write(dir.join(name), vec![0u8; i * 1000]).unwrap();
+        }
+        let hidden = wide(dir.join("hidden.ini"));
+        // SAFETY: `hidden` is NUL-terminated and outlives the call.
+        unsafe {
+            SetFileAttributesW(
+                PCWSTR(hidden.as_ptr()),
+                FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM,
+            )
+        }
+        .unwrap();
+        std::fs::create_dir(dir.join("Sub")).unwrap();
+        let linked = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(dir.join("junction"))
+            .arg(dir.join("Sub"))
+            .output()
+            .unwrap()
+            .status
+            .success();
+        assert!(linked, "failed to create junction");
+        // Ignored: only developers and administrators may make symlinks.
+        let _ = std::os::windows::fs::symlink_file("no-capitals.txt", dir.join("symlink"));
+
+        let listed = rows(dir);
+        assert_eq!(listed, std_rows(dir));
+        assert!(listed.len() >= names.len() + 2);
+        let named = |name: &str| listed.iter().find(|row| row.0 == name);
+        assert!(named("\u{FFFD}a").is_some(), "one mark for one surrogate");
+        assert!(named("b\u{FFFD}\u{FFFD}").is_some());
+        assert_eq!(named("hidden.ini").map(|row| row.6 & 0x6), Some(0x6));
+        assert_eq!(
+            named("junction").map(|row| row.2),
+            Some(EntryKind::Link { is_dir: true })
+        );
+        assert!(rows(&dir.join("Sub")).is_empty());
+        let _ = std::fs::remove_dir(dir.join("junction"));
+    }
+
+    /// A folder that takes many reads is listed whole and in order, and nothing of it stays open:
+    /// neither once the list has ended, nor when it is given up halfway. (An open folder keeps
+    /// Windows from moving the one it is in.)
+    #[test]
+    fn a_big_folder_is_listed_whole_and_closed_again() {
+        const ITEMS: usize = 1500;
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let (outer, moved) = (tmp_dir.path().join("outer"), tmp_dir.path().join("moved"));
+        fill(&outer.join("many"), ITEMS);
+
+        let mut listing = read_dir(&outer.join("many")).unwrap().unwrap();
+        let listed: Vec<Row> = listing.by_ref().map(|e| row(&e.unwrap())).collect();
+        assert_eq!(listed.len(), ITEMS);
+        assert_eq!(listed, std_rows(&outer.join("many")));
+        assert!(listing.next().is_none(), "the end stays the end");
+        std::fs::rename(&outer, &moved).expect("closed at the end");
+        drop(listing);
+
+        let mut listing = read_dir(&moved.join("many")).unwrap().unwrap();
+        assert_eq!(listing.by_ref().take(900).count(), 900);
+        drop(listing);
+        std::fs::rename(&moved, &outer).expect("closed when given up");
+    }
+
+    /// A folder deleted while it is listed ends the list, with nothing made up or listed twice.
+    #[test]
+    fn a_folder_deleted_halfway_ends_the_list() {
+        const ITEMS: usize = 1500;
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path().join("going");
+        fill(&dir, ITEMS);
+        let before: std::collections::HashSet<String> =
+            rows(&dir).into_iter().map(|row| row.0).collect();
+        assert_eq!(before.len(), ITEMS);
+
+        let mut listing = read_dir(&dir).unwrap().unwrap();
+        let mut seen: Vec<String> = listing
+            .by_ref()
+            .take(10)
+            .map(|e| e.unwrap().name.to_string())
+            .collect();
+        // Ignored: the folder itself may stay until the listing closes it.
+        let _ = std::fs::remove_dir_all(&dir);
+        seen.extend(listing.filter_map(Result::ok).map(|e| e.name.to_string()));
+        assert!(seen.len() >= 10);
+        assert!(seen.iter().all(|name| before.contains(name)));
+        let count = seen.len();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), count, "no item twice");
+    }
+
+    /// What listing a folder costs against std, and that both say the same of it: the folder
+    /// `ARKE_LIST_DIR` names (`cargo nextest run --release --workspace -E
+    /// "test(folder_listing_speed)" --run-ignored all --no-capture`). Also worth running on a
+    /// OneDrive folder, an exFAT disk and a subst drive.
+    #[test]
+    #[ignore = "benchmark: lists the folder in ARKE_LIST_DIR"]
+    #[expect(
+        clippy::print_stdout,
+        reason = "a benchmark run by hand prints its timings"
+    )]
+    fn folder_listing_speed() {
+        const ROUNDS: usize = 15;
+        let dir = PathBuf::from(std::env::var_os("ARKE_LIST_DIR").expect("ARKE_LIST_DIR"));
+        assert_eq!(rows(&dir), std_rows(&dir));
+        let median = |name: &str, list: &dyn Fn() -> Vec<Entry>| {
+            let mut took: Vec<Duration> = (0..ROUNDS)
+                .map(|_| {
+                    let started = std::time::Instant::now();
+                    let listed = list();
+                    let took = started.elapsed();
+                    drop(listed);
+                    took
+                })
+                .collect();
+            took.sort_unstable();
+            println!("{name}: {:.2?}", took[ROUNDS / 2]);
+        };
+        println!("{} items", list_of(&dir).len());
+        median("arke", &|| list_of(&dir));
+        median("std", &|| {
+            std::fs::read_dir(&dir)
+                .unwrap()
+                .filter_map(|e| Entry::from_dir_entry(&e.unwrap()))
+                .collect()
+        });
+    }
+
+    fn list_of(dir: &Path) -> Vec<Entry> {
+        read_dir(dir)
+            .unwrap()
+            .unwrap()
+            .collect::<io::Result<_>>()
+            .unwrap()
+    }
+
     /// A path with a NUL in it is refused, as std refuses it, instead of listing what comes
     /// before the NUL.
     #[test]
