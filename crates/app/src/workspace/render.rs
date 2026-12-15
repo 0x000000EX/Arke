@@ -211,6 +211,15 @@ impl Render for Workspace {
                 let view = this.active_view().clone();
                 view.update(cx, |e, cx| e.go_forward(a, window, cx));
             }))
+            // From a page or the sidebar; a pane with the keyboard undoes by itself.
+            .on_action(cx.listener(|this, a: &crate::explorer::UndoFileOp, window, cx| {
+                let view = this.active_view().clone();
+                view.update(cx, |e, cx| e.undo_file_op(a, window, cx));
+            }))
+            .on_action(cx.listener(|this, a: &crate::explorer::RedoFileOp, window, cx| {
+                let view = this.active_view().clone();
+                view.update(cx, |e, cx| e.redo_file_op(a, window, cx));
+            }))
             .capture_action(cx.listener(|this, _: &crate::explorer::GoBack, window, cx| {
                 if Self::across_tabs(cx) {
                     cx.stop_propagation();

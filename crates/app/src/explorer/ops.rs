@@ -62,9 +62,6 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-delete", DeletePermanently, root),
         KeyBinding::new("f2", RenameFile, root),
         KeyBinding::new("ctrl-shift-n", NewFolder, root),
-        KeyBinding::new("ctrl-z", UndoFileOp, root),
-        KeyBinding::new("ctrl-y", RedoFileOp, root),
-        KeyBinding::new("ctrl-shift-z", RedoFileOp, root),
         // Ctrl+Z inside a text input undoes the typing (`text_input.rs`), not a file operation; Ctrl+Y
         // redoes nothing there either.
         KeyBinding::new("ctrl-y", gpui::NoAction, Some("TextInput")),
@@ -74,7 +71,20 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("tab", RenameNext, Some("RenameBox")),
         KeyBinding::new("shift-tab", RenamePrev, Some("RenameBox")),
     ]);
+    // Also where no file list has the keyboard but files can be deleted or restored; the window
+    // hands them to its active pane there (`workspace/render.rs`).
+    for place in UNDO_CONTEXTS {
+        let place = Some(*place);
+        cx.bind_keys([
+            KeyBinding::new("ctrl-z", UndoFileOp, place),
+            KeyBinding::new("ctrl-y", RedoFileOp, place),
+            KeyBinding::new("ctrl-shift-z", RedoFileOp, place),
+        ]);
+    }
 }
+
+/// Where Ctrl+Z and Ctrl+Y undo and redo file operations.
+pub(crate) const UNDO_CONTEXTS: &[&str] = &["Explorer", "Sidebar", "HomePage", "RecycleBin"];
 
 /// Undo history for file operations, global across windows and tabs like Explorer. Holds up to
 /// `UNDO_MAX`.
@@ -3082,13 +3092,13 @@ impl Explorer {
 
     /// Ctrl+Z: undoes the last file operation from any tab. Restored items in the current folder
     /// get selected.
-    pub(super) fn undo_file_op(&mut self, _: &UndoFileOp, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn undo_file_op(&mut self, _: &UndoFileOp, _: &mut Window, cx: &mut Context<Self>) {
         let last = UndoHistory::last(cx).map(|e| e.id);
         self.undo_by_id(last, cx);
     }
 
     /// Ctrl+Y / Ctrl+Shift+Z: redoes the last undone file operation.
-    pub(super) fn redo_file_op(&mut self, _: &RedoFileOp, _: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn redo_file_op(&mut self, _: &RedoFileOp, _: &mut Window, cx: &mut Context<Self>) {
         let last = RedoStack::last(cx).map(|e| e.id);
         self.redo_by_id(last, cx);
     }

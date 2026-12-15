@@ -372,13 +372,13 @@ pub(crate) static COMMANDS: &[Command] = &[
     ),
     command!(
         files "undo",
-        EXPLORER,
+        crate::explorer::ops::UNDO_CONTEXTS,
         ["ctrl-z"],
         crate::explorer::ops::UndoFileOp
     ),
     command!(
         files "redo",
-        EXPLORER,
+        crate::explorer::ops::UNDO_CONTEXTS,
         ["ctrl-y", "ctrl-shift-z"],
         crate::explorer::ops::RedoFileOp
     ),
