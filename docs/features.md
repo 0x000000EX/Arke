@@ -10,9 +10,11 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 - Details, List, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In
   Details, folders can expand in place, and you can sort by several columns, reorder columns and
-  show link targets or picture dimensions. Items can be grouped by the sort column or another one
-  ("Group by" under Sort), with folders as a group of their own if you like; a click on a group's
-  header collapses it, and its right-click menu collapses or expands them all.
+  show link targets, picture dimensions or the length of videos and audio files (read in the
+  background for the rows on screen, never from online-only cloud files or servers). Items can be
+  grouped by the sort column or another one ("Group by" under Sort), with folders as a group of
+  their own if you like; a click on a group's header collapses it, and its right-click menu
+  collapses or expands them all.
 - Shortcuts (`.lnk`, `.url`) are shown by their name alone, even with file extensions shown, as in
   File Explorer.
 - File icons of Arke's own that tell about 40 kinds of file apart by shape; source code, PDF and

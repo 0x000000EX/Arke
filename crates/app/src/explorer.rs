@@ -52,6 +52,7 @@ pub(crate) mod groups;
 mod icons;
 mod late_files;
 mod layout;
+mod length;
 mod list_ime;
 mod localized_names;
 mod markdown_view;
@@ -64,6 +65,7 @@ mod path_bar;
 mod path_edit;
 pub(crate) mod photos;
 mod preview;
+mod reads;
 mod refresh_flash;
 pub(crate) mod restore_undo;
 #[cfg(test)]
@@ -621,7 +623,13 @@ pub(crate) enum AppEvent {
     /// started for (`token`, `explorer/dimensions.rs`).
     Dimensions {
         token: u64,
-        found: Vec<dimensions::Found>,
+        found: Vec<reads::Found<(u32, u32)>>,
+    },
+    /// Videos' and audio files' lengths in milliseconds the Length column's reader found for the
+    /// folder it was started for (`token`, `explorer/length.rs`).
+    Length {
+        token: u64,
+        found: Vec<reads::Found<u64>>,
     },
 }
 
@@ -922,8 +930,16 @@ pub(crate) fn claim_cold_start(started_at: Instant) -> bool {
 }
 
 /// A sort running in the background: (folder, content version, sort, folder size version, system
-/// type name version, picture size version) it was started with.
-type SortJob = (Gen, u64, SortSpec, Option<u64>, Option<u32>, Option<u64>);
+/// type name version, picture size version, length version) it was started with.
+type SortJob = (
+    Gen,
+    u64,
+    SortSpec,
+    Option<u64>,
+    Option<u32>,
+    Option<u64>,
+    Option<u64>,
+);
 
 /// What the list's current order was made with, and the background sort making the next one
 /// ([`Explorer::ensure_sorted`]).
@@ -941,6 +957,8 @@ struct Resort {
     /// Picture size version the current order was sorted with (dir, content version, size
     /// version). `None` if the Dimensions column wasn't used.
     pixels: Option<(Gen, u64, u64)>,
+    /// The same for the lengths of the Length column.
+    lengths: Option<(Gen, u64, u64)>,
 }
 
 /// What the pane row decided on this frame that others act on (#474).
@@ -996,7 +1014,9 @@ pub(crate) struct Explorer {
     /// The Details view's divider drag and link targets (`details.rs` keeps them).
     details: details::DetailsView,
     /// Picture sizes of the Dimensions column and of a sort by it (`dimensions.rs` keeps them).
-    dimensions: dimensions::Dimensions,
+    dimensions: reads::Reads<(u32, u32)>,
+    /// Lengths of the Length column and of a sort by it (`length.rs` keeps them).
+    lengths: reads::Reads<u64>,
     /// The column view's parent column and divider drag (`columns.rs` keeps them).
     column_view: columns::ColumnView,
     /// A drop whose menu is still open (Alt, or a right drag).
@@ -1431,7 +1451,8 @@ impl Explorer {
             display: DisplayPrefs::new(&settings.read(cx).settings),
             localized: localized_names::LocalizedNames::default(),
             details: details::DetailsView::new(),
-            dimensions: dimensions::Dimensions::default(),
+            dimensions: reads::Reads::default(),
+            lengths: reads::Reads::default(),
             column_view: columns::ColumnView::new(),
             pending_drop: None,
             right_press: None,

@@ -344,6 +344,9 @@ struct FakeShell {
     device_thumbs: Mutex<Vec<PathBuf>>,
     /// Files asked for their details; ones named `silent*` have none.
     detail_reads: Mutex<Vec<PathBuf>>,
+    /// Lengths in milliseconds by file name, for the files a test gives one (every other file is
+    /// 3:07).
+    media_lengths: Mutex<std::collections::HashMap<String, u64>>,
     /// Videos played in Quick Look (`Shell::open_video`), by the fake host below.
     videos: FakeVideoHost,
     /// Icon files asked for an icon (file, index, size); only `.ico` files have one.
@@ -2181,11 +2184,13 @@ impl Shell for FakeShell {
         let name = path
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
+        let millis = self.media_lengths.lock().get(&name).copied();
         Ok((!name.starts_with("silent")).then(|| {
             arke_core::media_info::MediaDetails::from_raw(
                 1920,
                 1080,
-                1_870_000_000,
+                // 100-nanosecond units: 187 s unless the test said otherwise.
+                millis.map_or(1_870_000_000, |ms| ms * 10_000),
                 4_500_000,
                 29_970,
             )

@@ -29,6 +29,10 @@ pub enum SortColumn {
     /// Pixel count (width times height) of pictures, which the caller reads from their headers
     /// ([`SortSpec::sorted_with_extras`]); anything else counts as 0.
     Dimensions,
+    /// Length in milliseconds of videos and audio files, which the caller reads from the files
+    /// ([`SortSpec::sorted_with_extras`]). Anything without one comes last, whichever way the
+    /// sort runs.
+    Length,
 }
 
 impl SortColumn {
@@ -117,13 +121,14 @@ impl GroupKey {
             SortColumn::Type
             | SortColumn::Extension
             | SortColumn::Attributes
-            | SortColumn::Dimensions => GroupRank::Small(0),
+            | SortColumn::Dimensions
+            | SortColumn::Length => GroupRank::Small(0),
         }
     }
 
     /// The order of `a`'s and `b`'s groups, `Equal` when they share one. By Type, Extension and
-    /// Attributes the group is the value itself; by Dimensions it is the type, since pixel counts
-    /// arrive in the background and groups can't wait for them.
+    /// Attributes the group is the value itself; by Dimensions and Length it is the type, since
+    /// those values arrive in the background and groups can't wait for them.
     fn order(
         &self,
         a: &Entry,
@@ -132,7 +137,9 @@ impl GroupKey {
         types: &TypeKeys,
     ) -> Ordering {
         let ord = match self.column {
-            SortColumn::Type | SortColumn::Dimensions => type_cmp(a, b, types),
+            SortColumn::Type | SortColumn::Dimensions | SortColumn::Length => {
+                type_cmp(a, b, types)
+            }
             SortColumn::Extension => a.extension().cmp(b.extension()),
             SortColumn::Attributes => a.attribute_letters().cmp(b.attribute_letters()),
             SortColumn::Name | SortColumn::Size | SortColumn::Modified | SortColumn::Created => {
@@ -421,17 +428,23 @@ impl SortSpec {
 
     /// [`Self::compare`] with type texts frozen in `types`.
     pub fn compare_with(&self, a: &Entry, b: &Entry, types: &TypeKeys) -> Ordering {
-        self.compare_sized(a, b, (a.size, b.size), (0, 0), types)
+        self.compare_sized(
+            a,
+            b,
+            (a.size, b.size),
+            (FromFile::default(), FromFile::default()),
+            types,
+        )
     }
 
     /// Like `compare`, but the caller supplies sizes (folder sizes are computed separately, not in
-    /// `Entry`) and pixel counts (read from picture headers, not in `Entry` either).
+    /// `Entry`) and what it read from the files (pixel counts, lengths; not in `Entry` either).
     fn compare_sized(
         &self,
         a: &Entry,
         b: &Entry,
         sizes: (u64, u64),
-        pixels: (u64, u64),
+        pixels: (FromFile, FromFile),
         types: &TypeKeys,
     ) -> Ordering {
         if let Some(group) = self.group {
@@ -458,7 +471,7 @@ impl SortSpec {
         &self,
         a: &Entry,
         b: &Entry,
-        (sizes, pixels): ((u64, u64), (u64, u64)),
+        (sizes, pixels): ((u64, u64), (FromFile, FromFile)),
         ranks: (GroupRank, GroupRank),
         types: &TypeKeys,
     ) -> Ordering {
@@ -501,7 +514,7 @@ impl SortSpec {
         a: &Entry,
         b: &Entry,
         sizes: (u64, u64),
-        pixels: (u64, u64),
+        pixels: (FromFile, FromFile),
         types: &TypeKeys,
     ) -> Ordering {
         if self.folders_apart() {
@@ -524,14 +537,14 @@ impl SortSpec {
                 _ => {}
             }
         }
-        let ord = column_cmp(self.column, a, b, (sizes, pixels), types);
+        let ord = directed_cmp(self.column, self.ascending, a, b, (sizes, pixels), types);
         if ord != Ordering::Equal {
-            return if self.ascending { ord } else { ord.reverse() };
+            return ord;
         }
         for key in self.then.iter().flatten() {
-            let ord = column_cmp(key.column, a, b, (sizes, pixels), types);
+            let ord = directed_cmp(key.column, key.ascending, a, b, (sizes, pixels), types);
             if ord != Ordering::Equal {
-                return if key.ascending { ord } else { ord.reverse() };
+                return ord;
             }
         }
         let ord = name_cmp(a, b);
@@ -567,7 +580,7 @@ impl SortSpec {
                 self.compare_grouped(
                     a,
                     b,
-                    ((a.size, b.size), (0, 0)),
+                    ((a.size, b.size), (FromFile::default(), FromFile::default())),
                     (ranks[i], ranks[j]),
                     &types,
                 )
@@ -622,42 +635,48 @@ impl SortSpec {
         entries: &[Entry],
         dir_sizes: &HashMap<Arc<str>, u64>,
     ) -> Vec<Entry> {
-        self.sorted_with_extras(entries, Some(dir_sizes), None)
+        self.sorted_with_extras(entries, Some(dir_sizes), None, None)
     }
 
     /// Returns a sorted copy with the values `Entry` doesn't hold: folder sizes (`dir_sizes`: name
-    /// to bytes) for a size sort, and pixel counts (`pixels`: name to width times height) for a
-    /// Dimensions sort. A name missing from the map counts as 0 (for sizes, only folders look
-    /// there). Otherwise same as `sort`.
+    /// to bytes) for a size sort, pixel counts (`pixels`: name to width times height) for a
+    /// Dimensions sort and lengths (`lengths`: name to milliseconds) for a Length sort. A name
+    /// missing from a map counts as 0 (for sizes, only folders look there; a length of 0 is no
+    /// length, which comes last). Otherwise same as `sort`.
     #[must_use]
     pub fn sorted_with_extras(
         &self,
         entries: &[Entry],
         dir_sizes: Option<&HashMap<Arc<str>, u64>>,
         pixels: Option<&HashMap<Arc<str>, u64>>,
+        lengths: Option<&HashMap<Arc<str>, u64>>,
     ) -> Vec<Entry> {
         let by_size = dir_sizes.filter(|_| self.uses(SortColumn::Size));
         let by_pixels = pixels.filter(|_| self.uses(SortColumn::Dimensions));
-        if by_size.is_none() && by_pixels.is_none() {
+        let by_length = lengths.filter(|_| self.uses(SortColumn::Length));
+        if by_size.is_none() && by_pixels.is_none() && by_length.is_none() {
             let mut v = entries.to_vec();
             self.sort(&mut v);
             return v;
         }
         // Look values up once up front instead of in every comparison.
-        let mut keyed: Vec<((u64, u64), &Entry)> = entries
+        let mut keyed: Vec<((u64, FromFile), &Entry)> = entries
             .iter()
             .map(|e| {
                 let size = match by_size {
                     Some(sizes) if e.is_dir_like() => sizes.get(&e.name).copied().unwrap_or(0),
                     _ => e.size,
                 };
-                let px = by_pixels.map_or(0, |p| p.get(&e.name).copied().unwrap_or(0));
-                ((size, px), e)
+                let read = FromFile {
+                    pixels: by_pixels.map_or(0, |p| p.get(&e.name).copied().unwrap_or(0)),
+                    millis: by_length.map_or(0, |l| l.get(&e.name).copied().unwrap_or(0)),
+                };
+                ((size, read), e)
             })
             .collect();
         let types = TypeKeys::for_entries(self, entries);
         if let Some(group) = self.group {
-            let mut ranked: Vec<(GroupRank, (u64, u64), &Entry)> = keyed
+            let mut ranked: Vec<(GroupRank, (u64, FromFile), &Entry)> = keyed
                 .into_iter()
                 .map(|(values, e)| (group.rank(e), values, e))
                 .collect();
@@ -699,12 +718,48 @@ const fn matches_column(a: SortColumn, b: SortColumn) -> bool {
     a as u8 == b as u8
 }
 
+/// What a sort needs of a file that `Entry` doesn't hold, read from the file by the caller: 0 when
+/// not known.
+#[derive(Clone, Copy, Debug, Default)]
+struct FromFile {
+    /// Width times height of a picture.
+    pixels: u64,
+    /// Length of a video or audio file, in milliseconds.
+    millis: u64,
+}
+
+/// One key's order for two entries in its own direction. Lengths are the one column whose blanks
+/// don't follow the direction: a file with none comes after every file with one, ascending or
+/// descending, so the files that have one stay together at the top.
+fn directed_cmp(
+    column: SortColumn,
+    ascending: bool,
+    a: &Entry,
+    b: &Entry,
+    values: ((u64, u64), (FromFile, FromFile)),
+    types: &TypeKeys,
+) -> Ordering {
+    if column == SortColumn::Length {
+        let (read_a, read_b) = values.1;
+        let (blank_a, blank_b) = (read_a.millis == 0, read_b.millis == 0);
+        if blank_a != blank_b {
+            return if blank_a {
+                Ordering::Greater
+            } else {
+                Ordering::Less
+            };
+        }
+    }
+    let ord = column_cmp(column, a, b, values, types);
+    if ascending { ord } else { ord.reverse() }
+}
+
 /// One column's order for two entries (ascending), `Equal` when they tie on it.
 fn column_cmp(
     column: SortColumn,
     a: &Entry,
     b: &Entry,
-    ((size_a, size_b), (pixels_a, pixels_b)): ((u64, u64), (u64, u64)),
+    ((size_a, size_b), (read_a, read_b)): ((u64, u64), (FromFile, FromFile)),
     types: &TypeKeys,
 ) -> Ordering {
     match column {
@@ -719,7 +774,8 @@ fn column_cmp(
         SortColumn::Attributes => (a.mode & 0o7777)
             .cmp(&(b.mode & 0o7777))
             .then_with(|| a.attributes_shown().cmp(b.attributes_shown())),
-        SortColumn::Dimensions => pixels_a.cmp(&pixels_b),
+        SortColumn::Dimensions => read_a.pixels.cmp(&read_b.pixels),
+        SortColumn::Length => read_a.millis.cmp(&read_b.millis),
     }
 }
 
@@ -769,7 +825,12 @@ impl TypeKeys {
         let mut keys = HashMap::new();
         let grouped_by_type = spec
             .group
-            .is_some_and(|g| matches!(g.column, SortColumn::Type | SortColumn::Dimensions));
+            .is_some_and(|g| {
+                matches!(
+                    g.column,
+                    SortColumn::Type | SortColumn::Dimensions | SortColumn::Length
+                )
+            });
         if spec.uses(SortColumn::Type) || grouped_by_type {
             for e in entries {
                 let id = type_id(e);
@@ -1534,7 +1595,7 @@ mod tests {
         .into_iter()
         .collect();
         let names = |spec: SortSpec| -> Vec<String> {
-            spec.sorted_with_extras(&entries, None, Some(&pixels))
+            spec.sorted_with_extras(&entries, None, Some(&pixels), None)
                 .iter()
                 .map(|e| e.name.to_string())
                 .collect()
@@ -1546,15 +1607,68 @@ mod tests {
         assert!(!SortColumn::Dimensions.starts_ascending(), "largest first");
         // Without pixel counts everything ties and the name decides.
         let plain = SortSpec::by(SortColumn::Dimensions, true, false)
-            .sorted_with_extras(&entries, None, None);
+            .sorted_with_extras(&entries, None, None, None);
         let plain: Vec<_> = plain.iter().map(|e| e.name.to_string()).collect();
         assert_eq!(plain, ["a.png", "b.png", "c.png", "d.txt"]);
         // Size next to it still uses file sizes.
         let both = SortSpec::by(SortColumn::Size, true, false)
             .shift_toggled(SortColumn::Dimensions)
-            .sorted_with_extras(&entries, None, Some(&pixels));
+            .sorted_with_extras(&entries, None, Some(&pixels), None);
         let both: Vec<_> = both.iter().map(|e| e.name.to_string()).collect();
         assert_eq!(both, ["d.txt", "b.png", "c.png", "a.png"]);
+    }
+
+    /// Lengths order by milliseconds, longest first when picked; a file with no length comes last
+    /// in both directions, and Length next to Dimensions uses each one's own values.
+    #[test]
+    fn lengths_order_by_time_with_blanks_last() {
+        let entries = vec![
+            Entry::new("a.mp4", EntryKind::File, 100, None, 0),
+            Entry::new("b.mp3", EntryKind::File, 200, None, 0),
+            Entry::new("c.flac", EntryKind::File, 300, None, 0),
+            Entry::new("d.txt", EntryKind::File, 50, None, 0),
+            Entry::new("e.mkv", EntryKind::File, 400, None, 0),
+        ];
+        // e is a video the caller could not read, d is no media at all.
+        let lengths: HashMap<Arc<str>, u64> = [
+            ("a.mp4".into(), 187_000),
+            ("b.mp3".into(), 5_000),
+            ("c.flac".into(), 3_723_000),
+        ]
+        .into_iter()
+        .collect();
+        let names = |spec: SortSpec| -> Vec<String> {
+            spec.sorted_with_extras(&entries, None, None, Some(&lengths))
+                .iter()
+                .map(|e| e.name.to_string())
+                .collect()
+        };
+        assert!(!SortColumn::Length.starts_ascending(), "longest first");
+        let mut spec = SortSpec::by(SortColumn::Length, false, false);
+        // The blanks tie, so their names order them, in the sort's direction.
+        assert_eq!(names(spec), ["c.flac", "a.mp4", "b.mp3", "e.mkv", "d.txt"]);
+        spec.ascending = true;
+        assert_eq!(names(spec), ["b.mp3", "a.mp4", "c.flac", "d.txt", "e.mkv"]);
+        // As a second key: files of one size are ordered by length, blanks last.
+        let same = vec![
+            Entry::new("x.mp4", EntryKind::File, 10, None, 0),
+            Entry::new("y.mp4", EntryKind::File, 10, None, 0),
+            Entry::new("z.mp4", EntryKind::File, 10, None, 0),
+        ];
+        let lengths: HashMap<Arc<str>, u64> = [("y.mp4".into(), 9_000), ("z.mp4".into(), 1_000)]
+            .into_iter()
+            .collect();
+        for (ascending, want) in [
+            (true, ["z.mp4", "y.mp4", "x.mp4"]),
+            (false, ["y.mp4", "z.mp4", "x.mp4"]),
+        ] {
+            let mut spec = SortSpec::by(SortColumn::Size, true, false)
+                .shift_toggled(SortColumn::Length);
+            spec.then[0] = spec.then[0].map(|key| SortKey { ascending, ..key });
+            let sorted = spec.sorted_with_extras(&same, None, None, Some(&lengths));
+            let sorted: Vec<_> = sorted.iter().map(|e| e.name.to_string()).collect();
+            assert_eq!(sorted, want, "ascending {ascending}");
+        }
     }
 
     #[test]

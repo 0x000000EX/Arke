@@ -851,6 +851,146 @@ fn dimensions_column_sorts_by_pixel_count(cx: &mut TestAppContext) {
     });
 }
 
+/// A folder at `dir` with a video of each kind the column reads (mp4, mkv), two songs (mp3, flac),
+/// a video the system can't read (`silent*` has no details) and a text file. The shell tells each
+/// one's length by name; a.mp4 has the fake's default 3:07.
+fn lengths_fs(dir: &str) -> (Arc<FakeFs>, Arc<FakeShell>) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![
+            file("a.mp4", 10),
+            file("b.mkv", 20),
+            file("c.mp3", 30),
+            file("d.flac", 40),
+            file("silent.mp4", 50),
+            file("note.txt", 5),
+        ],
+    );
+    let shell = Arc::new(FakeShell::default());
+    {
+        let mut lengths = shell.media_lengths.lock();
+        lengths.insert("b.mkv".to_owned(), 3_765_000);
+        lengths.insert("c.mp3".to_owned(), 65_000);
+        lengths.insert("d.flac".to_owned(), 5_000);
+    }
+    (fs, shell)
+}
+
+/// #1497: the Length column is off by default, and a folder shown without it asks for no length.
+/// Turned on, a video's or song's row shows its length once read in the background ("3:07",
+/// "1:02:45"; the screen reader reads it with the row), and a text file or a file the system can't
+/// read shows nothing. Turned off again, the column goes.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn length_column_shows_lengths_once_read(cx: &mut TestAppContext) {
+    let dir = r"C:\len1497a";
+    let (fs, shell) = lengths_fs(dir);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    for _ in 0..3 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    assert_eq!(
+        view.update(cx, |v, _| v.length_reads_for_test()),
+        0,
+        "no length is asked for while the column is off"
+    );
+    assert!(shell.detail_reads.lock().is_empty(), "nothing was read");
+    let columns = view.update(cx, |v, _| v.header_columns_for_test());
+    assert!(columns.iter().all(|(c, ..)| *c != Col::Length));
+
+    change_settings(cx, |st| st.show_length = true);
+    let columns = view.update(cx, |v, _| v.header_columns_for_test());
+    assert!(columns.iter().any(|(c, ..)| *c == Col::Length));
+    let row_read = |cx: &mut VisualTestContext, name: &str| -> Option<String> {
+        screen::connect(cx);
+        let start = format!("{name}, ");
+        screen::Screen::read(cx)
+            .with_role("ListBoxOption")
+            .map(|n| n.label().to_owned())
+            .find(|label| label == name || label.starts_with(&start))
+    };
+    // The size comes after it.
+    let has = |row: Option<String>, length: &str| {
+        row.is_some_and(|row| row.contains(&format!(", {length}, ")))
+    };
+    wait_screen(cx, "lengths read", |cx| {
+        has(row_read(cx, "a.mp4"), "3:07")
+            && has(row_read(cx, "b.mkv"), "1:02:45")
+            && has(row_read(cx, "c.mp3"), "1:05")
+            && has(row_read(cx, "d.flac"), "0:05")
+    });
+    for blank in ["silent.mp4", "note.txt"] {
+        let row = row_read(cx, blank).expect("the row is listed");
+        assert!(!row.contains(':'), "{blank} has no length: {row}");
+    }
+    assert_eq!(
+        view.update(cx, |v, _| v.length_reads_for_test()),
+        5,
+        "the four files and the unreadable video were asked for, not the text file"
+    );
+
+    change_settings(cx, |st| st.show_length = false);
+    let columns = view.update(cx, |v, _| v.header_columns_for_test());
+    assert!(columns.iter().all(|(c, ..)| *c != Col::Length));
+}
+
+/// #1497: a click on the Length header sorts the longest first; a second click the shortest first.
+/// Files without a length (a text file, a video that can't be read) come after the rest both ways.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn length_column_sorts_by_length_with_blanks_last(cx: &mut TestAppContext) {
+    let dir = r"C:\len1497b";
+    let (fs, shell) = lengths_fs(dir);
+    let (view, cx) = setup(cx, fs, shell, dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    change_settings(cx, |st| st.show_length = true);
+    click_header(&view, cx, Col::Length, Modifiers::none());
+    // 1:02:45, 3:07, 1:05, 0:05; the two blanks follow in the sort's direction.
+    wait_until(cx, &view, "longest first", |v| {
+        names(v) == ["b.mkv", "a.mp4", "c.mp3", "d.flac", "silent.mp4", "note.txt"]
+    });
+    click_header(&view, cx, Col::Length, Modifiers::none());
+    wait_until(cx, &view, "shortest first", |v| {
+        names(v) == ["d.flac", "c.mp3", "a.mp4", "b.mkv", "note.txt", "silent.mp4"]
+    });
+}
+
+/// #1497: only the rows on screen (and a few below) are asked for their length, not the whole
+/// folder, and an online-only cloud file is never asked: reading it would download it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn length_column_reads_only_what_is_on_screen_and_never_a_cloud_file(cx: &mut TestAppContext) {
+    let dir = r"C:\len1497c";
+    let fs = FakeFs::new();
+    // FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: online-only.
+    let online_only = Entry::new("cloud.mp4", EntryKind::File, 10, None, 0x0040_0000);
+    let mut entries = vec![online_only];
+    entries.extend((0..300).map(|i| file(&format!("m{i:03}.mp4"), 10)));
+    fs.insert_dir(dir, entries);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    change_settings(cx, |st| st.show_length = true);
+    wait_until(cx, &view, "the first rows are read", |v| {
+        v.length_reads_for_test() > 0
+    });
+    cx.run_until_parked();
+    let asked = view.update(cx, |v, _| v.length_reads_for_test());
+    assert!(asked > 0 && asked < 100, "{asked} of 301 files asked for");
+    let read = shell.detail_reads.lock().clone();
+    assert!(
+        read.iter().all(|p| !p.ends_with("m299.mp4")),
+        "a row far below the screen was read"
+    );
+    assert!(
+        read.iter().all(|p| !p.ends_with("cloud.mp4")),
+        "an online-only file was read"
+    );
+}
+
 /// #454: widening a column past the pane keeps every column reachable. The list gets a sideways
 /// scroll range (and its scrollbar), the header and the rows move together, and scrolling to the
 /// end brings the last column into view. Narrowing the column again leaves nothing to scroll.

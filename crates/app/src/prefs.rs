@@ -25,6 +25,7 @@ static SHOW_EXTENSION: AtomicBool = AtomicBool::new(false);
 static SHOW_ATTRIBUTES: AtomicBool = AtomicBool::new(false);
 static SHOW_LINK_TARGET: AtomicBool = AtomicBool::new(false);
 static SHOW_DIMENSIONS: AtomicBool = AtomicBool::new(false);
+static SHOW_LENGTH: AtomicBool = AtomicBool::new(false);
 static SINGLE_CLICK: AtomicBool = AtomicBool::new(false);
 static POINT_TO_SELECT: AtomicBool = AtomicBool::new(true);
 /// Dragged column widths (px, 0 = default), in [`Col`] order
@@ -77,13 +78,15 @@ pub(crate) enum Col {
     LinkTarget,
     /// A picture's width and height ("4000 × 3000"), read from its header in the background.
     Dimensions,
+    /// A video's or audio file's length ("3:07"), read from the file in the background.
+    Length,
     /// The folder a search hit is in. Only search results have it: it isn't toggled or moved,
     /// but it is sized like the others.
     Location,
 }
 
 impl Col {
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Name,
         Self::Modified,
         Self::Created,
@@ -93,12 +96,13 @@ impl Col {
         Self::Attributes,
         Self::LinkTarget,
         Self::Dimensions,
+        Self::Length,
         Self::Location,
     ];
 
     /// The columns after Name in their default order. Size comes last, where it has always been;
     /// the newer ones sit between Type and Size.
-    pub(crate) const MOVABLE: [Self; 8] = [
+    pub(crate) const MOVABLE: [Self; 9] = [
         Self::Modified,
         Self::Created,
         Self::Type,
@@ -106,6 +110,7 @@ impl Col {
         Self::Attributes,
         Self::LinkTarget,
         Self::Dimensions,
+        Self::Length,
         Self::Size,
     ];
 
@@ -125,6 +130,7 @@ impl Col {
             Self::Attributes => "attributes",
             Self::LinkTarget => "link_target",
             Self::Dimensions => "dimensions",
+            Self::Length => "length",
             Self::Location => "location",
         }
     }
@@ -146,13 +152,15 @@ impl Col {
             Self::Attributes => attributes_title(),
             Self::LinkTarget => t!("col.link_target"),
             Self::Dimensions => t!("col.dimensions"),
+            // The preview's "Length" row names it already.
+            Self::Length => t!("preview.duration"),
             Self::Location => t!("col.location"),
         }
     }
 
     /// The sort order this column's header picks; `None` for Link target (its values are read in
-    /// the background, so there's nothing to sort the listing by yet). Dimensions sorts once every
-    /// picture's header has been read (`explorer/dimensions.rs`).
+    /// the background, so there's nothing to sort the listing by yet). Dimensions and Length sort
+    /// once every file's header has been read (`explorer/dimensions.rs`, `explorer/length.rs`).
     pub(crate) const fn sort_column(self) -> Option<arke_core::SortColumn> {
         use arke_core::SortColumn as S;
         Some(match self {
@@ -164,6 +172,7 @@ impl Col {
             Self::Extension => S::Extension,
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
+            Self::Length => S::Length,
             Self::LinkTarget | Self::Location => return None,
         })
     }
@@ -180,6 +189,7 @@ impl Col {
             Self::Attributes => SHOW_ATTRIBUTES.load(Ordering::Relaxed),
             Self::LinkTarget => SHOW_LINK_TARGET.load(Ordering::Relaxed),
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
+            Self::Length => SHOW_LENGTH.load(Ordering::Relaxed),
             Self::Location => false,
         }
     }
@@ -196,6 +206,7 @@ impl Col {
             Self::Attributes => settings.show_attributes,
             Self::LinkTarget => settings.show_link_target,
             Self::Dimensions => settings.show_dimensions,
+            Self::Length => settings.show_length,
             Self::Location => false,
         }
     }
@@ -212,6 +223,7 @@ impl Col {
             Self::Attributes => &mut settings.show_attributes,
             Self::LinkTarget => &mut settings.show_link_target,
             Self::Dimensions => &mut settings.show_dimensions,
+            Self::Length => &mut settings.show_length,
         })
     }
 
@@ -230,6 +242,7 @@ impl Col {
             Self::Attributes => theme::col_attributes(),
             Self::LinkTarget => theme::col_link_target(),
             Self::Dimensions => theme::col_dimensions(),
+            Self::Length => theme::col_length(),
             Self::Location => theme::col_location(),
         }
     }
@@ -619,6 +632,7 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
         (&SHOW_ATTRIBUTES, settings.show_attributes),
         (&SHOW_LINK_TARGET, settings.show_link_target),
         (&SHOW_DIMENSIONS, settings.show_dimensions),
+        (&SHOW_LENGTH, settings.show_length),
     ] {
         changed |= slot.swap(value, Ordering::Relaxed) != value;
     }
@@ -752,6 +766,7 @@ mod tests {
                 Col::Attributes,
                 Col::LinkTarget,
                 Col::Dimensions,
+                Col::Length,
                 Col::Modified,
                 Col::Created,
             ]

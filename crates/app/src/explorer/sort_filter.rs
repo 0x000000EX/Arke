@@ -23,21 +23,31 @@ use crate::text_input::{InputEvent, TextInput};
 /// well under 1 ms).
 const INLINE_SORT_MAX: usize = 1_000;
 
-/// What a sort needs besides the entries: folder sizes (by name) for a size sort, and pictures'
-/// pixel counts (by name) for a Dimensions sort.
+/// What a sort needs besides the entries: folder sizes (by name) for a size sort, pictures' pixel
+/// counts (by name) for a Dimensions sort and lengths in milliseconds (by name) for a Length sort.
 #[derive(Default)]
 struct SortExtras {
     dir_sizes: Option<Arc<std::collections::HashMap<Arc<str>, u64>>>,
     pixels: Option<std::collections::HashMap<Arc<str>, u64>>,
+    lengths: Option<std::collections::HashMap<Arc<str>, u64>>,
 }
 
+/// The versions of what a sort used: folder sizes, system type names, picture sizes, lengths
+/// (`None` where unused).
+type SortRevs = (Option<u64>, Option<u32>, Option<u64>, Option<u64>);
+
 /// Returns a sorted copy. When sorting by size, `extras` supplies folder sizes; by Dimensions,
-/// pixel counts.
+/// pixel counts; by Length, lengths.
 fn sort_entries(entries: &[Entry], spec: SortSpec, extras: &SortExtras) -> Vec<Entry> {
-    if extras.dir_sizes.is_none() && extras.pixels.is_none() {
+    if extras.dir_sizes.is_none() && extras.pixels.is_none() && extras.lengths.is_none() {
         return resort(entries, spec);
     }
-    spec.sorted_with_extras(entries, extras.dir_sizes.as_deref(), extras.pixels.as_ref())
+    spec.sorted_with_extras(
+        entries,
+        extras.dir_sizes.as_deref(),
+        extras.pixels.as_ref(),
+        extras.lengths.as_ref(),
+    )
 }
 
 impl Explorer {
@@ -144,6 +154,17 @@ impl Explorer {
             .pixels
             .filter(|o| (o.0, o.1) == (model.generation, model.version))
             .map(|o| o.2);
+        // The same for the lengths of the Length column (`explorer/length.rs`).
+        let want_lengths = self
+            .sort
+            .uses(SortColumn::Length)
+            .then(|| self.lengths.sort_revision(model.generation, model.version))
+            .flatten();
+        let have_lengths = self
+            .resort
+            .lengths
+            .filter(|o| (o.0, o.1) == (model.generation, model.version))
+            .map(|o| o.2);
         let list_sort = self.list_sort();
         let key = (
             model.generation,
@@ -152,13 +173,15 @@ impl Explorer {
             want,
             want_type,
             want_pixels,
+            want_lengths,
         );
-        // Column and direction already match; only folder sizes (or type names, or picture sizes)
-        // are out of date.
+        // Column and direction already match; only folder sizes (or type names, or picture sizes,
+        // or lengths) are out of date.
         let only_sizes = model.sorted_by == list_sort;
         if (only_sizes
             && have == want
             && have_pixels == want_pixels
+            && have_lengths == want_lengths
             && self.resort.type_names == want_type)
             || self.resort.inflight == Some(key)
         {
@@ -185,8 +208,9 @@ impl Explorer {
         let extras = SortExtras {
             dir_sizes: want.map(|_| self.folder_sizes.snapshot()),
             pixels: want_pixels.map(|_| self.dimensions.pixel_counts()),
+            lengths: want_lengths.map(|_| self.lengths.millis()),
         };
-        let revs = (want, want_type, want_pixels);
+        let revs = (want, want_type, want_pixels, want_lengths);
         let (generation, version) = (model.generation, model.version);
         if only_sizes && model.entries.len() <= INLINE_SORT_MAX {
             // Small lists sort inline (under 1 ms) so a refresh doesn't briefly show name order.
@@ -222,12 +246,12 @@ impl Explorer {
     }
 
     /// Swaps in the sorted list. `revs` are the versions of what the sort used: folder sizes, system
-    /// type names and picture sizes (`None` if unused).
+    /// type names, picture sizes and lengths (`None` if unused).
     fn apply_sorted(
         &mut self,
         sorted: Vec<Entry>,
         spec: SortSpec,
-        (sizes_rev, type_rev, pixels_rev): (Option<u64>, Option<u32>, Option<u64>),
+        (sizes_rev, type_rev, pixels_rev, lengths_rev): SortRevs,
         cx: &mut Context<Self>,
     ) {
         let Some(model) = self.model.as_mut() else {
@@ -240,6 +264,10 @@ impl Explorer {
         if pixels_rev.is_some() {
             // Same pictures, a new version of the listing: their sizes are all still known.
             self.dimensions.ordered(model.generation, model.version);
+        }
+        self.resort.lengths = lengths_rev.map(|rev| (model.generation, model.version, rev));
+        if lengths_rev.is_some() {
+            self.lengths.ordered(model.generation, model.version);
         }
         self.ensure_filtered(cx);
         self.resolve_cursor();
