@@ -1320,7 +1320,7 @@ impl Shell for WinShell {
         *UNELEVATED.get_or_init(|| !elevation::is_elevated())
             && !paths
                 .iter()
-                .any(|p| arke_core::remote::is_remote(p) || is_network_path(p))
+                .any(|p| arke_core::site::off_disk(p) || is_network_path(p))
     }
 
     fn file_op_elevated(

@@ -9,7 +9,8 @@
 //! another program's, whose drag is over by the time the menu shows. Arke's own items (move, copy,
 //! shortcuts) show at once; each handler's rows follow, after a separator and in the folder's
 //! order, as it answers, drawn like Arke's own rows. A handler that adds nothing adds no row.
-//! Virtual files, servers and phones get none: the shell has nothing there to hand a handler.
+//! Virtual files, servers, phones and archives get none: the shell has nothing there to hand a
+//! handler.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,7 +35,7 @@ impl Explorer {
         };
         let on_disk = drop.virtual_files.is_none()
             && !drop.sources.is_empty()
-            && !drop.sources.iter().any(|p| arke_core::remote::is_remote(p));
+            && !drop.sources.iter().any(|p| arke_core::site::off_disk(p));
         // Only out of Arke's process: the handlers are third-party code.
         if !on_disk
             || !matches!(dest_kind(&dest), DestKind::Local | DestKind::Unc)

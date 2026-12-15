@@ -72,7 +72,8 @@
 //!
 //! Every place that shows a folder takes the same drags in the same way: Arke's files, the shelf's,
 //! files from another program, virtual files and shell drops. A folder doesn't take a drop into
-//! the folder the items are in already, or into one of the dragged folders ([`Dest::useful`]).
+//! the folder the items are in already, or into one of the dragged folders ([`Dest::useful`]), and
+//! a folder in an archive takes none.
 //! With Alt or the right button, the folder the items are in already ([`Dest::here`]) asks
 //! with a copy first and shortcuts, and no move, as File Explorer's right drag offers "Copy
 //! here" and "Create shortcuts here" there (#667). Ctrl alone there makes a copy beside the items
@@ -368,6 +369,8 @@ pub(crate) enum DestKind {
     Remote,
     /// On a phone.
     Phone,
+    /// Inside an archive file. Nothing is put into one yet ([`Dest::useful`] is false).
+    Archive,
 }
 
 impl DestKind {

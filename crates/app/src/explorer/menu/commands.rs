@@ -4,6 +4,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use arke_core::archive_path::in_archive;
+use arke_core::path::{shown, shown_text};
+use arke_core::site::{Site, off_disk, site_of};
 use gpui::{Context, Window};
 use rust_i18n::t;
 
@@ -392,11 +395,11 @@ impl Explorer {
             SettingsStore::try_global(cx).map_or_default(|s| s.read(cx).settings.copy_path_style);
         let text = if targets.is_empty() {
             self.current_path()
-                .map_or_default(|p| style.format(&p.display().to_string()))
+                .map_or_default(|p| style.format(&shown_text(p)))
         } else {
             targets
                 .iter()
-                .map(|(p, _)| style.format(&p.display().to_string()))
+                .map(|(p, _)| style.format(&shown_text(p)))
                 .collect::<Vec<_>>()
                 .join("\r\n")
         };
@@ -418,13 +421,15 @@ impl Explorer {
         let Some(here) = self.current_path() else {
             return;
         };
-        let remote = arke_core::remote::is_remote(here);
+        // What is in an archive is copied the way its full path is, as a path through the archive.
+        let server = matches!(site_of(here), Site::Server(_));
+        let here = shown(here);
         let lines: Vec<String> = targets
             .iter()
-            .filter_map(|(path, _)| path.strip_prefix(here).ok())
-            .map(|rel| {
-                let rel = rel.display().to_string();
-                if remote { rel.replace('\\', "/") } else { rel }
+            .filter_map(|(path, _)| {
+                let path = shown(path);
+                let rel = path.strip_prefix(&here).ok()?.display().to_string();
+                Some(if server { rel.replace('\\', "/") } else { rel })
             })
             .collect();
         if lines.is_empty() {
@@ -452,7 +457,7 @@ impl Explorer {
         else {
             return;
         };
-        let text = path.display().to_string();
+        let text = shown_text(&path);
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         spawn_thread("copy-address", move || {
@@ -566,8 +571,18 @@ impl Explorer {
         });
     }
 
-    /// Arke's own Properties window for `targets` (full path, whether it is a folder).
+    /// Arke's own Properties window for `targets` (full path, whether it is a folder). None for
+    /// items on a server or in an archive, whose menu has no Properties either: the window would
+    /// walk their folders and read their pictures, which means downloading or unpacking them.
     pub(crate) fn open_properties(&self, targets: Vec<(PathBuf, bool)>, cx: &mut Context<Self>) {
+        if targets.iter().any(|(path, _)| in_archive(path)) {
+            let why = arke_core::archive_fs::not_available();
+            let _ = self.events_tx.send(AppEvent::Notice(Err(why)));
+            return;
+        }
+        if targets.iter().any(|(path, _)| off_disk(path)) {
+            return;
+        }
         let services = self.services.clone();
         // Opened once the menu or key press that asked for it is done with this window.
         cx.defer(move |cx| {
