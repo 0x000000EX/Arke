@@ -83,6 +83,30 @@ pub(crate) enum SidebarSection {
     RecycleBin,
 }
 
+/// A part of the Home page that can be hidden on its own (#1551), in the order Home draws them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HomePart {
+    Favorites,
+    Drives,
+    Network,
+    Recent,
+}
+
+impl HomePart {
+    pub(crate) const ALL: [Self; 4] = [Self::Favorites, Self::Drives, Self::Network, Self::Recent];
+
+    /// Its name in `Settings::home_hidden`. The recent files are never stored there: their
+    /// switch is `Settings::home_recent_files`, which keeps working as it did.
+    const fn key(self) -> &'static str {
+        match self {
+            Self::Favorites => "favorites",
+            Self::Drives => "drives",
+            Self::Network => "network",
+            Self::Recent => "recent",
+        }
+    }
+}
+
 /// Reads the collapsed sections, skipping names this version doesn't know (a section added later):
 /// one unknown name must not fail the whole file, which would fall back to the defaults.
 fn known_sections<'de, D: serde::Deserializer<'de>>(
@@ -966,6 +990,9 @@ pub(crate) struct Settings {
     pub(crate) remember_commands: bool,
     /// Home lists the files recently used (Windows' own list), unless this is off (#710 #1021).
     pub(crate) home_recent_files: bool,
+    /// The parts of Home taken off it by the user (`HomePart::key`: `favorites`, `drives`,
+    /// `network`; the recent files have their own switch above, #1551). Unknown keys are kept.
+    pub(crate) home_hidden: Vec<String>,
     /// Network locations added to global search by the user. One index each; the last index is used when offline.
     pub(crate) search_network: Vec<PathBuf>,
     /// Also add network drives and recently opened shares to global search automatically.
@@ -1311,6 +1338,7 @@ impl Default for Settings {
             remember_folders: true,
             remember_commands: true,
             home_recent_files: true,
+            home_hidden: Vec::new(),
             net_places: Vec::new(),
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
@@ -2458,6 +2486,58 @@ impl Settings {
         self.hidden_sections.contains(&section)
     }
 
+    /// Whether the user took `part` off Home themselves: its own choice, not the sidebar's.
+    pub(crate) fn home_own_hidden(&self, part: HomePart) -> bool {
+        match part {
+            HomePart::Recent => !self.home_recent_files,
+            HomePart::Favorites | HomePart::Drives | HomePart::Network => {
+                self.home_hidden.iter().any(|k| k == part.key())
+            }
+        }
+    }
+
+    /// Takes `part` off Home, or puts it back; the sidebar's own hiding is left as it is.
+    pub(crate) fn set_home_own_hidden(&mut self, part: HomePart, hidden: bool) {
+        match part {
+            HomePart::Recent => self.home_recent_files = !hidden,
+            HomePart::Favorites | HomePart::Drives | HomePart::Network => {
+                self.home_hidden.retain(|k| k != part.key());
+                if hidden {
+                    self.home_hidden.push(part.key().to_owned());
+                }
+            }
+        }
+    }
+
+    /// Whether Home shows `part`: not taken off it, and for the favorites and the network, not
+    /// hidden in the sidebar either (#539, #584, #1551).
+    pub(crate) fn home_shows(&self, part: HomePart) -> bool {
+        let sidebar = match part {
+            HomePart::Favorites => Some(SidebarSection::Favorites),
+            HomePart::Network => Some(SidebarSection::Network),
+            HomePart::Drives | HomePart::Recent => None,
+        };
+        !self.home_own_hidden(part) && !sidebar.is_some_and(|s| self.is_hidden(s))
+    }
+
+    /// Shows or hides `part` on Home, as its switch in Settings does: showing one the sidebar
+    /// hides shows it there again, or the switch would be on with nothing on Home.
+    pub(crate) fn set_home_shows(&mut self, part: HomePart, shown: bool) {
+        self.set_home_own_hidden(part, !shown);
+        if shown {
+            match part {
+                HomePart::Favorites => self.set_hidden(SidebarSection::Favorites, false),
+                HomePart::Network => self.set_hidden(SidebarSection::Network, false),
+                HomePart::Drives | HomePart::Recent => {}
+            }
+        }
+    }
+
+    /// Whether Home shows nothing at all: every part is hidden.
+    pub(crate) fn home_is_empty(&self) -> bool {
+        HomePart::ALL.iter().all(|&part| !self.home_shows(part))
+    }
+
     /// Whether the place at `path` (a drive, a folder of This PC) was taken off the sidebar.
     pub(crate) fn is_place_hidden(&self, path: &Path) -> bool {
         self.hidden_places
@@ -3004,6 +3084,55 @@ mod tests {
         );
         s.set_hidden(SidebarSection::Favorites, false);
         assert!(s.hidden_sections.is_empty());
+    }
+
+    /// Each part of Home hides on its own (#1551): a file from before has none hidden and keeps
+    /// its recent files switch, what is hidden is written back, and the favorites and the
+    /// network stay hidden where the sidebar hides them.
+    #[test]
+    fn home_parts_hide_on_their_own() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let old = read(br#"{"home_recent_files": false}"#);
+        assert!(old.home_hidden.is_empty());
+        assert!(old.home_own_hidden(HomePart::Recent), "the old switch counts");
+        assert!(old.home_shows(HomePart::Drives));
+        assert!(!old.home_is_empty());
+
+        let later = read(br#"{"home_hidden": ["drives", "someday", 3, "network"]}"#);
+        assert_eq!(later.home_hidden, ["drives", "someday", "network"]);
+        assert!(!later.home_shows(HomePart::Drives));
+        assert!(!later.home_shows(HomePart::Network));
+        assert!(later.home_shows(HomePart::Favorites));
+        let json = serde_json::to_string(&later).unwrap();
+        assert!(
+            json.contains(r#""home_hidden":["drives","someday","network"]"#),
+            "{json}"
+        );
+
+        let mut s = Settings::default();
+        for part in HomePart::ALL {
+            assert!(s.home_shows(part), "{part:?} is shown by default");
+        }
+        s.set_home_shows(HomePart::Favorites, false);
+        s.set_home_shows(HomePart::Favorites, false);
+        assert_eq!(s.home_hidden, ["favorites"], "once");
+        assert!(!s.is_hidden(SidebarSection::Favorites), "the sidebar keeps them");
+        s.set_home_shows(HomePart::Recent, false);
+        assert!(!s.home_recent_files && s.home_hidden == ["favorites"]);
+        s.set_home_shows(HomePart::Drives, false);
+        s.set_home_shows(HomePart::Network, false);
+        assert!(s.home_is_empty());
+        s.set_home_shows(HomePart::Drives, true);
+        assert!(!s.home_is_empty());
+
+        // The sidebar's hiding hides on Home too, and showing it there shows it in both.
+        let mut s = Settings::default();
+        s.set_hidden(SidebarSection::Network, true);
+        assert!(!s.home_shows(HomePart::Network));
+        assert!(!s.home_own_hidden(HomePart::Network));
+        s.set_home_shows(HomePart::Network, true);
+        assert!(s.home_shows(HomePart::Network));
+        assert!(!s.is_hidden(SidebarSection::Network));
     }
 
     /// A file with both the old switch and single window mode (an older Arke ran after 0.7 and
