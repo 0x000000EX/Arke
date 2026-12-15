@@ -2,13 +2,129 @@
 //! ([`ArchivePath`]) are listed and read through [`ArchiveFs`]. `RoutingFs` in arke-remote sends
 //! them here, as it sends servers' to the connections.
 
+use std::collections::HashMap;
 use std::io;
+use std::sync::Arc;
+use std::time::SystemTime;
 
 use rust_i18n::t;
 
 use crate::Entry;
+use crate::archive::{ArchiveKind, ArchiveTree, LeftOut, NodeId, Unchangeable};
 use crate::archive_path::ArchivePath;
 use crate::fs::{DirIter, ReadSeek};
+
+/// What an archive says of one item, beyond what its folder's listing has ([`Entry`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ItemFacts {
+    /// Uncompressed size; of a folder, of everything below it.
+    pub size: u64,
+    /// Size in the archive, counted the same way; `None` when it isn't known for all of it.
+    pub packed: Option<u64>,
+    /// Files below a folder; 0 for a file.
+    pub files: u64,
+    /// Folders below a folder, itself not counted.
+    pub dirs: u64,
+    /// Taking it out, or something in it, needs the password.
+    pub encrypted: bool,
+    /// When it was modified.
+    pub modified: Option<SystemTime>,
+    /// The CRC-32 the archive states for a file.
+    pub crc32: Option<u32>,
+    /// The number of a zip's compression method; [`crate::archive::zip_method_name`] names it.
+    pub method: Option<u16>,
+}
+
+impl ItemFacts {
+    /// The part of the uncompressed size compression saves, in percent, as File Explorer's "Ratio"
+    /// column has it. `None` without a packed size, and for nothing.
+    pub fn saved_percent(&self) -> Option<u8> {
+        let packed = self.packed.filter(|_| self.size > 0)?;
+        let saved = self.size.saturating_sub(packed);
+        u8::try_from(u128::from(saved) * 100 / u128::from(self.size)).ok()
+    }
+
+    /// What `tree` says of `id`. Goes through everything below a folder once.
+    fn of(tree: &ArchiveTree, id: NodeId) -> Self {
+        let node = tree.node(id);
+        let mut facts = Self {
+            packed: Some(0),
+            modified: node.modified,
+            crc32: node.crc32,
+            method: node.method,
+            ..Self::default()
+        };
+        let mut pending = vec![id];
+        while let Some(at) = pending.pop() {
+            let node = tree.node(at);
+            if node.is_dir {
+                facts.dirs += u64::from(at != id);
+                pending.extend(tree.children(at));
+                continue;
+            }
+            facts.files += u64::from(at != id);
+            facts.size = facts.size.saturating_add(node.size);
+            let sum = |(sum, packed): (u64, u64)| sum.saturating_add(packed);
+            facts.packed = facts.packed.zip(node.packed).map(sum);
+            facts.encrypted |= node.encrypted;
+        }
+        facts
+    }
+}
+
+/// What an archive says of a folder in it and of the items there ([`ArchiveFs::facts`]): what its
+/// columns, its totals and Properties show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderFacts {
+    /// The archive's format.
+    pub kind: ArchiveKind,
+    /// The archive was read to its end; not yet for one that is still being read through.
+    pub complete: bool,
+    /// What the archive has that isn't listed, in the whole of it.
+    pub left_out: LeftOut,
+    /// Why the archive can't be changed; `None` when it can.
+    pub fixed: Option<Unchangeable>,
+    /// The folder itself.
+    pub folder: ItemFacts,
+    /// The items in it, by name.
+    pub items: HashMap<Arc<str>, ItemFacts>,
+}
+
+impl FolderFacts {
+    /// What `tree` says of the folder `id` and the items in it. Goes through everything below it:
+    /// a few milliseconds for 100,000 items, so not for the UI thread.
+    pub fn of(tree: &ArchiveTree, id: NodeId) -> Self {
+        let items: HashMap<Arc<str>, ItemFacts> = tree
+            .children(id)
+            .map(|item| (Arc::from(tree.node(item).name), ItemFacts::of(tree, item)))
+            .collect();
+        let mut folder = ItemFacts {
+            packed: Some(0),
+            modified: tree.node(id).modified,
+            ..ItemFacts::default()
+        };
+        for item in tree.children(id) {
+            let node = tree.node(item);
+            let Some(facts) = items.get(node.name) else {
+                continue;
+            };
+            folder.files += facts.files + u64::from(!node.is_dir);
+            folder.dirs += facts.dirs + u64::from(node.is_dir);
+            folder.size = folder.size.saturating_add(facts.size);
+            let sum = |(sum, packed): (u64, u64)| sum.saturating_add(packed);
+            folder.packed = folder.packed.zip(facts.packed).map(sum);
+            folder.encrypted |= facts.encrypted;
+        }
+        Self {
+            kind: tree.kind(),
+            complete: tree.is_complete(),
+            left_out: tree.left_out(),
+            fixed: tree.changeable().err(),
+            folder,
+            items,
+        }
+    }
+}
 
 /// Lists and reads what is inside archives. Background threads only, like [`crate::Fs`]; several
 /// threads may ask at once, for the same archive too.
@@ -36,6 +152,13 @@ pub trait ArchiveFs: Send + Sync + 'static {
 
     /// A file for reading in any order.
     fn open(&self, file: &ArchivePath) -> io::Result<Box<dyn ReadSeek>>;
+
+    /// What the archive says of `folder` and its items: [`FolderFacts::of`] the tree
+    /// [`Self::list`] answers from. Asked once the folder is listed, never before.
+    fn facts(&self, folder: &ArchivePath) -> io::Result<FolderFacts> {
+        let _ = folder;
+        Err(io::Error::new(io::ErrorKind::Unsupported, not_available()))
+    }
 }
 
 /// The message for what can't be done with an item in an archive.
@@ -74,9 +197,14 @@ impl ArchiveFs for NoArchives {
 /// Archives in memory, for tests.
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
     use std::sync::Arc;
 
-    use super::{ArchiveFs, ArchivePath, DirIter, Entry, ReadSeek, io};
+    use parking_lot::Mutex;
+
+    use super::{ArchiveFs, ArchivePath, DirIter, Entry, FolderFacts, ItemFacts, ReadSeek, io};
+    use crate::archive::{ArchiveKind, LeftOut, Unchangeable};
     use crate::fake::FakeFs;
     use crate::fs::Fs as _;
     use crate::{EntryKind, archive_path};
@@ -86,6 +214,28 @@ pub mod fake {
     #[derive(Default)]
     pub struct FakeArchives {
         files: Arc<FakeFs>,
+        facts: Mutex<HashMap<PathBuf, FolderFacts>>,
+    }
+
+    impl FolderFacts {
+        /// Facts of a whole `kind` archive with nothing said of its items yet, for tests.
+        pub fn empty(kind: ArchiveKind) -> Self {
+            Self {
+                kind,
+                complete: true,
+                left_out: LeftOut::default(),
+                fixed: (kind != ArchiveKind::Zip).then_some(Unchangeable::Format),
+                folder: ItemFacts::default(),
+                items: HashMap::new(),
+            }
+        }
+
+        /// These facts with `facts` of the item `name`.
+        #[must_use]
+        pub fn with(mut self, name: &str, facts: ItemFacts) -> Self {
+            self.items.insert(Arc::from(name), facts);
+            self
+        }
     }
 
     impl FakeArchives {
@@ -105,6 +255,11 @@ pub mod fake {
             let path = std::path::Path::new(place);
             assert!(archive_path::in_archive(path), "{place} is in no archive");
             self.files.insert_dir(path, entries);
+        }
+
+        /// What [`ArchiveFs::facts`] answers for the folder `place`; `NotFound` without.
+        pub fn set_facts(&self, place: &str, facts: FolderFacts) {
+            self.facts.lock().insert(PathBuf::from(place), facts);
         }
     }
 
@@ -128,5 +283,72 @@ pub mod fake {
         fn open(&self, file: &ArchivePath) -> io::Result<Box<dyn ReadSeek>> {
             self.files.open(&file.to_path())
         }
+        fn facts(&self, folder: &ArchivePath) -> io::Result<FolderFacts> {
+            let facts = self.facts.lock().get(&folder.to_path()).cloned();
+            facts.ok_or_else(|| io::ErrorKind::NotFound.into())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+    use std::sync::atomic::AtomicBool;
+    use std::time::Duration;
+
+    use super::*;
+    use crate::archive::{TreeOptions, read_tree};
+
+    #[test]
+    fn the_ratio_is_what_compressing_saves() {
+        let facts = |size, packed| ItemFacts {
+            size,
+            packed,
+            ..ItemFacts::default()
+        };
+        assert_eq!(facts(200, Some(50)).saved_percent(), Some(75));
+        assert_eq!(facts(200, Some(200)).saved_percent(), Some(0));
+        // Stored with a header of its own it can be bigger than it was.
+        assert_eq!(facts(10, Some(22)).saved_percent(), Some(0));
+        assert_eq!(facts(0, Some(0)).saved_percent(), None);
+        assert_eq!(facts(200, None).saved_percent(), None);
+        assert_eq!(facts(u64::MAX, Some(0)).saved_percent(), Some(100));
+    }
+
+    /// A folder's size and counts are those of everything below it, and the archive's those of
+    /// all of it.
+    #[test]
+    fn a_folder_has_the_size_of_what_is_in_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let stored = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, len) in [("photos/x.txt", 30), ("photos/deep/y.txt", 12), ("z", 5)] {
+            zip.start_file(name, stored).unwrap();
+            zip.write_all(&vec![b'a'; len]).unwrap();
+        }
+        zip.finish().unwrap();
+        let opts = TreeOptions {
+            cancel: &AtomicBool::new(false),
+            progress: &|_| {},
+            partial: &|_| {},
+            partial_every: Duration::from_secs(60),
+            decode_legacy: &|bytes| String::from_utf8_lossy(bytes).into_owned(),
+            local_time: &|_| None,
+            password: None,
+        };
+        let tree = read_tree(&path, ArchiveKind::Zip, &opts).unwrap();
+        let facts = FolderFacts::of(&tree, NodeId::ROOT);
+        assert!(facts.complete && facts.fixed.is_none());
+        let photos = facts.items["photos"];
+        assert_eq!((photos.files, photos.dirs, photos.size), (2, 1, 42));
+        assert_eq!(photos.packed, Some(42));
+        let z = facts.items["z"];
+        assert_eq!((z.files, z.size, z.method), (0, 5, Some(0)));
+        let all = facts.folder;
+        assert_eq!((all.files, all.dirs, all.size), (3, 2, 47));
+        assert_eq!(all.packed, Some(47));
+        assert!(!all.encrypted);
     }
 }

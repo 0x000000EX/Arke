@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use crate::archive_fs::FolderFacts;
 use crate::entry::{Entry, EntryKind};
 
 /// Directory listing stream; each item is one entry or a per-entry error.
@@ -168,6 +169,14 @@ pub trait Fs: Send + Sync + 'static {
     /// [`Fs::read_dir`]; the real file system skips building an [`Entry`] for each file.
     fn scan_sizes(&self, dir: &Path, each: &mut dyn FnMut(SizeItem)) -> io::Result<()> {
         scan_sizes_by_listing(self, dir, each)
+    }
+    /// What the archive says of the folder `folder` in it and of its items
+    /// ([`crate::archive_fs::ArchiveFs::facts`]). Only places in archives have any.
+    fn archive_facts(&self, folder: &Path) -> io::Result<FolderFacts> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            format!("archive_facts({})", folder.display()),
+        ))
     }
     /// Watches a whole tree (recursive, used by the global search index). The default only
     /// watches one level, like [`Fs::watch`].
