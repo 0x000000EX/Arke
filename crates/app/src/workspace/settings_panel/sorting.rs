@@ -322,7 +322,7 @@ pub(super) fn group_rows(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
     card(
         Icon::ViewList,
         t!("settings.group_rows"),
-        Some(t!("settings.group_rows_desc")),
+        None,
         choice_flagged(
             "group-rows",
             &group_options(),
@@ -514,7 +514,10 @@ mod group_tests {
         assert_eq!(&picks[..2], [GroupPick::Off, GroupPick::BySort]);
         assert_eq!(picks.last(), Some(&GroupPick::FoldersOwn));
         for column in SORT_COLUMNS {
-            let times = picks.iter().filter(|p| **p == GroupPick::By(column)).count();
+            let times = picks
+                .iter()
+                .filter(|p| **p == GroupPick::By(column))
+                .count();
             assert_eq!(times, 1, "{column:?} once");
         }
         let mut labels: Vec<String> = options.iter().map(|(_, l)| l.to_string()).collect();
@@ -549,7 +552,11 @@ mod group_tests {
             by: None,
             folders_own: false,
         };
-        assert_eq!(s.default_grouping(), off, "but it only counts while grouped");
+        assert_eq!(
+            s.default_grouping(),
+            off,
+            "but it only counts while grouped"
+        );
         store_group_pick(&mut s, GroupPick::By(SortColumn::Size));
         assert_eq!(s.default_grouping().by, Some(SortColumn::Size));
 
@@ -575,7 +582,10 @@ mod group_tests {
         let mut s = Settings::default();
         store_group_pick(&mut s, GroupPick::By(SortColumn::Type));
         store_group_pick(&mut s, GroupPick::Off);
-        assert!(!row.modified(&s), "off, with a column left over, is the default");
+        assert!(
+            !row.modified(&s),
+            "off, with a column left over, is the default"
+        );
         store_group_pick(&mut s, GroupPick::BySort);
         assert!(row.modified(&s));
         store_group_pick(&mut s, GroupPick::By(SortColumn::Type));
@@ -587,7 +597,10 @@ mod group_tests {
         // The words "Reset to default" shows.
         store_group_pick(&mut s, GroupPick::FoldersOwn);
         let words = (row.value().expect("holds a value").words)(&s);
-        assert!(words.contains(&*GroupPick::By(SortColumn::Type).label()), "{words}");
+        assert!(
+            words.contains(&*GroupPick::By(SortColumn::Type).label()),
+            "{words}"
+        );
         assert!(words.contains(&*GroupPick::FoldersOwn.label()), "{words}");
 
         registry::copy_rows(&[row], &mut s, &defaults);

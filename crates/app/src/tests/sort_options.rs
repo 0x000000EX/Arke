@@ -459,7 +459,10 @@ fn a_folder_with_its_own_grouping_keeps_it(cx: &mut TestAppContext) {
     click(cx, "sort-options");
     click(cx, "group-off");
     cx.simulate_keystrokes("escape");
-    assert!(!view.update(cx, |v, _| v.group_choice().on), "its own: none");
+    assert!(
+        !view.update(cx, |v, _| v.group_choice().on),
+        "its own: none"
+    );
 
     change_settings(cx, |s| s.group_by = Some(SortBy::Size));
     assert!(

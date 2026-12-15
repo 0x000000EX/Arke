@@ -4404,7 +4404,11 @@ mod tests {
         };
         save(&path, &off).unwrap();
         let bytes = std::fs::read(&path).unwrap();
-        assert!(!serde_json::from_slice::<GroupSwitch>(&bytes).unwrap().group_rows);
+        assert!(
+            !serde_json::from_slice::<GroupSwitch>(&bytes)
+                .unwrap()
+                .group_rows
+        );
         assert!(!load(&path).unwrap().default_grouping().on);
 
         // A later version's column: the sort's, and the rest of the file is kept.

@@ -749,18 +749,6 @@ settings.group_rows:
   fr: "Grouper les éléments"
   ko: "항목 그룹화"
   th: "จัดกลุ่มรายการ"
-settings.group_rows_desc:
-  en: "By the sort column, such as Today, Yesterday, Last week"
-  zh-TW: "依排序的欄位分段，例如今天、昨天、上週"
-  zh-CN: "按排序的列分组，例如今天、昨天、上周"
-  de: Nach der Sortierspalte, z. B. Heute, Gestern, Letzte Woche
-  es: Según la columna de ordenación, como Hoy, Ayer, La semana pasada
-  pt-BR: Pela coluna de ordenação, como Hoje, Ontem, Semana passada
-  ja: 並べ替えの列に基づき、今日、昨日、先週などに分けます
-  ru: "По столбцу сортировки, например: Сегодня, Вчера, На прошлой неделе"
-  fr: "Selon la colonne de tri, par exemple Aujourd'hui, Hier, La semaine dernière"
-  ko: "정렬 열을 기준으로 오늘, 어제, 지난주 등으로 나눕니다"
-  th: "ตามคอลัมน์ที่เรียงลำดับ เช่น วันนี้ เมื่อวาน สัปดาห์ที่แล้ว"
 settings.details_tree:
   en: "Expand folders in the list"
   zh-TW: "在清單中展開資料夾"
