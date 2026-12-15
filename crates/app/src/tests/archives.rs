@@ -1004,7 +1004,7 @@ fn favorites_the_shelf_and_home(cx: &mut TestAppContext) {
         assert!(recent.iter().any(|p| p == Path::new(root)), "{recent:?}");
         let glyph = |place: &str| crate::assets::folder_glyph(Path::new(place));
         assert!(glyph(root) == Icon::Zip, "{root}");
-        assert!(glyph(&format!("{root}/photos")) == Icon::Folder);
+        assert_eq!(glyph(&format!("{root}/photos")), Icon::Folder);
 
         go(&view, cx, r"C:\t\docs");
         view.update(cx, |v, cx| {

@@ -61,12 +61,15 @@ const OPEN_IN_MEMORY: u64 = 8 * 1024 * 1024;
 /// Converts a time to local (year, month, day, hour, minute, second).
 pub type LocalTime = Box<dyn Fn(SystemTime) -> Option<[u16; 6]> + Send + Sync>;
 
+/// Decodes a name that isn't UTF-8.
+pub type DecodeLegacy = Box<dyn Fn(&[u8]) -> String + Send + Sync>;
+
 /// What the service needs of the app.
 pub struct ArchiveConfig {
     /// Where files are put that something wants on the disk.
     pub cache_dir: PathBuf,
     /// Decoder for names that aren't UTF-8.
-    pub decode_legacy: Box<dyn Fn(&[u8]) -> String + Send + Sync>,
+    pub decode_legacy: DecodeLegacy,
     /// The dates in archives are local ones.
     pub local_time: LocalTime,
     /// How long a tree is kept after it was last asked for.

@@ -193,7 +193,7 @@ fn items_are_copied_out_of_an_archive(cx: &mut TestAppContext) {
         let out = world.folder(&format!("out-{n}"));
         let sources = ["docs", "note.txt"].map(|name| root.join(name)).to_vec();
         view.update(cx, |v, cx| {
-            v.transfer_paths(sources, out.clone(), false, cx)
+            v.transfer_paths(sources, out.clone(), false, cx);
         });
         wait_until_app(cx, &view, "copied", |_, cx| done(cx) == n + 1);
         assert_unpacked(&out);
@@ -338,7 +338,7 @@ fn an_archive_in_an_archive_opens_as_a_folder(cx: &mut TestAppContext) {
     let out = world.folder("out");
     let sources = ["docs", "note.txt"].map(|name| inner.join(name)).to_vec();
     view.update(cx, |v, cx| {
-        v.transfer_paths(sources, out.clone(), false, cx)
+        v.transfer_paths(sources, out.clone(), false, cx);
     });
     wait_until_app(cx, &view, "copied", |_, cx| done(cx) == 1);
     assert_unpacked(&out);
