@@ -372,7 +372,10 @@ struct Count {
 /// The count for `lang`, among `entries`.
 fn count(entries: &[Entry], sources: &BTreeSet<(String, String)>, lang: &str) -> Count {
     let mut count = Count::default();
-    for entry in entries.iter().filter(|e| e.text(arke_lang::FALLBACK).is_some()) {
+    for entry in entries
+        .iter()
+        .filter(|e| e.text(arke_lang::FALLBACK).is_some())
+    {
         if entry.text(lang).is_none() {
             count.missing += 1;
         } else if sources.contains(&(lang.to_owned(), entry.key.clone())) {
@@ -444,18 +447,24 @@ fn check_texts(root: &Path) -> Result<Vec<String>> {
             has_text.insert((lang.as_str(), entry.key.as_str()));
             let key = &entry.key;
             for problem in problems(key, Rules::from(known), en, text) {
-                found.push(format!("{lang} {key}: {problem}\n  en: {en}\n  {lang}: {text}"));
+                found.push(format!(
+                    "{lang} {key}: {problem}\n  en: {en}\n  {lang}: {text}"
+                ));
             }
         }
     }
     for code in arke_lang::codes().filter(|code| *code != arke_lang::FALLBACK) {
         if !has_text.iter().any(|(lang, _)| *lang == code) {
-            found.push(format!("{code} is in crates/lang/src/lib.rs, but has no text yet"));
+            found.push(format!(
+                "{code} is in crates/lang/src/lib.rs, but has no text yet"
+            ));
         }
     }
     for (lang, key) in read_sources(root)? {
         if !has_text.contains(&(lang.as_str(), key.as_str())) {
-            found.push(format!("{SOURCES}: {lang} {key} has no text to be from Files"));
+            found.push(format!(
+                "{SOURCES}: {lang} {key} has no text to be from Files"
+            ));
         }
     }
     Ok(found)
@@ -932,7 +941,12 @@ a.two:
             .nth(2)
             .unwrap();
         let found = check_all(root).unwrap();
-        assert!(found.is_empty(), "{} problems:\n{}", found.len(), found.join("\n"));
+        assert!(
+            found.is_empty(),
+            "{} problems:\n{}",
+            found.len(),
+            found.join("\n")
+        );
         // The report has a row for every language of the list but English, under its header.
         let table = report(root).unwrap();
         assert_eq!(table.lines().count(), arke_lang::LANGS.len());

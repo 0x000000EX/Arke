@@ -139,7 +139,10 @@ mod tests {
         files.sort_unstable();
         let mut listed: Vec<&str> = arke_lang::codes().collect();
         listed.sort_unstable();
-        assert_eq!(files, listed, "the locale files and the language list differ");
+        assert_eq!(
+            files, listed,
+            "the locale files and the language list differ"
+        );
         assert_eq!(Packed.available_locales().len(), written.len());
         for (locale, texts) in written {
             assert!(texts.len() > 1000, "{locale} has {} texts", texts.len());

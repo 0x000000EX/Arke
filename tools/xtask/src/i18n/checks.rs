@@ -46,8 +46,8 @@ pub(super) fn problems(key: &str, rules: Rules, en: &str, text: &str) -> Vec<Str
     let have = placeholders(text);
     // `%{count}` in the `_one` text of a language that has one form for every number.
     // (`_trash` is the Linux wording of a key: `confirm.no_bin_others_one_trash`.)
-    let one_form = (key.ends_with("_one") || key.ends_with("_one_trash"))
-        && rules.plural == Plural::Single;
+    let one_form =
+        (key.ends_with("_one") || key.ends_with("_one_trash")) && rules.plural == Plural::Single;
     for name in want.difference(&have) {
         found.push(format!("lacks {name}"));
     }
@@ -72,7 +72,9 @@ pub(super) fn problems(key: &str, rules: Rules, en: &str, text: &str) -> Vec<Str
 fn access_problem(rules: Rules, text: &str) -> Option<String> {
     let mut chars = text.chars();
     let (Some(key), None) = (chars.next(), chars.next()) else {
-        return Some(format!("is {text:?}: an access key is one character, or - for none"));
+        return Some(format!(
+            "is {text:?}: an access key is one character, or - for none"
+        ));
     };
     if key == '-' {
         return None;

@@ -65,9 +65,13 @@ fn readmes(root: &Path, found: &mut Vec<String>) -> Result<()> {
         let there = root.join(&name).is_file();
         let code = lang.code;
         if lang.readme && !there {
-            found.push(format!("{name}: {code} has `readme: true`, but the file isn't there"));
+            found.push(format!(
+                "{name}: {code} has `readme: true`, but the file isn't there"
+            ));
         } else if !lang.readme && there {
-            found.push(format!("{name}: it is there, but {code} has `readme: false`"));
+            found.push(format!(
+                "{name}: it is there, but {code} has `readme: false`"
+            ));
         }
     }
     for lang in &with_readme {
@@ -77,7 +81,8 @@ fn readmes(root: &Path, found: &mut Vec<String>) -> Result<()> {
         };
         // The line of links to the READMEs: the others `<p align="center">` are the logo and
         // the badges.
-        let is_line = |l: &&str| l.starts_with("<p align=\"center\">") && l.contains("href=\"README");
+        let is_line =
+            |l: &&str| l.starts_with("<p align=\"center\">") && l.contains("href=\"README");
         let Some(line) = text.lines().find(is_line) else {
             found.push(format!("{name}: no line of links to the READMEs"));
             continue;
@@ -133,7 +138,9 @@ fn typos(root: &Path, found: &mut Vec<String>) -> Result<()> {
 fn changelogs(found: &mut Vec<String>) {
     for code in arke_notes::LANGS {
         if arke_lang::find(code).is_none() {
-            found.push(format!("arke_notes::LANGS: {code} is not a language of the list"));
+            found.push(format!(
+                "arke_notes::LANGS: {code} is not a language of the list"
+            ));
         }
     }
 }
@@ -150,7 +157,9 @@ fn installer(root: &Path, found: &mut Vec<String>) -> Result<()> {
                 .iter()
                 .any(|lang| lang.code.to_ascii_lowercase().replace('-', "") == name);
             if !known {
-                found.push(format!("installer/arke.iss: language {name} is not one of the list"));
+                found.push(format!(
+                    "installer/arke.iss: language {name} is not one of the list"
+                ));
             }
         }
     }
@@ -191,7 +200,10 @@ mod tests {
             .map(|lang| lang.code)
             .filter(|code| !NOT_IN_TYPOS.contains(code))
             .collect();
-        format!("extend-ignore-re = [\"(?m)^  ({}): .*$\"]\n", listed.join("|"))
+        format!(
+            "extend-ignore-re = [\"(?m)^  ({}): .*$\"]\n",
+            listed.join("|")
+        )
     }
 
     #[test]
@@ -220,7 +232,10 @@ mod tests {
         if let Some(none) = LANGS.iter().find(|lang| !lang.readme) {
             std::fs::write(dir.path().join(readme_name(none.code)), "x").unwrap();
             let found = problems(dir.path()).unwrap();
-            assert!(found.iter().any(|p| p.contains("`readme: false`")), "{found:?}");
+            assert!(
+                found.iter().any(|p| p.contains("`readme: false`")),
+                "{found:?}"
+            );
         }
     }
 }

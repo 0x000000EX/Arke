@@ -2800,7 +2800,10 @@ mod tests {
         ] {
             let language = Language::of(code).unwrap();
             assert_eq!(json(language), name, "{code}");
-            assert_eq!(serde_json::from_value::<Language>(json(language)).unwrap(), language);
+            assert_eq!(
+                serde_json::from_value::<Language>(json(language)).unwrap(),
+                language
+            );
         }
         for lang in arke_lang::LANGS {
             let language = Language::Is(lang);

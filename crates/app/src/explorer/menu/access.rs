@@ -536,7 +536,10 @@ mod access_tests {
     /// text) has its letter in its word. Chinese, Japanese, Korean and Thai write it after.
     #[test]
     fn every_letter_of_a_language_with_keys_in_its_words_is_in_its_label() {
-        for lang in arke_lang::LANGS.iter().filter(|lang| !lang.keys_after_text()) {
+        for lang in arke_lang::LANGS
+            .iter()
+            .filter(|lang| !lang.keys_after_text())
+        {
             let locale = lang.code;
             for pair in LABELS.split_whitespace() {
                 let (name, label_key) = pair.split_once('=').expect("name=key");
@@ -600,7 +603,10 @@ mod access_tests {
 
     #[test]
     fn a_language_with_keys_after_its_text_writes_every_key_there() {
-        for lang in arke_lang::LANGS.iter().filter(|lang| lang.keys_after_text()) {
+        for lang in arke_lang::LANGS
+            .iter()
+            .filter(|lang| lang.keys_after_text())
+        {
             let locale = lang.code;
             for pair in LABELS.split_whitespace() {
                 let (name, label_key) = pair.split_once('=').expect("name=key");

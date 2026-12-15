@@ -141,7 +141,10 @@ fn validate(new: &NewLang) -> Result<()> {
     }
     for name in &new.system {
         if let Some(other) = arke_lang::for_system(name) {
-            bail!("the system locale `{name}` stands for {} already", other.code);
+            bail!(
+                "the system locale `{name}` stands for {} already",
+                other.code
+            );
         }
     }
     if let Some((tag, _)) = &new.text_locale {
@@ -273,9 +276,8 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<String> {
     validate(&new)?;
     let lib_path = root.join("crates/lang/src/lib.rs");
     let typos_path = root.join(".typos.toml");
-    let read = |path: &Path| {
-        std::fs::read_to_string(path).with_context(|| path.display().to_string())
-    };
+    let read =
+        |path: &Path| std::fs::read_to_string(path).with_context(|| path.display().to_string());
     // Everything that can fail before the first file is written.
     let lib = insert_entry(&read(&lib_path)?, &new)?;
     let typos = patch_typos(&read(&typos_path)?, &new.code)?;
@@ -293,7 +295,10 @@ pub(super) fn run(root: &Path, args: &[String]) -> Result<String> {
 
     std::fs::write(&lib_path, lib).with_context(|| lib_path.display().to_string())?;
     std::fs::write(&typos_path, typos).with_context(|| typos_path.display().to_string())?;
-    let mut said = format!("{} is in crates/lang/src/lib.rs and .typos.toml\n", new.code);
+    let mut said = format!(
+        "{} is in crates/lang/src/lib.rs and .typos.toml\n",
+        new.code
+    );
 
     let rules = Rules {
         plural: new.plural,
@@ -361,8 +366,22 @@ mod tests {
     #[test]
     fn reads_the_options_and_asks_for_the_ones_the_compiler_would() {
         let (new, options) = parse_args(&args(&[
-            "xx", "--native", "Xxish", "--system", "xx,xy", "--keys", "after-text", "--plural",
-            "single", "--text-locale", "xx-XX:bare", "--readme", "--files", "d", "--out", "o",
+            "xx",
+            "--native",
+            "Xxish",
+            "--system",
+            "xx,xy",
+            "--keys",
+            "after-text",
+            "--plural",
+            "single",
+            "--text-locale",
+            "xx-XX:bare",
+            "--readme",
+            "--files",
+            "d",
+            "--out",
+            "o",
         ]))
         .unwrap();
         assert_eq!((new.code.as_str(), new.native.as_str()), ("xx", "Xxish"));
@@ -383,7 +402,9 @@ mod tests {
 
     #[test]
     fn refuses_a_language_that_is_there_or_whose_names_are_taken() {
-        let base = ["--native", "Xxish", "--keys", "in-word", "--plural", "single"];
+        let base = [
+            "--native", "Xxish", "--keys", "in-word", "--plural", "single",
+        ];
         let with = |code: &str, system: &str, native: &str| {
             let mut list = vec![code, "--system", system];
             list.extend(base);
@@ -403,8 +424,17 @@ mod tests {
     #[test]
     fn writes_an_entry_the_list_can_read() {
         let (new, _) = parse_args(&args(&[
-            "xx", "--native", "Xxish", "--system", "xx", "--keys", "after-text", "--plural",
-            "single", "--text-locale", "xx-XX",
+            "xx",
+            "--native",
+            "Xxish",
+            "--system",
+            "xx",
+            "--keys",
+            "after-text",
+            "--plural",
+            "single",
+            "--text-locale",
+            "xx-XX",
         ]))
         .unwrap();
         let lib = format!("pub const LANGS: &[Lang] = &[\n{MARKER}\n];\n");
@@ -462,16 +492,34 @@ mod tests {
         )
         .unwrap();
         let files = root.join("theirs");
-        write_test_resw(&files.join("en-US"), &[("A", "One"), ("B", "Hi {0}"), ("C", "Three")]);
+        write_test_resw(
+            &files.join("en-US"),
+            &[("A", "One"), ("B", "Hi {0}"), ("C", "Three")],
+        );
         // Theirs for "Three" drops nothing, but one of ours has a variable theirs lacks.
-        write_test_resw(&files.join("xx-XX"), &[("A", "Eins"), ("B", "Hallo {0}"), ("C", "Drei")]);
+        write_test_resw(
+            &files.join("xx-XX"),
+            &[("A", "Eins"), ("B", "Hallo {0}"), ("C", "Drei")],
+        );
         let out = root.join("todo.tsv");
         let said = run(
             root,
             &args(&[
-                "xx", "--native", "Xxish", "--system", "xx", "--keys", "in-word", "--plural",
-                "one-other", "--files", files.to_str().unwrap(), "--out", out.to_str().unwrap(),
-                "--with", "zh-TW",
+                "xx",
+                "--native",
+                "Xxish",
+                "--system",
+                "xx",
+                "--keys",
+                "in-word",
+                "--plural",
+                "one-other",
+                "--files",
+                files.to_str().unwrap(),
+                "--out",
+                out.to_str().unwrap(),
+                "--with",
+                "zh-TW",
             ]),
         )
         .unwrap();
@@ -482,14 +530,21 @@ mod tests {
         let yml = std::fs::read_to_string(root.join("crates/x/locales/x.yml")).unwrap();
         assert!(yml.contains("  zh-TW: 一\n  xx: Eins\n"), "{yml}");
         assert!(yml.contains("  zh-TW: 三\n  xx: Drei\n"), "{yml}");
-        assert!(!yml.contains("Hallo"), "their {{0}} is not our %{{name}}: {yml}");
+        assert!(
+            !yml.contains("Hallo"),
+            "their {{0}} is not our %{{name}}: {yml}"
+        );
         let todo = std::fs::read_to_string(&out).unwrap();
         let rows: Vec<&str> = todo.lines().filter(|l| !l.starts_with('#')).collect();
         assert_eq!(rows, ["a.two\tHi %{name}\t你好"], "{todo}");
-        assert!(todo.starts_with("# Translating Arke into Xxish (xx)."), "{todo}");
+        assert!(
+            todo.starts_with("# Translating Arke into Xxish (xx)."),
+            "{todo}"
+        );
         assert!(said.contains("2 texts taken from Files"), "{said}");
         assert!(said.contains("1 texts to translate"), "{said}");
-        let sources = std::fs::read_to_string(root.join("tools/xtask/i18n/from_files.tsv")).unwrap();
+        let sources =
+            std::fs::read_to_string(root.join("tools/xtask/i18n/from_files.tsv")).unwrap();
         assert_eq!(sources, "xx\ta.one\nxx\ta.three\n");
     }
 }

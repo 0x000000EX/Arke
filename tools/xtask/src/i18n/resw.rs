@@ -195,7 +195,10 @@ fn resw_in(folder: &Path) -> Result<PathBuf> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(folder).with_context(|| folder.display().to_string())? {
         let path = entry?.path();
-        if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("resw")) {
+        if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("resw"))
+        {
             found.push(path);
         }
     }
@@ -281,7 +284,10 @@ impl Source {
                 continue;
             }
             let needle = term.to_lowercase();
-            let uses = lowered.iter().filter(|text| has_word(text, &needle)).count();
+            let uses = lowered
+                .iter()
+                .filter(|text| has_word(text, &needle))
+                .count();
             if uses >= GLOSSARY_MIN_TEXTS {
                 let said: Vec<&str> = translations
                     .iter()
@@ -293,7 +299,10 @@ impl Source {
         }
         terms.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
         terms.truncate(GLOSSARY_MAX);
-        terms.into_iter().map(|(_, term, said)| (term, said)).collect()
+        terms
+            .into_iter()
+            .map(|(_, term, said)| (term, said))
+            .collect()
     }
 }
 
@@ -356,12 +365,24 @@ mod tests {
         folder(
             dir.path(),
             "en-US",
-            &[("A", "Open"), ("B", "Rename"), ("C", "Copy"), ("D", "Copy"), ("E", "Delete")],
+            &[
+                ("A", "Open"),
+                ("B", "Rename"),
+                ("C", "Copy"),
+                ("D", "Copy"),
+                ("E", "Delete"),
+            ],
         );
         folder(
             dir.path(),
             "xx-XX",
-            &[("A", "Mở"), ("B", "Đổi tên"), ("C", "Sao chép"), ("D", "Chép"), ("E", " ")],
+            &[
+                ("A", "Mở"),
+                ("B", "Đổi tên"),
+                ("C", "Sao chép"),
+                ("D", "Chép"),
+                ("E", " "),
+            ],
         );
         let source = Source::load(dir.path(), "xx", None).unwrap();
         let ours = [
@@ -403,12 +424,24 @@ mod tests {
         folder(
             dir.path(),
             "en-US",
-            &[("A", "Folder"), ("B", "Open..."), ("C", "Zebra"), ("D", "Pin"), ("E", "Name")],
+            &[
+                ("A", "Folder"),
+                ("B", "Open..."),
+                ("C", "Zebra"),
+                ("D", "Pin"),
+                ("E", "Name"),
+            ],
         );
         folder(
             dir.path(),
             "xx-XX",
-            &[("A", "Thư mục"), ("B", "Mở..."), ("C", "Ngựa vằn"), ("D", "Ghim"), ("E", "Tên")],
+            &[
+                ("A", "Thư mục"),
+                ("B", "Mở..."),
+                ("C", "Ngựa vằn"),
+                ("D", "Ghim"),
+                ("E", "Tên"),
+            ],
         );
         let source = Source::load(dir.path(), "xx", None).unwrap();
         let ours = [
