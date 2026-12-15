@@ -118,6 +118,12 @@ impl Explorer {
             }
             AppEvent::OpenFolder(path) => self.navigate(path, NavKind::New, cx),
             AppEvent::EnterArchives { folders, how } => Self::enter_archives(folders, how, cx),
+            AppEvent::ArchiveFacts {
+                dir,
+                folder,
+                generation,
+                facts,
+            } => self.handle_archive_facts(&dir, &folder, generation, facts, cx),
             AppEvent::ArchiveOpens {
                 generation,
                 path,

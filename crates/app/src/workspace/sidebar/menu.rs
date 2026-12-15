@@ -711,7 +711,8 @@ impl Workspace {
             t!("menu.copy_path"),
             SidebarAction::CopyPath(place.clone()),
         ));
-        if !remote && !server {
+        // An archive says itself what is in it.
+        if (!remote && !server) || in_archive(path) {
             items.push(row(
                 t!("menu.properties"),
                 SidebarAction::Properties(place.clone(), true),

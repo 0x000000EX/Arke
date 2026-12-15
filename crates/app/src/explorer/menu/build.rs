@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
+use arke_core::path::shown_name;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 use rust_i18n::t;
 
@@ -668,6 +669,15 @@ impl Explorer {
             entries.extend([
                 item(lab("refresh", t!("menu.refresh")), Some("F5"), C::Refresh),
                 MenuEntry::Separator,
+            ]);
+            // In an archive: all of it, beside the archive, as File Explorer's "Extract all".
+            if let Some(archive) = self.archive_to_extract() {
+                let folder = menu_name(&folder_name_for(&shown_name(&archive)));
+                let label = t!("menu.extract_to", name = folder);
+                entries.push(item(label, None, C::ExtractAll));
+                entries.push(MenuEntry::Separator);
+            }
+            entries.extend([
                 item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
                 item(
                     lab("open_explorer", super::open_in_file_manager_label()),
@@ -1233,7 +1243,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::OpenInNewWindow => Some("new_window"),
             C::TogglePin => Some("pin"),
             C::OpenTerminal => Some("terminal"),
-            C::Compress | C::ExtractToFolder | C::ExtractHere => Some("archive"),
+            C::Compress | C::ExtractToFolder | C::ExtractHere | C::ExtractAll => Some("archive"),
             C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Some("open_with"),
             C::CopyPath => Some("copy_path"),
             C::CopyRelativePath => Some("relative_path"),
@@ -1317,7 +1327,8 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
 /// them is there yet: each comes back off this list with what does it.
 const fn not_in_archive(command: &MenuCommand) -> bool {
     use MenuCommand as C;
-    local_only(command)
+    // Properties shows what the archive says, without asking the system.
+    (local_only(command) && !matches!(command, C::Properties))
         || matches!(
             command,
             C::Cut

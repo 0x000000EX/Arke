@@ -12,8 +12,9 @@ use crate::explorer::{MenuEntryForTest, PreviewBody};
 use crate::remote_shell::RemoteShell;
 use crate::settings::SettingsStore;
 use crate::shelf::ShelfStore;
+use arke_core::archive::ArchiveKind;
 use arke_core::archive_fs::fake::FakeArchives;
-use arke_core::archive_fs::not_available;
+use arke_core::archive_fs::{FolderFacts, ItemFacts, not_available};
 
 /// A way to get at a folder or an item.
 struct EntryPoint {
@@ -186,11 +187,15 @@ const ENTRIES: &[EntryPoint] = &[
         "puts it back",
         "operations_on_archives_are_refused_whole",
     ),
-    partly(
+    works(
         "Properties",
-        "shows what the archive says of the item",
-        "says it isn't available",
-        "keys_for_what_is_missing_say_so",
+        "shows what the archive says of the item, with nothing to change",
+        "properties_show_what_the_archive_says",
+    ),
+    works(
+        "\"Extract\" in the background menu and the toolbar",
+        "extracts all of it beside the archive",
+        "an_archive_is_extracted_from_inside",
     ),
     partly(
         "dragging out, in Arke and to another program",
@@ -209,11 +214,20 @@ const ENTRIES: &[EntryPoint] = &[
         "copying them from there says it isn't available",
         "favorites_the_shelf_and_home",
     ),
-    partly(
+    works(
         "favorites, Home and the recent folders",
-        "take it and show its name",
-        "a favorite has a plain folder's icon",
+        "take it and show its name and the icon of an archive",
         "favorites_the_shelf_and_home",
+    ),
+    works(
+        "the sidebar's folder tree",
+        "stays on the folder the archive is in",
+        "the_tree_marks_the_folder_an_archive_is_in",
+    ),
+    works(
+        "an archive that is empty, broken, or hides its names",
+        "says so",
+        "an_archive_with_nothing_to_list_says_why",
     ),
     works(
         "the taskbar's jump list",
@@ -232,11 +246,17 @@ const ENTRIES: &[EntryPoint] = &[
         "the icon of the file's type",
         "previews_come_out_of_the_archive",
     ),
-    partly(
-        "folder sizes",
-        "what the archive lists, without a walk",
-        "no size",
-        "previews_come_out_of_the_archive",
+    EntryPoint {
+        what: "columns, the lock and folder sizes",
+        zip: "packed size and ratio as File Explorer has them, the rest as the others",
+        read_only: "a lock on what needs the password, folder sizes without a walk",
+        open: None,
+        test: "an_archive_tells_more_of_its_items",
+    },
+    works(
+        "the status row",
+        "counts the items, and all that is below once asked",
+        "the_status_row_counts_what_is_in_an_archive",
     ),
     partly(
         "searching names here and below",
@@ -249,10 +269,9 @@ const ENTRIES: &[EntryPoint] = &[
         "leaves it out",
         "only_paths_on_the_disk_are_remembered_for_search",
     ),
-    partly(
-        "sorting, grouping, filters, views and columns",
+    works(
+        "sorting, grouping, filters and views",
         "as anywhere, without created times and picture sizes",
-        "the packed size as a column",
         "searching_sorting_and_views",
     ),
     works(
@@ -788,7 +807,6 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
         C::OpenTerminal,
         C::RevealInExplorer,
         C::OpenInNewWindow,
-        C::Properties,
         C::ChooseApp,
         C::SetBackground,
     ];
@@ -813,6 +831,10 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
             let wrong: Vec<_> = found.iter().filter(|c| NOT_THERE.contains(c)).collect();
             assert!(wrong.is_empty(), "{root} {row:?}: {wrong:?}");
         }
+        for row in [Some(0), Some(1), None] {
+            assert!(menu(cx, row).contains(&C::Properties), "{root} {row:?}");
+        }
+        assert!(menu(cx, None).contains(&C::ExtractAll), "the background");
         assert!(menu(cx, Some(0)).contains(&C::OpenInNewTab), "a folder");
         assert!(menu(cx, Some(1)).contains(&C::CopyPath), "a file");
     }
@@ -837,9 +859,9 @@ fn the_menu_of_a_place_offers_only_what_works(cx: &mut TestAppContext) {
             let labels = super::side_menus::labels(cx).expect("the menu opens");
             let has = |label: &str| labels.iter().any(|l| l == label);
             assert!(has(&t!("menu.copy_path")), "{labels:?}");
+            assert!(has(&t!("menu.properties")), "{labels:?}");
             for wrong in [
                 t!("menu.open_terminal"),
-                t!("menu.properties"),
                 t!("menu.copy"),
                 t!("menu.cut"),
                 t!("menu.paste"),
@@ -880,7 +902,6 @@ fn keys_for_what_is_missing_say_so(cx: &mut TestAppContext) {
             "shift-delete",
             "f2",
             "ctrl-shift-n",
-            "alt-enter",
         ] {
             view.update(cx, |v, cx| {
                 v.error = None;
@@ -962,6 +983,9 @@ fn favorites_the_shelf_and_home(cx: &mut TestAppContext) {
         });
         let recent = settings(cx).recent;
         assert!(recent.iter().any(|p| p == Path::new(root)), "{recent:?}");
+        let glyph = |place: &str| crate::assets::folder_glyph(Path::new(place));
+        assert!(glyph(root) == crate::assets::Icon::Zip, "{root}");
+        assert!(glyph(&format!("{root}/photos")) == crate::assets::Icon::Folder);
 
         go(&view, cx, r"C:\t\docs");
         view.update(cx, |v, cx| {
@@ -1013,6 +1037,251 @@ fn previews_come_out_of_the_archive(cx: &mut TestAppContext) {
         }
         assert!(view.update(cx, |v, cx| v.network_unread(Path::new(root), cx)));
     }
+}
+
+/// What the archive says of `root`'s items: `photos` (300 bytes in two files), `a.txt`, which
+/// needs the password, and `b.jpg`.
+fn facts_of(root: &str) -> FolderFacts {
+    let item = |size, packed, files, encrypted| ItemFacts {
+        size,
+        packed,
+        files,
+        encrypted,
+        ..ItemFacts::default()
+    };
+    let zip = root == ROOTS[0];
+    let packed = |bytes| zip.then_some(bytes);
+    let kind = if zip {
+        ArchiveKind::Zip
+    } else {
+        ArchiveKind::SevenZip
+    };
+    let mut facts = FolderFacts::empty(kind)
+        .with("photos", item(300, packed(150), 2, false))
+        .with("a.txt", item(4000, packed(1000), 0, true))
+        .with("b.jpg", item(5, packed(5), 0, false));
+    facts.folder = ItemFacts {
+        dirs: 1,
+        ..item(4305, packed(1155), 4, true)
+    };
+    facts
+}
+
+/// What is drawn of `name`'s row: its cells as a screen reader reads them.
+fn row_text(cx: &mut VisualTestContext, name: &str) -> String {
+    super::screen::connect(cx);
+    let start = format!("{name}, ");
+    super::screen::Screen::read(cx)
+        .with_role("ListBoxOption")
+        .map(|n| n.label().to_owned())
+        .find(|label| label.starts_with(&start))
+        .unwrap_or_default()
+}
+
+/// A zip has File Explorer's two columns more, every archive a lock on what needs the password,
+/// and folders the size the archive says.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_archive_tells_more_of_its_items(cx: &mut TestAppContext) {
+    use crate::prefs::Col;
+    let world = World::new();
+    for root in ROOTS {
+        world.archives.set_facts(root, facts_of(root));
+    }
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(800.)));
+    let columns = |cx: &mut VisualTestContext| -> Vec<Col> {
+        let header = view.update(cx, |v, _| v.header_columns_for_test());
+        header.into_iter().map(|(col, ..)| col).collect()
+    };
+    assert!(!columns(cx).contains(&Col::Packed));
+    for root in ROOTS {
+        let zip = root == ROOTS[0];
+        go(&view, cx, root);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            crate::explorer::drawn::take();
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            let drawn = crate::explorer::drawn::take();
+            let locked = |name: &str| drawn.get(name).is_some_and(|m| m.contains("locked"));
+            if locked("a.txt") {
+                assert!(!locked("b.jpg") && !locked("photos"));
+                break;
+            }
+            assert!(Instant::now() < deadline, "no lock: {drawn:?}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let shown = columns(cx);
+        assert_eq!(shown.ends_with(&[Col::Packed, Col::Ratio]), zip, "{shown:?}");
+        assert_eq!(row_text(cx, "a.txt").ends_with("75%"), zip);
+
+        // A folder's, with folder sizes on: without a walk, and the sort goes by it.
+        assert!(!row_text(cx, "photos").contains("300"));
+        cx.update(|_, cx| {
+            SettingsStore::global(cx).update(cx, |store, cx| {
+                store.update(|s| s.folder_sizes = true, cx);
+            });
+        });
+        wait_until(cx, &view, "the folder has a size", |v| {
+            v.folder_size("photos")
+                == crate::explorer::FolderSize::Known {
+                    bytes: 300,
+                    fresh: true,
+                }
+        });
+        cx.update(|_, cx| {
+            SettingsStore::global(cx).update(cx, |store, cx| {
+                store.update(|s| s.folder_sizes = false, cx);
+            });
+        });
+    }
+    go(&view, cx, r"C:\t");
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert!(!columns(cx).contains(&Col::Packed));
+    world.assert_kept_in(cx);
+}
+
+/// An empty archive is told from an empty folder, and from one whose items Arke leaves out; one
+/// that can't be read leaves the pane where it was with the reason, or has the error page.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_archive_with_nothing_to_list_says_why(cx: &mut TestAppContext) {
+    let world = World::new();
+    let root = "archive://C:/t/empty.7z!";
+    world.archives.insert(root, vec![dir("in")]);
+    world.archives.insert(&format!("{root}/in"), Vec::new());
+    let mut facts = FolderFacts::empty(ArchiveKind::SevenZip);
+    facts.left_out.links = 2;
+    let links = "archive://C:/t/links.7z!";
+    world.archives.set_facts(links, facts);
+    world.archives.insert(links, Vec::new());
+    let (_ws, view, cx) = world.window(cx, &format!("{root}/in"));
+    let texts = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.empty_archive_texts());
+    assert_eq!(texts(cx), (t!("list.empty").into_owned(), None));
+
+    go(&view, cx, links);
+    let title = t!("list.empty_archive").into_owned();
+    let hint = t!("list.archive_left_out").into_owned();
+    let said = (title, Some(hint));
+    wait_until(cx, &view, "what is left out is said", |v| {
+        v.empty_archive_texts() == said
+    });
+
+    let broken = Path::new(ROOTS[0]);
+    let files = world.archives.files();
+    files.fail(broken, std::io::ErrorKind::InvalidData);
+    view.update(cx, |v, cx| {
+        v.navigate(broken.to_path_buf(), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "the reason is told", |v| {
+        v.error.as_ref().is_some_and(|e| e.contains("pack.zip"))
+    });
+    wait_until(cx, &view, "the pane stays", loaded(links));
+}
+
+/// Properties reads the archive's index alone, of an item and of the archive, and has nothing to
+/// change.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn properties_show_what_the_archive_says(cx: &mut TestAppContext) {
+    use super::properties_window::{info, props_with, ready, texts};
+    let world = World::new();
+    for root in ROOTS {
+        let zip = root == ROOTS[0];
+        world.archives.set_facts(root, facts_of(root));
+        let item = format!("{root}/a.txt");
+        let (view, cx) = props_with(cx, world.services(), &[(item.as_str(), false)]);
+        ready(cx, &view);
+        assert_eq!(info(cx, &t!("col.location")), Some(shown(root)));
+        let packed = info(cx, &t!("col.packed"));
+        assert_eq!(packed.is_some(), zip, "{packed:?}");
+        let locked = t!("archive.locked").into_owned();
+        assert!(texts(cx).iter().any(|text| text.contains(&locked)));
+        for there in ["props-name", "props-native", "props-app", "props-ondisk"] {
+            assert!(cx.debug_bounds(there).is_none(), "{there}");
+        }
+
+        let (view, cx) = props_with(cx, world.services(), &[(root, true)]);
+        ready(cx, &view);
+        assert_eq!(info(cx, &t!("col.location")).as_deref(), Some(r"C:\t"));
+        let contains = info(cx, &t!("props.contains_label"));
+        assert!(contains.is_some_and(|text| text.contains('4')));
+        assert_eq!(cx.debug_bounds("props-fixed").is_some(), !zip);
+    }
+    assert_eq!(world.told(), Vec::<String>::new());
+}
+
+/// "Extract" inside an archive makes a new folder beside it, with a number when the name is taken,
+/// though the folder it goes in isn't the one listed. The archive is a real one, on the disk.
+#[gpui::test]
+fn an_archive_is_extracted_from_inside(cx: &mut TestAppContext) {
+    use std::io::Write as _;
+    let disk = tempfile::tempdir().unwrap();
+    let archive = disk.path().join("one.zip");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    for name in ["a.txt", "sub/b.txt"] {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"extracted").unwrap();
+    }
+    zip.finish().unwrap();
+    std::fs::create_dir(disk.path().join("One")).unwrap();
+
+    let world = World::new();
+    let root = arke_core::archive_path::ArchivePath::new(&archive, "").unwrap();
+    let root = root.to_path().to_string_lossy().into_owned();
+    let items = vec![dir("sub"), file("a.txt", 9)];
+    world.archives.insert(&root, items);
+    let (_ws, view, cx) = world.window(cx, &root);
+    super::screen::connect(cx);
+    let screen = super::screen::Screen::read(cx);
+    assert!(
+        screen.find(&t!("ctx.extract")).is_some(),
+        "on the toolbar"
+    );
+    right_click(&view, cx, None);
+    run_command(&view, cx, MenuCommand::ExtractAll);
+    wait_until(cx, &view, "extracted", |v| v.archives.jobs.is_empty());
+    let made = disk.path().join("one (2)");
+    assert_eq!(std::fs::read(made.join("a.txt")).unwrap(), b"extracted");
+    assert!(made.join("sub").join("b.txt").exists());
+    let here = view.update(cx, |v, _| (v.error.clone(), v.notice.text.is_some()));
+    assert_eq!(here, (None, true), "the pane stays, and says it is done");
+    assert!(view.update(cx, |v, _| loaded(&root)(v)));
+}
+
+/// The status row's size of the folder comes from the archive, without a walk.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_status_row_counts_what_is_in_an_archive(cx: &mut TestAppContext) {
+    use super::status_chip::row_text as status;
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|s| s.status_chip = true, cx);
+        });
+    });
+    let size = arke_core::format::format_size(4305);
+    let total = t!("info.size_total", size = size).into_owned();
+    for root in ROOTS {
+        world.archives.set_facts(root, facts_of(root));
+        go(&view, cx, root);
+        cx.update(|window, _| window.refresh());
+        click_drawn(cx, "status-row-info");
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !status(cx).is_some_and(|text| text.contains(&total)) {
+            assert!(Instant::now() < deadline, "no size: {:?}", status(cx));
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    world.assert_kept_in(cx);
 }
 
 #[gpui::test]

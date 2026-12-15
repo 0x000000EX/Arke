@@ -158,6 +158,8 @@ pub(crate) enum MenuCommand {
     OpenInSplit,
     ExtractToFolder,
     ExtractHere,
+    /// In an archive: all of it, into a new folder beside the archive.
+    ExtractAll,
     Cut,
     Copy,
     Paste,
@@ -343,7 +345,7 @@ pub(crate) const fn glyph_for(command: MenuCommand) -> Option<Icon> {
         C::Undo => Icon::Undo,
         C::Redo => Icon::Redo,
         C::OpenTerminal => Icon::Terminal,
-        C::Compress => Icon::Zip,
+        C::Compress | C::ExtractAll => Icon::Zip,
         C::Refresh => Icon::Refresh,
         C::ViewDetails => Icon::ViewList,
         C::ViewList => Icon::ViewFlow,

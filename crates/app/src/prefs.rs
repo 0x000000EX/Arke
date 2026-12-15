@@ -83,10 +83,18 @@ pub(crate) enum Col {
     /// The folder a search hit is in. Only search results have it: it isn't toggled or moved,
     /// but it is sized like the others.
     Location,
+    /// The size a file has inside the zip shown, and what compressing it saves. Only zips have
+    /// them, as in File Explorer: after the others, and like Location sized but neither toggled
+    /// nor moved.
+    Packed,
+    Ratio,
 }
 
 impl Col {
-    pub(crate) const ALL: [Self; 11] = [
+    /// The columns only a zip has, after the others.
+    pub(crate) const OF_ZIP: [Self; 2] = [Self::Packed, Self::Ratio];
+
+    pub(crate) const ALL: [Self; 13] = [
         Self::Name,
         Self::Modified,
         Self::Created,
@@ -98,6 +106,8 @@ impl Col {
         Self::Dimensions,
         Self::Length,
         Self::Location,
+        Self::Packed,
+        Self::Ratio,
     ];
 
     /// The columns after Name in their default order. Size comes last, where it has always been;
@@ -132,6 +142,8 @@ impl Col {
             Self::Dimensions => "dimensions",
             Self::Length => "length",
             Self::Location => "location",
+            Self::Packed => "packed",
+            Self::Ratio => "ratio",
         }
     }
 
@@ -155,6 +167,8 @@ impl Col {
             // The preview's "Length" row names it already.
             Self::Length => t!("preview.duration"),
             Self::Location => t!("col.location"),
+            Self::Packed => t!("col.packed"),
+            Self::Ratio => t!("col.ratio"),
         }
     }
 
@@ -173,7 +187,7 @@ impl Col {
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
             Self::Length => S::Length,
-            Self::LinkTarget | Self::Location => return None,
+            Self::LinkTarget | Self::Location | Self::Packed | Self::Ratio => return None,
         })
     }
 
@@ -190,7 +204,7 @@ impl Col {
             Self::LinkTarget => SHOW_LINK_TARGET.load(Ordering::Relaxed),
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
             Self::Length => SHOW_LENGTH.load(Ordering::Relaxed),
-            Self::Location => false,
+            Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
 
@@ -207,14 +221,14 @@ impl Col {
             Self::LinkTarget => settings.show_link_target,
             Self::Dimensions => settings.show_dimensions,
             Self::Length => settings.show_length,
-            Self::Location => false,
+            Self::Location | Self::Packed | Self::Ratio => false,
         }
     }
 
     /// The setting behind [`Self::shown`]; `None` for Name, which can't be hidden.
     pub(crate) const fn setting(self, settings: &mut Settings) -> Option<&mut bool> {
         Some(match self {
-            Self::Name | Self::Location => return None,
+            Self::Name | Self::Location | Self::Packed | Self::Ratio => return None,
             Self::Modified => &mut settings.show_modified,
             Self::Created => &mut settings.show_created,
             Self::Type => &mut settings.show_type,
@@ -244,6 +258,8 @@ impl Col {
             Self::Dimensions => theme::col_dimensions(),
             Self::Length => theme::col_length(),
             Self::Location => theme::col_location(),
+            Self::Packed => theme::col_packed(),
+            Self::Ratio => theme::col_ratio(),
         }
     }
 
@@ -282,18 +298,19 @@ impl FolderColumns {
         }
     }
 
-    /// Whether `col` is switched on. Name always is; Location only exists in search results.
+    /// Whether `col` is switched on. Name always is; Location only exists in search results, and
+    /// a zip's columns only in one.
     pub(crate) const fn shown(&self, col: Col) -> bool {
         match col {
             Col::Name => true,
-            Col::Location => false,
+            Col::Location | Col::Packed | Col::Ratio => false,
             _ => self.shown[col as usize],
         }
     }
 
-    /// Switches `col` on or off (Name and Location stay as they are).
+    /// Switches `col` on or off (those that aren't toggled stay as they are).
     pub(crate) const fn set_shown(&mut self, col: Col, on: bool) {
-        if !matches!(col, Col::Name | Col::Location) {
+        if !matches!(col, Col::Name | Col::Location | Col::Packed | Col::Ratio) {
             self.shown[col as usize] = on;
         }
     }

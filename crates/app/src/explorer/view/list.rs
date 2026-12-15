@@ -9,6 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
+use arke_core::archive_path::in_archive;
 use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
 use arke_core::format::format_size;
 use arke_core::path::NameError;
@@ -254,6 +255,8 @@ impl Explorer {
                 .map_or_default(|target| target.to_string()),
             Col::Dimensions => self.dimensions_text(entry).to_string(),
             Col::Length => self.length_text(entry).to_string(),
+            Col::Packed => self.packed_text(entry),
+            Col::Ratio => self.ratio_text(entry),
             Col::Size if entry.is_dir_like() => {
                 let size = match hit {
                     Some((hit, _)) => self.hit_size(hit),
@@ -504,7 +507,7 @@ impl Explorer {
             .children(super::super::compare::compare_badge(
                 self.compare_mark(&entry.name),
             ))
-            .children(decor.cloud_badge(ix))
+            .children(decor.state_badge(ix))
     }
 
     /// A row's Name column: checkbox, tree lead, icon and name, as wide as the header's Name
@@ -832,11 +835,11 @@ impl Explorer {
     }
 
     /// What a tile says in its top-right corner: how the item compares with the other folder's,
-    /// and its cloud state.
+    /// and its cloud state or lock.
     pub(super) fn corner_marks(&self, ix: usize, entry: &Entry, decor: &Decoration) -> Option<Div> {
         let compared = super::super::compare::compare_badge(self.compare_mark(&entry.name));
-        let cloud = decor.cloud_on_tile(ix);
-        (compared.is_some() || cloud.is_some()).then(|| {
+        let state = decor.state_on_tile(ix);
+        (compared.is_some() || state.is_some()).then(|| {
             div()
                 .debug_selector(move || format!("corner-marks-{ix}"))
                 .absolute()
@@ -846,7 +849,7 @@ impl Explorer {
                 .items_center()
                 .gap(theme::s_4())
                 .children(compared)
-                .children(cloud)
+                .children(state)
         })
     }
 
@@ -1531,7 +1534,7 @@ impl Explorer {
                                     .child(SharedString::from(line))
                             }))
                             // At the end of the column, where Details has it.
-                            .children(decor.cloud_badge(ix).map(gpui::Styled::ml_auto)),
+                            .children(decor.state_badge(ix).map(gpui::Styled::ml_auto)),
                     ),
             )
             .child(Self::location_cell(ix, &hit.rel, location, cx))
@@ -1643,6 +1646,14 @@ impl Explorer {
                         t!("list.no_shares").into_owned(),
                         None,
                     )
+                }
+                // Nothing can be put into an archive yet.
+                Some(model) if view_len == Some(0) && model.complete && in_archive(&model.path) => {
+                    let (title, hint) = self.empty_archive_texts();
+                    let glyph = crate::assets::folder_glyph(&model.path);
+                    let size = theme::icon_empty();
+                    let icon = crate::assets::tinted(glyph, size, theme::text_subtle());
+                    Self::empty_state(icon, title, hint)
                 }
                 Some(model) if view_len == Some(0) && model.complete => Self::empty_state(
                     kind_icon(FileKind::Folder, theme::icon_empty()),

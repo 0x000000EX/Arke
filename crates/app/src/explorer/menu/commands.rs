@@ -121,6 +121,7 @@ impl Explorer {
                     cx.emit(ExplorerEvent::OpenInSplit { path });
                 }
             }
+            C::ExtractAll => self.extract_all(cx),
             C::ExtractToFolder | C::ExtractHere => {
                 // Several selected: each in turn, in the order of the selection (#407).
                 for (path, dir) in &targets {
@@ -576,15 +577,12 @@ impl Explorer {
     }
 
     /// Arke's own Properties window for `targets` (full path, whether it is a folder). None for
-    /// items on a server or in an archive, whose menu has no Properties either: the window would
-    /// walk their folders and read their pictures, which means downloading or unpacking them.
+    /// items on a server, whose menu has no Properties either: the window would walk their folders
+    /// and read their pictures, which means downloading them. Of items in an archive it shows what
+    /// the archive says (`properties/archived.rs`).
     pub(crate) fn open_properties(&self, targets: Vec<(PathBuf, bool)>, cx: &mut Context<Self>) {
-        if targets.iter().any(|(path, _)| in_archive(path)) {
-            let why = arke_core::archive_fs::not_available();
-            let _ = self.events_tx.send(AppEvent::Notice(Err(why)));
-            return;
-        }
-        if targets.iter().any(|(path, _)| off_disk(path)) {
+        let outside = |path: &PathBuf| off_disk(path) && !in_archive(path);
+        if targets.iter().any(|(path, _)| outside(path)) {
             return;
         }
         let services = self.services.clone();

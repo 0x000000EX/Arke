@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use arke_core::archive::{
     self, ExtractOptions, ExtractProgress, ExtractSummary, archive_kind, folder_name_for,
 };
+use arke_core::archive_path::{ArchivePath, in_archive};
 use gpui::Context;
 use parking_lot::Mutex;
 use rust_i18n::t;
@@ -129,10 +130,40 @@ fn outcome(
     })
 }
 
+/// `folder` with a number after it when something in `parent` is called so already. Reads the
+/// disk: background threads only.
+fn free_folder(parent: &Path, folder: &str) -> String {
+    let taken: std::collections::HashSet<String> = std::fs::read_dir(parent)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().to_lowercase())
+        .collect();
+    arke_core::path::unique_name(folder, |name| taken.contains(name))
+}
+
 impl Explorer {
+    /// The archive the pane is in, to extract it whole. `None` outside of one, in a search, and in
+    /// an archive in another, which is no file to extract.
+    pub(in crate::explorer) fn archive_to_extract(&self) -> Option<PathBuf> {
+        if self.search.mode {
+            return None;
+        }
+        let place = ArchivePath::from_path(self.current_path()?)?;
+        (!place.is_nested()).then(|| place.file().to_path_buf())
+    }
+
+    /// "Extract" in an archive: all of it into a new folder beside the archive.
+    pub(in crate::explorer) fn extract_all(&mut self, cx: &mut Context<Self>) {
+        if let Some(archive) = self.archive_to_extract() {
+            self.extract_archive(archive, false, None, cx);
+        }
+    }
+
     /// Extracts `archive_path` into a new folder next to it, or `here`; `password` for a
     /// protected zip or 7z (#346), asked for after a first try without one. Waits for this tab's
-    /// extraction or compression running now, if any (#407).
+    /// extraction or compression running now, if any (#407). In the archive itself, the new folder
+    /// goes beside the archive, in a folder that isn't the one listed.
     pub(crate) fn extract_archive(
         &mut self,
         archive_path: PathBuf,
@@ -150,7 +181,9 @@ impl Explorer {
         let (Some(kind), Some(model)) = (archive_kind(&name), self.model.as_ref()) else {
             return;
         };
-        let parent = model.path.clone();
+        let inside = in_archive(&model.path);
+        let beside = archive_path.parent().filter(|_| inside);
+        let parent = beside.unwrap_or(&model.path).to_path_buf();
         // Extracting into a new folder picks a unique name, among the items listed and the folders
         // the jobs before it will make. On a collision existing files still aren't overwritten.
         let (dest, folder) = if here {
@@ -178,6 +211,14 @@ impl Explorer {
             move |shell, progress, ops| {
                 let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
                 let local_time = |t: std::time::SystemTime| shell.local_parts(t);
+                // What is beside the archive wasn't listed: the name is picked now.
+                let (dest, folder) = match folder {
+                    Some(folder) if inside => {
+                        let folder = free_folder(&parent, &folder);
+                        (parent.join(&folder), Some(folder))
+                    }
+                    folder => (dest, folder),
+                };
                 let made = folder
                     .as_ref()
                     .and_then(|_| extract_undo::new_folder(&dest));
@@ -518,11 +559,13 @@ impl Explorer {
                         usize::try_from(s.skipped_unsafe).unwrap_or(usize::MAX)
                     ));
                 }
-                // A clean, complete run is in the operation center only (#266).
-                if s.cancelled || s.skipped_existing > 0 || s.skipped_unsafe > 0 {
+                // A clean, complete run is in the operation center only (#266). In the archive,
+                // where the new folder doesn't show, it is said.
+                let inside = self.current_path().is_some_and(in_archive);
+                if s.cancelled || s.skipped_existing > 0 || s.skipped_unsafe > 0 || inside {
                     self.notice.text = Some(msg);
                 }
-                if let Some(folder) = folder {
+                if let Some(folder) = folder.filter(|_| !inside) {
                     // Selected as soon as the new folder shows up in the list.
                     self.selection.select_name(Arc::from(folder.as_str()));
                     self.scroll_to_cursor = Some(gpui::ScrollStrategy::Nearest);

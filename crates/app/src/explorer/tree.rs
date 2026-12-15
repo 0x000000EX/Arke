@@ -120,6 +120,19 @@ impl Explorer {
         self.tree.revision
     }
 
+    /// The folders expanded, by row name, with their listings.
+    pub(super) fn expanded_listings(&self) -> impl Iterator<Item = (&Arc<str>, &DirModel)> {
+        self.tree
+            .nodes
+            .iter()
+            .map(|(name, node)| (name, &node.model))
+    }
+
+    /// Whether the row named `name` is expanded.
+    pub(super) fn tree_has(&self, name: &str) -> bool {
+        self.tree.nodes.contains_key(name)
+    }
+
     /// The tree is shown with at least one folder expanded.
     pub(crate) fn tree_expanding(&self) -> bool {
         self.tree_active() && !self.tree.nodes.is_empty()
