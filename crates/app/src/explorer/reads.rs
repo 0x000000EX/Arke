@@ -38,7 +38,7 @@ const BATCH: usize = 32;
 
 /// What is read from one file; the default is "nothing" (an empty cell, last in a Length sort).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Seen {
+pub(crate) struct Seen {
     /// Width and height of a picture or video (0 when it has none).
     pub(super) size: (u32, u32),
     /// Length of a video or audio file in milliseconds (0 when it has none).
