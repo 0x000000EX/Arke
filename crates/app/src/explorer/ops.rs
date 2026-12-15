@@ -1468,6 +1468,65 @@ fn renamed_back(
     }
 }
 
+/// The one line the log gets for an operation that failed (WARN): what it was, the error codes
+/// and the kind of place of what failed (never a name), and what ran it (`ran`, from the
+/// operation's job). `drive_type` tells what a drive letter is (`GetDriveTypeW`'s numbers); it is
+/// asked once per letter. Arke's own question about the Recycle Bin and a cancelled operation
+/// aren't failures: they don't come here.
+fn failure_log(
+    verb: &str,
+    error: &ShellError,
+    op: Option<&FileOp>,
+    ran: &[&str],
+    drive_type: impl Fn(char) -> u32,
+) -> String {
+    use arke_core::failure::FailReason;
+    use arke_platform::op_summary::{PathKind, failure_line, path_kind};
+    let known = std::cell::RefCell::new(Vec::<(char, u32)>::new());
+    let drive = |letter: char| {
+        let cached = known
+            .borrow()
+            .iter()
+            .find(|(l, _)| *l == letter)
+            .map(|(_, kind)| *kind);
+        if let Some(kind) = cached {
+            return kind;
+        }
+        let kind = drive_type(letter);
+        known.borrow_mut().push((letter, kind));
+        kind
+    };
+    // For what fails as a whole, not item by item: where the operation was headed.
+    let place = op
+        .and_then(|op| match op {
+            FileOp::Copy { dest, .. } | FileOp::Move { dest, .. } => Some(dest.clone()),
+            other => op_paths(other).into_iter().next(),
+        })
+        .map_or(PathKind::Unknown, |path| path_kind(&path, &drive));
+    let mut causes: Vec<(Option<u32>, FailReason, PathKind)> = match error {
+        ShellError::Items { failed } | ShellError::Stopped { failed, .. } => failed
+            .iter()
+            .map(|f| (f.code, f.reason, path_kind(&f.path, &drive)))
+            .collect(),
+        ShellError::Os(e) => vec![(Some(e.code().cast_unsigned()), FailReason::Other, place)],
+        ShellError::Path { path, source } => vec![(
+            Some(source.code().cast_unsigned()),
+            FailReason::Other,
+            path_kind(path, &drive),
+        )],
+        ShellError::Io(e) => vec![(
+            e.raw_os_error().map(i32::cast_unsigned),
+            arke_core::failure::from_io(e),
+            place,
+        )],
+        _ => Vec::new(),
+    };
+    if causes.is_empty() {
+        causes.push((None, FailReason::Other, place));
+    }
+    failure_line(verb, &causes, ran)
+}
+
 /// Paths an operation reads or writes, for the queue.
 fn op_paths(op: &FileOp) -> Vec<PathBuf> {
     match op {
@@ -3280,18 +3339,19 @@ impl Explorer {
     ) {
         // Nothing new to show: don't jump to the cursor later, when something else changes.
         self.scroll_to_cursor = None;
-        // The toast gives a summary in the user's words; the log keeps every item and the
-        // system's text for it.
-        if let ShellError::Items { failed } | ShellError::Stopped { failed, .. } = error {
-            for f in failed {
-                log::warn!(
-                    "{verb} failed: {} ({:?}): {}",
-                    f.path.display(),
-                    f.reason,
-                    f.detail
-                );
-            }
-        }
+        // The toast gives a summary in the user's words; the log keeps one line of what failed
+        // and what ran it.
+        let ran = job.map(|id| crate::op_center::OpCenter::ran(cx, id));
+        log::warn!(
+            "{}",
+            failure_log(
+                verb,
+                error,
+                op,
+                ran.as_deref().unwrap_or_default(),
+                crate::platform::sys::drive_type
+            )
+        );
         // The job keeps every item that failed, whatever the toast goes on to report.
         let list = crate::shell::failure_list(error);
         if let (Some(job), Some(list)) = (job, list.clone()) {
@@ -4011,6 +4071,48 @@ fn paste_not_there(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A failed operation leaves one WARN line in the log: what it was, what kind of place the
+    /// items were in, the error code and what ran it; never a name from the user's disk.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_failed_operation_leaves_one_line_without_names() {
+        use arke_core::failure::FailReason;
+        let failure = |path: &str, code: u32| {
+            ItemFailure::new(PathBuf::from(path), FailReason::AccessDenied, String::new())
+                .with_code(code)
+        };
+        let error = ShellError::Items {
+            failed: vec![
+                failure(r"C:\Users\bob\taxes.docx", 5),
+                failure(r"C:\Users\bob\notes.txt", 5),
+                failure(r"C:\Users\bob\todo.md", 5),
+                failure(r"\\nas\share\photos\a.jpg", 53),
+            ],
+        };
+        let op = FileOp::Copy {
+            sources: vec![PathBuf::from(r"C:\Users\bob\taxes.docx")],
+            dest: PathBuf::from(r"\\nas\share\photos"),
+        };
+        let line = failure_log(
+            "op.copy",
+            &error,
+            Some(&op),
+            &["fast copy", "copy engine"],
+            |_| 3,
+        );
+        assert!(!line.contains('\n'), "{line}");
+        for name in ["taxes", "bob", "photos", "nas", "share", "docx"] {
+            assert!(!line.contains(name), "{name}: {line}");
+        }
+        assert!(line.contains("op.copy"), "{line}");
+        assert!(line.contains("3x 5 access denied on local drive"), "{line}");
+        assert!(
+            line.contains("1x 53 network path lost on UNC path"),
+            "{line}"
+        );
+        assert!(line.contains("fast copy + copy engine"), "{line}");
+    }
 
     /// #678: a bare name, or a path to nothing, is a file not there; a file that is there isn't.
     #[test]
