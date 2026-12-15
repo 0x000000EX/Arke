@@ -260,6 +260,24 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   that arrives as a wheel message (Ctrl in the message, no Ctrl key down) scrolled instead of
   zooming. Pinches Direct Manipulation takes come as `PinchEvent`s, which Arke's icon zoom
   handles. (#825)
+- No `WS_SYSMENU` for a window that draws its own title bar (`src/system_menu.rs`, new:
+  `normal_window_style`, `keeps_system_menu`, `enabled_commands`, `track`; `src/window.rs`
+  `WindowsWindow::new`, `WindowsWindowInner::own_system_menu`, `client_corner`,
+  `show_system_menu`; `src/events.rs` `handle_msg`, `handle_syscommand_msg`,
+  `handle_popup_system_menu_msg`, `handle_nc_mouse_up_msg`). Tools that extend the window frame
+  into the client area make DWM draw the standard caption buttons over the app's own for a
+  window with `WS_SYSMENU`; without the style they aren't drawn. A window with the system's title
+  bar and a dialog keep it. Windows then has no system menu for it (`GetSystemMenu` returns
+  nothing), so Alt+Space (`SC_KEYMENU` with the space), a right click on the title bar that the
+  app left alone (`HTCAPTION`) and the taskbar's Shift+right click (`WM_POPUPSYSTEMMENU`, 0x313)
+  show a menu built with `CreatePopupMenu`: Restore, Move, Size, Minimize, Maximize and Close,
+  enabled as the window's state says, Close in bold, with the texts of the system's own menu
+  (read once per menu from a hidden window that has the style and is never shown) and its access
+  keys. What is chosen is posted back as `WM_SYSCOMMAND`, so `DefWindowProc` does the rest,
+  including Move and Size by keyboard. The style is never added to the window, not even while the
+  menu is up: that is a modal loop, long enough for DWM to draw the buttons. Tests:
+  `a_window_that_draws_its_own_title_bar_has_no_system_menu_style` and the others in
+  `system_menu.rs`.
 - `src/window.rs` `PlatformWindow::start_window_move` (upstream's Windows window leaves the
   default, which does nothing): posts `WM_SYSCOMMAND` with `SC_MOVE | HTCAPTION` at the cursor
   after `ReleaseCapture`, so the system's move loop takes over as if the title bar had been
