@@ -20,13 +20,15 @@
 
 use rust_i18n::t;
 use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter, Read, Write};
+use std::io::{self, BufReader, BufWriter, Read, Seek, Write};
+use std::ops::ControlFlow;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[cfg(windows)]
 mod bsdtar;
+mod contents;
 mod dates;
 #[cfg(windows)]
 mod libarchive;
@@ -39,6 +41,11 @@ mod system;
 mod zip_parallel;
 mod zstd;
 
+pub use contents::{
+    ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
+};
+
+use contents::{Each, Found, FoundKind};
 use split::Source;
 
 /// Why an archive could not be extracted, compressed or listed.
@@ -544,15 +551,19 @@ pub fn extract(
         path: archive.to_path_buf(),
         source,
     })?;
+    let watch = Watch {
+        cancel: opts.cancel,
+        tick: &|_| {},
+    };
     match kind {
         ArchiveKind::Zip => extract_zip(Source::open(file, archive, kind)?, archive, dest, opts),
         ArchiveKind::Tar => {
             let total = file.metadata().map_or(0, |m| m.len());
-            extract_tar(CountingReader::new(file), total, dest, opts)
+            extract_tar(CountingReader::new(file, watch), total, dest, opts)
         }
         ArchiveKind::TarGz => {
             let total = file.metadata().map_or(0, |m| m.len());
-            let counting = CountingReader::new(file);
+            let counting = CountingReader::new(file, watch);
             let read = counting.read_counter();
             let gz = flate2::read::GzDecoder::new(counting);
             let read = || read.load(Ordering::Relaxed);
@@ -1119,6 +1130,34 @@ pub fn list(
     Ok(listing)
 }
 
+/// The [`ArchiveListing`] of what `scan` goes through: its first `max` items. `count_all`: the rest
+/// is still counted, which costs nothing in a format with a directory.
+fn shortlist(
+    max: usize,
+    count_all: bool,
+    decode_legacy: &dyn Fn(&[u8]) -> String,
+    scan: impl FnOnce(Each<'_>) -> Result<(), ArchiveError>,
+) -> Result<ArchiveListing, ArchiveError> {
+    let mut listing = ArchiveListing {
+        complete: true,
+        ..ArchiveListing::default()
+    };
+    scan(&mut |found: Found<'_>| {
+        if !count_all && listing.is_full(max) {
+            listing.complete = false;
+            return ControlFlow::Break(());
+        }
+        let item = ArchiveItem {
+            path: display_name(found.name, decode_legacy),
+            size: found.size,
+            is_dir: found.kind == FoundKind::Folder,
+        };
+        listing.push(item, max);
+        ControlFlow::Continue(())
+    })?;
+    Ok(listing)
+}
+
 /// Lists a tar stream, stopping at item `max`.
 fn list_tar(
     reader: impl Read,
@@ -1126,28 +1165,48 @@ fn list_tar(
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
     let mut archive = tar::Archive::new(reader);
-    let entries = archive
-        .entries()
-        .map_err(|source| ArchiveError::NotTar { source })?;
-    let mut listing = ArchiveListing {
-        complete: true,
-        ..ArchiveListing::default()
-    };
-    for entry in entries {
-        if listing.is_full(max) {
-            listing.complete = false;
+    shortlist(max, false, decode_legacy, |each| {
+        scan_tar(archive.entries(), each)
+    })
+}
+
+/// Goes through the entries of a tar.
+fn scan_tar<R: Read>(
+    entries: io::Result<tar::Entries<'_, R>>,
+    each: Each<'_>,
+) -> Result<(), ArchiveError> {
+    let entries = entries.map_err(|source| ArchiveError::NotTar { source })?;
+    for (index, entry) in entries.enumerate() {
+        let entry = entry.map_err(|source| ArchiveError::CorruptTar { source })?;
+        let kind = match entry.header().entry_type() {
+            tar::EntryType::Directory => FoundKind::Folder,
+            tar::EntryType::Regular | tar::EntryType::Continuous => FoundKind::File,
+            tar::EntryType::XGlobalHeader | tar::EntryType::XHeader => FoundKind::Other,
+            _ => FoundKind::Link,
+        };
+        let name = entry.path_bytes();
+        let found = Found {
+            index,
+            name: &name,
+            kind,
+            size: entry.size(),
+            packed: None,
+            modified: tar_date(entry.header()),
+            encrypted: false,
+            crc32: None,
+            method: None,
+        };
+        if each(found).is_break() {
             break;
         }
-        let entry = entry.map_err(|source| ArchiveError::CorruptTar { source })?;
-        let is_dir = entry.header().entry_type() == tar::EntryType::Directory;
-        let item = ArchiveItem {
-            path: display_name(&entry.path_bytes(), decode_legacy),
-            size: entry.header().size().unwrap_or(0),
-            is_dir,
-        };
-        listing.push(item, max);
     }
-    Ok(listing)
+    Ok(())
+}
+
+/// The date of a tar's entry.
+fn tar_date(header: &tar::Header) -> Option<std::time::SystemTime> {
+    let secs = i64::try_from(header.mtime().ok()?).ok()?;
+    dates::from_unix(secs, 0)
 }
 
 /// Turns a name inside an archive into a safe relative path; `None` if unsafe.
@@ -1431,10 +1490,17 @@ fn copy_entry(
         if cancelled(opts) {
             return Ok(false);
         }
-        let n = reader.read(&mut buf).map_err(|source| ArchiveError::Read {
-            path: path.to_path_buf(),
-            source,
-        })?;
+        let n = match reader.read(&mut buf) {
+            Ok(n) => n,
+            // The reader may have noticed first.
+            Err(_) if cancelled(opts) => return Ok(false),
+            Err(source) => {
+                return Err(ArchiveError::Read {
+                    path: path.to_path_buf(),
+                    source,
+                });
+            }
+        };
         if n == 0 {
             break;
         }
@@ -1541,15 +1607,10 @@ fn extract_zip(
                 return ZipEntryInfo::default();
             };
             progress.total = progress.total.saturating_add(entry.size());
-            #[expect(
-                deprecated,
-                reason = "the number names the methods the crate has no constant for"
-            )]
-            let method = entry.compression().to_u16();
             let rel = places.relative(entry.name_raw(), opts.decode_legacy);
             ZipEntryInfo {
                 encrypted: entry.encrypted() && !entry.is_dir(),
-                method,
+                method: zip_method(&entry),
                 dir: entry.is_dir(),
                 makes: entry.is_dir() && rel.as_ref().is_some_and(|rel| places.makes(rel)),
                 rel,
@@ -1673,24 +1734,40 @@ fn zip_error(source: zip::result::ZipError, encrypted: bool, method: u16) -> Arc
     }
 }
 
+/// The number of the method a zip entry is compressed with; under AES encryption the one inside.
+#[expect(
+    deprecated,
+    reason = "the number names the methods the crate has no constant for"
+)]
+fn zip_method(entry: &zip::read::ZipFileEntry<'_>) -> u16 {
+    entry.compression().to_u16()
+}
+
 /// A zip compression method's name (APPNOTE 4.4.5), or its number.
-fn zip_method_name(id: u16) -> String {
+pub fn zip_method_name(id: u16) -> String {
     match id {
+        0 => "Store".into(),
         1 => "Shrink".into(),
         2..=5 => "Reduce".into(),
         6 => "Implode".into(),
+        8 => "Deflate".into(),
+        9 => "Deflate64".into(),
         10 => "PKWARE DCL Implode".into(),
+        12 => "BZip2".into(),
+        14 => "LZMA".into(),
         18 => "IBM TERSE".into(),
         19 => "IBM LZ77".into(),
         93 => "zstd".into(),
+        95 => "XZ".into(),
         96 => "JPEG".into(),
         97 => "WavPack".into(),
+        98 => "PPMd".into(),
         id => format!("#{id}"),
     }
 }
 
 fn extract_tar(
-    reader: CountingReader<File>,
+    reader: CountingReader<'_, File>,
     total: u64,
     dest: &Path,
     opts: &ExtractOptions<'_>,
@@ -1781,8 +1858,7 @@ fn extract_tar_with_counter(
             continue;
         };
         let target = dest.join(&rel);
-        let secs = entry.header().mtime().ok();
-        let modified = secs.and_then(|s| dates::from_unix(i64::try_from(s).ok()?, 0));
+        let modified = tar_date(entry.header());
         match entry.header().entry_type() {
             tar::EntryType::Directory => {
                 fs::create_dir_all(&target).map_err(|source| ArchiveError::Create {
@@ -1821,30 +1897,55 @@ fn extract_tar_with_counter(
     Ok(summary)
 }
 
-/// Counts bytes read (tar.gz uses the compressed read position as overall progress).
-struct CountingReader<R> {
-    inner: R,
-    read: std::sync::Arc<std::sync::atomic::AtomicU64>,
+/// How a reader is followed and stopped from inside its reads: what passes over a big entry
+/// doesn't come back to ask in between.
+#[derive(Clone, Copy)]
+struct Watch<'a> {
+    /// Set: every read fails from now on.
+    cancel: &'a AtomicBool,
+    /// Told after each read how far the archive was read.
+    tick: &'a dyn Fn(u64),
 }
 
-impl<R> CountingReader<R> {
-    fn new(inner: R) -> Self {
+/// Counts bytes read (tar.gz uses the compressed read position as overall progress), where it
+/// seeks the position.
+struct CountingReader<'a, R> {
+    inner: R,
+    read: Arc<AtomicU64>,
+    watch: Watch<'a>,
+}
+
+impl<'a, R> CountingReader<'a, R> {
+    fn new(inner: R, watch: Watch<'a>) -> Self {
         Self {
             inner,
-            read: std::sync::Arc::default(),
+            read: Arc::default(),
+            watch,
         }
     }
 
-    fn read_counter(&self) -> std::sync::Arc<std::sync::atomic::AtomicU64> {
+    fn read_counter(&self) -> Arc<AtomicU64> {
         Arc::clone(&self.read)
     }
 }
 
-impl<R: Read> Read for CountingReader<R> {
+impl<R: Read> Read for CountingReader<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.watch.cancel.load(Ordering::Relaxed) {
+            return Err(io::Error::other("cancelled"));
+        }
         let n = self.inner.read(buf)?;
-        self.read.fetch_add(n as u64, Ordering::Relaxed);
+        let before = self.read.fetch_add(n as u64, Ordering::Relaxed);
+        (self.watch.tick)(before + n as u64);
         Ok(n)
+    }
+}
+
+impl<R: Seek> Seek for CountingReader<'_, R> {
+    fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+        let at = self.inner.seek(to)?;
+        self.read.store(at, Ordering::Relaxed);
+        Ok(at)
     }
 }
 
@@ -1859,6 +1960,7 @@ mod tests {
     mod formats;
     mod parallel;
     mod split_sets;
+    mod tree;
 
     /// Tests run only in their own folder under %TEMP%, deleted afterwards (also when a test
     /// panics). The second field is what deletes it.

@@ -20,17 +20,19 @@
 //!   ([`rar_sums`]), and a RAR whose stream fails is extracted by tar.exe itself instead
 //!   ([`extract_staged`]), under the same check.
 
+use super::contents::{Each, Found};
 use super::rar_sums::{self, Sums};
 use super::system::system_dir;
 use super::{
-    ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary,
-    SystemReaderError,
+    ArchiveError, ArchiveKind, ArchiveListing, CountingReader, ExtractOptions, ExtractProgress,
+    ExtractSummary, SystemReaderError, Watch,
 };
 use std::fs::{self, File};
 use std::io::{self, Read, Seek};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
+use std::sync::atomic::Ordering;
 use std::thread::JoinHandle;
 
 /// No console window flashes up for the child.
@@ -304,6 +306,43 @@ pub(super) fn list(
         Ok(listing) => decoder
             .finish_whole(kind, decode_legacy, whole)
             .map(|()| listing),
+        Err(e) => Err(decoder.finish_broken(kind, decode_legacy, e)),
+    }
+}
+
+/// Goes through the entries as tar.exe streams them, and kills it when that is enough.
+pub(super) fn scan(
+    tar: &Path,
+    kind: ArchiveKind,
+    path: &Path,
+    watch: Watch<'_>,
+    decode_legacy: &dyn Fn(&[u8]) -> String,
+    each: Each<'_>,
+) -> Result<(), ArchiveError> {
+    let mut decoder = Decoder::spawn(tar, path)?;
+    let Decoder {
+        stdout, position, ..
+    } = &mut decoder;
+    let tick = |_: u64| (watch.tick)((&*position).stream_position().unwrap_or(0));
+    let mut stdout = Marked::new(stdout);
+    let mut enough = false;
+    let scanned = {
+        let watch = Watch {
+            cancel: watch.cancel,
+            tick: &tick,
+        };
+        let mut stream = tar::Archive::new(CountingReader::new(&mut stdout, watch));
+        super::scan_tar(stream.entries(), &mut |found: Found<'_>| {
+            let flow = each(found);
+            enough |= flow.is_break();
+            flow
+        })
+    };
+    let whole = stdout.whole();
+    match scanned {
+        // Dropping the decoder kills tar.exe.
+        _ if enough || watch.cancel.load(Ordering::Relaxed) => Ok(()),
+        Ok(()) => decoder.finish_whole(kind, decode_legacy, whole),
         Err(e) => Err(decoder.finish_broken(kind, decode_legacy, e)),
     }
 }

@@ -10,7 +10,8 @@
 //! Either way the entries go through the same checks as zip and tar (safe paths, no overwrite,
 //! links skipped).
 
-use super::{ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractSummary};
+use super::contents::Each;
+use super::{ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractSummary, Watch};
 use std::path::Path;
 
 /// Lists an archive with Windows' libarchive.
@@ -34,6 +35,41 @@ pub(super) fn list(
     Err(ArchiveError::SystemReaderMissing {
         format: kind.label(),
     })
+}
+
+/// Goes through the entries of an archive with Windows' libarchive.
+pub(super) fn scan(
+    kind: ArchiveKind,
+    path: &Path,
+    watch: Watch<'_>,
+    decode_legacy: &dyn Fn(&[u8]) -> String,
+    each: Each<'_>,
+) -> Result<(), ArchiveError> {
+    #[cfg(windows)]
+    {
+        if let Some(api) = super::libarchive::api() {
+            return super::libarchive::scan(api, kind, path, watch, decode_legacy, each);
+        }
+        if let Some(tar) = super::bsdtar::tar_exe() {
+            return super::bsdtar::scan(&tar, kind, path, watch, decode_legacy, each);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (path, watch, decode_legacy, each);
+    Err(ArchiveError::SystemReaderMissing {
+        format: kind.label(),
+    })
+}
+
+/// The size of every file of the set at `path`; `None` when it is the one file.
+pub(super) fn size(kind: ArchiveKind, path: &Path) -> Option<u64> {
+    #[cfg(windows)]
+    if kind == ArchiveKind::Rar {
+        return Some(super::libarchive::size(kind, path));
+    }
+    #[cfg(not(windows))]
+    let _ = (kind, path);
+    None
 }
 
 /// Extracts an archive with Windows' libarchive.

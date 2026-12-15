@@ -3,10 +3,13 @@
 //!
 //! The `zip` crate reads archives, but hands out neither the bytes of a record nor a way to write
 //! one back unchanged. Both are needed where an entry only moves: reading a split zip as one file
-//! ([`super::split`]) points every record somewhere else and leaves the rest of it alone.
+//! ([`super::split`]) points every record somewhere else and leaves the rest of it alone. Listing a
+//! zip needs the bytes for the exact dates, which the crate only gives once it has also read the
+//! entry's local header ([`super::contents`]).
 
 use super::ArchiveError;
 use std::borrow::Cow;
+use std::io::{self, Read, Seek, SeekFrom};
 
 /// Start of a central directory entry, and its fixed length.
 pub(super) const CDFH_SIG: u32 = 0x0201_4b50;
@@ -186,5 +189,45 @@ impl<'a> Central<'a> {
         out.extend_from_slice(&extra);
         out.extend_from_slice(&self.comment);
         Ok(())
+    }
+}
+
+/// The end of a zip, from its central directory on, as stored.
+pub(super) struct Tail {
+    /// Where in the file it begins.
+    start: u64,
+    bytes: Vec<u8>,
+}
+
+impl Tail {
+    /// Reads from the central directory, which begins at `start`, to the end.
+    pub(super) fn read(reader: &mut (impl Read + Seek), start: u64) -> io::Result<Self> {
+        reader.seek(SeekFrom::Start(start))?;
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes)?;
+        Ok(Self { start, bytes })
+    }
+
+    /// How many entries the directory has, those that a later one of the same name replaces
+    /// included (the `zip` crate leaves them out).
+    pub(super) fn count(&self) -> usize {
+        let mut count = 0;
+        let mut at = 0;
+        while let Ok((_, next)) = Central::at(&self.bytes, at) {
+            count += 1;
+            at = next;
+        }
+        count
+    }
+
+    /// The extra fields of the entry whose record is at `at` in the file; empty when there is none.
+    pub(super) fn extra(&self, at: u64) -> &[u8] {
+        let extra = || {
+            let at = usize::try_from(at.checked_sub(self.start)?).ok()?;
+            let head: [u8; CDFH_LEN] = array_at(&self.bytes, at)?;
+            let from = at + CDFH_LEN + usize::from(le16(&head, 28));
+            self.bytes.get(from..from + usize::from(le16(&head, 30)))
+        };
+        extra().unwrap_or_default()
     }
 }

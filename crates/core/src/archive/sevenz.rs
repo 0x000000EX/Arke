@@ -4,14 +4,16 @@
 //! converts names to the ANSI code page and skips or crashes on the rest), progress is per byte,
 //! cancelling needs no child process, and it also works on Windows 10, whose tar.exe has no LZMA.
 
+use super::contents::{Each, Found, FoundKind};
 use super::{
-    ArchiveError, ArchiveItem, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary,
-    Places, Written, cancelled, dates, display_name, write_new_file,
+    ArchiveError, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary, Places, Written,
+    cancelled, dates, shortlist, write_new_file,
 };
 use sevenz_rust2::{Archive, ArchiveEntry, ArchiveReader, EntryDecision, Password};
 use std::fs;
 use std::io::{BufReader, Read, Seek};
 use std::path::Path;
+use std::time::SystemTime;
 
 /// Windows attribute bit for reparse points (symlinks and junctions archived by 7-Zip).
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
@@ -46,26 +48,68 @@ fn map_error(source: sevenz_rust2::Error, corrupt: bool, password: bool) -> Arch
 
 /// Lists a 7z from its header alone (no data is decoded, so this is fast even for solid archives).
 pub(super) fn list(
-    mut reader: impl Read + Seek,
+    reader: impl Read + Seek,
     max: usize,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
-    let archive =
-        Archive::read(&mut reader, &Password::empty()).map_err(|e| map_error(e, false, false))?;
-    let mut listing = ArchiveListing {
-        complete: true,
-        ..ArchiveListing::default()
-    };
-    // Anti-items are deletion markers for update archives, not content.
-    for entry in archive.files.iter().filter(|e| !e.is_anti_item) {
-        let item = ArchiveItem {
-            path: display_name(entry.name.as_bytes(), decode_legacy),
-            size: if entry.is_directory { 0 } else { entry.size },
-            is_dir: entry.is_directory,
-        };
-        listing.push(item, max);
+    shortlist(max, true, decode_legacy, |each| scan(reader, None, each))
+}
+
+/// Goes through the entries in the header.
+pub(super) fn scan(
+    mut reader: impl Read + Seek,
+    password: Option<&str>,
+    each: Each<'_>,
+) -> Result<(), ArchiveError> {
+    let given = password.is_some();
+    let password = password.map_or_else(Password::empty, Password::from);
+    let archive = Archive::read(&mut reader, &password).map_err(|e| map_error(e, false, given))?;
+    let blocks = &archive.stream_map.file_block_index;
+    let block_of = |index: usize| blocks.get(index).copied().flatten();
+    // Only a file that is alone in its block has a packed size of its own.
+    let mut sharing = vec![0u32; archive.blocks.len()];
+    for (index, entry) in archive.files.iter().enumerate() {
+        if entry.has_stream
+            && let Some(count) = block_of(index).and_then(|block| sharing.get_mut(block))
+        {
+            *count += 1;
+        }
     }
-    Ok(listing)
+    for (index, entry) in archive.files.iter().enumerate() {
+        // Anti-items are deletion markers for update archives, not content.
+        if entry.is_anti_item {
+            continue;
+        }
+        let alone = block_of(index).is_some_and(|block| sharing.get(block) == Some(&1));
+        let found = Found {
+            index,
+            name: entry.name.as_bytes(),
+            kind: if is_link(entry) {
+                FoundKind::Link
+            } else if entry.is_directory {
+                FoundKind::Folder
+            } else {
+                FoundKind::File
+            },
+            size: if entry.is_directory { 0 } else { entry.size },
+            packed: (alone || !entry.has_stream).then_some(entry.compressed_size),
+            modified: modified(entry),
+            encrypted: archive.is_file_encrypted(index),
+            crc32: entry.has_crc.then_some(entry.crc as u32),
+            method: None,
+        };
+        if each(found).is_break() {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn modified(entry: &ArchiveEntry) -> Option<SystemTime> {
+    entry
+        .has_last_modified_date
+        .then(|| dates::from_filetime(entry.last_modified_date.into()))
+        .flatten()
 }
 
 /// Extracts a 7z with the shared rules (safe paths, never overwrite, links skipped).
@@ -118,10 +162,7 @@ pub(super) fn extract(
             return Ok(EntryDecision::Continue);
         };
         let target = dest.join(&rel);
-        let modified = entry
-            .has_last_modified_date
-            .then(|| dates::from_filetime(entry.last_modified_date.into()))
-            .flatten();
+        let modified = modified(entry);
         if entry.is_directory {
             if let Err(source) = fs::create_dir_all(&target) {
                 failure = Some(ArchiveError::Create {

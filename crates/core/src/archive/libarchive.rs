@@ -10,17 +10,19 @@
 //! of `archive_read_support_filter_all`, which would also allow filters that run external
 //! programs (lrzip, lzop, grzip) found on `PATH`.
 
+use super::contents::{Each, Found, FoundKind};
 use super::{
-    ArchiveError, ArchiveItem, ArchiveKind, ArchiveListing, ExtractOptions, ExtractProgress,
-    ExtractSummary, Places, SystemReaderError, Verified, cancelled, dates, display_name, rar_sums,
-    rar_volumes, write_new_file,
+    ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractProgress, ExtractSummary,
+    Places, SystemReaderError, Verified, Watch, cancelled, dates, rar_sums, rar_volumes, shortlist,
+    write_new_file,
 };
 use std::ffi::{CStr, c_char, c_int, c_long, c_void};
 use std::fs;
 use std::io::{self, Read};
+use std::ops::ControlFlow;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
@@ -368,6 +370,16 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// Decodes the rest of the current entry for nothing, where going on would do so anyway
+    /// ([`reads_through`]): libarchive does it in one call, which neither stops nor says how far it
+    /// is. What is wrong with the data is left for the next call to say.
+    fn pass_over(&mut self, watch: Watch<'_>) {
+        let mut buf = vec![0u8; BLOCK_SIZE];
+        while !watch.cancel.load(Ordering::Relaxed) && self.read(&mut buf).is_ok_and(|n| n > 0) {
+            (watch.tick)(self.position.load(Ordering::Relaxed));
+        }
+    }
+
     fn update_position(&self) {
         if self.fatal {
             return;
@@ -404,6 +416,15 @@ fn volumes_for(kind: ArchiveKind, path: &Path) -> Vec<PathBuf> {
     }
 }
 
+/// The size of all the files there are to read, which progress is measured against.
+pub(super) fn size(kind: ArchiveKind, path: &Path) -> u64 {
+    volumes_for(kind, path)
+        .iter()
+        .filter_map(|p| fs::metadata(p).ok())
+        .map(|m| m.len())
+        .sum()
+}
+
 /// Lists entries, stopping at item `max` (a solid RAR has to decode to skip, so the rest is not
 /// read just for totals).
 pub(super) fn list(
@@ -413,28 +434,70 @@ pub(super) fn list(
     max: usize,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
-    let mut reader = Reader::open(api, kind, &volumes_for(kind, path), decode_legacy)?;
-    let mut listing = ArchiveListing {
-        complete: true,
-        ..ArchiveListing::default()
+    let watch = Watch {
+        cancel: &AtomicBool::new(false),
+        tick: &|_| {},
     };
+    shortlist(max, false, decode_legacy, |each| {
+        let items: Each<'_> = &mut |found: Found<'_>| {
+            if found.kind == FoundKind::Link {
+                ControlFlow::Continue(())
+            } else {
+                each(found)
+            }
+        };
+        scan(api, kind, path, watch, decode_legacy, items)
+    })
+}
+
+/// Goes through the entries.
+pub(super) fn scan(
+    api: &'static Api,
+    kind: ArchiveKind,
+    path: &Path,
+    watch: Watch<'_>,
+    decode_legacy: &dyn Fn(&[u8]) -> String,
+    each: Each<'_>,
+) -> Result<(), ArchiveError> {
+    let volumes = volumes_for(kind, path);
+    let mut reader = Reader::open(api, kind, &volumes, decode_legacy)?;
+    let reads_through = reads_through(kind, &volumes);
+    let mut index = 0;
     while let Some(header) = reader.next(kind)? {
-        if header.kind == EntryType::Other {
-            continue;
-        }
-        if listing.is_full(max) {
-            listing.complete = false;
+        (watch.tick)(reader.position.load(Ordering::Relaxed));
+        let found = Found {
+            index,
+            name: &header.name,
+            kind: match header.kind {
+                EntryType::File => FoundKind::File,
+                EntryType::Dir => FoundKind::Folder,
+                EntryType::Other => FoundKind::Link,
+            },
+            size: if header.kind == EntryType::Dir {
+                0
+            } else {
+                header.size
+            },
+            packed: None,
+            modified: header.modified,
+            encrypted: header.encrypted,
+            crc32: None,
+            method: None,
+        };
+        if each(found).is_break() {
             break;
         }
-        let is_dir = header.kind == EntryType::Dir;
-        let item = ArchiveItem {
-            path: display_name(&header.name, decode_legacy),
-            size: if is_dir { 0 } else { header.size },
-            is_dir,
-        };
-        listing.push(item, max);
+        if reads_through && !header.encrypted {
+            reader.pass_over(watch);
+        }
+        index += 1;
     }
-    Ok(listing)
+    Ok(())
+}
+
+/// Whether getting to the next entry means decoding this one, whatever is made of it.
+fn reads_through(kind: ArchiveKind, volumes: &[PathBuf]) -> bool {
+    kind != ArchiveKind::Rar || volumes.first().is_some_and(|first| rar_sums::is_solid(first))
 }
 
 /// Extracts with the shared rules; progress is compressed bytes read out of all volumes.
@@ -446,11 +509,7 @@ pub(super) fn extract(
     opts: &ExtractOptions<'_>,
 ) -> Result<ExtractSummary, ArchiveError> {
     let volumes = volumes_for(kind, archive);
-    let total = volumes
-        .iter()
-        .filter_map(|p| fs::metadata(p).ok())
-        .map(|m| m.len())
-        .sum();
+    let total = size(kind, archive);
     let mut reader = Reader::open(api, kind, &volumes, opts.decode_legacy)?;
     // The DLL passes on a file that doesn't match its checksum without a word.
     let sums = (kind == ArchiveKind::Rar)

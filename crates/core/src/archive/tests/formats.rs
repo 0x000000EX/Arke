@@ -71,7 +71,7 @@ fn body() -> Vec<u8> {
     BODY.repeat(500)
 }
 
-fn fixture(name: &str) -> PathBuf {
+pub(super) fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("src/archive/tests/fixtures")
         .join(name)
