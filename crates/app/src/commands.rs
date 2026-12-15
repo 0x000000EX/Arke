@@ -827,6 +827,17 @@ mod global_tests {
         assert!(assignable_to(global, &key("ctrl-alt-f")));
         assert!(assignable_to(global, &key("win-space")));
     }
+
+    /// #1688: Windows hands over the character Shift made (`>`) with Shift gone, so Alt+Shift+.
+    /// arrives as `alt->`. It has to be a key the system can register, like Ctrl+Alt+. is.
+    #[test]
+    fn the_global_command_takes_alt_shift_with_punctuation() {
+        let global = find("global_search").unwrap();
+        for pressed in ["alt->", "alt-<", "alt-\"", "alt-?", "alt-:", "alt-_", "alt-+"] {
+            assert!(assignable_to(global, &key(pressed)), "{pressed}");
+        }
+        assert!(assignable_to(global, &key("ctrl-alt-.")));
+    }
 }
 
 /// #883: Shift with a symbol key is shown as the keys pressed, not as the symbol Windows reports.

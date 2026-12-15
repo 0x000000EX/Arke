@@ -134,6 +134,37 @@ mod tests {
         assert!(Chord::parse("ctrl-k").is_some_and(|c| c.has_command_modifier()));
     }
 
+    /// #1688: the keyboard reports Shift+. as the character `>` with Shift gone; the key to
+    /// register is the `.` key with Shift.
+    #[test]
+    fn a_shifted_symbol_is_its_key_with_shift() {
+        for (text, key) in [
+            ("alt->", "."),
+            ("alt-<", ","),
+            ("alt-\"", "'"),
+            ("ctrl-alt-?", "/"),
+            ("alt-:", ";"),
+            ("alt-_", "-"),
+            ("alt-+", "="),
+            ("alt-~", "`"),
+            ("alt-{", "["),
+            ("alt-}", "]"),
+            ("alt-|", "\\"),
+            ("alt-!", "1"),
+            ("alt-)", "0"),
+        ] {
+            let chord = Chord::parse(text);
+            assert!(
+                chord
+                    .as_ref()
+                    .is_some_and(|c| c.alt && c.shift && c.key == key),
+                "{text}: {chord:?}"
+            );
+        }
+        let plain = Chord::parse("alt-.");
+        assert!(plain.is_some_and(|c| !c.shift && c.key == "."));
+    }
+
     #[test]
     fn refuses_what_is_not_one_known_key() {
         assert_eq!(Chord::parse(""), None);
