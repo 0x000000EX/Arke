@@ -142,8 +142,8 @@ pub fn route_argument(arg: &str) -> Route {
 
 /// What `arke <uri>` does with a URI a Linux desktop hands its file manager (GIO's names for
 /// places, through the desktop entry's `%U`) that Arke shows itself: `trash:` is the Recycle Bin
-/// page, and a server Arke connects to (`sftp://`, `ssh://`, WebDAV's `dav://`, `davs://`) is
-/// opened as a remote folder. `None` for anything else (`file://` is a path before it gets here;
+/// page, and a server Arke connects to (`sftp://`, `ssh://`, `ftp://`, WebDAV's `dav://`,
+/// `davs://`) is opened as a remote folder. `None` for anything else (`file://` is a path before it gets here;
 /// `smb://`, `network:///`, `http://` and the like go to [`route_argument`]).
 pub fn route_desktop_uri(arg: &str) -> Option<Route> {
     let arg = arg.trim();
@@ -151,7 +151,7 @@ pub fn route_desktop_uri(arg: &str) -> Option<Route> {
     match scheme.to_ascii_lowercase().as_str() {
         "trash" => Some(Route::Arke(Target::RecycleBin)),
         // A URI's `%20`s decoded, in Arke's own spelling.
-        "sftp" | "ssh" | "dav" | "davs" | "webdav" | "webdavs" => {
+        "sftp" | "ssh" | "ftp" | "dav" | "davs" | "webdav" | "webdavs" => {
             crate::remote::RemoteUrl::parse_input(arg)
                 .map(|url| Route::Arke(Target::Folder(PathBuf::from(url.to_string()))))
         }
@@ -865,6 +865,12 @@ mod tests {
             route_desktop_uri("davs://cloud.example.com/remote.php/dav"),
             Some(Route::Arke(Target::Folder(PathBuf::from(
                 "https://cloud.example.com/remote.php/dav"
+            ))))
+        );
+        assert_eq!(
+            route_desktop_uri("ftp://nas/pub/My%20Files/"),
+            Some(Route::Arke(Target::Folder(PathBuf::from(
+                "ftp://nas/pub/My Files"
             ))))
         );
         for other in [

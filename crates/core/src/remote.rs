@@ -1,7 +1,7 @@
-//! Remote locations (SFTP, WebDAV, phones and other portable devices over MTP) as paths.
+//! Remote locations (SFTP, WebDAV, FTP, phones and other portable devices over MTP) as paths.
 //!
 //! A remote folder travels through Arke as an ordinary `PathBuf` holding its URL, like
-//! `sftp://alice@nas:2222/home/alice`, `https://dav.example.com/files` or
+//! `sftp://alice@nas:2222/home/alice`, `https://dav.example.com/files`, `ftp://nas/pub` or
 //! `mtp://pixel-7-3fa2c1/Internal shared storage/DCIM` (a phone: the host is the device's key,
 //! see `arke-remote`'s `mtp.rs`). History, tabs, the
 //! sidebar and the directory service then work unchanged; only the few places that take paths
@@ -25,6 +25,8 @@ pub enum Scheme {
     Davs,
     /// A phone or other portable device on this PC, over Windows Portable Devices (`mtp://`).
     Mtp,
+    /// Plain FTP, without encryption (`ftp://`).
+    Ftp,
 }
 
 impl Scheme {
@@ -34,6 +36,7 @@ impl Scheme {
             Self::Sftp => 22,
             Self::Dav => 80,
             Self::Davs => 443,
+            Self::Ftp => 21,
             // No port: a device on this PC.
             Self::Mtp => 0,
         }
@@ -46,12 +49,23 @@ impl Scheme {
             Self::Dav => "http",
             Self::Davs => "https",
             Self::Mtp => "mtp",
+            Self::Ftp => "ftp",
         }
     }
 
     /// WebDAV (either transport).
     pub const fn is_dav(self) -> bool {
         matches!(self, Self::Dav | Self::Davs)
+    }
+
+    /// FTP.
+    pub const fn is_ftp(self) -> bool {
+        matches!(self, Self::Ftp)
+    }
+
+    /// Sends the password and the contents as they are, unencrypted: plain http and FTP.
+    pub const fn is_unencrypted(self) -> bool {
+        matches!(self, Self::Dav | Self::Ftp)
     }
 
     /// A portable device on this PC (a phone), not a server.
@@ -65,6 +79,7 @@ impl Scheme {
             "http" | "dav" | "webdav" => Some(Self::Dav),
             "https" | "davs" | "webdavs" => Some(Self::Davs),
             "mtp" => Some(Self::Mtp),
+            "ftp" => Some(Self::Ftp),
             _ => None,
         }
     }
@@ -399,6 +414,24 @@ mod tests {
     }
 
     #[test]
+    fn parses_ftp_urls() {
+        let u = url("ftp://bob@files.example.com:2121/pub/My Files/");
+        assert_eq!(u.scheme, Scheme::Ftp);
+        assert_eq!(u.user.as_deref(), Some("bob"));
+        assert_eq!(u.port, 2121);
+        assert_eq!(u.path, "/pub/My Files");
+        assert_eq!(u.to_string(), "ftp://bob@files.example.com:2121/pub/My Files");
+        let bare = url("FTP://NAS");
+        assert_eq!((bare.scheme, bare.port), (Scheme::Ftp, 21));
+        assert_eq!(bare.user, None);
+        assert_eq!(bare.to_string(), "ftp://nas", "default port left out");
+        assert!(is_remote(Path::new("ftp://nas/x")));
+        assert!(u.scheme.is_ftp() && !u.scheme.is_dav() && !u.scheme.is_mtp());
+        assert!(Scheme::Ftp.is_unencrypted() && Scheme::Dav.is_unencrypted());
+        assert!(!Scheme::Davs.is_unencrypted() && !Scheme::Sftp.is_unencrypted());
+    }
+
+    #[test]
     fn handles_ipv6_and_users_with_at_signs() {
         let u = url("sftp://[::1]:2200/srv");
         assert_eq!(u.host, "::1");
@@ -415,7 +448,7 @@ mod tests {
             r"C:\Users",
             r"\\nas\share",
             "sftp:/one-slash",
-            "ftp://h/x",
+            "gopher://h/x",
             "sftp://",
             "sftp://h:99999/x",
             "sftp://h:0/x",
