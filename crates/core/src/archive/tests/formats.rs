@@ -67,7 +67,7 @@ use zip::CompressionMethod;
 
 const BODY: &[u8] = b"Arke reads this back unchanged. ";
 
-fn body() -> Vec<u8> {
+pub(super) fn body() -> Vec<u8> {
     BODY.repeat(500)
 }
 

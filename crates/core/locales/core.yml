@@ -891,6 +891,30 @@ archive.missing_part:
   fr: "Une partie de cette archive fractionnée est introuvable : %{name}"
   ko: "이 분할 압축 파일의 일부가 없습니다: %{name}"
   th: "ไฟล์บีบอัดแบบแบ่งส่วนนี้ขาดบางส่วน: %{name}"
+archive.changed:
+  en: "%{name} was changed after it was opened. Refresh and try again."
+  zh-TW: "%{name} 在開啟之後被更動過。請重新整理後再試一次。"
+  zh-CN: "%{name} 在打开之后被更改过。请刷新后重试。"
+  de: "%{name} wurde nach dem Öffnen geändert. Aktualisieren Sie und versuchen Sie es erneut."
+  es: "%{name} ha cambiado después de abrirse. Actualiza e inténtalo de nuevo."
+  pt-BR: "%{name} foi alterado depois de ser aberto. Atualize e tente novamente."
+  ja: "%{name} は開いた後に変更されました。最新の情報に更新してから、もう一度お試しください。"
+  ru: "%{name} был изменен после открытия. Обновите и повторите попытку."
+  fr: "%{name} a été modifié après son ouverture. Actualisez, puis réessayez."
+  ko: "%{name}이(가) 연 후에 변경되었습니다. 새로 고친 다음 다시 시도하세요."
+  th: "%{name} ถูกเปลี่ยนแปลงหลังจากเปิด โปรดรีเฟรชแล้วลองอีกครั้ง"
+archive.not_there:
+  en: "%{name} isn't in the archive"
+  zh-TW: "壓縮檔裡沒有 %{name}"
+  zh-CN: "压缩文件里没有 %{name}"
+  de: "%{name} ist nicht im Archiv"
+  es: "%{name} no está en el archivo comprimido"
+  pt-BR: "%{name} não está no arquivo compactado"
+  ja: "%{name} はアーカイブ内にありません"
+  ru: "%{name} нет в архиве"
+  fr: "%{name} n'est pas dans l'archive"
+  ko: "%{name}이(가) 압축 파일에 없습니다"
+  th: "ไม่มี %{name} ในไฟล์บีบอัด"
 # ─── Date keywords for dm:… (English always works; these are the localized forms, comma-separated)
 query.dm.today:
   en: today

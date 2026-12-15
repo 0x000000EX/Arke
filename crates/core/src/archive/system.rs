@@ -11,7 +11,9 @@
 //! links skipped).
 
 use super::contents::Each;
-use super::{ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractSummary, Watch};
+use super::{
+    ArchiveError, ArchiveKind, ArchiveListing, ExtractOptions, ExtractSummary, Places, Watch,
+};
 use std::path::Path;
 
 /// Lists an archive with Windows' libarchive.
@@ -72,24 +74,24 @@ pub(super) fn size(kind: ArchiveKind, path: &Path) -> Option<u64> {
     None
 }
 
-/// Extracts an archive with Windows' libarchive.
+/// Takes entries out of an archive with Windows' libarchive.
 pub(super) fn extract(
     kind: ArchiveKind,
     archive: &Path,
-    dest: &Path,
+    places: &Places<'_>,
     opts: &ExtractOptions<'_>,
 ) -> Result<ExtractSummary, ArchiveError> {
     #[cfg(windows)]
     {
         if let Some(api) = super::libarchive::api() {
-            return super::libarchive::extract(api, kind, archive, dest, opts);
+            return super::libarchive::extract(api, kind, archive, places, opts);
         }
         if let Some(tar) = super::bsdtar::tar_exe() {
-            return super::bsdtar::extract(&tar, kind, archive, dest, opts);
+            return super::bsdtar::extract(&tar, kind, archive, places, opts);
         }
     }
     #[cfg(not(windows))]
-    let _ = (archive, dest, opts);
+    let _ = (archive, places, opts);
     Err(ArchiveError::SystemReaderMissing {
         format: kind.label(),
     })
