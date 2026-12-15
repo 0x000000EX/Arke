@@ -266,7 +266,6 @@ impl Workspace {
                 self.tree_folders_changed(paths, &[], cx);
                 self.relist_gone_folders(paths, cx);
             }
-            ExplorerEvent::Renamed { from, to } => self.tree_folder_renamed(from, to, cx),
             ExplorerEvent::FolderRescanned(dir) => self.tree_folder_rescanned(dir, cx),
             ExplorerEvent::WindowMenu(position) => self.open_window_menu(*position, window, cx),
             ExplorerEvent::LayoutMenu {

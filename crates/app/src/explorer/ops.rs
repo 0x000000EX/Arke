@@ -2983,6 +2983,7 @@ impl Explorer {
                         job,
                         op: Some(Box::new(mv)),
                         lossy,
+                        into_new,
                         ..follow
                     }),
                 },

@@ -741,8 +741,6 @@ pub(crate) enum ExplorerEvent {
     /// An operation here took these paths away (deleted, or moved elsewhere): the sidebar's tree
     /// drops them (#914).
     PathsGone(Vec<PathBuf>),
-    /// An operation here renamed an item: the sidebar's tree follows, if it lists it.
-    Renamed { from: PathBuf, to: PathBuf },
     /// The watcher of the folder shown lost changes and the list reads it again: the sidebar's
     /// tree reads it again too (#914).
     FolderRescanned(PathBuf),

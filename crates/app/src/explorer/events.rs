@@ -17,7 +17,7 @@ use super::{
     AppEvent, DeltaMerge, ErrorAction, Explorer, ExplorerEvent, FailedNav, PendingNav, StartClock,
     cloud, short_path, spawn_thread,
 };
-use crate::shell::{FileOp, OpOutcome, Place, PlaceKind};
+use crate::shell::{Place, PlaceKind};
 
 impl Explorer {
     #[expect(clippy::too_many_lines, reason = "one short arm per background event")]
@@ -176,20 +176,7 @@ impl Explorer {
                 verb,
                 result,
                 follow,
-            } => {
-                // The sidebar's tree may list the folder where no pane shows it, whose watcher
-                // would say (a rename in the tree itself).
-                if let (Ok(OpOutcome::Done), Some(FileOp::Rename { path, new_name })) =
-                    (&result, follow.op.as_deref())
-                    && let Some(dir) = path.parent()
-                {
-                    cx.emit(ExplorerEvent::Renamed {
-                        from: path.clone(),
-                        to: dir.join(new_name),
-                    });
-                }
-                self.handle_op_finished(verb, result, *follow, cx);
-            }
+            } => self.handle_op_finished(verb, result, *follow, cx),
             AppEvent::ConflictAsk(ask) => self.handle_conflict_ask(ask, cx),
             AppEvent::Notice(Ok(msg)) => {
                 self.notice.text = Some(msg);

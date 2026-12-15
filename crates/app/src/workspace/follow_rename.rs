@@ -64,8 +64,16 @@ impl Renames {
 
 impl Workspace {
     /// Every pane of this window follows the renames, the ones behind a page and in other tabs
-    /// too.
-    fn follow_renames(&mut self, renames: &Renames, cx: &mut Context<Self>) {
+    /// too, and so does the sidebar's tree, for each of the `pairs` (old path, new path) it lists.
+    fn follow_renames(
+        &mut self,
+        renames: &Renames,
+        pairs: &[(PathBuf, PathBuf)],
+        cx: &mut Context<Self>,
+    ) {
+        for (from, to) in pairs {
+            self.tree_folder_renamed(from, to, cx);
+        }
         let views: Vec<_> = self
             .tabs
             .iter()
@@ -77,11 +85,11 @@ impl Workspace {
     }
 }
 
-/// Every window's panes follow the renames.
-fn panes_follow(renames: &Renames, cx: &mut App) {
+/// Every window's panes and tree follow the renames, given as `pairs` too.
+fn windows_follow(renames: &Renames, pairs: &[(PathBuf, PathBuf)], cx: &mut App) {
     for window in cx.windows() {
         if let Some(workspace) = window.downcast::<Workspace>() {
-            let _ = workspace.update(cx, |ws, _, cx| ws.follow_renames(renames, cx));
+            let _ = workspace.update(cx, |ws, _, cx| ws.follow_renames(renames, pairs, cx));
         }
     }
 }
@@ -90,20 +98,21 @@ fn panes_follow(renames: &Renames, cx: &mut App) {
 /// follows. The favorites don't: a program that puts a new folder in an old one's place renames
 /// the old one out of the way first.
 pub(crate) fn follow_rename_everywhere(from: &Path, to: &Path, cx: &mut App) {
-    panes_follow(&Renames::new([(from, to)]), cx);
+    let pair = [(from.to_path_buf(), to.to_path_buf())];
+    windows_follow(&Renames::new([(from, to)]), &pair, cx);
 }
 
 /// Arke renamed these items (old path, new path), in whichever way: every window follows, and so
 /// do the favorites. The one place every rename ends in, its undo included.
-pub(crate) fn follow_own_renames(renamed: &[(PathBuf, PathBuf)], cx: &mut App) {
-    if renamed.is_empty() {
+pub(crate) fn follow_own_renames(pairs: &[(PathBuf, PathBuf)], cx: &mut App) {
+    if pairs.is_empty() {
         return;
     }
-    let renames = Renames::new(renamed.iter().map(|(from, to)| (&**from, &**to)));
+    let renames = Renames::new(pairs.iter().map(|(from, to)| (&**from, &**to)));
     SettingsStore::global(cx).update(cx, |store, cx| {
         store.update(|settings| settings.follow_renames(&renames), cx);
     });
-    panes_follow(&renames.without_reused_names(), cx);
+    windows_follow(&renames.without_reused_names(), pairs, cx);
 }
 
 #[cfg(test)]

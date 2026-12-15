@@ -364,21 +364,19 @@ fn in_recycle_bin(path: &Path) -> bool {
 }
 
 /// Whether the folder `path` of the sidebar's tree can be cut, renamed and deleted from its menu.
-/// Not a drive, a server or a share of one, a place the sidebar or Windows
-/// keeps (the user's own folders such as Documents, a cloud folder, a saved location), the storage
-/// of a phone, nor what is in a drive's Recycle Bin, which has its page.
+/// Not a drive, a server or a share of one, a place the sidebar or Windows keeps (the user's own
+/// folders such as Documents, a cloud folder, a saved location), anything on a phone, which Arke
+/// only reads, nor what is in a drive's Recycle Bin, which has its page.
 fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
     use arke_core::path::key;
     // A drive's root and a share have no parent.
     if path.parent().is_none() || arke_core::net::bare_server(path).is_some() {
         return false;
     }
-    if let Some(url) = arke_core::remote::RemoteUrl::from_path(path) {
-        let names = url.path.split('/').filter(|name| !name.is_empty()).count();
-        // A phone's first level is its storage.
-        if names <= usize::from(url.scheme.is_mtp()) {
-            return false;
-        }
+    if arke_core::remote::RemoteUrl::from_path(path)
+        .is_some_and(|url| url.is_root() || url.scheme.is_mtp())
+    {
+        return false;
     }
     if in_recycle_bin(path) {
         return false;
@@ -1662,6 +1660,7 @@ mod tests {
             "sftp://me@box/",
             "sftp://me@box/srv",
             "mtp://phone/Storage",
+            "mtp://phone/Storage/DCIM",
         ] {
             assert!(!can(path), "{path}");
         }
@@ -1672,7 +1671,6 @@ mod tests {
             r"\\nas\docs\team\old",
             r"\\wsl.localhost\Ubuntu\srv",
             "sftp://me@box/srv/old",
-            "mtp://phone/Storage/DCIM",
         ] {
             assert!(can(path), "{path}");
         }
