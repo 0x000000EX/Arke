@@ -62,7 +62,8 @@ pub(crate) fn run(folder: Option<&Path>, out: Option<&Path>) -> ExitCode {
     }
 }
 
-fn append(path: &Path, text: &str) -> io::Result<()> {
+/// Adds `text` to the end of the file at `path`, making it if it isn't there.
+pub(crate) fn append(path: &Path, text: &str) -> io::Result<()> {
     std::fs::OpenOptions::new()
         .create(true)
         .append(true)

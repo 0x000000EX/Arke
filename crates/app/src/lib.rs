@@ -8,6 +8,8 @@
 //!                                           memory (see `bench_index.rs`)
 //!   arke [folder] --bench list [--bench-out file]   list and sort 100,000 items headless
 //!                                           (see `bench_list.rs`)
+//!   arke --check-listing <folder> [--out file]   (Windows) compare how Arke lists every folder
+//!                                           below it with how std does (see `check_listing.rs`)
 //!   arke --no-resident [path]   don't use or become the resident process
 //!   arke --quit                 quit the resident process
 //!   arke --api <json>           an integration API request; prints the JSON reply (see `api.rs`
@@ -71,6 +73,8 @@ mod bench_list;
 mod brand;
 mod build_info;
 mod caption;
+#[cfg(windows)]
+mod check_listing;
 mod child_hosts;
 mod cli;
 #[cfg_attr(
@@ -221,6 +225,10 @@ pub fn run() -> std::process::ExitCode {
     if args.get(1).map(String::as_str) == Some(uninstall::ARG) {
         rust_i18n::set_locale(&platform::sys::ui_locale());
         return uninstall::run_cli(&args[2..]);
+    }
+    #[cfg(windows)]
+    if args.get(1).map(String::as_str) == Some(check_listing::ARG) {
+        return check_listing::run(std::env::args_os().skip(2));
     }
     // `arke.exe --api <json>`: asks the running Arke, prints its reply and exits (`api.rs`).
     // `--api -` reads the request from stdin: Windows PowerShell 5.1 drops the quotes inside an
