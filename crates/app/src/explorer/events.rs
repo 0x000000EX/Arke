@@ -216,7 +216,9 @@ impl Explorer {
                 self.handle_extract_done(job, result, folder, undo, cx);
             }
             AppEvent::ArchiveJobDropped(job) => self.handle_archive_job_dropped(job, cx),
+            AppEvent::ArchiveUnlocked => self.handle_archive_unlocked(cx),
             event @ (AppEvent::Preview { .. }
+            | AppEvent::PreviewUnpacked { .. }
             | AppEvent::PanePdfPage(_)
             | AppEvent::PreviewText { .. }
             | AppEvent::PreviewCreated { .. }

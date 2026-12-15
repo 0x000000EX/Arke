@@ -76,9 +76,25 @@ const ENTRIES: &[EntryPoint] = &[
     ),
     partly(
         "opening a file",
-        "unpacks it and opens the copy",
-        "says it isn't available",
-        "the_system_is_never_told_a_place_in_an_archive",
+        "unpacks it and opens the copy, told once that it is one",
+        "changes to the copy aren't saved back",
+        "files_open_as_copies",
+    ),
+    partly(
+        "opening a file with a program",
+        "the ones added in the settings, and the system's dialog for another one",
+        "those the system has for the type aren't listed",
+        "the_menus_offer_only_what_works",
+    ),
+    works(
+        "compressing",
+        "makes a zip in the folder the archive is in",
+        "compressing_in_an_archive_makes_the_zip_beside_it",
+    ),
+    works(
+        "a password",
+        "is asked for when something is taken out, or on entering if the names are encrypted",
+        "a_password_is_asked_for_when_something_is_taken_out",
     ),
     works(
         "Up, Back and Forward",
@@ -137,11 +153,10 @@ const ENTRIES: &[EntryPoint] = &[
         "only what can be done there",
         "the_menu_of_a_place_offers_only_what_works",
     ),
-    partly(
+    works(
         "copying to the clipboard",
         "other programs get the files unpacked",
-        "says it isn't available",
-        "keys_for_what_is_missing_say_so",
+        "other_programs_read_files_out_of_an_archive",
     ),
     changes(
         "cutting",
@@ -175,22 +190,20 @@ const ENTRIES: &[EntryPoint] = &[
         "says it isn't available",
         "keys_for_what_is_missing_say_so",
     ),
-    partly(
+    works(
         "dragging out, in Arke and to another program",
         "copies out of it",
-        "in Arke it says it isn't available, another program gets nothing",
-        "nothing_is_dragged_in_or_out",
+        "items_are_copied_out_of_an_archive",
     ),
     changes(
         "dropping on it",
         "adds to it",
         "nothing_is_dragged_in_or_out",
     ),
-    partly(
+    works(
         "the shelf",
-        "takes its items",
-        "copying them from there says it isn't available",
-        "favorites_the_shelf_and_home",
+        "takes its items, and copies them from there",
+        "the_shelf_copies_out_of_an_archive",
     ),
     partly(
         "favorites, Home and the recent folders",
@@ -205,9 +218,9 @@ const ENTRIES: &[EntryPoint] = &[
     ),
     partly(
         "the preview and Quick Look",
-        "show text and pictures",
-        "PDFs, videos, camera raw and archives in it have none",
-        "previews_come_out_of_the_archive",
+        "show it, unpacked first where the system needs a file",
+        "no more than the start of a long text, and no file over 512 MB that has to be unpacked",
+        "previews_that_need_a_file_unpack_it",
     ),
     partly(
         "thumbnails and icons",
@@ -585,10 +598,9 @@ fn commands_in(entries: &[MenuEntryForTest], found: &mut Vec<MenuCommand>) {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
     use MenuCommand as C;
-    /// Takes a path on the disk, or changes or copies what is in the archive.
+    /// Takes a path on the disk, or changes what is in the archive.
     const NOT_THERE: &[MenuCommand] = &[
         C::Cut,
-        C::Copy,
         C::Paste,
         C::Rename,
         C::Delete,
@@ -598,14 +610,12 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
         C::NewFolderIn,
         C::NewFileIn,
         C::MoveToNewFolder,
-        C::Compress,
         C::ExtractHere,
         C::ExtractToFolder,
         C::OpenTerminal,
         C::RevealInExplorer,
         C::OpenInNewWindow,
         C::Properties,
-        C::ChooseApp,
         C::SetBackground,
     ];
     let world = World::new();
@@ -630,7 +640,10 @@ fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
             assert!(wrong.is_empty(), "{root} {row:?}: {wrong:?}");
         }
         assert!(menu(cx, Some(0)).contains(&C::OpenInNewTab), "a folder");
-        assert!(menu(cx, Some(1)).contains(&C::CopyPath), "a file");
+        let found = menu(cx, Some(1));
+        for command in [C::CopyPath, C::Copy, C::Compress, C::ChooseApp] {
+            assert!(found.contains(&command), "a file: {command:?}");
+        }
     }
     world.assert_kept_in(cx);
 }
@@ -689,7 +702,6 @@ fn keys_for_what_is_missing_say_so(cx: &mut TestAppContext) {
         go(&view, cx, root);
         click_drawn(cx, "name:a.txt");
         for keys in [
-            "ctrl-c",
             "ctrl-x",
             "ctrl-v",
             "delete",
@@ -737,7 +749,8 @@ fn nothing_is_dragged_in_or_out(cx: &mut TestAppContext) {
             assert!(!takes, "{root} takes row {row}");
         }
 
-        // Out of it: told in the pane, with nothing done.
+        // Out of it, where nothing takes items out (no service here): told in the pane, with
+        // nothing done.
         go(&view, cx, root);
         view.update(cx, |v, cx| {
             v.error = None;

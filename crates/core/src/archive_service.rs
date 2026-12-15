@@ -581,19 +581,27 @@ impl Archives {
         }
     }
 
-    /// Whether the file `place` needs a password nobody has given yet. Reads the archive's list of
-    /// contents if need be, and asks nobody.
+    /// Whether `place`, or something in it, needs a password nobody has given yet. Reads the
+    /// archive's list of contents if need be, and asks nobody.
     pub fn needs_password(&self, place: &ArchivePath) -> bool {
+        if self.password(&place.archive()).is_some() {
+            return false;
+        }
         match self.source(place, None) {
-            Ok(source) => {
-                source
-                    .tree
-                    .find(place.inner())
-                    .is_some_and(|id| source.tree.node(id).encrypted)
-                    && self.password(&place.archive()).is_none()
-            }
+            Ok(Source { tree, .. }) => tree
+                .find(place.inner())
+                .is_some_and(|item| tree.with_contents(item).any(|id| tree.node(id).encrypted)),
             Err(error) => error.needs_password(),
         }
+    }
+
+    /// The security zone the archive `place` is in came from (3 is the internet), if Windows
+    /// marked the file.
+    pub fn zone(place: &ArchivePath) -> Option<u32> {
+        let mark = Mark::of(place.file()).0?;
+        let text = String::from_utf8_lossy(&mark);
+        text.lines()
+            .find_map(|line| line.trim().strip_prefix("ZoneId=")?.parse().ok())
     }
 
     /// Makes sure the password for `places` is there, if they need one: asks the user, and tries

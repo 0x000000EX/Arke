@@ -13,7 +13,14 @@
 //!   from the file) answer "not available" for remote paths.
 //!
 //! It is also where places in archives ([`arke_core::archive_path`]) stop: every call with a path
-//! asks whether that is one on this PC's file system before the Windows shell sees it.
+//! asks whether that is one on this PC's file system before the Windows shell sees it. What comes
+//! out of an archive does so in `unpack`.
+
+mod unpack;
+#[cfg(any(windows, test))]
+mod unpacking;
+
+pub(crate) use unpack::{Staged, changes_archive, start as start_archives};
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -21,7 +28,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
-use arke_core::archive_path::in_archive;
+use arke_core::archive_fs::ArchiveFs as _;
+use arke_core::archive_path::{ArchivePath, in_archive};
+use arke_core::archive_service::Archives;
 use arke_core::failure::FailReason;
 use arke_core::remote::RemoteUrl;
 use arke_core::site::{Site, off_disk, site_of};
@@ -308,7 +317,7 @@ fn kept_for_links(source: &Path) -> ItemFailure {
 }
 
 /// Lowercase names already in a local folder.
-fn local_names(dir: &Path) -> HashSet<String> {
+pub(crate) fn local_names(dir: &Path) -> HashSet<String> {
     std::fs::read_dir(dir).map_or_default(|rd| {
         rd.filter_map(Result::ok)
             .map(|e| e.file_name().to_string_lossy().to_lowercase())
@@ -321,13 +330,85 @@ fn local_names(dir: &Path) -> HashSet<String> {
 /// Longest relative name a file descriptor holds (`cFileName`: 260 units with the terminator).
 const MAX_VIRTUAL_NAME: usize = 259;
 
+/// Where an item is that another program gets as a virtual file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// On a server or a phone.
+    Server(RemoteUrl),
+    Archive(ArchivePath),
+}
+
+impl Origin {
+    fn of(path: &Path) -> Option<Self> {
+        match site_of(path) {
+            Site::Server(url) => Some(Self::Server(url)),
+            Site::Archive(place) => Some(Self::Archive(place)),
+            Site::Disk | Site::Unknown => None,
+        }
+    }
+
+    fn join(&self, name: &str) -> Self {
+        match self {
+            Self::Server(url) => Self::Server(url.join(name)),
+            Self::Archive(place) => Self::Archive(place.join(name)),
+        }
+    }
+
+    /// The server's address; `None` in an archive.
+    pub(crate) const fn url(&self) -> Option<&RemoteUrl> {
+        match self {
+            Self::Server(url) => Some(url),
+            Self::Archive(_) => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Origin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Server(url) => write!(f, "{url}"),
+            Self::Archive(place) => write!(f, "{place}"),
+        }
+    }
+}
+
+/// What items for other programs are listed and read from.
+#[derive(Clone, Copy)]
+pub(crate) struct Sites<'a> {
+    remotes: &'a Remotes,
+    archives: Option<&'a Archives>,
+}
+
+impl Sites<'_> {
+    fn stat(self, item: &Origin) -> Result<Entry, RemoteError> {
+        match item {
+            Origin::Server(url) => self.remotes.stat(url),
+            Origin::Archive(place) => Ok(self.archives()?.stat(place)?),
+        }
+    }
+
+    fn list(self, folder: &Origin) -> Result<Vec<Entry>, RemoteError> {
+        match folder {
+            Origin::Server(url) => self.remotes.list(url),
+            Origin::Archive(place) => {
+                let entries = self.archives()?.list(place)?;
+                Ok(entries.collect::<std::io::Result<_>>()?)
+            }
+        }
+    }
+
+    fn archives(&self) -> Result<&Archives, RemoteError> {
+        self.archives.ok_or(RemoteError::NotFound)
+    }
+}
+
 /// One file or folder of remote items handed to another program as a virtual file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct VirtualItem {
     /// Where it goes in the target folder: a Windows name for each level, joined by `\`.
     pub(crate) rel: String,
-    /// The file on the server; `None` for a folder.
-    pub(crate) url: Option<RemoteUrl>,
+    /// The file on the server or in the archive; `None` for a folder.
+    pub(crate) url: Option<Origin>,
     /// Bytes, for files whose size is listed.
     pub(crate) size: Option<u64>,
     pub(crate) modified: Option<SystemTime>,
@@ -349,7 +430,7 @@ impl VirtualItem {
     )
 )]
 pub(crate) struct Top {
-    pub(crate) url: RemoteUrl,
+    pub(crate) url: Origin,
     /// The item as it was given (the path the panes show it under).
     pub(crate) path: PathBuf,
     pub(crate) range: std::ops::Range<usize>,
@@ -362,6 +443,10 @@ pub(crate) struct Top {
 pub(crate) struct Listing {
     pub(crate) items: Vec<VirtualItem>,
     pub(crate) tops: Vec<Top>,
+    /// The zone of the internet an archive they are in came from, for the program that takes them
+    /// to mark the files with.
+    #[cfg(windows)]
+    pub(crate) zone: Option<u32>,
     /// Per item: a program read all of its bytes (folders: from the start).
     read: Vec<std::sync::atomic::AtomicBool>,
     /// A program said it moved the items (a cut): each original goes once it is read in full.
@@ -400,13 +485,14 @@ impl Listing {
     }
 
     /// The items given that a program read in full, all of what is under them included: after
-    /// it moved them, only these originals may be deleted.
+    /// it moved them, only these originals may be deleted. (None in an archive: those are only
+    /// copied out.)
     pub(crate) fn fully_read(&self) -> Vec<RemoteUrl> {
         self.tops
             .iter()
             .filter(|top| top.whole && !top.range.is_empty())
             .filter(|top| top.range.clone().all(|i| self.was_read(i)))
-            .map(|top| top.url.clone())
+            .filter_map(|top| top.url.url().cloned())
             .collect()
     }
 
@@ -429,7 +515,7 @@ impl Listing {
             .filter(|(top, _)| top.whole && !top.range.is_empty())
             .filter(|(top, _)| top.range.clone().all(|i| self.was_read(i)))
             .filter(|(_, taken)| !taken.swap(true, Ordering::Relaxed))
-            .map(|(top, _)| (top.url.clone(), top.path.clone()))
+            .filter_map(|(top, _)| Some((top.url.url()?.clone(), top.path.clone())))
             .collect()
     }
 }
@@ -437,12 +523,16 @@ impl Listing {
 /// Lists remote items as virtual files: each one, and everything under a folder. Folder links
 /// are not followed (they may loop); names too long for a descriptor are left out. Background
 /// thread.
-pub(crate) fn list_virtual(remotes: &Remotes, sources: &[PathBuf]) -> Result<Listing, RemoteError> {
+pub(crate) fn list_virtual(sites: Sites<'_>, sources: &[PathBuf]) -> Result<Listing, RemoteError> {
     let mut listing = Listing::default();
     let mut taken = HashSet::new();
     for source in sources {
-        let url = remote(source).ok_or(RemoteError::NotFound)?;
-        let entry = remotes.stat(&url)?;
+        let url = Origin::of(source).ok_or(RemoteError::NotFound)?;
+        #[cfg(windows)]
+        if let Origin::Archive(place) = &url {
+            listing.zone = listing.zone.max(Archives::zone(place));
+        }
+        let entry = sites.stat(&url)?;
         let name = free_name(
             &arke_remote::hub::local_name(&entry.name),
             entry.is_dir_like(),
@@ -450,7 +540,7 @@ pub(crate) fn list_virtual(remotes: &Remotes, sources: &[PathBuf]) -> Result<Lis
         );
         taken.insert(name.to_lowercase());
         let start = listing.items.len();
-        let whole = list_tree(remotes, &url, &entry, name, &mut listing.items)?;
+        let whole = list_tree(sites, &url, &entry, name, &mut listing.items)?;
         let range = start..listing.items.len();
         listing.tops.push(Top {
             url,
@@ -474,8 +564,8 @@ pub(crate) fn list_virtual(remotes: &Remotes, sources: &[PathBuf]) -> Result<Lis
 
 /// Adds `entry` as `rel`, and what is in it; whether nothing was left out.
 fn list_tree(
-    remotes: &Remotes,
-    url: &RemoteUrl,
+    sites: Sites<'_>,
+    url: &Origin,
     entry: &Entry,
     rel: String,
     out: &mut Vec<VirtualItem>,
@@ -494,7 +584,7 @@ fn list_tree(
                 size: None,
                 modified: entry.modified,
             });
-            for child in remotes.list(url)? {
+            for child in sites.list(url)? {
                 let name = free_name(
                     &arke_remote::hub::local_name(&child.name),
                     child.is_dir_like(),
@@ -502,7 +592,7 @@ fn list_tree(
                 );
                 taken.insert(name.to_lowercase());
                 let child_url = url.join(&child.name);
-                whole &= list_tree(remotes, &child_url, &child, format!("{rel}\\{name}"), out)?;
+                whole &= list_tree(sites, &child_url, &child, format!("{rel}\\{name}"), out)?;
             }
             Ok(whole)
         }
@@ -521,9 +611,14 @@ fn list_tree(
 }
 
 /// Remote items copied, cut or dragged to other programs as virtual files (#529): listed when a
-/// program first asks what they are, read from the server only as it reads their bytes.
+/// program first asks what they are, read from the server only as it reads their bytes. Items in
+/// archives are copied and dragged the same way (#515).
 pub(crate) struct RemoteItems {
     pub(crate) remotes: Arc<Remotes>,
+    archives: Option<Arc<Archives>>,
+    /// The pass over the archives whose files can't be read one by one, once one of them is.
+    #[cfg(any(windows, test))]
+    unpacking: Mutex<Option<Arc<unpacking::Unpacking>>>,
     /// The items given (remote paths), in order.
     pub(crate) sources: Vec<PathBuf>,
     /// Cut: a program that moves them may have the originals deleted.
@@ -540,12 +635,86 @@ pub(crate) struct RemoteItems {
 
 impl RemoteItems {
     pub(crate) fn new(remotes: Arc<Remotes>, sources: Vec<PathBuf>, cut: bool) -> Arc<Self> {
+        Self::with_archives(remotes, None, sources, cut)
+    }
+
+    /// [`Self::new`] for items that may be in archives too.
+    pub(crate) fn with_archives(
+        remotes: Arc<Remotes>,
+        archives: Option<Arc<Archives>>,
+        sources: Vec<PathBuf>,
+        cut: bool,
+    ) -> Arc<Self> {
         Arc::new(Self {
             remotes,
+            archives,
+            #[cfg(any(windows, test))]
+            unpacking: Mutex::new(None),
             sources,
             cut,
             listing: Mutex::new(None),
         })
+    }
+
+    /// The first of the items whose archive needs a password nobody has given yet: nothing of it
+    /// can be read. Background thread.
+    pub(crate) fn locked(&self) -> Option<&PathBuf> {
+        let archives = self.archives.as_ref()?;
+        self.sources.iter().find(|path| {
+            ArchivePath::from_path(path).is_some_and(|place| archives.needs_password(&place))
+        })
+    }
+
+    /// Hands item `index` of `listing` to `out`: from the server as it comes, out of a zip as it
+    /// is unpacked, and out of any other archive once it is there. Background thread.
+    #[cfg(any(windows, test))]
+    pub(crate) fn send(
+        &self,
+        listing: &Listing,
+        index: usize,
+        out: &mut (dyn std::io::Write + Send),
+        sink: &dyn TransferSink,
+    ) -> Result<(), RemoteError> {
+        let item = listing.items.get(index).and_then(|item| item.url.as_ref());
+        match item.ok_or(RemoteError::NotFound)? {
+            Origin::Server(url) => self.remotes.download_to(url, out, sink),
+            Origin::Archive(place) if Archives::is_direct(place) => {
+                let archives = self.archives.as_ref().ok_or(RemoteError::NotFound)?;
+                // Ended by `out`, which fails once the program is done with the file.
+                let cancel = std::sync::atomic::AtomicBool::new(false);
+                archives
+                    .pour(place, out, &cancel)
+                    .map_err(unpack::as_remote)
+            }
+            Origin::Archive(_) => self.unpacking(listing)?.read(index, out, sink),
+        }
+    }
+
+    /// The pass over the archives for all the files in `listing` that need one: started by the
+    /// first that is read, and again when nobody read for a while.
+    #[cfg(any(windows, test))]
+    fn unpacking(&self, listing: &Listing) -> Result<Arc<unpacking::Unpacking>, RemoteError> {
+        let archives = self.archives.as_ref().ok_or(RemoteError::NotFound)?;
+        let mut slot = self.unpacking.lock();
+        if let Some(running) = slot.as_ref().filter(|running| !running.given_up()) {
+            return Ok(Arc::clone(running));
+        }
+        let files: Vec<(usize, ArchivePath)> = listing
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(n, item)| match &item.url {
+                Some(Origin::Archive(place)) if !Archives::is_direct(place) => {
+                    Some((n, place.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        let started = unpacking::Unpacking::start(archives, &self.remotes, &files)?;
+        let started = Arc::new(started);
+        *slot = Some(Arc::clone(&started));
+        drop(slot);
+        Ok(started)
     }
 
     /// The listing, made from the server on the first call (one caller lists, the others wait
@@ -559,7 +728,11 @@ impl RemoteItems {
         if let Some(listing) = &*slot {
             return Ok(Arc::clone(listing));
         }
-        let listing = Arc::new(list_virtual(&self.remotes, &self.sources)?);
+        let sites = Sites {
+            remotes: &self.remotes,
+            archives: self.archives.as_deref(),
+        };
+        let listing = Arc::new(list_virtual(sites, &self.sources)?);
         *slot = Some(Arc::clone(&listing));
         Ok(listing)
     }
@@ -628,8 +801,13 @@ impl RemoteItems {
     ) -> Result<(), RemoteError> {
         let listing = self.listed().ok_or(RemoteError::NotFound)?;
         let sink = Sink(progress);
-        let bytes = listing.items.iter().filter_map(|item| item.size).sum();
-        sink.add_total(bytes);
+        // What comes out of archives does so in one pass, which counts its own bytes.
+        let mut packed: Vec<(ArchivePath, PathBuf)> = Vec::new();
+        let on_servers = listing
+            .items
+            .iter()
+            .filter(|item| matches!(item.url, Some(Origin::Server(_))));
+        sink.add_total(on_servers.filter_map(|item| item.size).sum());
         let tops = listing.tops.iter().filter(|top| !top.range.is_empty());
         for (top, path) in tops.zip(paths) {
             for index in top.range.clone() {
@@ -646,11 +824,30 @@ impl RemoteItems {
                 };
                 match &item.url {
                     None => std::fs::create_dir_all(&place)?,
-                    Some(url) => self.remotes.download_file(url, &place, &sink)?,
+                    Some(Origin::Server(url)) => {
+                        self.remotes.download_file(url, &place, &sink)?;
+                    }
+                    Some(Origin::Archive(inner)) => {
+                        packed.push((inner.clone(), place));
+                        continue;
+                    }
                 }
                 sink.item_done();
             }
         }
+        if packed.is_empty() {
+            return Ok(());
+        }
+        let archives = self.archives.as_ref().ok_or(RemoteError::NotFound)?;
+        let meter = unpack::Meter::new(progress);
+        let report = |now| meter.report(now);
+        let job = arke_core::archive_service::Job {
+            progress: &report,
+            ..arke_core::archive_service::Job::quiet(&progress.cancel)
+        };
+        archives
+            .take_out(&packed, &|_| {}, &job)
+            .map_err(unpack::as_remote)?;
         Ok(())
     }
 }
@@ -991,6 +1188,8 @@ pub(crate) fn test_remotes_with(
 pub(crate) struct RemoteShell {
     inner: Arc<dyn Shell>,
     remotes: Arc<Remotes>,
+    /// The archives whose items may be taken out; `None` where there are no archives as folders.
+    archives: Option<Arc<Archives>>,
     /// Remote items last copied or cut to the clipboard.
     clip: Mutex<Option<ClipRecord>>,
 }
@@ -1010,17 +1209,26 @@ impl RemoteShell {
         Self {
             inner,
             remotes,
+            archives: None,
             clip: Mutex::new(None),
         }
+    }
+
+    /// `paths` as virtual files for another program; `None` when some are on the disk.
+    fn virtual_items(&self, paths: &[PathBuf], cut: bool) -> Option<Arc<RemoteItems>> {
+        let all = !paths.is_empty() && paths.iter().all(|path| Origin::of(path).is_some());
+        all.then(|| {
+            let (remotes, archives) = (Arc::clone(&self.remotes), self.archives.clone());
+            RemoteItems::with_archives(remotes, archives, paths.to_vec(), cut)
+        })
     }
 
     /// Remote items on the clipboard as virtual files, nothing downloaded (#529). `None` if they
     /// can't be (some are local, or the system refused): then they are staged.
     fn set_virtual(&self, files: &ClipboardFiles) -> Result<Option<u32>, ShellError> {
-        if !files.paths.iter().all(|p| remote(p).is_some()) {
+        let Some(items) = self.virtual_items(&files.paths, files.cut) else {
             return Ok(None);
-        }
-        let items = RemoteItems::new(Arc::clone(&self.remotes), files.paths.clone(), files.cut);
+        };
         match self.inner.set_clipboard_remote(&items) {
             Ok(seq) => Ok(Some(seq)),
             // Staging would only download to find the clipboard still busy.
@@ -1035,7 +1243,20 @@ impl RemoteShell {
     /// Local copies on the clipboard, downloaded first (up to [`STAGE_MAX`]): what other
     /// programs get when the items can't go there as virtual files.
     fn set_staged(&self, files: &ClipboardFiles) -> Result<u32, ShellError> {
-        let staged = match stage_local_copies(&self.remotes, &files.paths, STAGE_MAX) {
+        let mut paths = files.paths.clone();
+        if paths.iter().any(|path| in_archive(path)) {
+            let items = self.virtual_items(&paths, false);
+            let listing = items.ok_or(ShellError::NotInArchive)?.listing()?;
+            let bytes: u64 = listing.items.iter().filter_map(|item| item.size).sum();
+            if bytes > STAGE_MAX {
+                return Err(ShellError::RemoteClipTooLarge);
+            }
+            let progress = OpProgress::default();
+            paths = self
+                .staged(&paths, unpack::Staging::Together, &progress)?
+                .keep();
+        }
+        let staged = match stage_local_copies(&self.remotes, &paths, STAGE_MAX) {
             Ok(staged) => staged,
             Err(RemoteError::TooLarge) => return Err(ShellError::RemoteClipTooLarge),
             Err(err) => return Err(err.into()),
@@ -1050,13 +1271,14 @@ impl RemoteShell {
         Self::touches(op, |path| remote(path).is_some())
     }
 
-    /// Nothing is changed in an archive or copied out of it yet: an operation that would is
-    /// refused whole, before any of it is done.
-    fn outside_archives(op: &FileOp) -> Result<(), ShellError> {
-        if Self::touches(op, in_archive) {
+    /// Nothing is changed in an archive yet: an operation that would is refused whole, before any
+    /// of it is done. `true` for one that copies out of an archive.
+    fn outside_archives(&self, op: &FileOp) -> Result<bool, ShellError> {
+        let copies_out = Self::touches(op, in_archive);
+        if copies_out && (changes_archive(op) || self.archives.is_none()) {
             return Err(ShellError::NotInArchive);
         }
-        Ok(())
+        Ok(copies_out)
     }
 
     /// Whether any path of `op` is one of `these`.
@@ -1325,7 +1547,7 @@ impl RemoteShell {
 fn outcome(result: Result<(), ShellError>) -> Result<OpOutcome, ShellError> {
     match result {
         Ok(()) => Ok(OpOutcome::Done),
-        Err(ShellError::Remote(RemoteError::Cancelled)) => Ok(OpOutcome::Cancelled),
+        Err(e) if e.is_cancelled() => Ok(OpOutcome::Cancelled),
         Err(e) => Err(e),
     }
 }
@@ -1358,15 +1580,16 @@ impl Shell for RemoteShell {
             // A downloaded copy has no folder to step through.
             return self.inner.open(&local, None);
         }
-        on_disk(path)?;
-        self.inner.open(path, sort)
+        let sort = sort.filter(|_| !in_archive(path));
+        self.inner.open(&self.local(path, true)?, sort)
     }
     fn open_many(
         &self,
         paths: &[PathBuf],
         sort: Option<arke_core::SortSpec>,
     ) -> Vec<(PathBuf, ShellError)> {
-        // Remote files are downloaded and opened one by one; those in archives are refused there.
+        // Remote files are downloaded and opened one by one. (Those in archives were unpacked all
+        // at once before: `local_copies`.)
         let (elsewhere, local): (Vec<PathBuf>, Vec<PathBuf>) =
             paths.iter().cloned().partition(|p| off_disk(p));
         let mut failed = if local.is_empty() {
@@ -1398,7 +1621,11 @@ impl Shell for RemoteShell {
         self.inner.format_time_short(time)
     }
     fn file_op(&self, op: &FileOp, owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
-        Self::outside_archives(op)?;
+        if self.outside_archives(op)? {
+            let progress = Arc::new(OpProgress::default());
+            let op = SettledOp::unchecked(op.clone());
+            return self.copy_out(&op, owner, &progress).0;
+        }
         if Self::touches_remote(op) {
             let progress = Arc::new(OpProgress::default());
             return outcome(self.remote_op(op, owner, &progress));
@@ -1410,8 +1637,13 @@ impl Shell for RemoteShell {
         op: &FileOp,
         owner: Option<WindowRef>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
-        if let Err(refused) = Self::outside_archives(op) {
-            return (Err(refused), None);
+        match self.outside_archives(op) {
+            Err(refused) => return (Err(refused), None),
+            Ok(true) => {
+                let op = SettledOp::unchecked(op.clone());
+                return self.copy_out(&op, owner, &Arc::default());
+            }
+            Ok(false) => {}
         }
         if Self::touches_remote(op) {
             return (self.file_op(op, owner), None);
@@ -1424,8 +1656,12 @@ impl Shell for RemoteShell {
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
-        if let Err(refused) = Self::outside_archives(op) {
-            return (Err(refused), None);
+        match self.outside_archives(op) {
+            Err(refused) => return (Err(refused), None),
+            Ok(true) => {
+                return self.copy_out(&SettledOp::unchecked(op.clone()), owner, progress);
+            }
+            Ok(false) => {}
         }
         if Self::touches_remote(op) {
             // No undo on servers: there is no recycle bin to put things back from.
@@ -1439,8 +1675,10 @@ impl Shell for RemoteShell {
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
-        if let Err(refused) = Self::outside_archives(&op.op) {
-            return (Err(refused), None);
+        match self.outside_archives(&op.op) {
+            Err(refused) => return (Err(refused), None),
+            Ok(true) => return self.copy_out(op, owner, progress),
+            Ok(false) => {}
         }
         if Self::touches_remote(&op.op) {
             // No undo on servers, as above.
@@ -1458,7 +1696,10 @@ impl Shell for RemoteShell {
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> Result<OpOutcome, ShellError> {
-        Self::outside_archives(&op.op)?;
+        // The helper that runs as administrator reads files, not archives.
+        if self.outside_archives(&op.op)? {
+            return Err(ShellError::NotInArchive);
+        }
         if Self::touches_remote(&op.op) {
             return Err(ShellError::NotOnRemote);
         }
@@ -1577,8 +1818,18 @@ impl Shell for RemoteShell {
         self.inner.recycle_purge(items, progress)
     }
     fn set_clipboard_files(&self, files: &ClipboardFiles) -> Result<u32, ShellError> {
-        if files.paths.iter().any(|p| in_archive(p)) {
-            return Err(ShellError::NotInArchive);
+        let packed: Vec<ArchivePath> = files
+            .paths
+            .iter()
+            .filter(|path| in_archive(path))
+            .filter_map(|path| ArchivePath::from_path(path))
+            .collect();
+        if !packed.is_empty() {
+            if files.cut {
+                return Err(ShellError::NotInArchive);
+            }
+            // Asked now, while the user is here: the program that pastes can't ask.
+            self.archives()?.unlock(&packed, &|| false)?;
         }
         if !files.paths.iter().any(|p| off_disk(p)) {
             *self.clip.lock() = None;
@@ -1613,6 +1864,43 @@ impl Shell for RemoteShell {
     }
     fn set_clipboard_remote(&self, items: &Arc<RemoteItems>) -> Result<u32, ShellError> {
         self.inner.set_clipboard_remote(items)
+    }
+    fn archive_items(&self, paths: &[PathBuf]) -> Option<Arc<RemoteItems>> {
+        let archived = self.archives.is_some() && paths.iter().any(|path| in_archive(path));
+        archived.then(|| self.virtual_items(paths, false)).flatten()
+    }
+    fn local_copies(
+        &self,
+        paths: &[PathBuf],
+        ask: bool,
+        progress: &OpProgress,
+    ) -> Result<Vec<PathBuf>, ShellError> {
+        if !paths.iter().any(|path| in_archive(path)) {
+            return Ok(paths.to_vec());
+        }
+        self.locals(paths, ask, progress)
+    }
+    fn staged_copies(
+        &self,
+        paths: &[PathBuf],
+        progress: &OpProgress,
+    ) -> Result<Staged, ShellError> {
+        if !paths.iter().any(|path| in_archive(path)) {
+            return Ok(Staged::none_needed(paths.to_vec()));
+        }
+        self.staged(paths, unpack::Staging::Together, progress)
+    }
+    fn needs_password(&self, path: &Path) -> bool {
+        match (site_of(path), &self.archives) {
+            (Site::Archive(place), Some(archives)) => archives.needs_password(&place),
+            _ => false,
+        }
+    }
+    fn unlock_archive(&self, path: &Path) -> Result<(), ShellError> {
+        match site_of(path) {
+            Site::Archive(place) => Ok(self.archives()?.unlock(&[place], &|| false)?),
+            Site::Disk | Site::Server(_) | Site::Unknown => Ok(()),
+        }
     }
     fn clipboard_is_remote(&self, seq: u32) -> bool {
         self.inner.clipboard_is_remote(seq)
@@ -1945,8 +2233,7 @@ impl Shell for RemoteShell {
         self.inner.disk_cleanup(root)
     }
     fn choose_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
-        on_disk(path)?;
-        self.inner.choose_app(path, owner)
+        self.inner.choose_app(&self.local(path, true)?, owner)
     }
     fn type_apps(&self, path: &Path, icon_px: u32) -> Vec<crate::shell::TypeApp> {
         if off_disk(path) {
@@ -1975,8 +2262,8 @@ impl Shell for RemoteShell {
     }
     fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
         on_disk(program)?;
-        all_on_disk(files)?;
-        self.inner.run_with_files(program, files)
+        let files = self.locals(files, true, &OpProgress::default())?;
+        self.inner.run_with_files(program, &files)
     }
     fn write_pipe(&self, pipe: &str, line: &str) -> Result<(), ShellError> {
         self.inner.write_pipe(pipe, line)
@@ -2035,8 +2322,7 @@ impl Shell for RemoteShell {
         }
     }
     fn render_pdf(&self, path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, ShellError> {
-        on_disk(path)?;
-        self.inner.render_pdf(path, page, max)
+        self.inner.render_pdf(&self.local(path, false)?, page, max)
     }
     fn pdf_thumbnail(
         &self,
@@ -2322,7 +2608,11 @@ pub(crate) mod tests {
     fn remote_items_are_listed_with_relative_names_folders_and_sizes() {
         let (_devices, remotes, _cache) = phone();
         let dcim = PathBuf::from("mtp://phone/Internal/DCIM");
-        let listing = list_virtual(&remotes, &[dcim.clone(), dcim.join("a.jpg")]).unwrap();
+        let sites = Sites {
+            remotes: &remotes,
+            archives: None,
+        };
+        let listing = list_virtual(sites, &[dcim.clone(), dcim.join("a.jpg")]).unwrap();
         let listed: Vec<(&str, bool, Option<u64>)> = listing
             .items
             .iter()
@@ -2339,7 +2629,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             listing.items[1].url,
-            RemoteUrl::from_path(&dcim.join("a.jpg"))
+            RemoteUrl::from_path(&dcim.join("a.jpg")).map(Origin::Server)
         );
         assert_eq!(listing.tops.len(), 2);
         assert_eq!(listing.tops[0].range, 0..3);
@@ -2350,7 +2640,7 @@ pub(crate) mod tests {
         listing.mark_read(3);
         assert_eq!(
             listing.fully_read(),
-            [listing.tops[1].url.clone()],
+            [listing.tops[1].url.url().unwrap().clone()],
             "the folder isn't read in full yet"
         );
         listing.mark_read(2);
@@ -2364,7 +2654,7 @@ pub(crate) mod tests {
         );
 
         // The same name twice gets a free one, as a paste would.
-        let twice = list_virtual(&remotes, &[dcim.clone(), dcim]).unwrap();
+        let twice = list_virtual(sites, &[dcim.clone(), dcim]).unwrap();
         let tops: Vec<&str> = twice
             .tops
             .iter()

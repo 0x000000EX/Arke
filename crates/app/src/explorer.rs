@@ -60,6 +60,7 @@ mod marquee;
 mod navigation;
 mod op_view;
 pub(crate) mod ops;
+mod packed;
 mod paste_data;
 mod path_bar;
 mod path_edit;
@@ -401,6 +402,8 @@ pub(crate) enum ErrorAction {
     /// Explorer's Continue does (#1085), then open it. `asking` while the system's permission
     /// prompt is up and the permissions change.
     GetAccess { path: PathBuf, asking: bool },
+    /// Ask for the password of the archive this is in.
+    ArchivePassword(PathBuf),
 }
 
 #[derive(Clone)]
@@ -513,6 +516,13 @@ pub(crate) enum AppEvent {
     },
     /// The queued extraction or compression with this id was cancelled before it started.
     ArchiveJobDropped(u64),
+    /// The password of an archive that is open as a folder was given where one was missing.
+    ArchiveUnlocked,
+    /// The previewed file is in an archive, and this is its copy on the disk.
+    PreviewUnpacked {
+        generation: u64,
+        copy: PathBuf,
+    },
     Preview {
         generation: u64,
         data: preview::PreviewData,

@@ -29,6 +29,7 @@ use crate::shell::{
 use crate::workspace::{CloseTab, NewTab, Workspace};
 
 mod a11y_tree;
+mod archive_out;
 mod archive_password;
 mod archives;
 mod arrange;

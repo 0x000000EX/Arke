@@ -793,6 +793,10 @@ impl Explorer {
     }
 
     fn open_file_sorted(&self, path: PathBuf, sort: Option<arke_core::SortSpec>, cx: &mut App) {
+        if arke_core::archive_path::in_archive(&path) {
+            self.open_packed(vec![path], cx);
+            return;
+        }
         // Opened files rank first among same-name results in "This PC" search.
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.services.shell);
@@ -853,6 +857,11 @@ impl Explorer {
             }
             return;
         }
+        // Files in archives are unpacked together.
+        let (packed, paths): (Vec<_>, Vec<_>) = paths
+            .into_iter()
+            .partition(|path| arke_core::archive_path::in_archive(path));
+        self.open_packed(packed, cx);
         let is_shortcut =
             |p: &PathBuf| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
         let (shortcuts, files): (Vec<_>, Vec<_>) = paths.into_iter().partition(is_shortcut);

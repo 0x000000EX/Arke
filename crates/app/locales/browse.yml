@@ -3632,6 +3632,18 @@ preview.cloud:
   fr: "Fichier en ligne uniquement ; il est téléchargé à l'ouverture"
   ko: "온라인 전용 파일입니다. 열면 다운로드됩니다"
   th: "ไฟล์ออนไลน์เท่านั้น จะดาวน์โหลดเมื่อเปิด"
+preview.locked:
+  en: A password is needed to see this file
+  zh-TW: 需要密碼才能看到這個檔案
+  zh-CN: 需要密码才能查看此文件
+  de: Zum Anzeigen dieser Datei ist ein Kennwort erforderlich
+  es: Se necesita una contraseña para ver este archivo
+  pt-BR: É necessária uma senha para ver este arquivo
+  ja: このファイルを表示するにはパスワードが必要です
+  ru: "Чтобы просмотреть этот файл, нужен пароль"
+  fr: "Un mot de passe est nécessaire pour voir ce fichier"
+  ko: "이 파일을 보려면 암호가 필요합니다"
+  th: "ต้องใช้รหัสผ่านเพื่อดูไฟล์นี้"
 # ─── Whole-computer search (search box scope)
 search.index_enable_tip:
   en: "Index file names on local drives"

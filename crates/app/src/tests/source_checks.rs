@@ -2369,8 +2369,9 @@ const HANDED_ON_UNASKED: &[(&str, &str)] = &[
 
 /// `RemoteShell` is the last thing between a path and the system, so each of its functions that
 /// takes one asks first whether the system has such a place: `on_disk`, `all_on_disk`,
-/// `off_disk`, `site_of`, or `outside_archives` for an operation. One that can't be given any
-/// other is listed in [`HANDED_ON_UNASKED`] with the reason.
+/// `off_disk`, `site_of`, `local` or `locals` for what is given a copy, or `outside_archives` for
+/// an operation. One that can't be given any other is listed in [`HANDED_ON_UNASKED`] with the
+/// reason.
 #[test]
 fn the_remote_shell_keeps_other_paths_from_the_system() {
     const PATHS: &[&str] = &[
@@ -2388,6 +2389,8 @@ fn the_remote_shell_keeps_other_paths_from_the_system() {
         "site_of(",
         "outside_archives(",
         "in_archive(",
+        "self.local(",
+        "self.locals(",
     ];
     let functions = item_functions("app/src/remote_shell.rs", "impl Shell for RemoteShell {");
     let mut taking = 0;

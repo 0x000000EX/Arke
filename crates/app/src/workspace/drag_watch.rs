@@ -204,6 +204,16 @@ fn hand_drag_to_windows(
         return;
     }
     let pending = cx.remove_global::<PendingDragOut>();
+    // Items of an archive whose password isn't known: said once, and the drag stays in Arke.
+    if let Some(path) = pending.locked.clone() {
+        window.defer(cx, move |window, cx| {
+            if let Some(Some(workspace)) = window.root::<Workspace>() {
+                let pane = workspace.read(cx).active_view().clone();
+                pane.update(cx, |pane, cx| pane.want_password(path, cx));
+            }
+        });
+        return;
+    }
     // The page lists the bin again once the drag is over: what was let go on a folder is gone.
     let bin_page = pending.recycled.as_ref().map(|r| r.page.clone());
     // What the program it ends in may do with the files: the drop policy's answer for a drag

@@ -14,6 +14,7 @@ use parking_lot::Mutex;
 use rust_i18n::t;
 
 use crate::explorer::extract_undo::{self, ExtractUndo};
+use crate::explorer::packed::folder_on_disk;
 use crate::explorer::{AppEvent, Explorer, ExplorerEvent, spawn_thread};
 use crate::shell::OpProgress;
 
@@ -221,20 +222,15 @@ impl Explorer {
 
     /// Zips into the same folder, named after the first item, or after the folder for several
     /// items (made unique). Runs in the background with cancellable progress in the banner, after
-    /// this tab's extraction or compression running now, if any (#407).
+    /// this tab's extraction or compression running now, if any (#407). Items in an archive are
+    /// unpacked first, and their zip goes into the folder the archive is in.
     pub(super) fn start_compress(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
-        // The zip goes beside the items, and both are read and written on the disk.
-        if targets
-            .iter()
-            .any(|(path, _)| self.refused_in_archive(path, cx))
-        {
-            return;
-        }
         let (Some((first, _)), Some(model)) = (targets.first(), self.model.as_ref()) else {
             return;
         };
         let stem = zip_stem_for_targets(Some(&model.path), targets);
-        let parent = model.path.clone();
+        let parent = folder_on_disk(&model.path);
+        let listed = parent == model.path;
         let taken = self.taken_names(&parent);
         let name = arke_core::path::unique_file_name(&stem, "zip", |n| taken.contains(n));
         let dest = parent.join(&name);
@@ -245,7 +241,7 @@ impl Explorer {
         );
         let (job, ops) =
             crate::op_center::OpCenter::begin(cx, "op.compress", Some((first_name, sources.len())));
-        let claim = Some((parent, name.to_lowercase()));
+        let claim = Some((parent.clone(), name.to_lowercase()));
         self.queue_archive_job(
             ExtractJob {
                 name: name.clone(),
@@ -259,15 +255,39 @@ impl Explorer {
             "compress",
             move |shell, progress, ops| {
                 let local_time = |t: std::time::SystemTime| shell.local_parts(t);
-                let result = archive::compress(
-                    &sources,
-                    &dest,
-                    &archive::CompressOptions {
-                        cancel: &ops.cancel,
-                        progress,
-                        local_time: &local_time,
-                    },
-                );
+                let (name, dest) = if listed {
+                    (name, dest)
+                } else {
+                    // The names in a folder that isn't on screen are only known now.
+                    let there = crate::remote_shell::local_names(&parent);
+                    let name = arke_core::path::unique_file_name(&stem, "zip", |n| {
+                        taken.contains(n) || there.contains(n)
+                    });
+                    let dest = parent.join(&name);
+                    (name, dest)
+                };
+                let copies = shell.staged_copies(&sources, ops);
+                let result = match &copies {
+                    Ok(copies) => archive::compress(
+                        &copies.paths,
+                        &dest,
+                        &archive::CompressOptions {
+                            cancel: &ops.cancel,
+                            progress,
+                            local_time: &local_time,
+                        },
+                    ),
+                    Err(error) if error.is_cancelled() => Ok(archive::CompressSummary {
+                        cancelled: true,
+                        ..archive::CompressSummary::default()
+                    }),
+                    Err(error) => Err(archive::ArchiveError::ReadSource {
+                        path: parent,
+                        source: std::io::Error::other(error.to_string()),
+                    }),
+                };
+                // What was unpacked for it goes.
+                drop(copies);
                 AppEvent::CompressDone {
                     job,
                     result,
@@ -571,8 +591,12 @@ fn zip_stem_for_selection(dir: &std::path::Path, targets: &[(PathBuf, bool)]) ->
     if targets.len() < 2 || targets.iter().any(|(p, _)| p.parent() != Some(dir)) {
         return None;
     }
-    let name = dir.file_name()?.to_string_lossy();
-    (!name.trim().is_empty()).then(|| name.into_owned())
+    let name = match arke_core::archive_path::ArchivePath::from_path(dir) {
+        // The top of an archive: named as the folder it would be extracted to.
+        Some(place) if place.is_root() => folder_name_for(&place.name()),
+        _ => dir.file_name()?.to_string_lossy().into_owned(),
+    };
+    (!name.trim().is_empty()).then_some(name)
 }
 
 /// The archive name (without `.zip`) for `targets` compressed in `dir`: what the menu label says
