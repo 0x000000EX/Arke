@@ -1529,16 +1529,7 @@ fn same_refs_volume(src: &Path, dst: &Path) -> bool {
 /// Whether `path` is on the network: a UNC path, or a drive letter that `drive_type` (the
 /// `GetDriveTypeW` answer for a letter) says is remote. Path text only, apart from `drive_type`.
 fn is_network_path(path: &Path, drive_type: impl FnOnce(char) -> u32) -> bool {
-    let Some(Component::Prefix(prefix)) = path.components().next() else {
-        return false;
-    };
-    match prefix.kind() {
-        Prefix::UNC(..) | Prefix::VerbatimUNC(..) => true,
-        Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => {
-            drive_type(char::from(letter)) == DRIVE_REMOTE
-        }
-        Prefix::Verbatim(_) | Prefix::DeviceNS(_) => false,
-    }
+    arke_core::path::is_network_with(path, |letter| drive_type(letter) == DRIVE_REMOTE)
 }
 
 /// The drive type of `letter:\`, local mount information only.
