@@ -195,7 +195,11 @@ fn every_rename_is_followed_by_tabs_and_favorites(cx: &mut TestAppContext) {
         let shown = beside.update(cx, |v, _| v.display_path().map(Path::to_path_buf));
         assert_eq!(shown.as_deref(), Some(now.as_path()), "the tab, {how}");
         let settings = settings(cx);
-        assert_eq!(settings.pinned, [now.clone()], "the favorite, {how}");
+        assert_eq!(
+            settings.pinned,
+            std::slice::from_ref(&now),
+            "the favorite, {how}"
+        );
         assert_eq!(
             settings.favorites,
             Some(vec![now.join("sub"), PathBuf::from(r"C:\a")]),
