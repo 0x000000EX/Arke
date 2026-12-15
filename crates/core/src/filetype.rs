@@ -766,6 +766,47 @@ mod tests {
         assert_eq!(sniffed_kind(fs.as_ref(), &named, &entry), FileKind::Text);
     }
 
+    /// `go.mod` and `go.sum` are text, whatever the program registered for `.mod` (a camcorder
+    /// video format) says (#1607): by their exact names, never asking Windows for an icon.
+    #[test]
+    fn go_module_files_are_code() {
+        for name in ["go.mod", "go.sum", "go.work", "go.work.sum", "GO.MOD"] {
+            let entry = file(name, 100);
+            assert_eq!(file_kind(&entry), FileKind::Code, "{name}");
+            assert!(!wants_type_icon(&entry), "{name}");
+            assert!(!can_handler_thumbnail(&entry), "{name}");
+        }
+        for name in ["video.mod", "mymod.sum", "go.mod.bak", "ego.mod"] {
+            assert_ne!(file_kind(&file(name, 100)), FileKind::Code, "{name}");
+        }
+    }
+
+    /// A `.mod` file other than a Go one is told by its first bytes, where they are read: the
+    /// camcorder's MPEG program stream is a video, a text file is text (#1607).
+    #[test]
+    fn mod_files_are_told_by_their_content() {
+        let fs = crate::fake::FakeFs::new();
+        let dir = Path::new("/mods");
+        let clip = dir.join("MOV001.MOD");
+        let notes = dir.join("notes.mod");
+        let other = dir.join("data.mod");
+        fs.set_content(&clip, b"\0\0\x01\xba\x44\0\x04\0\x04\x01".to_vec());
+        fs.set_content(&notes, b"module example.com/m\n\ngo 1.22\n".to_vec());
+        fs.set_content(&other, b"\x1f\x8b\x08\0\0\0\0\0".to_vec());
+        let kind = |path: &Path, size| {
+            let name = path.file_name().unwrap().to_str().unwrap();
+            sniffed_kind(fs.as_ref(), path, &file(name, size))
+        };
+        assert_eq!(kind(&clip, 10), FileKind::Video);
+        assert_eq!(kind(&notes, 30), FileKind::Text);
+        assert_eq!(kind(&other, 8), FileKind::Other);
+        assert_eq!(
+            known_kind(&clip, &file("MOV001.MOD", 10)),
+            FileKind::Video,
+            "remembered for the UI thread"
+        );
+    }
+
     /// OneDrive online-only files: no thumbnail and no system icon (both read the content,
     /// which triggers a download).
     #[test]
