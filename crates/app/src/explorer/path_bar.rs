@@ -2056,6 +2056,15 @@ impl Explorer {
             .collect()
     }
 
+    /// Tests: the folder the autocomplete entries were last read from.
+    pub(crate) fn suggestions_from(&self) -> Option<&Path> {
+        self.path_bar
+            .suggest
+            .listed
+            .as_ref()
+            .map(|(dir, _)| dir.as_path())
+    }
+
     /// Tests: the search box's input.
     pub(crate) fn filter_input_for_test(&self) -> gpui::Entity<crate::text_input::TextInput> {
         self.filter_input.clone()
