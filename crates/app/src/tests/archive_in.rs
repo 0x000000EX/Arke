@@ -8,12 +8,13 @@
 use std::collections::BTreeMap;
 
 use super::archive_out::{FILES, PLAIN, World, done, go};
+use super::tab_drag::{move_to, release_at, start_row_drag};
 use super::*;
 use crate::explorer::DraggedFiles;
 use crate::explorer::drop_policy::{Label, Op, Role, Target, Transfer};
 use crate::shell::{ClipboardData, Landing, Placed, Seen, SettledOp, Undo};
 use arke_core::archive::Unchangeable;
-use arke_core::archive_fs::ArchiveFs as _;
+use arke_core::archive_fs::ArchiveFs;
 use arke_core::archive_path::ArchivePath;
 
 /// A folder row of the list, as a place to let go on.
@@ -27,10 +28,15 @@ fn place(path: &Path) -> ArchivePath {
 }
 
 /// What is in the archive `name` now: every file's path with its text, every folder's with a `/`
-/// behind.
+/// behind. Read on a thread of its own, as the test's is the UI's where there is a window.
 fn held(world: &World, name: &str) -> BTreeMap<String, String> {
-    let archives = world.archives();
-    let mut folders = vec![place(&world.root(name))];
+    let (archives, root) = (world.archives(), place(&world.root(name)));
+    let reading = std::thread::spawn(move || read_all(&*archives, root));
+    reading.join().unwrap()
+}
+
+fn read_all(archives: &dyn ArchiveFs, root: ArchivePath) -> BTreeMap<String, String> {
+    let mut folders = vec![root];
     let mut held = BTreeMap::new();
     while let Some(folder) = folders.pop() {
         for entry in archives.list(&folder).unwrap() {
@@ -307,10 +313,22 @@ fn items_go_from_archive_to_archive() {
     assert!(world.shell.ops().is_empty());
 }
 
-/// A file that has the name already is replaced only when the user chose that for this file.
+/// A clock for the shell. It stands still, which is all the same here: the dates in a zip are then
+/// other ones, but always the same.
+const NOW: [u16; 6] = [2026, 12, 6, 15, 30, 12];
+
+/// A file that has the name already is replaced only when the user chose that for this file, with
+/// a date to know it by and without, as some programs zip files.
 #[test]
 fn a_file_in_a_zip_is_replaced_only_as_agreed() {
+    for clock in [None, Some(NOW)] {
+        replaced_only_as_agreed(clock);
+    }
+}
+
+fn replaced_only_as_agreed(clock: Option<[u16; 6]>) {
     let world = World::new();
+    *world.shell.clock.lock() = clock;
     let system = world.system();
     let from = world.folder("from");
     let source = from.join("note.txt");
@@ -328,6 +346,25 @@ fn a_file_in_a_zip_is_replaced_only_as_agreed() {
 
     let target = root.join("note.txt");
     let seen = world.archives().stat(&place(&target)).unwrap();
+    assert_eq!(seen.modified.is_some(), clock.is_some());
+    // Another file than the one the user saw.
+    let other = SettledOp {
+        items: vec![Placed {
+            source: source.clone(),
+            folder: root.clone(),
+            landing: Landing::Replaces,
+        }],
+        replaced: vec![Seen {
+            path: target.clone(),
+            size: seen.size + 1,
+            modified: seen.modified,
+        }],
+        ..SettledOp::plain(op.clone())
+    };
+    let (refused, _) = system.file_op_settled(&other, None, &Arc::default());
+    assert!(refused.is_err(), "{refused:?}");
+    assert_eq!(held(&world, ZIP), expected(|_| {}));
+
     let agreed = SettledOp {
         items: vec![Placed {
             source,
@@ -558,7 +595,7 @@ fn a_zip_takes_and_gives_what_is_pasted(cx: &mut TestAppContext) {
     assert_eq!(held(&world, ZIP), pasted);
 
     *world.shell.clipboard.lock() = None;
-    *world.shell.clock.lock() = Some([2026, 12, 6, 15, 30, 12]);
+    *world.shell.clock.lock() = Some(NOW);
     *world.shell.data_clipboard.lock() = Some(ClipboardData::Text("some words".to_owned()));
     cx.simulate_keystrokes("ctrl-v");
     let name = "Pasted 2026-12-06 153012.txt";
@@ -579,6 +616,81 @@ fn a_zip_takes_and_gives_what_is_pasted(cx: &mut TestAppContext) {
     assert_eq!(std::fs::read(out.join(name)).unwrap(), b"some words");
     assert_eq!(held(&world, ZIP), pasted);
     assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
+}
+
+/// "Replace" in the dialog, for a file in a folder both have: the folder merges, the file is
+/// replaced, and the originals of the move go after that. The zip's files have dates here.
+#[gpui::test]
+fn a_folder_merges_into_a_zip_as_the_dialog_was_answered(cx: &mut TestAppContext) {
+    let world = World::new();
+    *world.shell.clock.lock() = Some(NOW);
+    let from = world.folder("from").join("docs");
+    std::fs::create_dir(&from).unwrap();
+    std::fs::write(from.join("a.txt"), "newer").unwrap();
+    std::fs::write(from.join("z.txt"), "z").unwrap();
+    let root = world.root(ZIP);
+    let (_ws, view, cx) = world.window(cx, &root);
+    view.update(cx, |v, cx| {
+        v.transfer_paths(vec![from.clone()], root.clone(), true, cx);
+    });
+    wait_until(cx, &view, "asks about a.txt alone", |v| {
+        v.conflict_rows().is_some_and(|rows| {
+            let [(name, replaceable, _)] = rows.as_slice() else {
+                return false;
+            };
+            *replaceable && Path::new(name) == Path::new("docs").join("a.txt")
+        })
+    });
+    cx.simulate_keystrokes("2 enter");
+    wait_until_app(cx, &view, "moved", |_, cx| done(cx) == 1);
+    let merged = expected(|held| {
+        add(held, &[("docs/a.txt", "newer"), ("docs/z.txt", "z")]);
+    });
+    assert_eq!(held(&world, ZIP), merged);
+    let originals = FileOp::Delete {
+        paths: ["a.txt", "z.txt"].map(|name| from.join(name)).to_vec(),
+        recycle: true,
+    };
+    assert_eq!(world.shell.ops(), [originals]);
+    assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
+}
+
+/// A zip among the favorites takes what is let go on it, as its icon in the list does. An archive
+/// that can't be changed takes nothing there either.
+#[gpui::test]
+fn files_are_dropped_on_a_zip_among_the_favorites(cx: &mut TestAppContext) {
+    let world = World::new();
+    std::fs::write(world.path("new.txt"), "new").unwrap();
+    let (_ws, view, cx) = world.window(cx, world.dir.path());
+    let pinned = [PLAIN[1], ZIP].map(|name| world.path(name)).to_vec();
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |s| {
+                    s.favorite_files.clone_from(&pinned);
+                    s.pinned = pinned;
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    let names = view.update(cx, |v, _| view_names(v));
+    let new = names.iter().position(|name| name == "new.txt").unwrap();
+    let before = std::fs::read(world.path(PLAIN[1])).unwrap();
+    for row in ["pin-row-0", "pin-row-1"] {
+        assert_eq!(cx.update(|_, cx| done(cx)), 0, "nothing yet");
+        start_row_drag(cx, &view, new);
+        let at = cx.debug_bounds(row).expect("the favorite is drawn").center();
+        move_to(cx, at);
+        release_at(cx, at, gpui::Modifiers::none());
+    }
+    wait_until_app(cx, &view, "in it", |_, cx| done(cx) == 1);
+    let all = expected(|held| add(held, &[("new.txt", "new")]));
+    assert_eq!(held(&world, ZIP), all);
+    assert_eq!(std::fs::read(world.path(PLAIN[1])).unwrap(), before);
+    assert!(world.path("new.txt").exists(), "a copy");
+    assert!(world.shell.ops().is_empty());
 }
 
 /// A zip's own row takes what is let go on it, into it (#1490); no other archive does, nor a zip

@@ -50,7 +50,7 @@ pub(super) fn is_zip(name: &str) -> bool {
 
 /// The zip at `path` as the folder that takes what is dropped on it (#1490). `None` for any other
 /// file, and for a zip that can't be changed where it is.
-pub(super) fn into_zip(path: &Path) -> Option<PathBuf> {
+pub(crate) fn into_zip(path: &Path) -> Option<PathBuf> {
     as_folder(path).filter(|folder| super::facts::fixed_by_path(folder).is_none())
 }
 

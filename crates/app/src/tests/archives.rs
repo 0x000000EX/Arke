@@ -234,6 +234,11 @@ const ENTRIES: &[EntryPoint] = &[
         "adds to it",
         "files_are_dropped_on_the_icon_of_a_zip",
     ),
+    changes(
+        "dropping on it among the sidebar's favorites",
+        "adds to it",
+        "files_are_dropped_on_a_zip_among_the_favorites",
+    ),
     works(
         "the shelf",
         "takes its items, and copies them from there",

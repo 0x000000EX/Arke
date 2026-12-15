@@ -19,6 +19,7 @@ use super::{DraggedPin, FileDropTarget as _, Sidebar, SidebarAction, display_nam
 use crate::a11y::A11yExt as _;
 use crate::assets::{Icon, folder_glyph};
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
+use crate::explorer::enter::into_zip;
 use crate::explorer::{Added, DropPlace, Edges, Look, TakesDrops as _};
 use crate::settings::{PinSlot, SettingsStore, SidebarSection};
 use crate::shell::Place;
@@ -32,7 +33,7 @@ impl Sidebar {
     /// Pinned list row: draggable, flashes when just added. A folder or tab dragged over its top or
     /// bottom edge goes in above or below it (`workspace/pindrop.rs`). `file`: the favorite is a
     /// file (#348), which takes no files dropped into it, only folders joining the favorites
-    /// beside it.
+    /// beside it; a zip takes them as its icon in a list does (#1490).
     fn pin_list_row(
         &self,
         ix: usize,
@@ -53,14 +54,19 @@ impl Sidebar {
             from_tile: false,
             look: None,
         };
-        let drops = if file {
+        let zip = file.then(|| into_zip(path)).flatten();
+        let drops = if let Some(zip) = &zip {
+            let zip = (zip.as_path(), Role::FavoriteZip);
+            Workspace::favorite_drop_place(zip, false, ix, self.workspace.clone())
+        } else if file {
             Workspace::favorites_gap_place(
                 PinSlot::List(ix),
                 &format!("fav-file-{ix}:{}", path.display()),
                 self.workspace.clone(),
             )
         } else {
-            Workspace::favorite_drop_place(path, false, ix, self.workspace.clone())
+            let folder = (path, Role::Favorite);
+            Workspace::favorite_drop_place(folder, false, ix, self.workspace.clone())
         };
         // Over this row, or over the "Pinned" heading (first in the list).
         let mark = match (self.pin_target.slot(), self.pin_target.mark()) {
@@ -661,11 +667,11 @@ fn named(
 }
 
 impl Workspace {
-    /// The favorite at `path`, item `ix` of the tiles (`tile`) or of the list, as a place that
-    /// takes file drags: into its folder, or, at its thin edges, the dragged folders join the
-    /// favorites beside it.
+    /// The favorite that shows the folder `path` as `role`, item `ix` of the tiles (`tile`) or of
+    /// the list, as a place that takes file drags: into its folder, or, at its thin edges, the
+    /// dragged folders join the favorites beside it.
     pub(super) fn favorite_drop_place(
-        path: &Path,
+        (path, role): (&Path, Role),
         tile: bool,
         ix: usize,
         ws: gpui::WeakEntity<Self>,
@@ -676,7 +682,7 @@ impl Workspace {
             (pindrop::LIST, Edges::TopBottom, PinArea::List)
         };
         let side = if tile { "tile" } else { "row" };
-        DropPlace::folder(path, Role::Favorite, Self::tab_target(&ws))
+        DropPlace::folder(path, role, Self::tab_target(&ws))
             .edges(edges)
             .item(list, ix)
             .key(format!("fav-{side}-{ix}:{}", path.display()))

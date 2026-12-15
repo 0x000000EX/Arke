@@ -838,8 +838,8 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     (
         "workspace/rail.rs",
         0,
-        2,
-        "the collapsed sidebar's folders and its Recycle Bin",
+        3,
+        "the collapsed sidebar's folders, the zips among its favorites and its Recycle Bin",
     ),
     ("workspace/render.rs", 1, 0, "a tab after the last one"),
     ("workspace/sidebar.rs", 0, 1, "the shelf"),

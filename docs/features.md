@@ -162,8 +162,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Out of an archive, files open, copy, drag to folders and other programs, compress and preview
   like any others. Programs get a copy, so changes aren't saved back. A password is asked for once,
   when something is taken out or the archive hides its names, and kept until Arke quits.
-- A zip can be changed like a folder: paste into it, drop files in it or on its icon, cut or move
-  items out, rename, delete (for good, after asking), make folders and files, and undo all but a
+- A zip can be changed like a folder: paste into it, drop files in it or on its icon (in a list or
+  among the sidebar's favorites), cut or move items out (dragged into another program they are
+  always copied, as from a server; cut and paste moves them there), rename, delete (for good, after asking), make folders and files, and undo all but a
   deletion or a replaced file, as long as nothing else changed the zip. Arke writes the new zip
   beside the old one, reads it back and only then puts it in its place, so a full disk, a cancel or
   a crash leaves the old one whole; what isn't touched is copied as it is, without compressing it

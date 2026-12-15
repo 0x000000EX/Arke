@@ -75,7 +75,8 @@
 //! Every place that shows a folder takes the same drags in the same way: Arke's files, the shelf's,
 //! files from another program, virtual files and shell drops. A folder doesn't take a drop into
 //! the folder the items are in already, or into one of the dragged folders ([`Dest::useful`]), and
-//! a folder in an archive takes none.
+//! one in an archive that can't be changed takes none. A zip's own icon takes them as the folder
+//! it is (#1490), also among the favorites ([`Role::FavoriteZip`]).
 //! With Alt or the right button, the folder the items are in already ([`Dest::here`]) asks
 //! with a copy first and shortcuts, and no move, as File Explorer's right drag offers "Copy
 //! here" and "Create shortcuts here" there (#667). Ctrl alone there makes a copy beside the items
@@ -341,6 +342,9 @@ pub(crate) enum Role {
     Tree { children: bool },
     /// A favorite: a tile or a pinned row.
     Favorite,
+    /// A zip among the favorites, on its row or on the rail: drops go into it as on its icon in a
+    /// list. It doesn't open under a drag, since a click may hand it to a program.
+    FavoriteZip,
     /// A folder, favorite or drive icon on the collapsed rail.
     Rail,
     /// A tab showing a folder.
@@ -722,7 +726,7 @@ fn restore_into(input: &DropInput<'_>, role: Role) -> DropDecision {
 fn files(input: &DropInput<'_>) -> DropDecision {
     match input.target {
         Target::Folder(role) if input.source == Source::Recycled => restore_into(input, role),
-        Target::Folder(Role::Favorite) | Target::RecycleBin
+        Target::Folder(Role::Favorite | Role::FavoriteZip) | Target::RecycleBin
             if input.zone != Zone::Middle && can_pin(input) =>
         {
             add_favorite(insert_at(input.zone), input.allowed)
@@ -879,6 +883,7 @@ fn folder_spring(role: Role) -> Option<Spring> {
         | Role::ListBackground
         | Role::Column
         | Role::Levels
+        | Role::FavoriteZip
         | Role::Crumb { current: true }
         | Role::Tab { active: true } => return None,
         Role::Tree { children: true } => SpringAction::Expand,
@@ -1048,9 +1053,9 @@ fn hand_out(input: &DropInput<'_>) -> DropDecision {
 
 fn favorite(target: Target) -> DropDecision {
     let op = match target {
-        Target::Folder(Role::Favorite) | Target::FavoritesGap | Target::RecycleBin => {
-            Op::MoveFavorite
-        }
+        Target::Folder(Role::Favorite | Role::FavoriteZip)
+        | Target::FavoritesGap
+        | Target::RecycleBin => Op::MoveFavorite,
         Target::Outside | Target::Nothing | Target::Folder(Role::ListBackground) => {
             Op::RemoveFavorite
         }
@@ -1076,7 +1081,9 @@ fn favorite(target: Target) -> DropDecision {
 fn tab(input: &DropInput<'_>, folder: bool) -> DropDecision {
     let favorites = matches!(
         input.target,
-        Target::Folder(Role::Favorite) | Target::FavoritesGap | Target::RecycleBin
+        Target::Folder(Role::Favorite | Role::FavoriteZip)
+            | Target::FavoritesGap
+            | Target::RecycleBin
     );
     if folder && favorites {
         add_favorite(insert_at(input.zone), input.allowed)
@@ -1713,6 +1720,18 @@ mod tests {
                 "a favorite's middle drops into it and opens",
                 drag(Files, FAV),
                 takes(MOVE, INTO, MOVE_TO).springs(SpringAction::Open),
+            ),
+            (
+                "a zip among the favorites takes drops and stays closed",
+                drag(Files, folder(Role::FavoriteZip)).to(DestKind::Archive, "c:/pack.zip"),
+                takes(COPY, INTO, COPY_TO),
+            ),
+            (
+                "at its edge a folder joins the favorites, as at a folder's",
+                drag(Files, folder(Role::FavoriteZip))
+                    .folders(Folders::All)
+                    .zone(Zone::EdgeAfter),
+                insert(Insert::After),
             ),
             (
                 "a rail icon opens",
@@ -2365,6 +2384,7 @@ mod tests {
             Role::Tree { children: true },
             Role::Tree { children: false },
             Role::Favorite,
+            Role::FavoriteZip,
             Role::Rail,
             Role::Tab { active: false },
             Role::Tab { active: true },
