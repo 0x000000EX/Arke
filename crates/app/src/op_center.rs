@@ -1132,6 +1132,13 @@ impl OpCenter {
         })
     }
 
+    /// What has run job `id`'s operation so far ("fast copy", "copy engine"...), for the log.
+    pub(crate) fn ran(cx: &App, id: u64) -> Vec<&'static str> {
+        cx.try_global::<Self>()
+            .and_then(|center| center.jobs.iter().find(|job| job.id == id))
+            .map_or_default(|job| job.progress.log.paths())
+    }
+
     /// The failed job has this list of every failed item behind its summary.
     pub(crate) fn set_failures(cx: &mut App, id: u64, list: crate::shell::FailureList) {
         if !cx.has_global::<Self>() {

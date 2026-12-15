@@ -271,6 +271,11 @@ pub(crate) use super::unported::sys::{report_drives, report_security};
 pub(crate) use arke_platform::windows::diagnostics::{
     drives as report_drives, security as report_security,
 };
+// What a drive letter is (`GetDriveTypeW`'s number), for the log's account of a failed operation
+#[cfg(not(windows))]
+pub(crate) use super::unported::sys::drive_type;
+#[cfg(windows)]
+pub(crate) use arke_platform::windows::diagnostics::drive_type_of as drive_type;
 
 // Tests: a temp folder whose path is longer than `MAX_PATH`, and the profile folder's label.
 #[cfg(all(windows, test))]

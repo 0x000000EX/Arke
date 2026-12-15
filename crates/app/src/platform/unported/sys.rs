@@ -371,6 +371,11 @@ pub(crate) fn report_drives() -> Vec<crate::platform::types::DriveReport> {
     Vec::new()
 }
 
+/// What a drive letter is: there are no drive letters here.
+pub(crate) fn drive_type(_letter: char) -> u32 {
+    0
+}
+
 /// The security software, for a problem report: there is no security center to ask here.
 pub(crate) fn report_security() -> crate::platform::types::SecurityReport {
     crate::platform::types::SecurityReport::default()

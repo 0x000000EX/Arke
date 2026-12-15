@@ -1468,29 +1468,58 @@ fn renamed_back(
     }
 }
 
-/// The lines the log gets for an operation that failed. `ran` is what ran it, `drive_type` tells a
-/// drive letter's kind (`GetDriveTypeW`'s numbers).
+/// The one line the log gets for an operation that failed (WARN): what it was, the error codes
+/// and the kind of place of what failed (never a name), and what ran it (`ran`, from the
+/// operation's job). `drive_type` tells what a drive letter is (`GetDriveTypeW`'s numbers); it is
+/// asked once per letter. Arke's own question about the Recycle Bin and a cancelled operation
+/// aren't failures: they don't come here.
 fn failure_log(
     verb: &str,
     error: &ShellError,
-    _op: Option<&FileOp>,
-    _ran: &[&str],
-    _drive_type: impl Fn(char) -> u32,
-) -> Vec<String> {
-    let (ShellError::Items { failed } | ShellError::Stopped { failed, .. }) = error else {
-        return Vec::new();
+    op: Option<&FileOp>,
+    ran: &[&str],
+    drive_type: impl Fn(char) -> u32,
+) -> String {
+    use arke_core::failure::FailReason;
+    use arke_platform::op_summary::{PathKind, failure_line, path_kind};
+    let known = std::cell::RefCell::new(Vec::<(char, u32)>::new());
+    let drive = |letter: char| {
+        if let Some((_, kind)) = known.borrow().iter().find(|(l, _)| *l == letter) {
+            return *kind;
+        }
+        let kind = drive_type(letter);
+        known.borrow_mut().push((letter, kind));
+        kind
     };
-    failed
-        .iter()
-        .map(|f| {
-            format!(
-                "{verb} failed: {} ({:?}): {}",
-                f.path.display(),
-                f.reason,
-                f.detail
-            )
+    // For what fails as a whole, not item by item: where the operation was headed.
+    let place = op
+        .and_then(|op| match op {
+            FileOp::Copy { dest, .. } | FileOp::Move { dest, .. } => Some(dest.clone()),
+            other => op_paths(other).into_iter().next(),
         })
-        .collect()
+        .map_or(PathKind::Unknown, |path| path_kind(&path, &drive));
+    let mut causes: Vec<(Option<u32>, FailReason, PathKind)> = match error {
+        ShellError::Items { failed } | ShellError::Stopped { failed, .. } => failed
+            .iter()
+            .map(|f| (f.code, f.reason, path_kind(&f.path, &drive)))
+            .collect(),
+        ShellError::Os(e) => vec![(Some(e.code().cast_unsigned()), FailReason::Other, place)],
+        ShellError::Path { path, source } => vec![(
+            Some(source.code().cast_unsigned()),
+            FailReason::Other,
+            path_kind(path, &drive),
+        )],
+        ShellError::Io(e) => vec![(
+            e.raw_os_error().map(i32::cast_unsigned),
+            arke_core::failure::from_io(e),
+            place,
+        )],
+        _ => Vec::new(),
+    };
+    if causes.is_empty() {
+        causes.push((None, FailReason::Other, place));
+    }
+    failure_line(verb, &causes, ran)
 }
 
 /// Paths an operation reads or writes, for the queue.
@@ -3305,10 +3334,19 @@ impl Explorer {
     ) {
         // Nothing new to show: don't jump to the cursor later, when something else changes.
         self.scroll_to_cursor = None;
-        // The toast gives a summary in the user's words; the log keeps what failed.
-        for line in failure_log(verb, error, op, &[], |_| 0) {
-            log::warn!("{line}");
-        }
+        // The toast gives a summary in the user's words; the log keeps one line of what failed
+        // and what ran it.
+        let ran = job.map(|id| crate::op_center::OpCenter::ran(cx, id));
+        log::warn!(
+            "{}",
+            failure_log(
+                verb,
+                error,
+                op,
+                ran.as_deref().unwrap_or_default(),
+                crate::platform::sys::drive_type
+            )
+        );
         // The job keeps every item that failed, whatever the toast goes on to report.
         let list = crate::shell::failure_list(error);
         if let (Some(job), Some(list)) = (job, list.clone()) {
@@ -4048,15 +4086,14 @@ mod tests {
             sources: vec![PathBuf::from(r"C:\Users\bob\taxes.docx")],
             dest: PathBuf::from(r"\\nas\share\photos"),
         };
-        let lines = failure_log(
+        let line = failure_log(
             "op.copy",
             &error,
             Some(&op),
             &["fast copy", "copy engine"],
             |_| 3,
         );
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        let line = &lines[0];
+        assert!(!line.contains('\n'), "{line}");
         for name in ["taxes", "bob", "photos", "nas", "share", "docx"] {
             assert!(!line.contains(name), "{name}: {line}");
         }
