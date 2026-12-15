@@ -154,33 +154,30 @@ fn failure(reply: &Reply, unknown: Unknown) -> RemoteError {
     let text = reply.text();
     let lower = text.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| lower.contains(word));
+    let missing = has(&[
+        "no such",
+        "not found",
+        "not exist",
+        "doesn't exist",
+        "cannot find",
+        "can't find",
+    ]);
+    let taken = has(&["exists", "already"]);
+    let refused = has(&[
+        "permission",
+        "denied",
+        "not allowed",
+        "forbidden",
+        "read-only",
+        "read only",
+        "access",
+    ]);
     match reply.code {
         // Closing, the transfer aborted, or no longer signed in: the connection is no use.
         421 | 426 | 530 => RemoteError::Lost,
-        _ if has(&[
-            "no such",
-            "not found",
-            "not exist",
-            "doesn't exist",
-            "cannot find",
-            "can't find",
-        ]) =>
-        {
-            RemoteError::NotFound
-        }
-        _ if has(&["exists", "already"]) => RemoteError::Exists,
-        _ if has(&[
-            "permission",
-            "denied",
-            "not allowed",
-            "forbidden",
-            "read-only",
-            "read only",
-            "access",
-        ]) =>
-        {
-            RemoteError::Denied
-        }
+        _ if missing => RemoteError::NotFound,
+        _ if taken => RemoteError::Exists,
+        _ if refused => RemoteError::Denied,
         450 | 550 | 551 if matches!(unknown, Unknown::NotFound) => RemoteError::NotFound,
         code => RemoteError::Server(format!("{code} {text}").trim().to_owned()),
     }
