@@ -103,16 +103,17 @@ const fn column_key(column: SortColumn) -> &'static str {
     }
 }
 
-/// The flyout's choices in order: the columns, the directions and where folders go, then the
+/// The flyout's choices in order: the `columns`, the directions and where folders go, then the
 /// grouping.
-pub(super) fn sort_choices() -> Vec<Choice> {
-    SORT_COLUMNS
-        .into_iter()
+pub(super) fn sort_choices(columns: &[SortColumn]) -> Vec<Choice> {
+    columns
+        .iter()
+        .copied()
         .map(Choice::SortBy)
         .chain([Choice::SortOrder(true), Choice::SortOrder(false)])
         .chain(FOLDER_ORDERS.map(Choice::FolderOrder))
         .chain([Choice::GroupOff, Choice::GroupBy(None)])
-        .chain(SORT_COLUMNS.map(|column| Choice::GroupBy(Some(column))))
+        .chain(columns.iter().map(|column| Choice::GroupBy(Some(*column))))
         .chain([Choice::FoldersOwnGroup])
         .collect()
 }
@@ -140,11 +141,18 @@ impl SortOptions {
 }
 
 impl Explorer {
+    /// The columns this folder can be sorted and grouped by, in the order of [`SORT_COLUMNS`].
+    #[expect(clippy::unused_self, reason = "which columns depends on the folder")]
+    pub(super) fn sort_columns(&self) -> Vec<SortColumn> {
+        SORT_COLUMNS.to_vec()
+    }
+
     /// Opens or closes the flyout from the keyboard or a screen reader: open, it takes the focus
     /// on the column sorted by.
     fn toggle_sort_options_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.toggle_sort_options(cx);
-        let at = SORT_COLUMNS
+        let at = self
+            .sort_columns()
             .iter()
             .position(|c| *c == self.sort.column)
             .unwrap_or(0);
@@ -312,11 +320,13 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let sort = self.sort;
-        let choices = sort_choices();
+        let offered = self.sort_columns();
+        let choices = sort_choices(&offered);
         let mark =
             |choice: Choice| self.flyout_mark(choices.iter().position(|c| *c == choice), window);
-        let columns: Vec<AnyElement> = SORT_COLUMNS
-            .into_iter()
+        let columns: Vec<AnyElement> = offered
+            .iter()
+            .copied()
             .map(|column| {
                 choice_row(
                     ("sort-by", column as usize).into(),
@@ -429,7 +439,7 @@ impl Explorer {
             .into_any_element(),
             separator().into_any_element(),
         ];
-        rows.extend(SORT_COLUMNS.into_iter().map(|column| {
+        rows.extend(self.sort_columns().into_iter().map(|column| {
             choice_row(
                 ("group-by", column as usize).into(),
                 format!("group-by-{}", column_key(column)),

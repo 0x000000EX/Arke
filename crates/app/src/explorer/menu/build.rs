@@ -521,7 +521,8 @@ impl Explorer {
     fn sort_submenu(&self) -> MenuEntry {
         use MenuCommand as C;
         let sort = self.sort;
-        let mut children: Vec<MenuEntry> = crate::explorer::sortopts::SORT_COLUMNS
+        let mut children: Vec<MenuEntry> = self
+            .sort_columns()
             .into_iter()
             .map(|column| {
                 checked_item(
@@ -587,18 +588,14 @@ impl Explorer {
             ),
             MenuEntry::Separator,
         ];
-        children.extend(
-            crate::explorer::sortopts::SORT_COLUMNS
-                .into_iter()
-                .map(|column| {
-                    checked_item(
-                        crate::explorer::sortopts::column_label(column),
-                        None,
-                        C::GroupBy(Some(column)),
-                        grouping.on && grouping.by == Some(column),
-                    )
-                }),
-        );
+        children.extend(self.sort_columns().into_iter().map(|column| {
+            checked_item(
+                crate::explorer::sortopts::column_label(column),
+                None,
+                C::GroupBy(Some(column)),
+                grouping.on && grouping.by == Some(column),
+            )
+        }));
         children.extend([
             MenuEntry::Separator,
             checked_item(

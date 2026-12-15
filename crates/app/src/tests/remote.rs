@@ -774,6 +774,33 @@ fn ctrl_n_on_a_server_folder_opens_a_window_without_it(cx: &mut TestAppContext) 
     assert_eq!(crate::instance::take_new_windows(), [None]);
 }
 
+/// A server lists no created time and no picture sizes (reading them would download every
+/// picture), so a folder on one is not offered a sort or a grouping by them: the flyout, the
+/// background menu and the keyboard choices all take their columns from `sort_columns`.
+#[gpui::test]
+fn created_and_dimensions_are_not_offered_for_sorting_on_a_server(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        server_fs(&["a.jpg"]),
+        Arc::new(FakeShell::default()),
+        SERVER,
+    );
+    wait_until(cx, &view, "load", loaded(SERVER));
+    let columns = view.update(cx, |v, _| v.sort_columns());
+    for kept in [
+        SortColumn::Name,
+        SortColumn::Modified,
+        SortColumn::Size,
+        SortColumn::Type,
+        SortColumn::Extension,
+    ] {
+        assert!(columns.contains(&kept), "{kept:?} stays: {columns:?}");
+    }
+    for gone in [SortColumn::Created, SortColumn::Dimensions] {
+        assert!(!columns.contains(&gone), "{gone:?} is not offered");
+    }
+}
+
 /// Two panes on one server folder: a server sends no change notifications, so the pane that
 /// made a change relists itself and has to tell the other.
 #[gpui::test]
