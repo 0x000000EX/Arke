@@ -661,6 +661,11 @@ fn a_folder_of_the_tree_is_deleted_as_in_the_list(cx: &mut TestAppContext) {
     settle(cx, "the folder leaves the tree", |cx| {
         cx.debug_bounds("sidebar other").is_none()
     });
+    // No pane shows the drive, whose watcher would tell the tree.
+    cx.dispatch_action(crate::explorer::UndoFileOp);
+    settle(cx, "and comes back with Undo", |cx| {
+        cx.debug_bounds("sidebar other").is_some()
+    });
 }
 
 /// On Home the question about a delete shows too, over the page, which has the keyboard again once

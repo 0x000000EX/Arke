@@ -425,6 +425,9 @@ pub(crate) struct OpFollowUp {
     renamed_back: Vec<(PathBuf, PathBuf)>,
     /// This undoes the operation with this id in [`UndoHistory`], and its verb.
     undoing: Option<(u64, &'static str)>,
+    /// This is an undo: the folders items come back to or leave by it, which the sidebar's tree
+    /// may list where no pane shows them.
+    undone_in: Vec<PathBuf>,
     /// "Move to new folder": the folder made for the move. Undoing it takes the folder away again
     /// if nothing else is in it, and redoing it makes it anew.
     into_new: Option<PathBuf>,
@@ -3149,6 +3152,7 @@ impl Explorer {
             redo: entry.redo.clone().map(|op| Box::new((entry.verb, op))),
             renamed_back: renames_undone(&entry.undo),
             undoing: Some((entry.id, entry.verb)),
+            undone_in: undone_in(&entry.undo),
             into_new: entry.into_new.clone(),
             ..OpFollowUp::default()
         };
@@ -3680,6 +3684,12 @@ impl Explorer {
         {
             cx.emit(super::ExplorerEvent::RemoteChanged(other));
         }
+        // The sidebar's tree shows folders that arrived or came back, where no pane's watcher
+        // would tell it; also when only some did.
+        let arrived_in = follow.arrive.iter().map(|(dir, _)| dir);
+        for dir in follow.undone_in.iter().chain(arrived_in) {
+            cx.emit(super::ExplorerEvent::FolderRescanned(dir.clone()));
+        }
         // Copied or moved items: select them where they landed.
         if let (Ok(OpOutcome::Done), false, Some((dir, names))) =
             (&result, follow.handed_off, follow.arrive)
@@ -3828,6 +3838,20 @@ pub(super) fn split_by_recycle_bin(
         roots.push((root.to_os_string(), bin));
         bin
     })
+}
+
+/// The folders `undo` puts items back in or takes them out of, each once.
+fn undone_in(undo: &Undo) -> Vec<PathBuf> {
+    let parent = |path: &Path| path.parent().map(Path::to_path_buf);
+    let folders: HashSet<PathBuf> = match undo {
+        Undo::PutBack(items) => items
+            .iter()
+            .flat_map(|i| [Some(i.parent.clone()), parent(Path::new(&i.now))])
+            .flatten()
+            .collect(),
+        Undo::Remove(paths) => paths.iter().filter_map(|p| parent(p)).collect(),
+    };
+    folders.into_iter().collect()
 }
 
 /// First name and item count of an undo, for the progress center title.

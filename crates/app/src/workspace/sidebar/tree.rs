@@ -247,6 +247,34 @@ impl Tree {
         Some(open)
     }
 
+    /// `from` is named `to` now: what is open, listed or known to have no subfolders there, it and
+    /// what is under it, is so under the new name. The old one is [forgotten](Self::forget) next.
+    fn renamed(&mut self, from: &Path, to: &Path) {
+        let now = |path: &Path| {
+            let rest = path.strip_prefix(from).ok()?;
+            Some(if rest.as_os_str().is_empty() {
+                to.to_path_buf()
+            } else {
+                arke_core::remote::canonical(to.join(rest))
+            })
+        };
+        for paths in [&mut self.open, &mut self.fav_open, &mut self.leaf] {
+            let moved: Vec<PathBuf> = paths.iter().filter_map(|p| now(p)).collect();
+            paths.extend(moved);
+        }
+        let moved: Vec<(PathBuf, TreeChildren)> = self
+            .children
+            .iter()
+            .filter_map(|(dir, listed)| {
+                let listed = listed
+                    .as_ref()
+                    .map(|dirs| dirs.iter().map(|d| now(d).unwrap_or_default()).collect());
+                Some((now(dir)?, listed))
+            })
+            .collect();
+        self.children.extend(moved);
+    }
+
     /// `path` is gone (deleted, or moved or renamed away): it leaves its parent's subfolders, and
     /// nothing is remembered of it or of what was under it. Returns whether the tree changed.
     fn forget(&mut self, path: &Path) -> bool {
@@ -1301,6 +1329,7 @@ impl Workspace {
             matches!(tree.children(dir), Some(Some(list)) if list.iter().any(|p| p == from))
         });
         if listed {
+            self.sidebar.update(cx, |s, _| s.tree.renamed(from, to));
             self.tree_folders_changed(&[from.to_path_buf()], &[to.to_path_buf()], cx);
         }
     }
@@ -1343,7 +1372,9 @@ impl Workspace {
     /// A pane lost changes to `dir` (the watcher overflowed): if the tree lists it, it lists it
     /// again in the background.
     pub(crate) fn tree_folder_rescanned(&mut self, dir: &Path, cx: &mut Context<Self>) {
-        if matches!(self.sidebar.read(cx).tree.children(dir), Some(Some(_))) {
+        // One known to have no subfolders may have its first.
+        let known_empty = self.sidebar.update(cx, |s, _| s.tree.leaf.remove(dir));
+        if known_empty || matches!(self.sidebar.read(cx).tree.children(dir), Some(Some(_))) {
             self.list_tree_node(dir.to_path_buf(), cx);
         }
     }
@@ -1739,6 +1770,35 @@ mod tests {
         assert!(list(r"C:\gone").is_empty());
         let names = [r"\\nas\docs", r"\\nas\docs\2026", r"C:\a"].map(|p| child_name(Path::new(p)));
         assert_eq!(names, ["docs", "2026", "a"]);
+    }
+
+    /// A folder renamed while it is open stays open with what is under it, and one known to have
+    /// no subfolders gets no arrow.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_renamed_folder_stays_as_it_was() {
+        let p = |path: &str| PathBuf::from(path);
+        let mut tree = Tree::default();
+        tree.listed(p(r"C:\w"), vec![p(r"C:\w\a"), p(r"C:\w\b")], Vec::new());
+        let inside = vec![p(r"C:\w\a\in")];
+        tree.listed(p(r"C:\w\a"), inside.clone(), inside);
+        tree.open.insert(p(r"C:\w\a"));
+
+        let (from, to) = (p(r"C:\w\a"), p(r"C:\w\z"));
+        tree.renamed(&from, &to);
+        tree.forget(&from);
+        tree.appeared(Path::new(r"C:\w"), to.clone());
+
+        let listed = |tree: &Tree, dir: &str| {
+            let dirs = tree.children(Path::new(dir)).cloned().flatten();
+            dirs.map(|dirs| dirs.to_vec())
+        };
+        assert_eq!(listed(&tree, r"C:\w"), Some(vec![p(r"C:\w\b"), to.clone()]));
+        assert_eq!(listed(&tree, r"C:\w\z"), Some(vec![p(r"C:\w\z\in")]));
+        assert!(tree.is_open(&to, false), "still open");
+        assert!(tree.is_leaf(Path::new(r"C:\w\z\in")), "still no arrow");
+        assert_eq!(listed(&tree, r"C:\w\a"), None);
+        assert!(!tree.is_open(&from, false));
     }
 
     /// #1570: the tree lists the folders the file list shows. A name with a dot in front stays out
