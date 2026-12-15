@@ -1201,6 +1201,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "whether this process stays in the background; never drawn",
     ),
     (
+        "update_quiet.rs WINDOW_WANTED",
+        "stops an update going in by itself, read on its background thread; never drawn",
+    ),
+    (
         "update_quiet.rs WRITABLE",
         "whether the install folder is writable, read once",
     ),
