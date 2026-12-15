@@ -686,6 +686,8 @@ pub fn allowed_by_test_root(target: &Target, root: Option<&Path>) -> bool {
 /// Names of the selected items that sit directly in `folder` (what Arke can select there).
 /// `items` are full parsing names; anything elsewhere is dropped, duplicates once.
 pub fn selected_names(folder: &Path, items: &[String]) -> Vec<String> {
+    // In an archive Explorer names them as the path bar does, `C:\d\pack.zip\photos\a.jpg`.
+    let folder = &crate::path::shown(folder);
     let mut names: Vec<String> = Vec::new();
     for item in items {
         let item = Path::new(item);
@@ -1122,6 +1124,12 @@ mod tests {
             assert_eq!(classify(name, attrs), Some(folder(place)), "{name}");
             assert!(may_be_in_archive(name), "{name}");
         }
+        // What was selected there is named with the path as Explorer has it.
+        let selected = [r"C:\d\a.7z\in\x.txt".to_owned()];
+        assert_eq!(
+            selected_names(Path::new("archive://C:/d/a.7z!/in"), &selected),
+            ["x.txt"]
+        );
         assert!(may_be_in_archive(r"C:\d\b.cab\x"));
         assert!(!may_be_in_archive(r"C:\d\zip\a.txt"));
     }
