@@ -508,6 +508,8 @@ impl RecycleBin {
         });
         let changed = cx.observe_global::<BinChanged>(|this: &mut Self, cx| {
             if !this.only_asks {
+                // What it said last ("Restored 1 item") may be undone now.
+                this.notice = None;
                 this.refresh(cx);
             }
         });
@@ -1798,6 +1800,11 @@ impl RecycleBin {
         if take && self.focus.is_focused(window) {
             window.focus(&self.failure_keys.close, cx);
         }
+    }
+
+    /// Whether the page may have notices of its own up ([`Self::render_toasts`]).
+    pub(crate) fn has_toasts(&self, cx: &App) -> bool {
+        Self::progress(cx).is_some() || self.admin.is_some() || self.failure.is_some()
     }
 
     /// Bottom right, like the file list's: the running permanent delete (progress, Cancel) and

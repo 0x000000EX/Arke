@@ -284,10 +284,24 @@ fn ctrl_z_undoes_on_the_pages_and_in_the_sidebar(cx: &mut TestAppContext) {
     undoes(cx, "in the list");
     cx.simulate_keystrokes("f6");
     undoes(cx, "in the sidebar");
+    // Nothing left to undo: every page says so, as the list does.
+    let says_so = |cx: &mut VisualTestContext, place: &str| {
+        view.update(cx, |v, _| v.notice.text = None);
+        cx.simulate_keystrokes("ctrl-z");
+        let said = t!("undo.nothing");
+        assert!(
+            screen::Screen::read(cx)
+                .with_role("Status")
+                .any(|n| n.label().contains(&*said)),
+            "{place}"
+        );
+    };
     open_recycle(cx);
     undoes(cx, "on the Recycle Bin page");
+    says_so(cx, "on the Recycle Bin page");
     open_home(cx, false);
     undoes(cx, "on Home");
+    says_so(cx, "on Home");
 }
 
 /// Recycle bin page lists items newest first. Restore doesn't ask; permanent delete and empty

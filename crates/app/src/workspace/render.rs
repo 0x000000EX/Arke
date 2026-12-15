@@ -394,16 +394,16 @@ impl Workspace {
             .child(self.sidebar.clone());
         // Settings and Recycle Bin pages replace the panes; the sidebar stays.
         let content = match self.render_settings_page(window, cx) {
-            Some(page) => page,
+            Some(page) => self.over_covered_pane(page, cx),
             None => match self.render_recycle_page(window, cx) {
-                Some(page) => page,
+                Some(page) => self.over_covered_pane(page, cx),
                 None => match self.render_home_page(window, cx) {
                     Some(page) => page,
                     None => {
                         if let Some(page) = self.render_whats_new_page(window, cx) {
-                            page
+                            self.over_covered_pane(page, cx)
                         } else if let Some(page) = self.render_welcome_page(window, cx) {
-                            page
+                            self.over_covered_pane(page, cx)
                         } else {
                             self.hand_start_clock(start_clock, cx);
                             self.render_panes(window, cx)
