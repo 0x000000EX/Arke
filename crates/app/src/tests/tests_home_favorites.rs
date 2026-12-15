@@ -279,6 +279,55 @@ fn home_follows_hidden_favorites(cx: &mut TestAppContext) {
     assert!(card_drawn(cx), "collapsed is not hidden: the card stays");
 }
 
+/// Each part of Home hides on its own (#1551): a hidden part draws nothing and reads nothing. With
+/// every part hidden the page says so, and its button opens Settings.
+#[gpui::test]
+fn home_parts_hide_on_their_own(cx: &mut TestAppContext) {
+    use crate::settings::HomePart;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![dir("a")]);
+    fs.insert_dir(p("a"), Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    change(cx, |st| {
+        st.favorites = Some(vec![p("a")]);
+        st.set_home_shows(HomePart::Drives, false);
+        st.set_home_shows(HomePart::Recent, false);
+    });
+    screen::connect(cx);
+    open_home(cx, false);
+    refresh(cx);
+    let headings = |cx: &mut VisualTestContext| -> Vec<String> {
+        screen::Screen::read(cx)
+            .with_role("Heading")
+            .map(|n| n.label().to_owned())
+            .collect()
+    };
+    assert_eq!(headings(cx), [t!("sidebar.favorites").into_owned()]);
+    assert_eq!(
+        *shell.recent_limit.lock(),
+        None,
+        "the recent files weren't read"
+    );
+    assert!(cx.debug_bounds("home-open-settings").is_none());
+
+    change(cx, |st| {
+        st.set_home_shows(HomePart::Favorites, false);
+        st.set_home_shows(HomePart::Network, false);
+    });
+    refresh(cx);
+    assert!(headings(cx).is_empty(), "no part is left");
+    let at = cx
+        .debug_bounds("home-open-settings")
+        .expect("the page offers the setting")
+        .center();
+    cx.simulate_click(at, gpui::Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
+}
+
 /// Home's cards drag with the sidebar tiles' reorder (`arke_ui::reorder`): the card taken leaves
 /// its cell empty, the card it passes slides over into its new cell, and let go, it glides from
 /// under the pointer into its own.

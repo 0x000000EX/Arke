@@ -552,6 +552,17 @@ impl Workspace {
         self.show_settings(window, cx);
     }
 
+    /// Opens Settings on the page that says what Home shows (the button of a Home with every part
+    /// hidden, #1551).
+    pub(super) fn open_settings_for_home(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings(&OpenSettings, window, cx);
+        if let Some(page) = &self.pages.settings {
+            page.panel.update(cx, |panel, cx| {
+                panel.show_category(registry::PageId::SidebarHome.ix(), cx);
+            });
+        }
+    }
+
     /// Draws the Settings page over the active tab, which was opened for it (a new tab, or one the
     /// last session had it in).
     pub(super) fn show_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {

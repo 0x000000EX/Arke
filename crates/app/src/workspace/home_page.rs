@@ -27,7 +27,15 @@ pub(super) struct HomeView {
 /// The favorites as the sidebar's tiles show them (or would, shown as a list): same list and order,
 /// a name of its own first (#259), otherwise the place's (mapped drives keep their custom name) or
 /// the folder's; same icons.
+/// None while Home doesn't show them (#1551): nothing is built, nor are their icons asked for.
 fn sidebar_favorites(places: &[crate::shell::Place], cx: &mut App) -> Vec<Favorite> {
+    let shown = SettingsStore::global(cx)
+        .read(cx)
+        .settings
+        .home_shows(crate::settings::HomePart::Favorites);
+    if !shown {
+        return Vec::new();
+    }
     super::sidebar::home_favorites(places, cx)
 }
 
@@ -360,6 +368,10 @@ impl Workspace {
                 self.search_from_home(*scope, text.clone(), window, cx);
                 return;
             }
+            HomeEvent::OpenSettings => {
+                self.open_settings_for_home(window, cx);
+                return;
+            }
             _ => {}
         }
         self.run_home_event(event, window, cx);
@@ -396,6 +408,7 @@ impl Workspace {
             | HomeEvent::Menu { .. }
             | HomeEvent::RenameFavorite(_)
             | HomeEvent::MoveFavorite { .. }
+            | HomeEvent::OpenSettings
             | HomeEvent::Search { .. } => {}
             HomeEvent::Reveal(path) => {
                 let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
@@ -449,6 +462,7 @@ impl Workspace {
             | HomeEvent::Menu { .. }
             | HomeEvent::RenameFavorite(_)
             | HomeEvent::MoveFavorite { .. }
+            | HomeEvent::OpenSettings
             | HomeEvent::Search { .. } => {
                 return false;
             }

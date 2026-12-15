@@ -4,6 +4,10 @@
 //! Recent files load in the background from the shortcut targets without touching the targets, so
 //! network files can't stall it.
 //!
+//! Each of those parts can be hidden in Settings (`HomePart`, #1551): a hidden one builds no
+//! cards, reads nothing and has no keyboard stops. With all of them hidden the page says so and
+//! offers the setting.
+//!
 //! The keyboard (#322), as on File Explorer's Home: Tab brings it to the page and a ring shows
 //! the picked card, or the first one. The arrow keys move between the cards of a section (Up and
 //! Down go on into the next section at its edge), Home and End to the first and last card, Enter
@@ -38,7 +42,7 @@ use crate::explorer::{DropPlace, TakesDrops as _, path_icon, shown_file_name, sp
 use crate::key_reorder::KeyMove;
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::press_guard::is_double_click;
-use crate::settings::{SettingsStore, SidebarSection};
+use crate::settings::{HomePart, SettingsStore};
 use crate::shell::{Place, PlaceKind, Shell};
 use crate::text_input::TextInput;
 use crate::theme::{self, UiFont as _};
@@ -367,6 +371,8 @@ pub(crate) enum HomeEvent {
     MoveFavorite { path: PathBuf, to: usize },
     /// Something was typed in Home's search box: the tab searches `scope` for it (#559).
     Search { scope: Scope, text: String },
+    /// The page with every part hidden asks for the setting that shows them (#1551).
+    OpenSettings,
 }
 
 /// How much bigger a dragged card is drawn under the pointer: lifted off the grid, as the
@@ -506,6 +512,8 @@ pub(crate) struct HomePage {
     /// Where the favorite card under the ring was just moved with the keyboard, as screen
     /// readers are told it ("2 of 6", #836), until the ring moves.
     said: Option<String>,
+    /// Every part is hidden (as of the last frame): the page says so and offers the setting.
+    nothing_shown: bool,
 }
 
 impl EventEmitter<HomeEvent> for HomePage {}
@@ -661,6 +669,7 @@ impl HomePage {
             drop_tab: None,
             cards_origin: None,
             said: None,
+            nothing_shown: false,
         };
         this.reload(cx);
         this
@@ -719,7 +728,7 @@ impl HomePage {
         let wanted = SettingsStore::global(cx)
             .read(cx)
             .settings
-            .home_recent_files;
+            .home_shows(HomePart::Recent);
         let (tx, rx) = flume::bounded::<(bool, Vec<RecentFile>)>(1);
         spawn_thread("home-recent", move || {
             // Off in Windows: the list isn't even read.
@@ -878,6 +887,40 @@ impl HomePage {
             .text_size(theme::fs_15())
             .font_weight(theme::FW_STRONG)
             .child(title)
+    }
+
+    /// The page while every part is hidden (#1551): one line and the way to the setting, as the
+    /// folder list's empty states.
+    fn render_nothing(cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .py(theme::s_32())
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(theme::s_8())
+            .child(crate::assets::tinted(
+                Icon::KfHome,
+                theme::icon_empty(),
+                theme::text_subtle(),
+            ))
+            .child(
+                div()
+                    .text_size(theme::fs_15())
+                    .text_color(theme::text_muted())
+                    .child(t!("home.nothing_shown").into_owned()),
+            )
+            .child(
+                div().mt(theme::s_8()).child(
+                    crate::components::Button::new(
+                        "home-open-settings",
+                        t!("cmd.open_settings").into_owned(),
+                    )
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                        cx.emit(HomeEvent::OpenSettings);
+                    })),
+                ),
+            )
+            .into_any_element()
     }
 
     fn time_label(&self, used: SystemTime) -> String {
@@ -1632,10 +1675,11 @@ impl HomePage {
     /// root (#878): its card is the picked one, scrolled into view, and the page reports it as
     /// the focused item to screen readers. Nothing happens when the drive has no card.
     pub(crate) fn pick_drive(&mut self, root: &Path, cx: &mut Context<Self>) {
-        let network_hidden = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Network);
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let network_hidden = !settings.home_shows(HomePart::Network);
+        if !settings.home_shows(HomePart::Drives) {
+            return;
+        }
         let Some(ix) = self
             .places
             .iter()
@@ -1690,6 +1734,11 @@ impl HomePage {
     /// Enter opens the card, with "Single click to open" on or off: that is about the mouse.
     fn home_open(&mut self, _: &HomeOpen, _: &mut Window, cx: &mut Context<Self>) {
         let Some(ix) = self.acting_ix() else {
+            // Nothing to open while every part is hidden: Enter goes to the setting instead.
+            if self.nothing_shown {
+                cx.emit(HomeEvent::OpenSettings);
+                return;
+            }
             self.move_cursor(Move::First, cx);
             return;
         };
@@ -1767,35 +1816,36 @@ impl Render for HomePage {
         }
         self.spots.borrow_mut().clear();
         // The recent files, unless Windows' own list is off or Settings hides them (#710 #1021).
-        let show_recent = self.show_recent
-            && SettingsStore::global(cx)
-                .read(cx)
-                .settings
-                .home_recent_files;
-        // Favorites hidden in the sidebar (#323) are hidden here too (#539); collapsed is not.
-        let favorites_hidden = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Favorites);
-        let quick: Vec<AnyElement> = if favorites_hidden {
-            Vec::new()
-        } else {
+        // Each part can be taken off Home (#1551); favorites and network hidden in the sidebar
+        // (#323) are hidden here too (#539, #584), collapsed is not.
+        let (favorites_shown, drives_shown, network_shown, recent_wanted) = {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            (
+                settings.home_shows(HomePart::Favorites),
+                settings.home_shows(HomePart::Drives),
+                settings.home_shows(HomePart::Network),
+                settings.home_shows(HomePart::Recent),
+            )
+        };
+        let show_recent = self.show_recent && recent_wanted;
+        self.nothing_shown = !(favorites_shown || drives_shown || network_shown || show_recent);
+        let quick: Vec<AnyElement> = if favorites_shown {
             self.favorites
                 .iter()
                 .enumerate()
                 .map(|(ix, (path, label, icon))| self.quick_card(ix, path, label, *icon, cx))
                 .collect()
+        } else {
+            Vec::new()
         };
         // Network hidden in the sidebar (#584) hides the block here too, as for Favorites (#539);
         // the mapped drives then stay in reach among the drives, as the sidebar keeps them under
         // This PC (#387). Collapsed is not hidden.
-        let network_hidden = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .is_hidden(SidebarSection::Network);
+        let network_hidden = !network_shown;
         let places = Arc::clone(&self.places);
         let mut drives: Vec<AnyElement> = places
             .iter()
+            .filter(|_| drives_shown)
             .filter_map(|p| drive_card_space(p, network_hidden).map(|space| (p, space)))
             .enumerate()
             .map(|(ix, (p, space))| {
@@ -1826,7 +1876,7 @@ impl Render for HomePage {
                 .into_any_element()
             })
             .collect();
-        if !SettingsStore::global(cx).read(cx).settings.recycle_pinned {
+        if drives_shown && !SettingsStore::global(cx).read(cx).settings.recycle_pinned {
             let id = ("home-recycle", 0);
             let card = Self::place_card(
                 id,
@@ -1968,15 +2018,18 @@ impl Render for HomePage {
                                 d.child(Self::section(t!("sidebar.favorites")))
                                     .child(cards(quick))
                             })
-                            .child(Self::section(t!("home.drives")))
-                            .child(cards(drives))
+                            .when(drives_shown, |d| {
+                                d.child(Self::section(t!("home.drives")))
+                                    .child(cards(drives))
+                            })
                             .when(has_net, |d| {
                                 d.child(Self::section(t!("home.network"))).child(cards(net))
                             })
                             .when(show_recent, |d| {
                                 d.child(Self::section(t!("home.recent")))
                                     .child(self.render_recent(cx))
-                            }),
+                            })
+                            .when(self.nothing_shown, |d| d.child(Self::render_nothing(cx))),
                     ),
             );
         // The picked card is gone (a favorite removed, a drive unplugged): the ring goes back to
