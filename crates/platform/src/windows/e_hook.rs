@@ -254,6 +254,58 @@ pub(crate) fn decide(
     }
 }
 
+/// One key event as Windows hands it to the hook.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct KeyEvent {
+    pub(crate) vk: u16,
+    pub(crate) down: bool,
+    /// Its time stamp, in the milliseconds of `GetTickCount`; another program's key carries
+    /// whatever that program gave it.
+    pub(crate) time: u32,
+    /// Sent by a program, not a keyboard.
+    pub(crate) injected: bool,
+}
+
+/// What the hook remembers from one key event to the next. It outlives the installed hook:
+/// installing it again in the middle of a press changes nothing here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Press {
+    /// When a Windows key went down ([`win_seen`]).
+    pub(crate) win_at: u32,
+    /// The E press went to Arke ([`decide`]).
+    pub(crate) e_taken: bool,
+}
+
+/// What the hook makes of one key event ([`step`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Step {
+    pub(crate) verdict: Verdict,
+    /// How late the event reached the hook, when late enough to install it again ([`late_by`]).
+    pub(crate) late: Option<u32>,
+    /// A Win+E taken though Windows says no Windows key is held.
+    pub(crate) by_seen: bool,
+}
+
+/// The whole decision on one key event the hook got at `now` (the tick count), apart from what
+/// Windows does with it: `held` answers whether a key was down before this event.
+pub(crate) fn step(
+    press: &mut Press,
+    event: KeyEvent,
+    now: u32,
+    held: impl Fn(u16) -> bool,
+) -> Step {
+    // Keys another program sends carry the time stamp it gave them, which says nothing of how
+    // late they reached the hook.
+    let late = late_by(event.time, now).filter(|_| !event.injected);
+    let seen = win_seen(event.vk, event.down, &mut press.win_at, now);
+    let verdict = decide(event.vk, event.down, &held, seen, &mut press.e_taken);
+    Step {
+        verdict,
+        late,
+        by_seen: verdict == Verdict::Open && !held(VK_LWIN) && !held(VK_RWIN),
+    }
+}
+
 /// How late a key event reached the hook, when late enough to matter: `event` is the event's
 /// time stamp and `now` the tick count when the hook got it, both in the milliseconds of
 /// `GetTickCount`, which wrap after 49 days. A time stamp after `now` is not late, nor one more
@@ -693,24 +745,30 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
         let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         // SAFETY: plain Win32 call; reads the tick count.
         let now = unsafe { GetTickCount() };
+        let event = KeyEvent {
+            vk: u16::try_from(info.vkCode).unwrap_or(0),
+            down: wparam.0 == WM_KEYDOWN as usize || wparam.0 == WM_SYSKEYDOWN as usize,
+            time: info.time,
+            injected: info.flags.0 & LLKHF_INJECTED.0 != 0,
+        };
+        let mut press = Press {
+            win_at: WIN_AT.load(Ordering::SeqCst),
+            e_taken: E_TAKEN.load(Ordering::SeqCst),
+        };
+        let Step {
+            verdict,
+            late,
+            by_seen,
+        } = step(&mut press, event, now, key_held);
+        WIN_AT.store(press.win_at, Ordering::SeqCst);
+        E_TAKEN.store(press.e_taken, Ordering::SeqCst);
         // Only how late, never which key: the thread reinstalls the hook after this returns.
-        // Keys another program sends carry the time stamp it gave them, which says nothing of
-        // how late they reached the hook.
-        let injected = info.flags.0 & LLKHF_INJECTED.0 != 0;
-        if let Some(delay) = late_by(info.time, now).filter(|_| !injected) {
+        if let Some(delay) = late {
             LATE_BY.fetch_max(delay, Ordering::SeqCst);
         }
-        let down = wparam.0 == WM_KEYDOWN as usize || wparam.0 == WM_SYSKEYDOWN as usize;
-        let vk = u16::try_from(info.vkCode).unwrap_or(0);
-        let mut win_at = WIN_AT.load(Ordering::SeqCst);
-        let seen = win_seen(vk, down, &mut win_at, now);
-        WIN_AT.store(win_at, Ordering::SeqCst);
-        let mut taken = E_TAKEN.load(Ordering::SeqCst);
-        let verdict = decide(vk, down, key_held, seen, &mut taken);
-        E_TAKEN.store(taken, Ordering::SeqCst);
-        SEEN.note(vk, down, verdict, key_held, now);
+        SEEN.note(event.vk, event.down, verdict, key_held, now);
         if verdict == Verdict::Open {
-            if !key_held(VK_LWIN) && !key_held(VK_RWIN) {
+            if by_seen {
                 BY_SEEN.store(true, Ordering::Relaxed);
             }
             mask_start_menu();
@@ -956,6 +1014,152 @@ mod tests {
             Verdict::Pass,
             "next E is typing"
         );
+    }
+
+    /// The hook over whole presses: key events in, what it made of each out. Which keys Windows
+    /// says are held follows from what Windows was given, so an E Arke took isn't among them.
+    #[derive(Default)]
+    struct Keyboard {
+        press: Press,
+        held: Vec<u16>,
+    }
+
+    impl Keyboard {
+        /// `vk` pressed or released `late` ms before the hook gets it at `now`.
+        fn key(&mut self, vk: u16, down: bool, now: u32, late: u32) -> Step {
+            self.event(
+                KeyEvent {
+                    vk,
+                    down,
+                    time: now.wrapping_sub(late),
+                    injected: false,
+                },
+                now,
+            )
+        }
+
+        fn event(&mut self, event: KeyEvent, now: u32) -> Step {
+            let got = step(&mut self.press, event, now, |vk| self.held.contains(&vk));
+            if got.verdict == Verdict::Pass {
+                self.held.retain(|&vk| vk != event.vk);
+                if event.down {
+                    self.held.push(event.vk);
+                }
+            }
+            got
+        }
+    }
+
+    /// Either Windows key, held long enough that the E repeats, let go before or after the E, with
+    /// time stamps that are right, all 0, or from long ago: Arke opens once, Windows gets no part
+    /// of the E, and nothing counts as late. An E typed afterwards is a letter.
+    #[test]
+    fn a_whole_win_e_opens_once_whatever_the_time_stamps_say() {
+        use Verdict::{Open, Pass, Swallow};
+        const START: u32 = 900_000;
+        let stamps: [(&str, fn(u32) -> u32); 3] = [
+            ("right", |now| now),
+            ("0", |_| 0),
+            ("ten minutes old", |now| now - 600_000),
+        ];
+        for (stamp, time) in stamps {
+            for win in [VK_LWIN, VK_RWIN] {
+                for win_first in [false, true] {
+                    let mut keys = vec![(win, true), (VK_E, true), (VK_E, true), (VK_E, true)];
+                    let mut expected = vec![Pass, Open, Swallow, Swallow];
+                    if win_first {
+                        keys.extend([(win, false), (VK_E, false)]);
+                        expected.extend([Pass, Swallow]);
+                    } else {
+                        keys.extend([(VK_E, false), (win, false)]);
+                        expected.extend([Swallow, Pass]);
+                    }
+                    // Typed right after.
+                    keys.extend([(VK_E, true), (VK_E, false)]);
+                    expected.extend([Pass, Pass]);
+
+                    let mut keyboard = Keyboard::default();
+                    let case = format!("time stamps {stamp}, key {win:#x}, win first {win_first}");
+                    let mut now = START;
+                    let mut got = Vec::new();
+                    for (vk, down) in keys {
+                        now += 100;
+                        let event = KeyEvent {
+                            vk,
+                            down,
+                            time: time(now),
+                            injected: false,
+                        };
+                        let step = keyboard.event(event, now);
+                        assert_eq!(step.late, None, "{case}");
+                        assert!(!step.by_seen, "{case}: Windows knew of the Windows key");
+                        got.push(step.verdict);
+                    }
+                    assert_eq!(got, expected, "{case}");
+                    assert_eq!(keyboard.press, Press::default(), "{case}: nothing is left");
+                }
+            }
+        }
+    }
+
+    /// A Win+E that reached the hook late, or that it answered late, is still taken as a whole; it
+    /// only has the hook installed again. Another program's key is never late.
+    #[test]
+    fn a_slow_win_e_is_taken_and_installs_the_hook_again() {
+        let mut keyboard = Keyboard::default();
+        assert_eq!(keyboard.key(VK_LWIN, true, 50_000, 0).late, None);
+        let late = keyboard.key(VK_E, true, 50_400, 350);
+        assert_eq!((late.verdict, late.late), (Verdict::Open, Some(350)));
+        // The hooks after Arke's took 400 ms over the E; the rest of the press comes after that.
+        let answered = late_by(50_400, 50_800);
+        assert_eq!(answered, Some(400));
+        assert_eq!(
+            plan(60_000, answered.is_some(), false),
+            Plan::Reinstall(Reinstall::Late)
+        );
+        let release = keyboard.key(VK_E, false, 50_801, 0);
+        assert_eq!((release.verdict, release.late), (Verdict::Swallow, None));
+
+        let sent = KeyEvent {
+            vk: VK_E,
+            down: true,
+            time: 50_000,
+            injected: true,
+        };
+        let got = keyboard.event(sent, 51_000);
+        assert_eq!((got.verdict, got.late), (Verdict::Open, None));
+    }
+
+    /// Installed again between the E going down and coming up, the hook goes on where it was. A
+    /// key event that goes through the new hook and the old one, both in place for a moment, opens
+    /// Arke once, and Windows gets neither the E nor its release.
+    #[test]
+    fn a_reinstall_in_the_middle_of_a_press_opens_once() {
+        use Verdict::{Open, Pass, Swallow};
+        let mut keyboard = Keyboard::default();
+        keyboard.key(VK_LWIN, true, 50_000, 0);
+        let new = keyboard.key(VK_E, true, 50_100, 0).verdict;
+        let old = keyboard.key(VK_E, true, 50_100, 0).verdict;
+        assert_eq!((new, old), (Open, Swallow), "one press, two hooks");
+        // Only the new one from here on.
+        assert_eq!(keyboard.key(VK_E, true, 50_600, 0).verdict, Swallow);
+        let new = keyboard.key(VK_E, false, 50_700, 0).verdict;
+        // Straight to `step`: Windows never gets what the new hook keeps.
+        let release = KeyEvent {
+            vk: VK_E,
+            down: false,
+            time: 50_700,
+            injected: false,
+        };
+        let old = step(&mut keyboard.press, release, 50_700, |_| false).verdict;
+        assert_eq!((new, old), (Swallow, Pass));
+        assert_eq!(
+            answer(new, || answer(old, || LRESULT(0))),
+            LRESULT(1),
+            "the new hook answers Windows"
+        );
+        // The Windows key still down: the next E opens Arke again.
+        assert_eq!(keyboard.key(VK_E, true, 50_900, 0).verdict, Open);
     }
 
     #[test]
