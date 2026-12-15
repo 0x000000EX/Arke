@@ -101,7 +101,7 @@ fn parse_args(args: &[String]) -> Result<(NewLang, Options)> {
     new.keys = match keys {
         Some("in-word") => AccessKeys::InWord,
         Some("after-text") => AccessKeys::AfterText,
-        _ => bail!("--keys is in-word (a letter of the words, underlined) or after-text, as (C)"),
+        _ => bail!("--keys is in-word (a letter of the words) or after-text, as (C)"),
     };
     new.plural = match plural {
         Some("one-other") => Plural::OneOther,
