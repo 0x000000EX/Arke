@@ -712,8 +712,8 @@ mod tests {
     fn other_companies_libraries_are_listed_with_their_publisher() {
         let modules = [
             LoadedModule {
-                name: "nvwgf2umx.dll".into(),
-                publisher: Some("NVIDIA Corporation".into()),
+                name: "graphics.dll".into(),
+                publisher: Some("Example Graphics Ltd".into()),
             },
             LoadedModule {
                 name: "hook.dll".into(),
@@ -722,7 +722,7 @@ mod tests {
         ];
         assert_eq!(
             modules_line(&modules),
-            "- Libraries from other companies in Arke: nvwgf2umx.dll (NVIDIA Corporation), \
+            "- Libraries from other companies in Arke: graphics.dll (Example Graphics Ltd), \
              hook.dll (publisher unknown)\n"
         );
         assert_eq!(
