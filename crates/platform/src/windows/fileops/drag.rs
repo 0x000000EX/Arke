@@ -438,7 +438,7 @@ enum End {
 fn end_line(end: End, target: Option<&str>, effect: u32) -> String {
     match end {
         End::Dropped if effect == 0 => format!(
-            "drag out: dropped on {}, which refused it (no effect)",
+            "drag out: dropped on {}, no effect (it refused it, or moves the files itself)",
             target.unwrap_or("an unknown program")
         ),
         End::Dropped => format!(
@@ -1046,7 +1046,8 @@ mod drag_tests {
         );
         assert_eq!(
             end_line(End::Dropped, None, 0),
-            "drag out: dropped on an unknown program, which refused it (no effect)"
+            "drag out: dropped on an unknown program, no effect (it refused it, or moves the files \
+             itself)"
         );
         assert_eq!(
             end_line(End::Escape, None, 0),

@@ -378,10 +378,9 @@ fn a_pinned_tab_on_top_shows_its_whole_title_while_there_is_room(cx: &mut TestAp
         title >= wanted - px(0.5),
         "the pinned tab's title has {title:?}, the whole name takes {wanted:?}"
     );
-    let tab = bounds(cx, tab_part("tab", 0)).size.width;
-    let normal = bounds(cx, tab_part("tab", 1)).size.width;
+    // Not compared with a normal tab: in a wide font the name takes all of one.
     assert!(
-        tab < normal,
-        "and no more than it needs: {tab:?} against a normal tab's {normal:?}"
+        title <= wanted + px(4.),
+        "and no more than it needs: {title:?} for {wanted:?}"
     );
 }
