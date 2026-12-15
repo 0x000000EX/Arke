@@ -49,15 +49,15 @@ impl Explorer {
         self.display_path().is_some_and(arke_core::site::off_disk)
     }
 
-    /// Whether `path` is in an archive, which can't be changed or copied out of yet: says so on
-    /// the pane then. For what would otherwise ask or start something first.
+    /// Whether `path` is in an archive that can't be changed: says why on the pane then. For what
+    /// would otherwise ask or start something first.
     pub(super) fn refused_in_archive(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
-        let refused = arke_core::archive_path::in_archive(path);
-        if refused {
-            self.error = Some(arke_core::archive_fs::not_available());
-            cx.notify();
-        }
-        refused
+        let Some(reason) = self.fixed_archive(path) else {
+            return false;
+        };
+        self.error = Some(reason.to_string());
+        cx.notify();
+        true
     }
 
     /// Tab title: the folder's ([`Self::folder_title`]), or "Search results in …" while search

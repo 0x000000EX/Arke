@@ -168,7 +168,9 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         // Read from the disk by its path: not one in another archive yet.
-        if self.refused_in_archive(&archive_path, cx) {
+        if in_archive(&archive_path) {
+            self.error = Some(arke_core::archive_fs::not_available());
+            cx.notify();
             return;
         }
         let name = archive_path

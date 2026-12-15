@@ -34,6 +34,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use arke_core::archive_path::in_archive;
+use arke_core::archive_service::fixed_by_name;
 use arke_core::filetype::{FileKind, MAX_THUMBNAIL_SOURCE, can_thumbnail, wants_system_icon};
 use arke_core::site::{Site, off_disk, site_of};
 use arke_core::thumbs::{THUMBNAIL_SIZE, Thumbnail, decode_thumbnail};
@@ -58,7 +59,7 @@ use crate::media::MediaKey;
 use crate::recycle_bin::RecycleBin;
 use crate::shell::{DragImage, DragImageRequest, RecycledItem};
 use crate::theme::{self, UiFont as _};
-pub(crate) use hold::{hold_temp_drop, in_temp_folder, new_drop_folder, settle};
+pub(crate) use hold::{hold_temp_drop, in_drop_folder, in_temp_folder, new_drop_folder, settle};
 pub(crate) use writable::Writable;
 
 /// Longest edge when decoding the drag image ourselves.
@@ -992,7 +993,8 @@ pub(crate) fn dest_kind(path: &Path) -> DestKind {
     match site_of(path) {
         Site::Server(url) if url.scheme.is_mtp() => return DestKind::Phone,
         Site::Server(_) => return DestKind::Remote,
-        Site::Archive(_) | Site::Unknown => return DestKind::Archive,
+        Site::Archive(place) if fixed_by_name(&place).is_none() => return DestKind::Archive,
+        Site::Archive(_) | Site::Unknown => return DestKind::FixedArchive,
         Site::Disk => {}
     }
     match path.components().next() {
@@ -1143,13 +1145,20 @@ impl FileDrag {
             let all = dragged.folders(cx).is_some();
             (Source::Files, paths, volume, folders(all))
         };
+        // Out of an archive that can't be changed, items are only copied. (They come from one
+        // folder; on the shelf others may be among them, which the move then says.)
+        let fixed = |path: &PathBuf| super::facts::fixed_by_path(path).is_some();
+        let allowed = Allowed {
+            moves: !paths.first().is_some_and(fixed),
+            ..Allowed::ALL
+        };
         Some(Self {
             source,
             paths,
             volume,
             folders,
             in_temp: false,
-            allowed: Allowed::ALL,
+            allowed,
             recycled: None,
         })
     }
@@ -1256,10 +1265,6 @@ impl FileDrag {
                 && !in_archive(dest)
                 && !into_itself(&self.paths, dest);
             return (useful, false);
-        }
-        // Nothing is put into an archive yet.
-        if in_archive(dest) {
-            return (false, false);
         }
         // Virtual files and a drop for the shell aren't anywhere yet: any folder takes them.
         if matches!(self.source, Source::Virtual | Source::Shell) {
@@ -2668,6 +2673,13 @@ mod tests {
             dest_kind(Path::new("archive://C:/t/pack.zip!/photos")),
             DestKind::Archive
         );
+        for fixed in [
+            "archive://C:/t/pack.7z!/photos",
+            "archive://C:/t/pack.zip.001!",
+            "archive://archive://C:/t/pack.zip!/in.zip!",
+        ] {
+            assert_eq!(dest_kind(Path::new(fixed)), DestKind::FixedArchive);
+        }
     }
 
     #[test]

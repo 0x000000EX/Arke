@@ -20,7 +20,7 @@ use arke_core::archive_service::{ArchiveConfig, Archives};
 use arke_remote::Remotes;
 
 /// What the plain archives hold.
-const FILES: [(&str, &[u8]); 4] = [
+pub(super) const FILES: [(&str, &[u8]); 4] = [
     ("docs/a.txt", b"first"),
     ("docs/deep/b.txt", b"second"),
     ("note.txt", b"hello"),
@@ -28,16 +28,16 @@ const FILES: [(&str, &[u8]); 4] = [
 ];
 
 /// Both ways an archive is read: a zip file by file, any other from its start.
-const PLAIN: [&str; 2] = ["pack.zip", "pack.tar.gz"];
+pub(super) const PLAIN: [&str; 2] = ["pack.zip", "pack.tar.gz"];
 
-struct World {
-    dir: tempfile::TempDir,
-    shell: Arc<FakeShell>,
+pub(super) struct World {
+    pub(super) dir: tempfile::TempDir,
+    pub(super) shell: Arc<FakeShell>,
     remotes: Arc<Remotes>,
 }
 
 impl World {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempfile::Builder::new()
             .prefix("arke-archive-out-")
             .tempdir()
@@ -59,25 +59,25 @@ impl World {
         }
     }
 
-    fn path(&self, name: &str) -> PathBuf {
+    pub(super) fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
     }
 
     /// An empty folder.
-    fn folder(&self, name: &str) -> PathBuf {
+    pub(super) fn folder(&self, name: &str) -> PathBuf {
         let path = self.path(name);
         std::fs::create_dir(&path).unwrap();
         path
     }
 
     /// The top of archive `name`, as a folder.
-    fn root(&self, name: &str) -> PathBuf {
+    pub(super) fn root(&self, name: &str) -> PathBuf {
         let root = ArchivePath::new(&self.path(name), "").unwrap();
         root.to_path()
     }
 
     /// The service without anybody to ask for a password.
-    fn archives(&self) -> Arc<Archives> {
+    pub(super) fn archives(&self) -> Arc<Archives> {
         Archives::new(ArchiveConfig {
             cache_dir: self.remotes.cache_dir().to_path_buf(),
             decode_legacy: Box::new(|bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned()),
@@ -87,13 +87,13 @@ impl World {
     }
 
     /// What keeps the system from places in archives.
-    fn system(&self) -> RemoteShell {
+    pub(super) fn system(&self) -> RemoteShell {
         let shell: Arc<FakeShell> = Arc::clone(&self.shell);
         RemoteShell::new(shell, Arc::clone(&self.remotes)).with_archives(self.archives())
     }
 
     /// A window on `start`, with everything behind it as in the app.
-    fn window<'a>(
+    pub(super) fn window<'a>(
         &self,
         cx: &'a mut TestAppContext,
         start: &Path,
@@ -159,14 +159,14 @@ fn make_tar_gz(path: &Path) {
 }
 
 /// How many jobs the operation center has that ended well.
-fn done(cx: &App) -> usize {
+pub(super) fn done(cx: &App) -> usize {
     crate::op_center::OpCenter::jobs(cx)
         .iter()
         .filter(|job| matches!(job.state, crate::op_center::JobState::Done { .. }))
         .count()
 }
 
-fn go(view: &Entity<Explorer>, cx: &mut VisualTestContext, place: &Path) {
+pub(super) fn go(view: &Entity<Explorer>, cx: &mut VisualTestContext, place: &Path) {
     view.update(cx, |v, cx| {
         v.navigate(place.to_path_buf(), NavKind::New, cx);
     });
@@ -535,8 +535,8 @@ fn other_programs_read_files_out_of_an_archive() {
         }
 
         let cut = ClipboardFiles { cut: true, ..files };
-        let refused = system.set_clipboard_files(&cut);
-        assert!(refused.is_err(), "nothing moves out of it");
+        let cut = system.set_clipboard_files(&cut);
+        assert_eq!(cut.is_ok(), archive == PLAIN[0], "only a zip gives it up");
     }
     // What was unpacked for them goes with them.
     let staged = world.remotes.cache_dir().join("staged");

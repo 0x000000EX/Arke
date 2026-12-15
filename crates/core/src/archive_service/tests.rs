@@ -424,6 +424,155 @@ fn items_of_several_archives_come_out_together() {
     assert!(matches!(stopped, Err(TakeError::Cancelled)));
 }
 
+/// Changes to one zip come one after the other, and each is told what the one before left there.
+#[test]
+fn changes_to_a_zip_wait_for_each_other() {
+    let world = World::new();
+    let zip = world.zip("x.zip", &ENTRIES);
+    let root = place(&zip, "");
+    let before = ArchiveStamp::of(&zip).unwrap();
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                let cancel = AtomicBool::new(false);
+                let next = &mut |tree: &ArchiveTree| {
+                    let path = format!("new-{}", tree.children(NodeId::ROOT).len());
+                    Ok(vec![ZipChange::NewFolder { path }])
+                };
+                let job = Job::quiet(&cancel);
+                let changed = world.archives.change(&root, next, &job).unwrap();
+                assert_ne!(changed.before, changed.after);
+                assert_eq!(changed.summary.dirs, 1);
+            });
+        }
+    });
+    assert_ne!(ArchiveStamp::of(&zip).unwrap(), before);
+    let there = ["README", "c.bin", "docs", "new-3", "new-4", "new-5", "new-6"];
+    assert_eq!(world.names(&root), there);
+}
+
+/// One that waits for its turn can be stopped, and one that was is as if it had never been.
+#[test]
+fn a_cancelled_change_leaves_the_zip_alone() {
+    let world = World::new();
+    let zip = world.zip("x.zip", &ENTRIES);
+    let root = place(&zip, "");
+    let bytes = fs::read(&zip).unwrap();
+    let cancel = AtomicBool::new(false);
+    let job = Job::quiet(&cancel);
+    let delete = &mut |_: &ArchiveTree| {
+        // The second, while this one has its turn.
+        let stopped = AtomicBool::new(true);
+        let waits = Job::quiet(&stopped);
+        let second = world.archives.change(&root, &mut |_| Ok(Vec::new()), &waits);
+        assert!(matches!(second, Err(TakeError::Cancelled)));
+        cancel.store(true, Ordering::Relaxed);
+        let path = "docs".to_owned();
+        Ok(vec![ZipChange::Delete { path }])
+    };
+    let stopped = world.archives.change(&root, delete, &job);
+    assert!(matches!(stopped, Err(TakeError::Cancelled)));
+    assert_eq!(fs::read(&zip).unwrap(), bytes);
+
+    // Its turn is over.
+    cancel.store(false, Ordering::Relaxed);
+    let none = &mut |_: &ArchiveTree| Ok(Vec::new());
+    let changed = world.archives.change(&root, none, &job).unwrap();
+    assert_eq!(changed.before, changed.after, "nothing to do");
+}
+
+/// What another program does to the file meanwhile is looked at again, once.
+#[test]
+fn a_zip_changed_meanwhile_is_read_again() {
+    let world = World::new();
+    let zip = world.zip("x.zip", &ENTRIES);
+    let root = place(&zip, "");
+    let cancel = AtomicBool::new(false);
+    let mut rounds = 0;
+    let plan = &mut |tree: &ArchiveTree| {
+        rounds += 1;
+        if rounds == 1 {
+            world.zip("x.zip", &[("other.txt", b"by another program")]);
+        }
+        assert_eq!(tree.find("other.txt").is_some(), rounds == 2);
+        let path = "mine".to_owned();
+        Ok(vec![ZipChange::NewFolder { path }])
+    };
+    let job = Job::quiet(&cancel);
+    world.archives.change(&root, plan, &job).unwrap();
+    assert_eq!(world.names(&root), ["mine", "other.txt"]);
+}
+
+/// What can't be changed is told by its name, before anything is read or worked out.
+#[test]
+fn only_a_zip_on_the_disk_is_changed() {
+    let world = World::new();
+    let inner = zip_bytes(&ENTRIES);
+    let outer = world.zip("outer.zip", &[("in/inner.zip", &inner)]);
+    let nested = place(&place(&outer, "in/inner.zip").to_path(), "");
+    let cancel = AtomicBool::new(false);
+    for (place, why) in [
+        (nested.clone(), Unchangeable::Nested),
+        (place(&world.path("x.7z"), "docs"), Unchangeable::Format),
+        (place(&world.path("x.zip.001"), ""), Unchangeable::Split),
+    ] {
+        assert_eq!(fixed_by_name(&place), Some(why));
+        let refused = world.archives.change(
+            &place,
+            &mut |_| panic!("not asked what to do"),
+            &Job::quiet(&cancel),
+        );
+        let Err(TakeError::Failed(error)) = refused else {
+            panic!("{refused:?}");
+        };
+        let told = matches!(*error, ArchiveError::Unchangeable { reason } if reason == why);
+        assert!(told, "{error}");
+    }
+    assert_eq!(fixed_by_name(&place(&outer, "in")), None);
+    let facts = world.archives.facts(&nested).unwrap();
+    assert_eq!(facts.fixed, Some(Unchangeable::Nested));
+}
+
+/// A file goes into a protected zip with the zip's password or not at all; taking something away
+/// needs none.
+#[test]
+fn a_protected_zip_takes_nothing_without_its_password() {
+    let world = World::new();
+    let zip = world.protected("aes.zip");
+    let root = place(&zip, "");
+    let bytes = fs::read(&zip).unwrap();
+    let from = world.path("new.txt");
+    fs::write(&from, "new").unwrap();
+    let add = &mut |_: &ArchiveTree| {
+        Ok(vec![ZipChange::Add {
+            from: from.clone(),
+            to: "new.txt".to_owned(),
+            clash: crate::archive::Clash::Fail,
+        }])
+    };
+    let cancel = AtomicBool::new(false);
+    let quiet = world.archives.change(&root, add, &Job::quiet(&cancel));
+    assert!(quiet.is_err_and(|error| error.needs_password()));
+
+    let asked = world.answering(&["wrong"]);
+    let asking = Job {
+        ask: true,
+        ..Job::quiet(&cancel)
+    };
+    let refused = world.archives.change(&root, add, &asking);
+    assert!(matches!(refused, Err(TakeError::Cancelled)));
+    assert_eq!(*asked.lock(), [false, true]);
+    assert_eq!(fs::read(&zip).unwrap(), bytes);
+
+    let delete = &mut |_: &ArchiveTree| {
+        let path = "a.txt".to_owned();
+        Ok(vec![ZipChange::Delete { path }])
+    };
+    world.archives.change(&root, delete, &asking).unwrap();
+    assert!(world.names(&root).is_empty());
+    assert_eq!(asked.lock().len(), 2, "nothing more was asked");
+}
+
 /// What comes out of an archive from the internet is from the internet too.
 #[cfg(windows)]
 #[test]

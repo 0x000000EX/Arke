@@ -23,6 +23,11 @@
 //!
 //! Only what the user asked for may ask for a password ([`Job::ask`], [`ArchiveFs::list_until`]):
 //! whoever shows things by itself gets the error. A wrong one is asked again.
+//!
+//! # Changing
+//!
+//! Changes to one zip are made one after the other ([`Archives::change`]), each worked out on what
+//! is in it once its turn has come.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
@@ -36,8 +41,9 @@ use parking_lot::{Condvar, Mutex};
 use rust_i18n::t;
 
 use crate::archive::{
-    self, ArchiveError, ArchiveKind, ArchiveStamp, ArchiveTree, ExtractOptions, ExtractProgress,
-    ExtractSummary, NodeId, TreeOptions, archive_kind,
+    self, ArchiveError, ArchiveKind, ArchiveStamp, ArchiveTree, ChangeOptions, ChangeSummary,
+    ExtractOptions, ExtractProgress, ExtractSummary, NodeId, TreeOptions, Unchangeable, ZipChange,
+    archive_kind,
 };
 use crate::archive_fs::{ArchiveFs, FolderFacts, Stale};
 use crate::archive_path::ArchivePath;
@@ -168,6 +174,27 @@ impl<'a> Job<'a> {
     fn cancelled(&self) -> bool {
         self.cancel.load(Ordering::Relaxed)
     }
+}
+
+/// A change that was made to a zip ([`Archives::change`]).
+#[derive(Clone, Debug)]
+pub struct Changed {
+    /// The state the file was in.
+    pub before: ArchiveStamp,
+    /// The state it is in now.
+    pub after: ArchiveStamp,
+    /// What was done.
+    pub summary: ChangeSummary,
+}
+
+/// Why the archive `place` is in can't be changed, as far as its path tells: it isn't a zip, or is
+/// one in another archive.
+pub fn fixed_by_name(place: &ArchivePath) -> Option<Unchangeable> {
+    if place.is_nested() {
+        return Some(Unchangeable::Nested);
+    }
+    let name = place.file().file_name()?.to_string_lossy();
+    Unchangeable::by_name(&name)
 }
 
 /// Who may be asked for a password, and until when: `None` for nobody.
@@ -852,6 +879,63 @@ impl Archives {
             .collect())
     }
 
+    // ── Changing ──
+
+    /// Changes the zip `place` is in, all of it at once or nothing: `plan` says what to do, given
+    /// what is in it. Waits for the changes before this one, so what `plan` is told stays so until
+    /// it is done; asked again if another program changed the file meanwhile. Files added to a zip
+    /// whose files have a password get the same one, which the user is asked for if it isn't known.
+    pub fn change(
+        &self,
+        place: &ArchivePath,
+        plan: &mut dyn FnMut(&ArchiveTree) -> Result<Vec<ZipChange>, TakeError>,
+        job: &Job<'_>,
+    ) -> Result<Changed, TakeError> {
+        let refused = |reason| TakeError::from(ArchiveError::Unchangeable { reason });
+        if let Some(reason) = fixed_by_name(place) {
+            return Err(refused(reason));
+        }
+        let file = place.file();
+        let gone: &dyn Fn() -> bool = &|| job.cancelled();
+        let asking = job.ask.then_some(gone);
+        let turn = self.reserve(&[PathBuf::from(crate::path::key(file))], gone)?;
+        let mut tried = false;
+        loop {
+            let Source { tree, .. } = self.source(place, asking)?;
+            tree.changeable().map_err(refused)?;
+            let changes = plan(&tree)?;
+            let before = tree.stamp();
+            let made = self.with_password(file, asking, &mut |password| {
+                let options = ChangeOptions {
+                    cancel: job.cancel,
+                    progress: job.progress,
+                    decode_legacy: &*self.config.decode_legacy,
+                    local_time: &*self.config.local_time,
+                    password,
+                };
+                Ok(archive::change_zip(file, before, &changes, &options)?)
+            });
+            let summary = match made {
+                Err(TakeError::Failed(error))
+                    if !tried && matches!(*error, ArchiveError::Changed { .. }) =>
+                {
+                    tried = true;
+                    continue;
+                }
+                made => made?,
+            };
+            drop(turn);
+            if summary.cancelled {
+                return Err(TakeError::Cancelled);
+            }
+            return Ok(Changed {
+                before,
+                after: summary.stamp.unwrap_or(before),
+                summary,
+            });
+        }
+    }
+
     /// Waits until nobody else writes one of `paths`, and keeps the others from it.
     fn reserve(
         &self,
@@ -1216,7 +1300,12 @@ impl ArchiveFs for Archives {
         if !tree.node(id).is_dir {
             return Err(io::ErrorKind::NotADirectory.into());
         }
-        Ok(FolderFacts::of(&tree, id))
+        let facts = FolderFacts::of(&tree, id);
+        Ok(FolderFacts {
+            // A zip in another archive is a copy here, which nothing says of itself.
+            fixed: fixed_by_name(folder).or(facts.fixed),
+            ..facts
+        })
     }
 }
 

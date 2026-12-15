@@ -12,6 +12,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::Selection;
+use arke_core::archive_path::{holding_file, in_archive};
 use arke_core::path::NameError;
 use arke_core::site::off_disk;
 use gpui::{
@@ -856,11 +857,11 @@ impl JobEnv {
         if !failed.is_empty() {
             return (Err(ShellError::Items { failed }), None, false, None, None);
         }
-        // Before anything is asked or waited for: archives can't be changed yet.
-        let paths = op_paths(op);
-        if crate::remote_shell::changes_archive(op) {
-            return (Err(ShellError::NotInArchive), None, false, None, None);
+        // Before anything is asked or waited for: only zips can be changed.
+        if let Some(barred) = crate::remote_shell::barred(op) {
+            return (Err(barred), None, false, None, None);
         }
+        let paths = op_paths(op);
         // Servers (SFTP, WebDAV) are Arke's own: the external copy program and verify-after-copy
         // only see local and network-share paths.
         let remote = paths.iter().any(|p| off_disk(p));
@@ -1034,6 +1035,35 @@ impl JobEnv {
             (result, Some(landed(&settled, &[])))
         }))
         .unwrap_or_else(|_| (Err(job_crashed()), None))
+    }
+
+    /// Takes away the folder "Move to new folder" made, after an undo took the items out of it:
+    /// only while it is empty. Background thread.
+    fn unmake_folder(&self, folder: &Path) -> Result<(), ShellError> {
+        if !in_archive(folder) {
+            return std::fs::remove_dir(folder).map_err(ShellError::from);
+        }
+        // The archive is as it was with the folder just made, or this is refused.
+        let made = Undo::Remove(vec![folder.to_path_buf()]);
+        self.shell.undo(&made, self.owner).map(drop)
+    }
+
+    /// Makes the folder [`Self::unmake_folder`] took away. Background thread.
+    fn make_folder_again(&self, folder: &Path) {
+        if !in_archive(folder) {
+            let _ = std::fs::create_dir(folder);
+            return;
+        }
+        let (Some(parent), Some(name)) = (folder.parent(), folder.file_name()) else {
+            return;
+        };
+        let op = FileOp::NewFolder {
+            parent: parent.to_path_buf(),
+            name: name.to_string_lossy().into_owned(),
+        };
+        if let Err(e) = self.shell.file_op_undoable(&op, self.owner).0 {
+            log::info!("redo: {} isn't made again: {e}", folder.display());
+        }
     }
 
     /// Runs an undo after waiting for its turn on the drives it touches. Background thread.
@@ -1383,7 +1413,7 @@ impl Explorer {
 /// an operation of Arke's own the list is read again (local disks and SMB deliver events, and so
 /// does the folder an archive file is in).
 fn sends_no_changes(path: &Path) -> bool {
-    arke_core::remote::is_remote(path) || arke_core::net::is_wsl(path)
+    arke_core::remote::is_remote(path) || arke_core::net::is_wsl(&holding_file(path))
 }
 
 /// Top-level paths an operation removed from where they were: deleted or moved away, minus those
@@ -1706,7 +1736,7 @@ impl Explorer {
     /// Puts the selected files on the clipboard, to be moved (`cut`) or copied.
     pub(super) fn put_on_clipboard(&mut self, cut: bool, cx: &mut Context<Self>) {
         let targets = self.selected_targets();
-        // Moving something out of an archive would change it.
+        // Moving something out of an archive changes it.
         if targets.is_empty() || (cut && self.refused_in_archive(&targets[0].0, cx)) {
             return;
         }
@@ -1852,7 +1882,7 @@ impl Explorer {
         // decide it; a server's folder is left out (it can't be filled in).
         if !self.services.shell.clipboard_has_files()
             && self.services.shell.clipboard_has_data()
-            && !off_disk(&dest)
+            && (!off_disk(&dest) || in_archive(&dest))
         {
             self.paste_data_as_file(&dest, cx);
             return;
@@ -1898,7 +1928,12 @@ impl Explorer {
                     if !files.cut && files.paths.iter().any(|p| absent(&*env.fs, p)) =>
                 {
                     verb = "op.copy";
-                    paste_not_there(&files.paths, &dest, &env, &progress, &mut follow)
+                    let paste = if in_archive(&dest) {
+                        paste_not_there_into_zip
+                    } else {
+                        paste_not_there
+                    };
+                    paste(&files.paths, &dest, &env, &progress, &mut follow)
                 }
                 Ok(Some((files, seq))) => {
                     follow.pasting(&files.paths);
@@ -2029,34 +2064,42 @@ impl Explorer {
                     return;
                 }
             };
-            let op = FileOp::NewFile {
-                parent: dest.clone(),
-                name: name.clone(),
+            let follow = OpFollowUp {
+                dest: Some(dest.clone()),
+                select: vec![Arc::from(name.as_str())],
+                job,
+                ..OpFollowUp::default()
             };
-            let (result, undo, _, _, lossy) = env.run(&op, &progress);
-            // The new file is empty until its bytes are in; if they can't be written, say so
-            // (the empty file stays, and Ctrl+Z still removes it).
-            let made = made_item(undo.as_ref(), &dest.join(&name));
-            let result = match result {
-                Ok(OpOutcome::Done) => shell
-                    .fill_new_file(&made, &crate::shell::NewFill::Data(bytes))
-                    .map(|()| OpOutcome::Done),
-                other => other,
+            let (result, follow) = if in_archive(&dest) {
+                let (result, undo) = new_file_in_zip(&dest, &name, &bytes, &env, &progress);
+                (result, OpFollowUp { undo, ..follow })
+            } else {
+                let made = dest.join(&name);
+                let op = FileOp::NewFile { parent: dest, name };
+                let (result, undo, _, _, lossy) = env.run(&op, &progress);
+                // The new file is empty until its bytes are in; if they can't be written, say so
+                // (the empty file stays, and Ctrl+Z still removes it).
+                let made = made_item(undo.as_ref(), &made);
+                let result = match result {
+                    Ok(OpOutcome::Done) => shell
+                        .fill_new_file(&made, &crate::shell::NewFill::Data(bytes))
+                        .map(|()| OpOutcome::Done),
+                    other => other,
+                };
+                let follow = OpFollowUp {
+                    undo,
+                    op: Some(Box::new(op)),
+                    lossy,
+                    ..follow
+                };
+                (result, follow)
             };
             deliver(
                 &tx,
                 AppEvent::OpFinished {
                     verb,
                     result,
-                    follow: Box::new(OpFollowUp {
-                        dest: Some(dest),
-                        select: vec![Arc::from(name.as_str())],
-                        undo,
-                        job,
-                        op: Some(Box::new(op)),
-                        lossy,
-                        ..OpFollowUp::default()
-                    }),
+                    follow: Box::new(follow),
                 },
             );
         });
@@ -2329,7 +2372,8 @@ impl Explorer {
         if paths.iter().any(|p| self.refused_in_archive(p, cx)) {
             return;
         }
-        // Servers have no Recycle Bin: deleting there is permanent, so it always asks.
+        // Servers and archives have no Recycle Bin: deleting there is permanent, so it always
+        // asks.
         let recycle = recycle && !paths.iter().any(|p| off_disk(p));
         let follow = OpFollowUp {
             dest: self.current_path().map(PathBuf::from),
@@ -3266,7 +3310,7 @@ impl Explorer {
             };
             // Only goes while it is empty.
             if let (Some(folder), Ok(OpOutcome::Done)) = (&entry.into_new, &result)
-                && let Err(e) = std::fs::remove_dir(folder)
+                && let Err(e) = env.unmake_folder(folder)
             {
                 log::info!("undo: {} stays: {e}", folder.display());
             }
@@ -3595,7 +3639,7 @@ impl Explorer {
         spawn_thread("file-op", move || {
             if let Some(folder) = &follow.into_new {
                 // Redone: the folder went with the undo. Still there, it stayed.
-                let _ = std::fs::create_dir(folder);
+                env.make_folder_again(folder);
             }
             let (result, undo, _, _, lossy) = env.run(&op, &progress);
             // A new file of a type: given its start before it shows to be renamed (#735).
@@ -4014,6 +4058,62 @@ fn absent(fs: &dyn arke_core::Fs, path: &Path) -> bool {
         || fs
             .stat(path)
             .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// [`paste_not_there`] into a zip, which the clipboard's data object can't be pasted into: the
+/// files come to a folder of Arke's own, and go on from there.
+fn paste_not_there_into_zip(
+    paths: &[PathBuf],
+    dest: &Path,
+    env: &JobEnv,
+    progress: &Arc<OpProgress>,
+    follow: &mut OpFollowUp,
+) -> Result<OpOutcome, ShellError> {
+    let stage = super::new_drop_folder()?;
+    let brought = paste_not_there(paths, &stage, env, progress, follow);
+    // What that made is in the folder that goes.
+    follow.undo = None;
+    let result = if matches!(brought, Ok(OpOutcome::Done)) {
+        let items = std::fs::read_dir(&stage).into_iter().flatten().flatten();
+        let op = FileOp::Move {
+            sources: items.map(|item| item.path()).collect(),
+            dest: dest.to_path_buf(),
+        };
+        run_pasted(op, env, progress, follow)
+    } else {
+        brought
+    };
+    let _ = std::fs::remove_dir_all(&stage);
+    result
+}
+
+/// Makes the file `name` with `bytes` in the folder `dest` of a zip. Nothing there is filled in
+/// later, so the file is complete before it goes in. Background thread.
+fn new_file_in_zip(
+    dest: &Path,
+    name: &str,
+    bytes: &[u8],
+    env: &JobEnv,
+    progress: &Arc<OpProgress>,
+) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+    let stage = match super::new_drop_folder() {
+        Ok(stage) => stage,
+        Err(error) => return (Err(error.into()), None),
+    };
+    let file = stage.join(name);
+    let made = match std::fs::write(&file, bytes) {
+        Ok(()) => {
+            let op = FileOp::Move {
+                sources: vec![file],
+                dest: dest.to_path_buf(),
+            };
+            let (result, undo, ..) = env.run(&op, progress);
+            (result, undo)
+        }
+        Err(error) => (Err(error.into()), None),
+    };
+    let _ = std::fs::remove_dir_all(&stage);
+    made
 }
 
 /// Runs `op`, a paste's copy or move, and keeps what the follow-up needs of it: what landed (to

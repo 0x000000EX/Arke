@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use arke_core::archive_path::in_archive;
+use arke_core::archive_path::{in_archive, is_archive_root};
 use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
@@ -19,7 +19,8 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{
     Cues, MenuCommand, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight,
-    MenuUp, access_key_text, access_text, assign_access, glyph_for, kind_icon, submenu_chevron,
+    MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, kind_icon,
+    submenu_chevron,
 };
 use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
 use crate::shell::{Access, Place, PlaceKind};
@@ -350,10 +351,10 @@ fn is_system_drive(path: &Path) -> bool {
 /// Whether files can go into `path`, for Paste in its menu: any folder, drive or share, also one
 /// that can't be deleted ([`is_plain_folder`]). Not a server, which only lists its shares, a phone,
 /// which Arke only reads, a disc (`is_optical` says of a drive's root, without asking the disk), a
-/// drive's Recycle Bin or a folder in an archive, which nothing is put into yet.
+/// drive's Recycle Bin or a folder in an archive that can't be changed.
 fn takes_files(path: &Path, places: &[Place], is_optical: impl Fn(&Path) -> bool) -> bool {
     if in_archive(path) {
-        return false;
+        return fixed_by_path(path).is_none();
     }
     let phone = arke_core::remote::RemoteUrl::from_path(path).is_some_and(|u| u.scheme.is_mtp());
     let disc = || {
@@ -374,8 +375,8 @@ fn in_recycle_bin(path: &Path) -> bool {
 /// Whether the folder `path` of the sidebar's tree can be cut, renamed and deleted from its menu.
 /// Not a drive, a server or a share of one, a place the sidebar or Windows keeps (the user's own
 /// folders such as Documents, a cloud folder, a saved location), anything on a phone, which Arke
-/// only reads, or in an archive, which can't be changed yet, nor what is in a drive's Recycle Bin,
-/// which has its page.
+/// only reads, an archive or what is in one that can't be changed, nor what is in a drive's
+/// Recycle Bin, which has its page.
 fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
     use arke_core::path::key;
     // A drive's root and a share have no parent.
@@ -387,7 +388,8 @@ fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
     {
         return false;
     }
-    if in_archive(path) || in_recycle_bin(path) {
+    let fixed = || is_archive_root(path) || fixed_by_path(path).is_some();
+    if (in_archive(path) && fixed()) || in_recycle_bin(path) {
         return false;
     }
     let mine = key(path);
@@ -1679,6 +1681,8 @@ mod tests {
             "sftp://me@box/srv",
             "mtp://phone/Storage",
             "mtp://phone/Storage/DCIM",
+            "archive://D:/old/pack.zip!",
+            "archive://D:/old/pack.7z!/photos",
         ] {
             assert!(!can(path), "{path}");
         }
@@ -1689,6 +1693,7 @@ mod tests {
             r"\\nas\docs\team\old",
             r"\\wsl.localhost\Ubuntu\srv",
             "sftp://me@box/srv/old",
+            "archive://D:/old/pack.zip!/photos",
         ] {
             assert!(can(path), "{path}");
         }
@@ -1716,6 +1721,8 @@ mod tests {
             r"\\nas\docs",
             r"\\nas\docs\old",
             "sftp://me@box/srv",
+            "archive://D:/old/pack.zip!",
+            "archive://D:/old/pack.zip!/photos",
         ] {
             assert!(takes(path), "{path}");
         }
@@ -1726,6 +1733,7 @@ mod tests {
             r"C:\$Recycle.Bin",
             "mtp://phone",
             "mtp://phone/Storage/DCIM",
+            "archive://D:/old/pack.7z!/photos",
         ] {
             assert!(!takes(path), "{path}");
         }
