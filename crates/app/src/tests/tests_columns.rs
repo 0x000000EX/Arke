@@ -950,11 +950,27 @@ fn length_column_sorts_by_length_with_blanks_last(cx: &mut TestAppContext) {
     click_header(&view, cx, Col::Length, Modifiers::none());
     // 1:02:45, 3:07, 1:05, 0:05; the two blanks follow in the sort's direction.
     wait_until(cx, &view, "longest first", |v| {
-        names(v) == ["b.mkv", "a.mp4", "c.mp3", "d.flac", "silent.mp4", "note.txt"]
+        names(v)
+            == [
+                "b.mkv",
+                "a.mp4",
+                "c.mp3",
+                "d.flac",
+                "silent.mp4",
+                "note.txt",
+            ]
     });
     click_header(&view, cx, Col::Length, Modifiers::none());
     wait_until(cx, &view, "shortest first", |v| {
-        names(v) == ["d.flac", "c.mp3", "a.mp4", "b.mkv", "note.txt", "silent.mp4"]
+        names(v)
+            == [
+                "d.flac",
+                "c.mp3",
+                "a.mp4",
+                "b.mkv",
+                "note.txt",
+                "silent.mp4",
+            ]
     });
 }
 

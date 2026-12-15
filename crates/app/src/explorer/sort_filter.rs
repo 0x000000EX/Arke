@@ -8,7 +8,7 @@ use std::sync::Arc;
 use arke_core::filter::filter_by_query;
 use arke_core::index_query::{Clock, Query};
 use arke_core::service::resort;
-use arke_core::{Entry, GroupKey, SortColumn, SortSpec};
+use arke_core::{Entry, Gen, GroupKey, SortColumn, SortSpec};
 use gpui::{Context, Entity, Focusable, ScrollStrategy, Window};
 
 use super::filters::{FilterKey, Filtered};
@@ -130,11 +130,12 @@ impl Explorer {
             .uses(SortColumn::Size)
             .then(|| self.folder_sizes.revision())
             .flatten();
-        let have = self
-            .resort
-            .sizes
-            .filter(|o| (o.0, o.1) == (model.generation, model.version))
-            .map(|o| o.2);
+        // What this listing was last sorted by, if it was.
+        let sorted_by = |seen: Option<(Gen, u64, u64)>| {
+            seen.filter(|o| (o.0, o.1) == (model.generation, model.version))
+                .map(|o| o.2)
+        };
+        let have = sorted_by(self.resort.sizes);
         let want_type = self
             .sort
             .uses(SortColumn::Type)
@@ -149,22 +150,14 @@ impl Explorer {
                     .sort_revision(model.generation, model.version)
             })
             .flatten();
-        let have_pixels = self
-            .resort
-            .pixels
-            .filter(|o| (o.0, o.1) == (model.generation, model.version))
-            .map(|o| o.2);
+        let have_pixels = sorted_by(self.resort.pixels);
         // The same for the lengths of the Length column (`explorer/length.rs`).
         let want_lengths = self
             .sort
             .uses(SortColumn::Length)
             .then(|| self.lengths.sort_revision(model.generation, model.version))
             .flatten();
-        let have_lengths = self
-            .resort
-            .lengths
-            .filter(|o| (o.0, o.1) == (model.generation, model.version))
-            .map(|o| o.2);
+        let have_lengths = sorted_by(self.resort.lengths);
         let list_sort = self.list_sort();
         let key = (
             model.generation,

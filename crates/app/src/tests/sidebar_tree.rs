@@ -655,7 +655,11 @@ fn a_favorite_tile_that_is_the_current_folder_stays_in_view_while_the_tree_opens
         tile.top() >= frame.top() - gpui::px(1.) && tile.bottom() <= frame.bottom() + gpui::px(1.),
         "the tile {tile:?} stays in {frame:?}"
     );
-    assert_eq!(marked(cx), Vec::<String>::new(), "the tile is the marked one");
+    assert_eq!(
+        marked(cx),
+        Vec::<String>::new(),
+        "the tile is the marked one"
+    );
 }
 
 /// #424: a favorite's row and the row of the same folder under This PC open and close on their

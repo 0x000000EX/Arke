@@ -69,13 +69,10 @@ impl Reads<u64> {
 impl Explorer {
     /// The column's text for `entry`: its length once read; empty for anything else.
     pub(super) fn length_text(&self, entry: &Entry) -> SharedString {
-        self.lengths
-            .of(entry)
-            .filter(|&ms| ms > 0)
-            .map_or_else(
-                || SharedString::from(""),
-                |ms| arke_core::media_info::format_duration(ms).into(),
-            )
+        self.lengths.of(entry).filter(|&ms| ms > 0).map_or_else(
+            || SharedString::from(""),
+            |ms| arke_core::media_info::format_duration(ms).into(),
+        )
     }
 
     /// Before each render: read the lengths the column or a sort by it needs (`reads.rs`).

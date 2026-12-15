@@ -496,7 +496,7 @@ pub(super) const MEDIA_DETAILS_MAX: usize = 512;
 /// A video's or audio file's details (#574), from the shell (Windows: the property system, in the
 /// thumbnail host), cached like the pictures. `None` for other files, files that aren't here
 /// (cloud placeholders, servers) and files the system knows nothing about. Background thread.
-pub(super) fn media_details_of(
+pub(in crate::explorer) fn media_details_of(
     shell: &dyn Shell,
     path: &Path,
     entry: &Entry,

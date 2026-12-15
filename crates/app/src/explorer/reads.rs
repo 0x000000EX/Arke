@@ -96,7 +96,7 @@ pub(super) struct Reads<V> {
     /// The listing whose every readable file is known, which a sort by the column waits for.
     settled: Option<(Gen, u64)>,
     /// Files asked for since the start (tests check that a hidden column asks for none).
-    reads: usize,
+    asked_for: usize,
 }
 
 impl<V: Copy> Reads<V> {
@@ -168,7 +168,7 @@ impl<V: Copy> Reads<V> {
     /// Tests: files asked for since the folder was opened.
     #[cfg(test)]
     pub(super) const fn asked(&self) -> usize {
-        self.reads
+        self.asked_for
     }
 }
 
@@ -235,7 +235,7 @@ impl Explorer {
         let was_settled = state.settled;
         state.settled = now_settled;
         let started = (!batch.is_empty()).then(|| {
-            state.reads += batch.len();
+            state.asked_for += batch.len();
             (state.live_cancel(), state.token)
         });
         if let Some((cancel, token)) = started {
@@ -243,9 +243,14 @@ impl Explorer {
             let shell = Arc::clone(&self.services.shell);
             let tx = self.events_tx.clone();
             spawn_thread(C::THREAD, move || {
-                read_all::<C>(&batch, &dir, fs.as_ref(), shell.as_ref(), &cancel, |found| {
-                    tx.send(C::event(token, found)).is_ok()
-                });
+                read_all::<C>(
+                    &batch,
+                    &dir,
+                    fs.as_ref(),
+                    shell.as_ref(),
+                    &cancel,
+                    |found| tx.send(C::event(token, found)).is_ok(),
+                );
             });
         }
         if was_settled != now_settled && sorting {

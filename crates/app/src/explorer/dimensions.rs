@@ -59,9 +59,7 @@ impl Reads<(u32, u32)> {
     /// Pixel counts of the pictures known, by name, for a sort by Dimensions.
     pub(super) fn pixel_counts(&self) -> HashMap<Arc<str>, u64> {
         self.values()
-            .map(|(name, (width, height))| {
-                (Arc::clone(name), u64::from(width) * u64::from(height))
-            })
+            .map(|(name, (width, height))| (Arc::clone(name), u64::from(width) * u64::from(height)))
             .collect()
     }
 }

@@ -93,7 +93,8 @@ pub(crate) enum HomePart {
 }
 
 impl HomePart {
-    pub(crate) const ALL: [Self; 4] = [Self::Favorites, Self::Drives, Self::Network, Self::Recent];
+    #[cfg(test)]
+    const ALL: [Self; 4] = [Self::Favorites, Self::Drives, Self::Network, Self::Recent];
 
     /// Its name in `Settings::home_hidden`. The recent files are never stored there: their
     /// switch is `Settings::home_recent_files`, which keeps working as it did.
@@ -2542,11 +2543,6 @@ impl Settings {
         }
     }
 
-    /// Whether Home shows nothing at all: every part is hidden.
-    pub(crate) fn home_is_empty(&self) -> bool {
-        HomePart::ALL.iter().all(|&part| !self.home_shows(part))
-    }
-
     /// Whether the place at `path` (a drive, a folder of This PC) was taken off the sidebar.
     pub(crate) fn is_place_hidden(&self, path: &Path) -> bool {
         self.hidden_places
@@ -3103,9 +3099,11 @@ mod tests {
         let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
         let old = read(br#"{"home_recent_files": false}"#);
         assert!(old.home_hidden.is_empty());
-        assert!(old.home_own_hidden(HomePart::Recent), "the old switch counts");
+        assert!(
+            old.home_own_hidden(HomePart::Recent),
+            "the old switch counts"
+        );
         assert!(old.home_shows(HomePart::Drives));
-        assert!(!old.home_is_empty());
 
         let later = read(br#"{"home_hidden": ["drives", "someday", 3, "network"]}"#);
         assert_eq!(later.home_hidden, ["drives", "someday", "network"]);
@@ -3125,14 +3123,17 @@ mod tests {
         s.set_home_shows(HomePart::Favorites, false);
         s.set_home_shows(HomePart::Favorites, false);
         assert_eq!(s.home_hidden, ["favorites"], "once");
-        assert!(!s.is_hidden(SidebarSection::Favorites), "the sidebar keeps them");
+        assert!(
+            !s.is_hidden(SidebarSection::Favorites),
+            "the sidebar keeps them"
+        );
         s.set_home_shows(HomePart::Recent, false);
         assert!(!s.home_recent_files && s.home_hidden == ["favorites"]);
         s.set_home_shows(HomePart::Drives, false);
         s.set_home_shows(HomePart::Network, false);
-        assert!(s.home_is_empty());
+        assert!(HomePart::ALL.iter().all(|&part| !s.home_shows(part)));
         s.set_home_shows(HomePart::Drives, true);
-        assert!(!s.home_is_empty());
+        assert!(s.home_shows(HomePart::Drives));
 
         // The sidebar's hiding hides on Home too, and showing it there shows it in both.
         let mut s = Settings::default();

@@ -137,9 +137,7 @@ impl GroupKey {
         types: &TypeKeys,
     ) -> Ordering {
         let ord = match self.column {
-            SortColumn::Type | SortColumn::Dimensions | SortColumn::Length => {
-                type_cmp(a, b, types)
-            }
+            SortColumn::Type | SortColumn::Dimensions | SortColumn::Length => type_cmp(a, b, types),
             SortColumn::Extension => a.extension().cmp(b.extension()),
             SortColumn::Attributes => a.attribute_letters().cmp(b.attribute_letters()),
             SortColumn::Name | SortColumn::Size | SortColumn::Modified | SortColumn::Created => {
@@ -823,14 +821,12 @@ impl TypeKeys {
     /// none are needed). Takes one text per distinct extension.
     pub fn for_entries<'a>(spec: &SortSpec, entries: impl IntoIterator<Item = &'a Entry>) -> Self {
         let mut keys = HashMap::new();
-        let grouped_by_type = spec
-            .group
-            .is_some_and(|g| {
-                matches!(
-                    g.column,
-                    SortColumn::Type | SortColumn::Dimensions | SortColumn::Length
-                )
-            });
+        let grouped_by_type = spec.group.is_some_and(|g| {
+            matches!(
+                g.column,
+                SortColumn::Type | SortColumn::Dimensions | SortColumn::Length
+            )
+        });
         if spec.uses(SortColumn::Type) || grouped_by_type {
             for e in entries {
                 let id = type_id(e);
@@ -1662,8 +1658,8 @@ mod tests {
             (true, ["z.mp4", "y.mp4", "x.mp4"]),
             (false, ["y.mp4", "z.mp4", "x.mp4"]),
         ] {
-            let mut spec = SortSpec::by(SortColumn::Size, true, false)
-                .shift_toggled(SortColumn::Length);
+            let mut spec =
+                SortSpec::by(SortColumn::Size, true, false).shift_toggled(SortColumn::Length);
             spec.then[0] = spec.then[0].map(|key| SortKey { ascending, ..key });
             let sorted = spec.sorted_with_extras(&same, None, None, Some(&lengths));
             let sorted: Vec<_> = sorted.iter().map(|e| e.name.to_string()).collect();

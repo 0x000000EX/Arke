@@ -454,6 +454,10 @@ fn card_label(label: CardName) -> AnyElement {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent facts about the page as drawn last, not one state"
+)]
 pub(crate) struct HomePage {
     shell: Arc<dyn Shell>,
     /// `None` while loading
