@@ -169,11 +169,23 @@ pub fn shown_name(path: &Path) -> String {
 /// The folder an item is in and its name there, for showing it selected in that folder. `None` for
 /// one that isn't in a folder: a drive's or a share's root.
 pub fn folder_and_name(path: &Path) -> Option<(PathBuf, String)> {
+    let name = if in_archive(path) {
+        leaf_name(path)?
+    } else {
+        path.file_name()?.to_string_lossy().into_owned()
+    };
+    Some((folder_of(path)?, name))
+}
+
+/// The folder `path` is listed in: [`Path::parent`], but for an archive the folder its file is in,
+/// which is nothing `Path::parent` can say of it. Unlike [`parent`] it doesn't go from a share to
+/// its server.
+pub fn folder_of(path: &Path) -> Option<PathBuf> {
     if in_archive(path) {
-        return parent(path).zip(leaf_name(path));
+        parent(path)
+    } else {
+        path.parent().map(Path::to_path_buf)
     }
-    let name = path.file_name()?.to_string_lossy().into_owned();
-    Some((path.parent()?.to_path_buf(), name))
 }
 
 /// Path bar text with the quotes "Copy as path" adds removed: `"C:\a b\c.txt"` -> `C:\a b\c.txt`.
