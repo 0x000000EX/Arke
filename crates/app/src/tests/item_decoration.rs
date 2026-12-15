@@ -335,6 +335,65 @@ fn with_mark(frame: drawn::Drawn, mark: &str) -> Vec<String> {
         .collect()
 }
 
+/// A picture fills its tile on the photo wall: its cloud state is in the tile's corner, over it,
+/// and a hidden one is faded itself, as its name only shows under the pointer.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_photo_on_the_wall_shows_its_cloud_state_and_that_it_is_hidden(cx: &mut TestAppContext) {
+    const WALL: &str = r"C:\wallmarks";
+    let fs = FakeFs::new();
+    let bytes = png_bytes(400, 300);
+    let photo = |name: &str, attributes| {
+        Entry::new(
+            name,
+            EntryKind::File,
+            bytes.len() as u64,
+            None,
+            attributes,
+        )
+    };
+    fs.insert_dir(
+        WALL,
+        vec![
+            photo("hidden.png", REPARSE | HIDDEN),
+            photo("plain.png", REPARSE),
+        ],
+    );
+    for name in ["hidden.png", "plain.png"] {
+        fs.set_content(Path::new(WALL).join(name), bytes.clone());
+    }
+    let shell = Arc::new(FakeShell::default());
+    *shell.cloud.lock() = crate::shell::CloudScan {
+        sync_root: true,
+        ..Default::default()
+    };
+    let (view, cx) = setup(cx, fs, shell, WALL);
+    wait_until(cx, &view, "load", loaded(WALL));
+    change_settings(cx, |s| s.show_hidden = true);
+    wait_until(cx, &view, "both", |v| view_names(v).len() == 2);
+    wait_until(cx, &view, "the sync root", |v| v.in_cloud(Path::new(WALL)));
+    show(&view, cx, ViewMode::Photos);
+    let deadline = Instant::now() + Duration::from_secs(12);
+    let marks = loop {
+        let marks = frame(cx);
+        if cx.debug_bounds("photo-0-picture").is_some()
+            && cx.debug_bounds("photo-1-picture").is_some()
+        {
+            break marks;
+        }
+        assert!(Instant::now() < deadline, "the pictures");
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(
+        with_mark(marks.clone(), "cloud: Local"),
+        ["hidden.png", "plain.png"]
+    );
+    assert_eq!(with_mark(marks, "faded picture"), ["hidden.png"]);
+    let tile = cx.debug_bounds("photo-1").expect("drawn");
+    let corner = cx.debug_bounds("corner-marks-1").expect("drawn");
+    assert!(tile.contains(&corner.center()), "{corner:?} in {tile:?}");
+}
+
 /// While names starting with a dot count as hidden, one shown all the same ("Show hidden items")
 /// is dimmed as an item with the hidden attribute is. Told by the item's own name: a row of an
 /// expanded folder is named by its path, and what is in a dot folder isn't hidden itself.
