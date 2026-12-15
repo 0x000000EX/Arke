@@ -479,7 +479,7 @@ fn windows_rows(cx: &mut VisualTestContext) -> Vec<String> {
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_drives_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
-    let (ws, cx) = window(cx);
+    let (_ws, cx) = window(cx);
     open_drive_c(cx);
     let more = t!("menu.more_options").to_string();
     let drive = row_menu(cx, "Local Disk (C:)");
@@ -505,11 +505,10 @@ fn a_drives_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
         Some(drive.clone()),
         "back to the menu"
     );
-    assert_eq!(
-        ws.update(cx, |ws, _| ws.menu_highlighted()),
-        Some(drive.len() - 1),
-        "on the row it came from"
-    );
+    let on = screen::Screen::read(cx)
+        .focused()
+        .map(|n| n.label().to_owned());
+    assert_eq!(on.as_ref(), Some(&more), "on the row it came from");
     cx.simulate_keystrokes("right");
     assert_eq!(windows_rows(cx), rows, "and in again");
     cx.simulate_keystrokes("escape");

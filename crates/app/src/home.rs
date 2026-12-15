@@ -112,11 +112,14 @@ enum Open {
     File(PathBuf),
 }
 
-/// The menu Shift+F10 opens on a spot: its right click's.
-#[derive(Clone, Copy)]
-enum MenuOf {
+/// What a spot's menu is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MenuOf {
+    /// A favorite: the same menu as its tile in the sidebar.
     Favorite,
+    /// A drive or a network place, as in the sidebar.
     Place,
+    /// A recent file.
     File,
 }
 
@@ -349,20 +352,13 @@ pub(crate) enum HomeEvent {
     Reveal(PathBuf),
     /// Open the Recycle Bin page (listed here only while it is unpinned from the sidebar).
     OpenRecycle,
-    /// Right click on a drive or network card: the workspace opens its menu, as in the sidebar.
-    PlaceMenu {
+    /// Right click on a card or a recent file, or (`by_key`) Shift+F10 on it: the workspace opens
+    /// its menu.
+    Menu {
+        of: MenuOf,
         path: PathBuf,
         position: gpui::Point<gpui::Pixels>,
-    },
-    /// Right click on a favorite: the same menu as its tile in the sidebar.
-    FavoriteMenu {
-        path: PathBuf,
-        position: gpui::Point<gpui::Pixels>,
-    },
-    /// Right click on a recent file: open it, go to it, copy its path, its properties.
-    FileMenu {
-        path: PathBuf,
-        position: gpui::Point<gpui::Pixels>,
+        by_key: bool,
     },
     /// F2 on a favorite: its rename box, as Rename in its menu opens (#795).
     RenameFavorite(PathBuf),
@@ -1028,9 +1024,11 @@ impl HomePage {
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |_, e: &MouseDownEvent, _, cx| {
-                        cx.emit(HomeEvent::FileMenu {
+                        cx.emit(HomeEvent::Menu {
+                            of: MenuOf::File,
                             path: menu_path.clone(),
                             position: e.position,
+                            by_key: false,
                         });
                     }),
                 );
@@ -1210,9 +1208,11 @@ impl HomePage {
         .on_mouse_down(
             MouseButton::Right,
             cx.listener(move |_, e: &MouseDownEvent, _, cx| {
-                cx.emit(HomeEvent::FavoriteMenu {
+                cx.emit(HomeEvent::Menu {
+                    of: MenuOf::Favorite,
                     path: menu_path.clone(),
                     position: e.position,
+                    by_key: false,
                 });
             }),
         );
@@ -1368,9 +1368,11 @@ impl HomePage {
                 el.on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |_, e: &MouseDownEvent, _, cx| {
-                        cx.emit(HomeEvent::PlaceMenu {
+                        cx.emit(HomeEvent::Menu {
+                            of: MenuOf::Place,
                             path: path.clone(),
                             position: e.position,
+                            by_key: false,
                         });
                     }),
                 )
@@ -1717,11 +1719,11 @@ impl HomePage {
         };
         self.pick(&spot);
         cx.notify();
-        let position = at.center();
-        cx.emit(match of {
-            MenuOf::Favorite => HomeEvent::FavoriteMenu { path, position },
-            MenuOf::Place => HomeEvent::PlaceMenu { path, position },
-            MenuOf::File => HomeEvent::FileMenu { path, position },
+        cx.emit(HomeEvent::Menu {
+            of,
+            path,
+            position: at.center(),
+            by_key: true,
         });
     }
 

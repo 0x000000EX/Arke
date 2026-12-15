@@ -57,6 +57,13 @@ impl Explorer {
             return;
         };
         self.give_back_keys(&menu, window, cx);
+        // The menu of a place outside the list: the window runs Arke's rows, as they aren't about
+        // what is selected here, and Windows' run as below.
+        if menu.by_window && keep.is_none() {
+            Self::run_side_row(command, cx);
+            cx.notify();
+            return;
+        }
         let shares = menu
             .verb_of(command)
             .is_some_and(|verb| verb.eq_ignore_ascii_case(SHARE_VERB));
@@ -337,8 +344,8 @@ impl Explorer {
                     });
                 }
             }
+            C::Side(_) => Self::run_side_row(command, cx),
             // Disabled rows like "Loading..."; never executed.
-            C::Side(ix) => Self::run_side_row(ix, cx),
             C::DropCancel | C::MoreOptions | C::PinPending(_) => {}
             C::Shell(_) | C::ShellPart { .. } if shares => {
                 self.share_files(&targets, keep.into_iter().chain(others), cx);

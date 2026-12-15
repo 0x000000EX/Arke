@@ -1,7 +1,7 @@
 //! The sidebar's menus (a folder's, a favorite's, a tab's, the window's, the back and
 //! forward history's): their rows, and the panel they are drawn in.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use arke_core::filetype::FileKind;
@@ -17,8 +17,8 @@ use super::{SidebarAction, SidebarRow, row};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{
-    Cues, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,
-    access_key_text, access_text, assign_access, kind_icon, submenu_chevron,
+    Cues, MenuCommand, MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight,
+    MenuUp, access_key_text, access_text, assign_access, glyph_for, kind_icon, submenu_chevron,
 };
 use crate::settings::{FAVORITES_MAX, SettingsStore};
 use crate::shell::{Access, PlaceKind};
@@ -40,35 +40,65 @@ pub(in crate::workspace) enum MenuFor {
     HomeFavorite,
 }
 
+/// The command of the file list's menus that does what a row of the window's does, for a folder,
+/// a drive or a file: the row is that one in the place's menu, with its icon, its switch in
+/// Settings › Context menu, its place in the order there, and Windows' own row for it left out.
+/// `None`: the window's own, which the list's menus don't have.
+pub(super) const fn list_command(action: &SidebarAction) -> Option<MenuCommand> {
+    use MenuCommand as C;
+    use SidebarAction as A;
+    Some(match action {
+        A::OpenInNewTab(_) => C::OpenInNewTab,
+        A::OpenInNewWindow(_) => C::OpenInNewWindow,
+        A::OpenInSplit(_) => C::OpenInSplit,
+        A::TogglePin(_) => C::TogglePin,
+        A::ToggleSearchNetwork(_) => C::ToggleSearchNetwork,
+        A::OpenTerminal(_) => C::OpenTerminal,
+        A::OpenInExplorer(_) => C::RevealInExplorer,
+        A::CopyItem(_) => C::Copy,
+        A::CopyPath(_) => C::CopyPath,
+        A::Properties(..) => C::Properties,
+        A::MoreOptions(_) => C::MoreOptions,
+        A::OpenFile(_) => C::Open,
+        A::RevealFile(_) => C::OpenFileLocation,
+        _ => return None,
+    })
+}
+
+/// The folder, drive or file a menu is of, and whether it is a folder: the one its "Copy path"
+/// copies, which the menu of every place has and no other menu. `None`: one of the window's small
+/// menus.
+pub(super) fn menu_place(items: &[SidebarRow]) -> Option<(PathBuf, bool)> {
+    let path = items.iter().find_map(|(_, action)| match action {
+        SidebarAction::CopyPath(path) => Some(path.clone()),
+        _ => None,
+    })?;
+    let file = |(_, action): &SidebarRow| matches!(action, SidebarAction::OpenFile(_));
+    Some((path, !items.iter().any(file)))
+}
+
 /// The icon on the left of a menu row, as the file list's menu has one on each of Arke's own
 /// rows. `None`: the row keeps the icon's room empty.
 pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
     use SidebarAction as A;
+    if let Some(command) = list_command(action) {
+        return glyph_for(command);
+    }
     Some(match action {
-        A::OpenInNewTab(_) | A::OpenRecycleInNewTab | A::SwitchToTab(_) => Icon::TabOpen,
-        A::OpenInNewWindow(_) => Icon::External,
-        A::OpenInSplit(_) | A::Unsplit(_) => Icon::Split,
-        A::MoreOptions(_) => Icon::Menu,
-        A::TogglePin(_) | A::TogglePinTab(_) => Icon::Pin,
+        A::OpenRecycleInNewTab | A::SwitchToTab(_) => Icon::TabOpen,
+        A::Unsplit(_) => Icon::Split,
+        A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
         A::HidePlace(_) => Icon::EyeOff,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
-        A::OpenTerminal(_) => Icon::Terminal,
-        A::OpenInExplorer(_) => Icon::Explorer,
-        A::CopyPath(_) => Icon::CopyPath,
-        A::CopyItem(_) | A::ShelfToHere { is_move: false } => Icon::Copy,
-        A::Properties(..) => Icon::Info,
-        A::OpenFile(_) => Icon::Open,
-        A::RevealFile(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
-            Icon::Folder
-        }
+        A::ShelfToHere { is_move: false } => Icon::Copy,
+        A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => Icon::Folder,
         A::EjectDrive(_) => Icon::ArrowUp,
         A::FormatDrive(_) => Icon::Drive,
         A::DiskCleanup(_) | A::EmptyRecycleBin => Icon::Trash,
         A::DisconnectDrive(_) => Icon::Power,
         A::MapDrive => Icon::NetDrive,
-        A::ToggleSearchNetwork(_) => Icon::Search,
         A::RequireSecure(_) => Icon::Globe,
         A::ForgetShare(_)
         | A::ForgetRemote(_)
@@ -92,9 +122,22 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::SetSidebarPeek(_) => Icon::Sidebar,
         A::ToggleFollow(true) | A::FavoritesAsList(true) => Icon::Check,
         A::Layout(action) => return action.glyph(),
-        // The saved workspaces under "Save tabs as workspace…" are a list of names, set in under
-        // its icon.
-        A::ToggleFollow(false)
+        // The file list's commands have theirs above. The saved workspaces under "Save tabs as
+        // workspace…" are a list of names, set in under its icon.
+        A::OpenInNewTab(_)
+        | A::OpenInNewWindow(_)
+        | A::OpenInSplit(_)
+        | A::TogglePin(_)
+        | A::ToggleSearchNetwork(_)
+        | A::OpenTerminal(_)
+        | A::OpenInExplorer(_)
+        | A::CopyItem(_)
+        | A::CopyPath(_)
+        | A::Properties(..)
+        | A::MoreOptions(_)
+        | A::OpenFile(_)
+        | A::RevealFile(_)
+        | A::ToggleFollow(false)
         | A::FavoritesAsList(false)
         | A::CloseOtherTabs(_)
         | A::CloseAllTabs
@@ -273,50 +316,50 @@ fn is_system_drive(path: &Path) -> bool {
     })
 }
 
-/// The menu of a recent file on Home. "Open file location" goes to it in Arke, as the same row
-/// does for a shortcut in the file list (File Explorer's rows say "Windows File Explorer").
-pub(in crate::workspace) fn file_menu(path: &Path) -> Vec<SidebarRow> {
+/// The menu of a file outside the file list: a recent file on Home, or (`favorite`) a favorite
+/// that is a file (#348), with what only that one has. "Open file location" goes to the file in
+/// Arke, as the same row does for a shortcut in the file list (File Explorer's rows say "Windows
+/// File Explorer").
+pub(in crate::workspace) fn file_menu(path: &Path, favorite: bool) -> Vec<SidebarRow> {
     let path = path.to_path_buf();
-    vec![
+    let mut items = vec![
         row(t!("menu.open"), SidebarAction::OpenFile(path.clone())),
         row(
             t!("menu.open_file_location"),
             SidebarAction::RevealFile(path.clone()),
         ),
+    ];
+    if favorite {
+        items.extend([
+            row(
+                t!("sidebar.remove_favorite"),
+                SidebarAction::TogglePin(path.clone()),
+            ),
+            row(
+                t!("menu.rename"),
+                SidebarAction::RenameFavorite(path.clone()),
+            ),
+            row(t!("menu.copy"), SidebarAction::CopyItem(path.clone())),
+        ]);
+    }
+    items.extend([
         row(t!("menu.copy_path"), SidebarAction::CopyPath(path.clone())),
         row(
             t!("menu.properties"),
             SidebarAction::Properties(path.clone(), false),
         ),
-        row(t!("menu.remove_recent"), SidebarAction::RemoveRecent(path)),
-    ]
-}
-
-/// The menu of a favorite that is a file (#348): a file's rows, as a recent file's on Home has
-/// them, with the favorite's own (remove, rename) and Copy beside Copy path.
-fn favorite_file_menu(path: &Path) -> Vec<SidebarRow> {
-    let path = path.to_path_buf();
-    vec![
-        row(t!("menu.open"), SidebarAction::OpenFile(path.clone())),
         row(
-            t!("menu.open_file_location"),
-            SidebarAction::RevealFile(path.clone()),
+            t!("menu.more_options"),
+            SidebarAction::MoreOptions(path.clone()),
         ),
-        row(
-            t!("sidebar.remove_favorite"),
-            SidebarAction::TogglePin(path.clone()),
-        ),
-        row(
-            t!("menu.rename"),
-            SidebarAction::RenameFavorite(path.clone()),
-        ),
-        row(t!("menu.copy"), SidebarAction::CopyItem(path.clone())),
-        row(t!("menu.copy_path"), SidebarAction::CopyPath(path.clone())),
-        row(
-            t!("menu.properties"),
-            SidebarAction::Properties(path, false),
-        ),
-    ]
+    ]);
+    if !favorite {
+        items.push(row(
+            t!("menu.remove_recent"),
+            SidebarAction::RemoveRecent(path),
+        ));
+    }
+    items
 }
 
 pub(in crate::workspace) struct SidebarMenu {
@@ -395,7 +438,7 @@ impl Workspace {
         let settings = &store.read(cx).settings;
         let favorite = matches!(at, MenuFor::Favorite | MenuFor::HomeFavorite);
         if favorite && settings.is_favorite_file(path) {
-            return favorite_file_menu(path);
+            return file_menu(path, true);
         }
         // The place itself (a drive, a network place, a favorite), not a folder in its tree.
         let top = !matches!(at, MenuFor::Tree { depth } if depth > 0);
@@ -615,8 +658,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let tabs = self.tab_ids();
-        // A whole menu drawn by a pane before this one is gone: its rows are not this one's.
-        self.whole_menu = None;
+        // The menu of a place open before this one is gone: its rows are not this one's.
+        self.place_menu = None;
         // As a Windows menu: the underlines come with the first key, unless it is set to show
         // them always or the menu was opened from the keyboard (`show_menu_cues`).
         let mut cues = Cues::default();
@@ -728,12 +771,6 @@ impl Workspace {
         }
     }
 
-    /// The row of the open menu the arrow keys are on.
-    #[cfg(test)]
-    pub(crate) fn menu_highlighted(&self) -> Option<usize> {
-        self.menu.as_ref()?.highlighted
-    }
-
     /// The open menu takes the keyboard the first time it is drawn, wherever it was opened from
     /// (a click, Shift+F10 on Home), and gives it back once it closes: to where it was, unless
     /// what the menu ran put it somewhere else (#795). The window's popups never take the focus,
@@ -761,6 +798,20 @@ impl Workspace {
                     window.focus(&back, cx);
                 }
             }
+        }
+    }
+
+    /// What has the keyboard, for the menu of a place to give it back to once it closes: what one
+    /// of the window's small menus would have, while that is still open or just closed.
+    pub(super) fn keys_before_menu(
+        &mut self,
+        window: &Window,
+        cx: &App,
+    ) -> Option<gpui::FocusHandle> {
+        let now = window.focused(cx);
+        match self.menu_return.take() {
+            Some((back, menu)) if now.as_ref().is_none_or(|now| *now == menu) => Some(back),
+            _ => now,
         }
     }
 
