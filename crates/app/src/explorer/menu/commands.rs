@@ -474,13 +474,18 @@ impl Explorer {
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         crate::explorer::spawn_thread("create-shortcuts", move || {
-            if let Err(err) = shell.create_shortcuts(&sources, &dest) {
-                let _ = tx.send(crate::explorer::AppEvent::Notice(Err(t!(
-                    "dnd.shortcut_failed",
-                    error = err
-                )
-                .into_owned())));
-            }
+            let event = match shell.create_shortcuts(&sources, &dest) {
+                Ok(items) if items.is_empty() => return,
+                Ok(items) => {
+                    let verb = "menu.new_shortcut";
+                    AppEvent::Made { verb, items }
+                }
+                Err(err) => {
+                    let why = t!("dnd.shortcut_failed", error = err);
+                    AppEvent::Notice(Err(why.into_owned()))
+                }
+            };
+            let _ = tx.send(event);
         });
         cx.notify();
     }

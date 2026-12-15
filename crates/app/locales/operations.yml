@@ -1665,19 +1665,20 @@ undo.unsupported:
   fr: "L'annulation n'est pas disponible ici"
   ko: "여기에서는 실행 취소를 사용할 수 없습니다"
   th: "ไม่สามารถเลิกทำได้ที่นี่"
-# Ctrl+Z after an extraction that can't be undone: nothing older is undone in its place.
-undo.extract_blocked:
-  en: "This extraction can't be undone, so nothing was"
-  zh-TW: "這次解壓縮無法復原，所以沒有復原任何操作"
-  zh-CN: "这次解压无法撤销，因此没有撤销任何操作"
-  de: "Dieses Extrahieren kann nicht rückgängig gemacht werden, daher wurde nichts geändert"
-  es: "Esta extracción no se puede deshacer, así que no se deshizo nada"
-  pt-BR: "Esta extração não pode ser desfeita, então nada foi desfeito"
-  ja: "この展開は元に戻せないため、何も元に戻していません"
-  ru: "Это извлечение нельзя отменить, поэтому ничего не отменено"
-  fr: "Cette extraction ne peut pas être annulée, rien n'a donc été annulé"
-  ko: "이 압축 풀기는 실행 취소할 수 없어 아무것도 실행 취소하지 않았습니다"
-  th: "เลิกทำการแตกไฟล์ครั้งนี้ไม่ได้ จึงไม่ได้เลิกทำสิ่งใด"
+# Ctrl+Z after something that can't be undone (an extraction among other files, an item restored
+# over another): nothing older is undone in its place.
+undo.blocked:
+  en: "The last operation can't be undone, so nothing was undone"
+  zh-TW: "上一個操作無法復原，所以沒有復原任何操作"
+  zh-CN: "上一个操作无法撤销，因此没有撤销任何操作"
+  de: "Der letzte Vorgang kann nicht rückgängig gemacht werden, daher wurde nichts geändert"
+  es: "La última operación no se puede deshacer, así que no se deshizo nada"
+  pt-BR: "A última operação não pode ser desfeita, então nada foi desfeito"
+  ja: "最後の操作は元に戻せないため、何も元に戻していません"
+  ru: "Последнюю операцию нельзя отменить, поэтому ничего не отменено"
+  fr: "La dernière opération ne peut pas être annulée, rien n'a donc été annulé"
+  ko: "마지막 작업은 실행 취소할 수 없어 아무것도 실행 취소하지 않았습니다"
+  th: "เลิกทำการดำเนินการล่าสุดไม่ได้ จึงไม่ได้เลิกทำสิ่งใด"
 undo.extract_changed:
   en: "%{name} has changed since it was extracted, so it was left alone"
   zh-TW: "「%{name}」在解壓縮之後有變動，所以保持原樣"

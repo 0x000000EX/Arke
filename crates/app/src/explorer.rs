@@ -67,6 +67,7 @@ mod path_edit;
 pub(crate) mod photos;
 mod preview;
 mod refresh_flash;
+pub(crate) mod restore_undo;
 #[cfg(test)]
 pub(crate) use refresh_flash::TINT as REFRESH_TINT;
 pub(crate) mod scope;
@@ -460,6 +461,12 @@ pub(crate) enum AppEvent {
     ConflictAsk(Box<conflicts::Ask>),
     /// Status bar message (Ok) or error (Err), already as display text.
     Notice(Result<String, String>),
+    /// Items made by something other than a file operation (its name's locale key), recorded for
+    /// Ctrl+Z.
+    Made {
+        verb: &'static str,
+        items: Vec<PathBuf>,
+    },
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
     /// Where the folder shortcut just opened leads; `token` is the pane's `retry_token` when it was

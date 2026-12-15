@@ -20,6 +20,7 @@ use gpui::{
 
 use super::dnd::Writable;
 use super::extract_undo::Made;
+use super::restore_undo::{RestoreUndo, Restoring};
 use super::{AppEvent, Explorer, spawn_thread};
 use crate::finish_first::deliver;
 use crate::shell::WindowRef;
@@ -96,6 +97,8 @@ pub(crate) struct UndoEntry {
     redo: Option<FileOp>,
     /// An extraction: undone only while what it made is as it left it.
     made: Option<Arc<Made>>,
+    /// See [`OpFollowUp::into_new`].
+    into_new: Option<PathBuf>,
     /// It can't be undone. It stays in the history so that Ctrl+Z says so, instead of undoing
     /// the operation before it.
     blocked: bool,
@@ -109,6 +112,7 @@ impl UndoEntry {
             undo: Undo::Remove(Vec::new()),
             redo: None,
             made: None,
+            into_new: None,
             blocked: true,
         }
     }
@@ -139,9 +143,17 @@ impl UndoHistory {
                 undo,
                 redo,
                 made: None,
+                into_new: None,
                 blocked: false,
             },
         )
+    }
+
+    /// The operation just recorded moved items into `folder`, made for them.
+    fn last_moved_into_new(cx: &mut App, folder: PathBuf) {
+        if let Some(entry) = cx.default_global::<Self>().entries.last_mut() {
+            entry.into_new = Some(folder);
+        }
     }
 
     /// [`Self::push`] for an operation undone only while what it `made` is as it left it.
@@ -225,16 +237,23 @@ pub(crate) struct RedoEntry {
     /// Original operation (locale key, `op.*`).
     pub(crate) verb: &'static str,
     op: FileOp,
+    /// See [`OpFollowUp::into_new`].
+    into_new: Option<PathBuf>,
 }
 
 impl Global for RedoStack {}
 
 impl RedoStack {
-    fn push(cx: &mut App, verb: &'static str, op: FileOp) -> u64 {
+    fn push(cx: &mut App, verb: &'static str, op: FileOp, into_new: Option<PathBuf>) -> u64 {
         let stack = cx.default_global::<Self>();
         stack.next_id += 1;
         let id = stack.next_id;
-        stack.entries.push(RedoEntry { id, verb, op });
+        stack.entries.push(RedoEntry {
+            id,
+            verb,
+            op,
+            into_new,
+        });
         if stack.entries.len() > UNDO_MAX {
             stack.entries.remove(0);
         }
@@ -406,6 +425,11 @@ pub(crate) struct OpFollowUp {
     renamed_back: Vec<(PathBuf, PathBuf)>,
     /// This undoes the operation with this id in [`UndoHistory`], and its verb.
     undoing: Option<(u64, &'static str)>,
+    /// "Move to new folder": the folder made for the move. Undoing it takes the folder away again
+    /// if nothing else is in it, and redoing it makes it anew.
+    into_new: Option<PathBuf>,
+    /// A restore from the Recycle Bin: how to undo it.
+    restore: Option<RestoreUndo>,
 }
 
 impl OpFollowUp {
@@ -1846,17 +1870,19 @@ impl Explorer {
         let (job, _progress) = self.track_op("recycle.restore", subject.clone(), true, cx);
         spawn_thread("paste-recycled", move || {
             let seq = shell.clipboard_seq();
+            let restoring = Restoring::of(&items, Some(&dest), &*shell);
+            let result = shell.recycle_restore_to(&items, &dest, owner);
             let follow = OpFollowUp {
-                dest: Some(dest.clone()),
+                dest: Some(dest),
                 job,
                 select: items
                     .iter()
                     .map(|item| Arc::from(item.name.as_str()))
                     .collect(),
                 subject,
+                restore: Some(restoring.over()),
                 ..OpFollowUp::default()
             };
-            let result = shell.recycle_restore_to(&items, &dest, owner);
             // Like Explorer, cut items leave the clipboard once pasted.
             if matches!(result, Ok(OpOutcome::Done)) {
                 shell.clear_clipboard_if(seq);
@@ -1927,7 +1953,7 @@ impl Explorer {
             let (result, undo, _, _, lossy) = env.run(&op, &progress);
             // The new file is empty until its bytes are in; if they can't be written, say so
             // (the empty file stays, and Ctrl+Z still removes it).
-            let made = made_file(undo.as_ref(), dest.join(&name));
+            let made = made_item(undo.as_ref(), &dest.join(&name));
             let result = match result {
                 Ok(OpOutcome::Done) => shell
                     .fill_new_file(&made, &crate::shell::NewFill::Data(bytes))
@@ -2879,8 +2905,8 @@ impl Explorer {
 
     /// "Move to new folder": creates a folder here, moves the selection into it, then starts
     /// renaming it.
-    /// Both steps run in order on one background thread. Ctrl+Z undoes the move and leaves the
-    /// empty folder.
+    /// Both steps run in order on one background thread. Ctrl+Z undoes the move and takes the
+    /// folder away again.
     pub(super) fn move_into_new_folder(&mut self, cx: &mut Context<Self>) {
         if self.search.mode {
             return;
@@ -2913,7 +2939,7 @@ impl Explorer {
             parent: parent.clone(),
             name: name.clone(),
         };
-        let mv = FileOp::Move {
+        let mut mv = FileOp::Move {
             sources,
             dest: parent.join(&name),
         };
@@ -2925,7 +2951,7 @@ impl Explorer {
         self.notice.text = None;
         let (job, progress) = self.track_op(mv.verb(), mv.subject(), mv.listed(), cx);
         spawn_thread("move-to-new-folder", move || {
-            let (created, _) = shell.file_op_tracked(&create, owner, &progress);
+            let (created, made) = shell.file_op_tracked(&create, owner, &progress);
             if let Err(error) = created {
                 deliver(
                     &tx,
@@ -2939,6 +2965,12 @@ impl Explorer {
                     },
                 );
                 return;
+            }
+            // Into the folder just made, never one by its name that the list doesn't show.
+            let mut into_new = None;
+            if let FileOp::Move { dest, .. } = &mut mv {
+                *dest = made_item(made.as_ref(), dest);
+                into_new = Some(dest.clone());
             }
             let (result, undo, _, _, lossy) = env.run(&mv, &progress);
             deliver(
@@ -3083,6 +3115,7 @@ impl Explorer {
             dest,
             select,
             redone: Some(entry.verb),
+            into_new: entry.into_new,
             ..OpFollowUp::default()
         };
         self.run_op(entry.op, follow, cx);
@@ -3096,7 +3129,7 @@ impl Explorer {
 
     fn undo_by_id(&mut self, id: Option<u64>, cx: &mut Context<Self>) {
         if id.is_some_and(|id| UndoHistory::is_blocked(cx, id)) {
-            self.notice.text = Some(t!("undo.extract_blocked").into_owned());
+            self.notice.text = Some(t!("undo.blocked").into_owned());
             cx.notify();
             return;
         }
@@ -3115,6 +3148,7 @@ impl Explorer {
             redo: entry.redo.clone().map(|op| Box::new((entry.verb, op))),
             renamed_back: renames_undone(&entry.undo),
             undoing: Some((entry.id, entry.verb)),
+            into_new: entry.into_new.clone(),
             ..OpFollowUp::default()
         };
         let env = self.job_env(false, cx);
@@ -3131,6 +3165,12 @@ impl Explorer {
                 }
                 _ => env.undo(&entry.undo, &progress),
             };
+            // Only goes while it is empty.
+            if let (Some(folder), Ok(OpOutcome::Done)) = (&entry.into_new, &result)
+                && let Err(e) = std::fs::remove_dir(folder)
+            {
+                log::info!("undo: {} stays: {e}", folder.display());
+            }
             deliver(
                 &tx,
                 AppEvent::OpFinished {
@@ -3453,11 +3493,15 @@ impl Explorer {
         self.notice.text = None;
         let (job, progress) = self.track_op(op.verb(), op.subject(), op.listed(), cx);
         spawn_thread("file-op", move || {
+            if let Some(folder) = &follow.into_new {
+                // Redone: the folder went with the undo. Still there, it stayed.
+                let _ = std::fs::create_dir(folder);
+            }
             let (result, undo, _, _, lossy) = env.run(&op, &progress);
             // A new file of a type: given its start before it shows to be renamed (#735).
             if let (Ok(OpOutcome::Done), Some(fill), FileOp::NewFile { parent, name }) =
                 (&result, &follow.fill, &op)
-                && let made = made_file(undo.as_ref(), parent.join(name))
+                && let made = made_item(undo.as_ref(), &parent.join(name))
                 && let Err(e) = env.shell.fill_new_file(&made, fill)
             {
                 log::warn!("new {name}: not filled: {e}");
@@ -3579,7 +3623,13 @@ impl Explorer {
         let undo_id = follow
             .undo
             .clone()
-            .map(|undo| UndoHistory::push(cx, verb, undo, redo, follow.redone.is_none()));
+            .map(|undo| UndoHistory::push(cx, verb, undo, redo, follow.redone.is_none()))
+            .or_else(|| follow.restore.and_then(|restore| restore.record(cx)));
+        if undo_id.is_some()
+            && let Some(folder) = follow.into_new.clone()
+        {
+            UndoHistory::last_moved_into_new(cx, folder);
+        }
         if let (Some(job), Some(undo)) = (follow.job, undo_id) {
             crate::op_center::OpCenter::set_undo(cx, job, undo);
         }
@@ -3590,7 +3640,7 @@ impl Explorer {
         // Undone completely: Ctrl+Y can redo it.
         if let (Some(redo), Ok(OpOutcome::Done)) = (follow.redo.clone(), &result) {
             let (original, op) = *redo;
-            let redo_id = RedoStack::push(cx, original, op);
+            let redo_id = RedoStack::push(cx, original, op, follow.into_new.clone());
             if let Some(job) = follow.job {
                 crate::op_center::OpCenter::set_redo(cx, job, redo_id);
             }
@@ -3759,7 +3809,7 @@ impl Explorer {
 /// answer depends only on the path's root, and asking reads drive info and the registry on the
 /// UI thread, which for a few thousand selected items was a noticeable wait after Delete. Paths
 /// without a root (relative ones) are asked one by one.
-fn split_by_recycle_bin(
+pub(super) fn split_by_recycle_bin(
     paths: Vec<PathBuf>,
     has_bin: impl Fn(&Path) -> bool,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
@@ -3817,14 +3867,15 @@ fn batch_names(stem: &str, exts: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// The file a new-file operation made, to write its content to: the one it reported, since the
-/// system gives it another name where `asked` is taken by an item the list doesn't show, and that
-/// one must not be written over.
-fn made_file(undo: Option<&Undo>, asked: PathBuf) -> PathBuf {
-    match undo {
-        Some(Undo::Remove(made)) => made.first().cloned().unwrap_or(asked),
-        _ => asked,
-    }
+/// The file or folder an operation asked to make `asked` made, to put something in it: the one it
+/// reported, since the system gives it another name where `asked` is taken by an item the list
+/// doesn't show, and that one must be left alone.
+fn made_item(undo: Option<&Undo>, asked: &Path) -> PathBuf {
+    let made = match undo {
+        Some(Undo::Remove(made)) => made.first(),
+        _ => None,
+    };
+    made.map_or_else(|| asked.to_path_buf(), Clone::clone)
 }
 
 /// Whether a path the clipboard lists for a paste isn't there: just a name (a virtual machine's
