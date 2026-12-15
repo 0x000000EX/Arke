@@ -682,6 +682,18 @@ home.no_recent:
   fr: "Aucun fichier récent pour l'instant"
   ko: "최근 파일이 아직 없습니다"
   th: "ยังไม่มีไฟล์ล่าสุด"
+home.nothing_shown:
+  en: Nothing is shown on Home
+  zh-TW: 首頁沒有顯示任何內容
+  zh-CN: 主页没有显示任何内容
+  de: Auf der Startseite wird nichts angezeigt
+  es: Inicio no muestra nada
+  pt-BR: A página inicial não mostra nada
+  ja: ホームには何も表示されていません
+  ru: "На главной ничего не показано"
+  fr: "L'accueil n'affiche rien"
+  ko: "홈에 표시된 항목이 없습니다"
+  th: "ไม่มีรายการแสดงในหน้าแรก"
 home.reveal:
   en: Show in folder
   zh-TW: 在資料夾中顯示

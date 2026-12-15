@@ -2380,18 +2380,18 @@ settings.remember_commands_desc:
   fr: "La palette de commandes les affiche en premier ; rien de nouveau n'est conservé tant que c'est désactivé"
   ko: "명령 팔레트에서 먼저 표시됩니다. 끄면 새로 기록하지 않습니다"
   th: "ชุดคำสั่งจะแสดงคำสั่งเหล่านี้ก่อน จะไม่เก็บรายการใหม่ขณะที่ปิดอยู่"
-settings.home_recent_files:
-  en: "Recent files on Home"
-  zh-TW: "在首頁顯示最近的檔案"
-  zh-CN: "在主页显示最近的文件"
-  de: Zuletzt verwendete Dateien auf der Startseite
-  es: Archivos recientes en Inicio
-  pt-BR: Arquivos recentes na página inicial
-  ja: ホームに最近使ったファイルを表示
-  ru: "Недавние файлы на главной"
-  fr: "Fichiers récents sur l'accueil"
-  ko: "홈에 최근 파일 표시"
-  th: "ไฟล์ล่าสุดในหน้าแรก"
+settings.home_parts:
+  en: "Shown on Home"
+  zh-TW: "在首頁顯示"
+  zh-CN: "在主页显示"
+  de: Auf der Startseite anzeigen
+  es: Mostrar en Inicio
+  pt-BR: Mostrar na página inicial
+  ja: ホームに表示する項目
+  ru: "Показывать на главной"
+  fr: "Afficher sur l'accueil"
+  ko: "홈에 표시할 항목"
+  th: "แสดงในหน้าแรก"
 settings.search_history_clear:
   en: "Clear history"
   zh-TW: "清除記錄"

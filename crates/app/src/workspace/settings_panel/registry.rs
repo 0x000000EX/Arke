@@ -18,7 +18,7 @@ use super::{
     search, search_page, shortcuts, sorting, startup, tabs_sidebar,
 };
 use crate::assets::Icon;
-use crate::settings::Settings;
+use crate::settings::{HomePart, Settings};
 use crate::theme;
 
 use GroupId as G;
@@ -461,6 +461,18 @@ macro_rules! plain {
 macro_rules! on_off {
     ($field:ident) => {
         plain!($field, |s| on_off(s.$field))
+    };
+}
+
+/// A part of Home that can be taken off it (#1551): compared with the default and put back on its
+/// own, by the user's own choice (`Settings::home_own_hidden`), whatever the sidebar hides.
+macro_rules! home_part {
+    ($part:expr) => {
+        Holds::Value(Value {
+            differs: |s, d| s.home_own_hidden($part) != d.home_own_hidden($part),
+            copy: |to, from| to.set_home_own_hidden($part, from.home_own_hidden($part)),
+            words: |s| on_off(!s.home_own_hidden($part)),
+        })
     };
 }
 
@@ -1025,13 +1037,50 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&["recycle bin", "favorites"])
     .holds(on_off!(recycle_pinned)),
+    // What Home shows (#1551): one card, the heading and a switch for each part. The recent files'
+    // is the switch it always had, with the same stored value.
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 42),
+        "home-parts",
+        "settings.home_parts",
+        tabs_sidebar::home_parts,
+    )
+    .words(&["home", "hide", "sections"]),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 44),
+        "home-favorites",
+        "sidebar.favorites",
+        tabs_sidebar::home_favorites,
+    )
+    .sub()
+    .words(&["home", "hide"])
+    .holds(home_part!(HomePart::Favorites)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 46),
+        "home-drives",
+        "home.drives",
+        tabs_sidebar::home_drives,
+    )
+    .sub()
+    .words(&["home", "hide", "disks"])
+    .holds(home_part!(HomePart::Drives)),
+    Row::new(
+        (P::SidebarHome, G::Sidebar, 48),
+        "home-network",
+        "home.network",
+        tabs_sidebar::home_network,
+    )
+    .sub()
+    .words(&["home", "hide", "shares"])
+    .holds(home_part!(HomePart::Network)),
     Row::new(
         (P::SidebarHome, G::Sidebar, 50),
         "home-recent-files",
-        "settings.home_recent_files",
+        "home.recent",
         tabs_sidebar::home_recent_files,
     )
-    .words(&["home", "recent", "history", "privacy"])
+    .sub()
+    .words(&["home", "hide", "history", "privacy"])
     .holds(on_off!(home_recent_files)),
     // File operations.
     Row::new(
@@ -1593,6 +1642,31 @@ mod tests {
         assert_eq!(s.theme, ThemeMode::Dark, "the theme stays");
         assert_eq!(s.dark_shade, DarkShade::Black);
         assert_eq!(keys(&s), ["theme"]);
+    }
+
+    /// The parts of Home are marked and reset one by one (#1551), by the user's own choice: what
+    /// the sidebar hides isn't a change in Home's rows, and the recent files keep their switch.
+    #[test]
+    fn home_parts_reset_on_their_own() {
+        let defaults = Settings::default();
+        let mut s = Settings::default();
+        s.set_home_shows(HomePart::Drives, false);
+        s.set_home_shows(HomePart::Recent, false);
+        s.set_hidden(crate::settings::SidebarSection::Favorites, true);
+        let keys = |s: &Settings| {
+            changed(s, Some(PageId::SidebarHome))
+                .iter()
+                .map(|r| r.key)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(keys(&s), ["home-drives", "home-recent-files"]);
+        let drives = find("home-drives").expect("a row");
+        copy_rows(&[drives], &mut s, &defaults);
+        assert!(s.home_shows(HomePart::Drives));
+        assert!(!s.home_recent_files, "the recent files stay off");
+        assert_eq!(keys(&s), ["home-recent-files"]);
+        let heading = find("home-parts").expect("a row");
+        assert!(!heading.sub && find("home-favorites").is_some_and(|r| r.sub));
     }
 
     /// A sub-row joins the card of the row before it; when that row isn't shown it starts a card
