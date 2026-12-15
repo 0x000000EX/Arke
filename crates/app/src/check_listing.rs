@@ -81,7 +81,11 @@ fn text(folder: &Path, report: &Report, elapsed: Duration) -> String {
     let _ = writeln!(s, "items: {}", report.items);
     let _ = writeln!(s, "folders_fell_back: {}", report.fell_back);
     let _ = writeln!(s, "folders_changing: {}", report.changing);
-    let _ = writeln!(s, "folders_skipped: {}", report.skipped.values().sum::<u64>());
+    let _ = writeln!(
+        s,
+        "folders_skipped: {}",
+        report.skipped.values().sum::<u64>()
+    );
     for (why, count) in &report.skipped {
         let _ = writeln!(s, "  {why}: {count}");
     }
@@ -125,7 +129,11 @@ mod tests {
             folders: 12,
             items: 345,
             fell_back: 1,
-            skipped: [("access denied".to_owned(), 2), ("online-only".to_owned(), 3)].into(),
+            skipped: [
+                ("access denied".to_owned(), 2),
+                ("online-only".to_owned(), 3),
+            ]
+            .into(),
             changing: 4,
             different: 60,
             shown: vec![r"C:\docs\a.txt: new: not there; old: File".to_owned(); 50],

@@ -118,7 +118,9 @@ impl Ahead {
 
     /// Whether the listing claimed has read the whole folder, and that wasn't taken yet.
     pub(super) fn has_listing(&self) -> bool {
-        self.claimed.as_ref().is_some_and(|relay| relay.has_listing())
+        self.claimed
+            .as_ref()
+            .is_some_and(|relay| relay.has_listing())
     }
 }
 
