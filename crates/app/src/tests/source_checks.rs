@@ -1597,6 +1597,10 @@ fn shared_state_is_listed() {
 /// refreshed anyway. Keys are `path Type`.
 const NOT_DRAWN: &[(&str, &str)] = &[
     (
+        "explorer/ahead.rs OpeningList",
+        "the folder listed for a window being opened, until its pane takes it; never drawn",
+    ),
+    (
         "file_icons.rs Drawn",
         "type icons already drawn, filled in as a view draws; the same look always gives the \
          same picture",

@@ -7,7 +7,7 @@ use arke_core::NavKind;
 use gpui::{App, Context, Entity, Window};
 
 use super::{Startup, Tab, Workspace, saved};
-use crate::explorer::StartClock;
+use crate::explorer::{Explorer, StartClock};
 use crate::settings::SettingsStore;
 
 impl Workspace {
@@ -331,6 +331,12 @@ impl Workspace {
     /// run's welcome page goes beside it, not over it. Call before the window's first frame.
     pub(crate) const fn mark_opened_on_folder(&mut self) {
         self.opened_on_folder = true;
+    }
+
+    /// The window's first frame has the folder's list if that is in by now: it was started before
+    /// the window was there (`explorer/ahead.rs`). Call before the window's first frame.
+    pub(crate) fn list_in_first_frame(&self, cx: &mut Context<Self>) {
+        self.active_view().update(cx, Explorer::list_in_first_frame);
     }
 
     /// A window the resident process opened on request: time its start from `received`, when

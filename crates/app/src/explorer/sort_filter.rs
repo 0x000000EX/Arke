@@ -17,6 +17,7 @@ use super::{
     ToggleSearchMode, ViewMode, groups, scope,
 };
 use crate::settings::SettingsStore;
+use crate::shell::Shell;
 use crate::text_input::{InputEvent, TextInput};
 
 /// When only folder sizes changed and the list is this small, resort inline (about 10k comparisons,
@@ -50,6 +51,58 @@ fn sort_entries(entries: &[Entry], spec: SortSpec, extras: &SortExtras) -> Vec<E
     )
 }
 
+/// [`Explorer::list_sort`] for a list sorted by `sort` and grouped by `grouping` in `view_mode`.
+pub(super) fn grouped_sort(
+    sort: SortSpec,
+    view_mode: ViewMode,
+    grouping: groups::Grouping,
+    shell: &dyn Shell,
+) -> SortSpec {
+    // The photo wall has no sections: its timeline runs over the list instead (#289). Nor
+    // does the List view, whose columns run through the list's order (#364).
+    if !grouping.on
+        || matches!(
+            view_mode,
+            ViewMode::Columns | ViewMode::Photos | ViewMode::List
+        )
+    {
+        return sort;
+    }
+    let mut spec = sort;
+    if grouping.folders_own {
+        spec.mixed = false;
+    }
+    let days = groups::day_buckets(shell);
+    if let Some(column) = grouping.by.filter(|c| *c != sort.column) {
+        spec.group = Some(GroupKey {
+            column,
+            ascending: column.starts_ascending(),
+            folders_own: grouping.folders_own,
+            days,
+        });
+        return spec;
+    }
+    // By name, the sort's own column: the letter groups still lead, then the names within
+    // each. A Chinese name files under its pinyin initial (#1403), which the name order
+    // (Windows' sort keys) doesn't put beside the Latin names of that letter.
+    if sort.column == SortColumn::Name {
+        spec.group = Some(GroupKey {
+            column: SortColumn::Name,
+            ascending: sort.ascending,
+            folders_own: grouping.folders_own,
+            days,
+        });
+        return spec;
+    }
+    if !grouping.folders_own {
+        spec.sections = Some(days);
+        if spec.date_sections().is_none() {
+            spec.sections = None;
+        }
+    }
+    spec
+}
+
 impl Explorer {
     /// The user picked a sort (column header): show it and remember it for this folder.
     pub(crate) fn set_sort(&mut self, sort: SortSpec, cx: &mut Context<Self>) {
@@ -62,50 +115,12 @@ impl Explorer {
     /// their date's section (#286); grouped by another column, the groups (#402). Folders as a
     /// group of their own keep them apart from files (#995). Not grouped, the sort as it is.
     pub(crate) fn list_sort(&self) -> SortSpec {
-        let grouping = self.group_choice();
-        // The photo wall has no sections: its timeline runs over the list instead (#289). Nor
-        // does the List view, whose columns run through the list's order (#364).
-        if !grouping.on
-            || matches!(
-                self.view_mode,
-                ViewMode::Columns | ViewMode::Photos | ViewMode::List
-            )
-        {
-            return self.sort;
-        }
-        let mut spec = self.sort;
-        if grouping.folders_own {
-            spec.mixed = false;
-        }
-        let days = groups::day_buckets(self.services.shell.as_ref());
-        if let Some(column) = grouping.by.filter(|c| *c != self.sort.column) {
-            spec.group = Some(GroupKey {
-                column,
-                ascending: column.starts_ascending(),
-                folders_own: grouping.folders_own,
-                days,
-            });
-            return spec;
-        }
-        // By name, the sort's own column: the letter groups still lead, then the names within
-        // each. A Chinese name files under its pinyin initial (#1403), which the name order
-        // (Windows' sort keys) doesn't put beside the Latin names of that letter.
-        if self.sort.column == arke_core::SortColumn::Name {
-            spec.group = Some(GroupKey {
-                column: arke_core::SortColumn::Name,
-                ascending: self.sort.ascending,
-                folders_own: grouping.folders_own,
-                days,
-            });
-            return spec;
-        }
-        if !grouping.folders_own {
-            spec.sections = Some(days);
-            if spec.date_sections().is_none() {
-                spec.sections = None;
-            }
-        }
-        spec
+        grouped_sort(
+            self.sort,
+            self.view_mode,
+            self.group_choice(),
+            self.services.shell.as_ref(),
+        )
     }
 
     /// Shows the list in `sort` without recording it anywhere (defaults, remembered views).

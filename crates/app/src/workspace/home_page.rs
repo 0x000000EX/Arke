@@ -164,6 +164,8 @@ impl Workspace {
     ) {
         use arke_core::takeover::Target;
         match target {
+            // With nothing to select the folder may be in already (`Self::list_in_first_frame`);
+            // with something it is still on its way.
             Target::Folder(_) => {
                 self.active_view()
                     .update(cx, |explorer, _| explorer.select_on_arrival(select));

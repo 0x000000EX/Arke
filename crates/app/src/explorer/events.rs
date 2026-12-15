@@ -254,7 +254,7 @@ impl Explorer {
         }
     }
 
-    fn handle_io(&mut self, event: IoEvent, cx: &mut Context<Self>) {
+    pub(super) fn handle_io(&mut self, event: IoEvent, cx: &mut Context<Self>) {
         let current = self.dir_service.current_gen();
         match event {
             IoEvent::Listing {
@@ -294,6 +294,7 @@ impl Explorer {
                             self.metrics.clock = StartClock::Untimed;
                         }
                         self.metrics.listing_ready = true;
+                        self.metrics.listed.get_or_insert_with(Instant::now);
                     }
                     // Full content replaced: drop selections that no longer exist (nested tree
                     // rows included, so the whole list).
@@ -866,11 +867,10 @@ impl Explorer {
             self.cursor = None;
         }
         // Otherwise a refresh keeps the selection.
-        self.model = Some(DirModel::new(
-            path.to_path_buf(),
-            pending.generation,
-            sorted_by,
-        ));
+        let arrived = DirModel::new(path.to_path_buf(), pending.generation, sorted_by);
+        if let Some(left) = self.model.replace(arrived) {
+            arke_core::model::free_aside(left.entries);
+        }
         self.filter.result = None;
         self.show_loading = false;
         self.loading_task = None;
