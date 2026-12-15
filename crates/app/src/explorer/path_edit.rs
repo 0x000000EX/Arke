@@ -183,7 +183,12 @@ impl Explorer {
         let base = self
             .display_path()
             .map_or_else(|| PathBuf::from("C:\\"), Path::to_path_buf);
-        if let Some(target) = arke_core::path::resolve_input(&base, &expanded) {
+        if let Some(mut target) = arke_core::path::resolve_input(&base, &expanded) {
+            // `C:\docs\pack.zip\` asks for the archive as a folder, whatever opens the file: the
+            // separator says so on the way there (`path::ends_with_separator`).
+            if super::enter::typed_as_folder(&expanded, &target) {
+                target.push("");
+            }
             // A relative path that starts with no name in this folder may be a Control Panel page
             // typed as Explorer shows it (`Control Panel\Network and Internet`): the shell says,
             // off the UI thread, and Explorer opens it (#504). Typing a name that is here, or

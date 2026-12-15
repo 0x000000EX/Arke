@@ -151,7 +151,9 @@ impl Explorer {
         spawn_thread("locked-nav-probe", move || {
             let (stat_tx, stat_rx) = flume::bounded(1);
             spawn_thread("locked-nav-stat", move || {
-                let is_file = fs.stat(&probe).is_ok_and(|e| !e.is_dir_like());
+                // Written with a separator at its end, an archive is a folder to the new tab.
+                let is_file = !arke_core::path::ends_with_separator(&probe)
+                    && fs.stat(&probe).is_ok_and(|e| !e.is_dir_like());
                 // An archive Arke goes into is a folder to open a tab on.
                 let folder = super::enter::as_folder(&probe)
                     .filter(|_| is_file && super::enter::opens_here(&*shell, &probe));
