@@ -360,7 +360,7 @@ impl ArchiveTree {
     }
 
     /// `id` and everything below it, each folder before what is in it.
-    pub(super) fn with_contents(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+    pub(crate) fn with_contents(&self, id: NodeId) -> impl Iterator<Item = NodeId> + '_ {
         let mut pending = vec![id];
         std::iter::from_fn(move || {
             let next = pending.pop()?;

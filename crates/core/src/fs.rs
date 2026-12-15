@@ -107,10 +107,19 @@ pub enum SizeItem {
     Skip,
 }
 
+/// Says whether a listing isn't wanted any more ([`Fs::read_dir_until`]).
+pub type Stale = Box<dyn Fn() -> bool + Send + Sync>;
+
 /// File system operations used by the directory service, search and previews.
 pub trait Fs: Send + Sync + 'static {
     /// Starts listing. The iterator is consumed on a background thread.
     fn read_dir(&self, path: &Path) -> io::Result<DirIter>;
+    /// [`Fs::read_dir`] for a folder the user opened: where waiting for an item can take long
+    /// (a compressed archive is read through for it), the wait ends once `stale` says so.
+    fn read_dir_until(&self, path: &Path, stale: Stale) -> io::Result<DirIter> {
+        drop(stale);
+        self.read_dir(path)
+    }
     /// Stats a single entry without following symlinks.
     fn stat(&self, path: &Path) -> io::Result<Entry>;
     /// The name `path`'s item has in its folder, when it differs from the last part of `path`: a

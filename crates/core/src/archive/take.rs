@@ -192,9 +192,10 @@ pub(super) struct Placing<'a> {
     pub(super) placed: &'a (dyn Fn(&Path) + Sync),
 }
 
-/// Takes items out of the archive `tree` was read from, each to the path given with it, folders with
-/// everything in them, all in one pass. Names in a folder that are one on Windows get a number, so
-/// each of them comes out. `placed` is told of every file once it is complete, with the path it has.
+/// Takes items out of the archive `tree` was read from, each to the path given with it, folders
+/// with everything in them, all in one pass. Names in a folder that are one on Windows get a
+/// number, so each of them comes out. `placed` is told of every file once it is complete, with
+/// the path it has.
 ///
 /// Nothing is to be at those paths yet: a file that is there is left as it is and counted
 /// ([`ExtractSummary::skipped_existing`]). The rest is as for [`extract_items`].

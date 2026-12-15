@@ -480,7 +480,11 @@ impl Job {
             Some((probe, server)) => probe.shares(server).map(|shares| -> crate::fs::DirIter {
                 Box::new(crate::net::share_entries(&shares).into_iter().map(Ok))
             }),
-            None => self.fs.read_dir(path),
+            None => {
+                let job = self.clone();
+                self.fs
+                    .read_dir_until(path, Box::new(move || job.is_stale()))
+            }
         };
         match listed {
             Ok(iter) => Some((iter, server.is_some())),

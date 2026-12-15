@@ -527,6 +527,10 @@ impl Explorer {
                 path: path.clone(),
                 reason: error,
             });
+        } else if kind == FailKind::Declined {
+            // The user said no to the question for an archive's password: everything stays as it
+            // was, and nothing went wrong.
+            self.error = None;
         } else if kind == FailKind::Offline {
             // The reason names the server already; with the path in front as well, the toast
             // runs past its four lines and gets cut off.
@@ -538,7 +542,9 @@ impl Explorer {
         self.error_action = match kind {
             FailKind::Offline => Some(ErrorAction::Retry(path.clone())),
             FailKind::NeedsLogin => Some(ErrorAction::Login(path.clone())),
-            FailKind::Other => None,
+            // The page in its place offers to ask again.
+            FailKind::Declined if self.failed.is_some() => Some(ErrorAction::Retry(path.clone())),
+            FailKind::Declined | FailKind::Other => None,
         };
         let offline = kind == FailKind::Offline;
         if offline && let Some(failed) = self.failed.as_mut() {
