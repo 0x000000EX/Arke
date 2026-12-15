@@ -110,7 +110,23 @@ fn parse(json: &[u8]) -> Option<MediaDetails> {
         bitrate,
         frame_rate,
     );
+    // The size one sees, not the stored one.
+    let details = details.turned(video.map_or(0, rotation));
     (!details.is_empty()).then_some(details)
+}
+
+/// How far a video stream is turned when shown, in degrees: the display matrix `ffprobe` lists as
+/// side data (`"rotation": -90`, counter-clockwise), or the `rotate` tag older files and
+/// versions have (`"rotate": "90"`). Only whether it is a quarter turn matters here, so the sign
+/// is not.
+fn rotation(video: &Value) -> i64 {
+    let matrix = video["side_data_list"]
+        .as_array()
+        .and_then(|list| list.iter().find_map(|data| data["rotation"].as_f64()));
+    let degrees = matrix.or_else(|| video["tags"]["rotate"].as_str()?.trim().parse().ok());
+    // `as`: a rotation is a few hundred degrees at most; NaN and huge values become 0 or a bound
+    // that is no quarter turn either way.
+    degrees.map_or(0, |d| d.round() as i64)
 }
 
 /// A frame rate as `ffprobe` writes it (`"30000/1001"`, `"25/1"`), in frames per 1000 seconds as
