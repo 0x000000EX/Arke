@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use arke_core::Entry;
-use arke_core::fs::{ChangeCallback, DirIter, Fs, WatchCallback};
+use arke_core::fs::{ChangeCallback, DirIter, Fs, SizeItem, WatchCallback, scan_sizes_by_listing};
 use arke_core::remote::RemoteUrl;
 
 use crate::hub::Remotes;
@@ -63,6 +63,15 @@ impl Fs for RoutingFs {
     /// match as written.
     fn folds_case(&self, folder: &Path) -> bool {
         RemoteUrl::from_path(folder).is_none() && self.local.folds_case(folder)
+    }
+
+    /// A server only has its listing; a local folder is walked by the local file system's own
+    /// (much cheaper) walk, as it was before the router.
+    fn scan_sizes(&self, dir: &Path, each: &mut dyn FnMut(SizeItem)) -> io::Result<()> {
+        if RemoteUrl::from_path(dir).is_some() {
+            return scan_sizes_by_listing(self, dir, each);
+        }
+        self.local.scan_sizes(dir, each)
     }
 
     fn watch(&self, path: &Path, on_event: WatchCallback) -> io::Result<Box<dyn Send>> {
