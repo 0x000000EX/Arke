@@ -777,6 +777,9 @@ pub struct OpProgress {
     /// over, #678): the time it took so far counts for neither the speed nor the time left. Taken
     /// back by whoever shows the progress.
     pub restart: std::sync::atomic::AtomicBool,
+    /// Items on their way to the Recycle Bin were deleted for good instead: Windows asked, as
+    /// they didn't fit, and the user agreed (#1132).
+    pub deleted_for_good: std::sync::atomic::AtomicBool,
     /// Paused from its card: the operation starts no new work until resumed (see [`Pause`]).
     pub pause: Pause,
     /// What the operation did, for the one line it leaves in the log when it ends.
