@@ -567,6 +567,42 @@ mod tests {
         assert_eq!(entry.attributes_shown(), "rw-r-----");
     }
 
+    /// A symlink to a folder is a folder, listed or stat'ed, as on Windows (#1703); one to a file,
+    /// or to nothing, is not.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_to_a_folder_is_a_folder() {
+        use crate::filetype::{FileKind, file_kind};
+        use crate::fs::{Fs, RealFs};
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        std::fs::create_dir(at("real")).unwrap();
+        std::fs::write(at("notes.txt"), b"x").unwrap();
+        symlink(at("real"), at("to-folder")).unwrap();
+        symlink("to-folder", at("to-link")).unwrap();
+        symlink("notes.txt", at("to-file")).unwrap();
+        symlink("gone", at("to-nothing")).unwrap();
+        let listed: Vec<Entry> = RealFs
+            .read_dir(dir.path())
+            .unwrap()
+            .collect::<std::io::Result<_>>()
+            .unwrap();
+        for (name, is_dir) in [
+            ("to-folder", true),
+            ("to-link", true),
+            ("to-file", false),
+            ("to-nothing", false),
+        ] {
+            let in_list = listed.iter().find(|e| &*e.name == name).unwrap();
+            let alone = RealFs.stat(&at(name)).unwrap();
+            for entry in [in_list, &alone] {
+                assert_eq!(entry.kind, EntryKind::Link { is_dir }, "{name}");
+                assert_eq!(file_kind(entry) == FileKind::Folder, is_dir, "{name}");
+            }
+        }
+    }
+
     #[test]
     fn attribute_letters_follow_explorer_order() {
         assert_eq!(attribute_letters(0), "");
