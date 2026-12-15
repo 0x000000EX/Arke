@@ -342,8 +342,29 @@ fn is_system_drive(path: &Path) -> bool {
     })
 }
 
-/// Whether the folder `path` of the sidebar's tree can be cut, renamed and deleted, or pasted
-/// into, from its menu. Not a drive, a server or a share of one, a place the sidebar or Windows
+/// Whether files can go into `path`, for Paste in its menu: any folder, drive or share, also one
+/// that can't be deleted ([`is_plain_folder`]). Not a server, which only lists its shares, a phone,
+/// which Arke only reads, a disc (`is_optical` says of a drive's root, without asking the disk) or
+/// a drive's Recycle Bin.
+fn takes_files(path: &Path, places: &[Place], is_optical: impl Fn(&Path) -> bool) -> bool {
+    let phone = arke_core::remote::RemoteUrl::from_path(path).is_some_and(|u| u.scheme.is_mtp());
+    let disc = || {
+        places.iter().any(|p| {
+            matches!(p.kind, PlaceKind::Drive { remote: false, .. })
+                && path.starts_with(&p.path)
+                && is_optical(&p.path)
+        })
+    };
+    arke_core::net::bare_server(path).is_none() && !phone && !in_recycle_bin(path) && !disc()
+}
+
+/// Whether `path` is a drive's Recycle Bin or in it.
+fn in_recycle_bin(path: &Path) -> bool {
+    (path.components()).any(|c| c.as_os_str().eq_ignore_ascii_case("$Recycle.Bin"))
+}
+
+/// Whether the folder `path` of the sidebar's tree can be cut, renamed and deleted from its menu.
+/// Not a drive, a server or a share of one, a place the sidebar or Windows
 /// keeps (the user's own folders such as Documents, a cloud folder, a saved location), the storage
 /// of a phone, nor what is in a drive's Recycle Bin, which has its page.
 fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
@@ -359,7 +380,7 @@ fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
             return false;
         }
     }
-    if (path.components()).any(|c| c.as_os_str().eq_ignore_ascii_case("$Recycle.Bin")) {
+    if in_recycle_bin(path) {
         return false;
     }
     let mine = key(path);
@@ -656,8 +677,12 @@ impl Workspace {
                 SidebarAction::OpenInExplorer(place.clone()),
             ));
         }
-        // Into this folder, while the clipboard has something to paste (a format check only).
-        if own && view.can_paste_into(path) {
+        // Into the place itself (for a favorite, the folder it points at), while the clipboard has
+        // something to paste (a format check only).
+        let pastes = !matches!(at, MenuFor::PathBar { .. })
+            && view.can_paste_into(path)
+            && takes_files(path, places, |root| view.services.shell.is_optical(root));
+        if pastes {
             items.push(row(
                 t!("menu.paste"),
                 SidebarAction::PasteInto(place.clone()),
@@ -1650,6 +1675,44 @@ mod tests {
             "mtp://phone/Storage/DCIM",
         ] {
             assert!(can(path), "{path}");
+        }
+    }
+
+    /// Paste needs only a place files can go into: the ones above too, but no server, phone, disc
+    /// or Recycle Bin.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn files_are_pasted_into_anything_but_what_takes_none() {
+        let drive = |path: &str| Place {
+            label: String::new(),
+            path: path.into(),
+            kind: PlaceKind::Drive {
+                remote: false,
+                space: None,
+            },
+        };
+        let places = [drive(r"C:\"), drive(r"E:\")];
+        let takes = |path: &str| {
+            takes_files(Path::new(path), &places, |root| root == Path::new(r"E:\"))
+        };
+        for path in [
+            r"C:\",
+            r"C:\Users\me",
+            r"\\nas\docs",
+            r"\\nas\docs\old",
+            "sftp://me@box/srv",
+        ] {
+            assert!(takes(path), "{path}");
+        }
+        for path in [
+            r"E:\",
+            r"E:\photos",
+            r"\\nas",
+            r"C:\$Recycle.Bin",
+            "mtp://phone",
+            "mtp://phone/Storage/DCIM",
+        ] {
+            assert!(!takes(path), "{path}");
         }
     }
 }

@@ -194,10 +194,11 @@ pub(super) enum SidebarAction {
     /// Puts the folder itself on the clipboard, to be pasted as a copy of it, beside "Copy path"
     /// (D#774: only the path was offered, and pasting it made a text file).
     CopyItem(PathBuf),
-    /// A folder of the tree itself, as the file list's commands do to one of its folders: cut it,
-    /// paste into it, name it (in its row) and delete it, for good with `forever` (Shift held).
-    CutItem(PathBuf),
+    /// Pastes the clipboard's files into a folder, a drive or a share.
     PasteInto(PathBuf),
+    /// A folder of the tree itself, as the file list's commands do to one of its folders: cut it,
+    /// name it (in its row) and delete it, for good with `forever` (Shift held).
+    CutItem(PathBuf),
     RenameFolder(PathBuf),
     DeleteFolder {
         path: PathBuf,
