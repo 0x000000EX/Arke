@@ -639,6 +639,32 @@ fn contrast(a: f32, b: f32) -> f32 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
+/// Whether a color is a gray (black and white included): it has no hue to keep.
+fn is_gray(color: Rgba) -> bool {
+    const SAME: f32 = 0.06;
+    (color.r - color.g).abs() < SAME
+        && (color.g - color.b).abs() < SAME
+        && (color.r - color.b).abs() < SAME
+}
+
+/// `color` mixed with white in steps until it reads on a ground of luminance `ground`
+/// ([`TEXT_CONTRAST`]); white if no step does.
+fn lighter_to_read(color: Rgba, ground: f32) -> Rgba {
+    (1..=10)
+        .map(|step| {
+            let t = step as f32 / 10.;
+            let mix = |v: f32| v + (1. - v) * t;
+            Rgba {
+                r: mix(color.r),
+                g: mix(color.g),
+                b: mix(color.b),
+                a: color.a,
+            }
+        })
+        .find(|c| contrast(luminance(*c), ground) >= TEXT_CONTRAST)
+        .unwrap_or_else(|| gpui::rgb(WHITE))
+}
+
 /// One line along a cell's edge: the sheet's border, or the preview's faint gridline.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Stroke {
@@ -660,8 +686,9 @@ enum Side {
 ///
 /// The sheet's own colors are drawn on the theme's paper. They are chosen for white paper, which
 /// the light theme is close to, so there they are drawn as they are. In the dark theme they are
-/// kept where they still read and swapped where they would vanish: automatic or dark text on the
-/// paper takes the theme's text color; text on a fill the sheet sets keeps its color when it
+/// kept where they still read and swapped where they would vanish: automatic, black or gray text
+/// on the paper takes the theme's text color, and colored text keeps its hue, lighter; text on a
+/// fill the sheet sets keeps its color when it
 /// reads on that fill, or else turns black or white, whichever reads; a border too dark for the
 /// paper takes a quiet theme line. Fills stay as they are, being the sheet's content like a
 /// picture's colors. Drawing every sheet as a white page instead would look more like the
@@ -708,6 +735,9 @@ impl<'a> SheetPaint<'a> {
         let reads = |ground: f32| contrast(luminance(ink), ground) >= TEXT_CONTRAST;
         match fill {
             None if reads(self.paper) => ink,
+            // Text the sheet colors (dark red for a value under its limit) keeps its color's
+            // meaning: the same hue, made light enough to read on the paper.
+            None if color.is_some() && !is_gray(ink) => lighter_to_read(ink, self.paper),
             None => self.ink,
             Some(fill) => {
                 let ground = luminance(gpui::rgb(fill));
@@ -1596,6 +1626,14 @@ mod tests {
         assert_eq!(dark.text_color(None, None), dark.ink);
         // Red reads on it and stays.
         assert_eq!(dark.text_color(Some(RED), None), gpui::rgb(RED));
+        // Dark red doesn't: it stays red, lighter, and reads.
+        let dark_red = dark.text_color(Some(0xC0_0000), None);
+        assert!(
+            dark_red.r > dark_red.g && dark_red.r > dark_red.b,
+            "{dark_red:?}"
+        );
+        assert!(contrast(luminance(dark_red), dark.paper) >= TEXT_CONTRAST);
+        assert_ne!(dark_red, gpui::rgb(0xC0_0000));
         // On a light fill automatic text is black, and white text turns black.
         assert_eq!(dark.text_color(None, Some(YELLOW)), gpui::rgb(BLACK));
         assert_eq!(dark.text_color(Some(WHITE), Some(YELLOW)), gpui::rgb(BLACK));
