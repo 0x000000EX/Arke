@@ -826,6 +826,15 @@ fn handler_exe(path: &Path) -> Option<PathBuf> {
     handler_string(path, ASSOCSTR_EXECUTABLE).map(PathBuf::from)
 }
 
+/// Before `path` goes to a program the user picked: for an archive that may be File Explorer, whose
+/// window "Open folders in Arke" must leave alone.
+fn note_archive_opened(path: &Path) {
+    let name = path.file_name().map(|name| name.to_string_lossy());
+    if name.is_some_and(|name| arke_core::archive::archive_kind(&name).is_some()) {
+        takeover::note_archive_opened(path);
+    }
+}
+
 /// What Windows' association for `path`'s extension says about its default program (`what`).
 fn handler_string(path: &Path, what: windows::Win32::UI::Shell::ASSOCSTR) -> Option<String> {
     use windows::Win32::UI::Shell::{ASSOCF_NONE, AssocQueryStringW};
@@ -1142,6 +1151,13 @@ impl Shell for WinShell {
         let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
         let ours = std::env::current_exe().ok();
         name(&program).is_some_and(|program| ours.as_deref().and_then(name) == Some(program))
+    }
+
+    fn opens_as_folder(&self, path: &Path) -> bool {
+        arke_core::takeover::archive_opens_as_folder(
+            handler_progid(path).as_deref(),
+            handler_exe(path).as_deref(),
+        )
     }
 
     fn open_many(
@@ -2017,6 +2033,7 @@ impl Shell for WinShell {
             !arke_core::fs::is_ui_thread(),
             "choose_app must not run on the UI thread"
         );
+        note_archive_opened(path);
         let owner = owner.map(|h| windows::Win32::Foundation::HWND(h.raw() as *mut _));
         // SAFETY: initializes STA on this dedicated background thread; ShellExecuteEx needs COM.
         let com =
@@ -2077,6 +2094,7 @@ impl Shell for WinShell {
             !arke_core::fs::is_ui_thread(),
             "open_with_type_app must not run on the UI thread"
         );
+        note_archive_opened(path);
         crate::shell_host::open_with_invoke(path, id)
     }
 

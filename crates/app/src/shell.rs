@@ -1132,6 +1132,14 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = path;
         false
     }
+    /// Whether the system shows `path`, an archive, as a folder in its file manager, or has no
+    /// program for its type: then Arke goes into it instead of handing it over. Asked each time one
+    /// is opened (a couple of registry reads), so a program chosen meanwhile counts at once.
+    /// Background thread.
+    fn opens_as_folder(&self, path: &Path) -> bool {
+        let _ = path;
+        false
+    }
     /// Expands environment variables such as `%USERPROFILE%` and a leading `~`. Pure.
     fn expand_env(&self, input: &str) -> String;
     /// Local time for display. Pure.
