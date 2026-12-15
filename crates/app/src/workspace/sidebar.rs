@@ -19,6 +19,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use arke_core::archive_path::is_archive_root;
+use arke_core::filetype::FileKind;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, Pixels, Point, ScrollHandle, SharedString,
     Subscription, Window, div, prelude::*,
@@ -29,7 +31,7 @@ use super::sidebar_keys::NavRow;
 use super::{Tab, Workspace};
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
-use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _};
+use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _, kind_icon};
 use crate::redraw::Stores;
 use crate::shell::{KnownFolder, PlaceKind};
 use crate::text_input::TextInput;
@@ -294,6 +296,8 @@ pub(super) struct TabRow {
     pub(super) id: u64,
     /// Each pane's title: the page's name over it (Home, Settings...) or its folder's.
     pub(super) titles: Vec<SharedString>,
+    /// Which panes are on an archive opened as a folder, by the order of `titles`.
+    pub(super) archives: Vec<bool>,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
     pub(super) pinned: bool,
@@ -313,6 +317,16 @@ impl TabRow {
     /// Two panes side by side.
     pub(super) const fn is_split(&self) -> bool {
         self.titles.len() > 1
+    }
+
+    /// What the folder of pane `pane` is drawn as: a folder, or an archive opened as one.
+    pub(super) fn folder_icon(&self, pane: usize) -> AnyElement {
+        let kind = if self.archives.get(pane).copied().unwrap_or(false) {
+            FileKind::Archive
+        } else {
+            FileKind::Folder
+        };
+        kind_icon(kind, theme::icon())
     }
 
     /// The tab's whole name, as the drag card and the "All tabs" list give it: each side of a
@@ -958,6 +972,11 @@ impl Workspace {
                     .and_then(Option::as_ref)
                     .map(|&(_, icon)| icon),
                 tip: Self::tip_of(tab, &pages, cx),
+                archives: tab
+                    .panes
+                    .iter()
+                    .map(|p| p.view.read(cx).display_path().is_some_and(is_archive_root))
+                    .collect(),
                 titles,
                 pinned: tab.pinned,
                 active_pane: tab.active_pane,
@@ -1159,6 +1178,7 @@ mod tab_row_tests {
                 .iter()
                 .map(|t| SharedString::from((*t).to_owned()))
                 .collect(),
+            archives: Vec::new(),
             page: None,
             pinned,
             active_pane: 0,

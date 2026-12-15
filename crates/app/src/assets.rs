@@ -1,6 +1,8 @@
 //! The icons, from arke-ui, plus the colored place icon, which draws a plain folder as the file
 //! list does (`explorer::kind_icon`).
 
+use std::path::Path;
+
 use arke_core::filetype::FileKind;
 pub(crate) use arke_ui::assets::{Assets, Icon, RING_TRACK, ring_arc};
 use gpui::{AnyElement, Hsla, IntoElement, ParentElement, Pixels, Styled, div, svg};
@@ -53,13 +55,26 @@ pub(crate) fn drive_icon(
     }
 }
 
+/// What the folder `path` shows as, for [`tinted`]: an archive opened as one keeps its own icon.
+pub(crate) fn folder_glyph(path: &Path) -> Icon {
+    if arke_core::archive_path::is_archive_root(path) {
+        Icon::Zip
+    } else {
+        Icon::Folder
+    }
+}
+
 /// A place icon in its own color, like the known folders in File Explorer and Files: a soft
 /// tinted fill under the line, both from [`theme::place_tint`]. A plain folder is the amber
-/// folder; any other icon is a plain line in `color`. For the sidebar, Home and Ctrl+T; menus and
-/// settings keep one-color line icons.
+/// folder, an archive opened as one ([`folder_glyph`]) the file list's archive; any other icon is a
+/// plain line in `color`. For the sidebar, Home and Ctrl+T; menus and settings keep one-color line
+/// icons.
 pub(crate) fn tinted(icon: Icon, size: Pixels, color: impl Into<Hsla>) -> AnyElement {
     if icon == Icon::Folder {
         return crate::explorer::kind_icon(FileKind::Folder, size);
+    }
+    if icon == Icon::Zip {
+        return crate::explorer::kind_icon(FileKind::Archive, size);
     }
     let layer = |icon: Icon, color: Hsla| {
         svg()
