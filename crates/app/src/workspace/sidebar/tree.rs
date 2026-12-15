@@ -255,7 +255,7 @@ impl Tree {
             Some(if rest.as_os_str().is_empty() {
                 to.to_path_buf()
             } else {
-                arke_core::remote::canonical(to.join(rest))
+                arke_core::site::canonical(to.join(rest))
             })
         };
         for paths in [&mut self.open, &mut self.fav_open, &mut self.leaf] {
@@ -1104,7 +1104,7 @@ fn list_subfolders(
     let mut dirs: Vec<PathBuf> = entries
         .into_iter()
         .filter(|e| e.is_dir_like() && !hiding.conceals(e))
-        .map(|e| arke_core::remote::canonical(dir.join(&*e.name)))
+        .map(|e| arke_core::site::canonical(dir.join(&*e.name)))
         .take(TREE_MAX_CHILDREN)
         .collect();
     // Same case-insensitive natural order as the file list.
@@ -1364,7 +1364,7 @@ impl Workspace {
             .collect();
         let new: Vec<PathBuf> = new
             .iter()
-            .map(|n| arke_core::remote::canonical(dir.join(&**n)))
+            .map(|n| arke_core::site::canonical(dir.join(&**n)))
             .collect();
         self.tree_folders_changed(&gone, &new, cx);
     }

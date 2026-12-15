@@ -229,8 +229,10 @@ impl Workspace {
             ExplorerEvent::NetLogin(path) => {
                 // The pane that asked (`locate` found it at tab_ix, pane_ix) reopens the path.
                 let view = Some(source.clone());
-                // Log in to the share root (\\server\share), not a folder below it.
-                let share = arke_core::net::share_root(path).unwrap_or_else(|| path.clone());
+                // Log in to the share root (\\server\share), not a folder below it; for an
+                // archive, to the share its file is on.
+                let file = arke_core::archive_path::holding_file(path);
+                let share = arke_core::net::share_root(&file).unwrap_or(file);
                 self.open_net_dialog(
                     NetDialogKind::Login { share },
                     view.map(|v| (v, path.clone())),

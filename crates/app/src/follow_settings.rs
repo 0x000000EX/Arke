@@ -3,9 +3,11 @@
 //! Win+E, the update route, the language), drives coming and going, folders renamed outside
 //! Arke, and file type names.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use arke_core::archive_path::in_archive;
 use gpui::App;
 
 use crate::explorer::Services;
@@ -332,15 +334,38 @@ pub(crate) fn follow_win_e_hook(
     .detach();
 }
 
+/// The jump list's pinned and recent folders.
+type JumpLists = (Vec<PathBuf>, Vec<PathBuf>);
+
+/// What of `settings` goes on the jump list. Not places in archives: Windows has no name or icon
+/// for one.
+fn jump_lists(settings: &settings::Settings) -> JumpLists {
+    let pinned = settings
+        .favorites
+        .iter()
+        .flatten()
+        .chain(&settings.pinned)
+        .filter(|p| !in_archive(p))
+        .cloned()
+        .collect();
+    let recent = settings
+        .recent
+        .iter()
+        .filter(|p| !in_archive(p))
+        .take(12)
+        .cloned()
+        .collect();
+    (pinned, recent)
+}
+
 /// Keep the taskbar jump list in sync with pinned and recent folders. One background thread handles
 /// only the latest request, so quick folder changes don't queue.
 pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
-    type Lists = (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>);
     // The jump list lives in the user's profile; portable mode writes nothing there (#345).
     if paths::is_portable() {
         return;
     }
-    let (tx, rx) = flume::unbounded::<Lists>();
+    let (tx, rx) = flume::unbounded::<JumpLists>();
     explorer::spawn_thread("jump-list", move || {
         while let Ok(mut lists) = rx.recv() {
             while let Ok(newer) = rx.try_recv() {
@@ -351,22 +376,13 @@ pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx
             }
         }
     });
-    let mut applied: Option<Lists> = None;
+    let mut applied: Option<JumpLists> = None;
     cx.observe(store, move |store, cx| {
         let store = store.read(cx);
         if !store.loaded {
             return;
         }
-        let s = &store.settings;
-        let pinned: Vec<_> = s
-            .favorites
-            .iter()
-            .flatten()
-            .chain(&s.pinned)
-            .cloned()
-            .collect();
-        let recent: Vec<_> = s.recent.iter().take(12).cloned().collect();
-        let lists = (pinned, recent);
+        let lists = jump_lists(&store.settings);
         if applied.as_ref() == Some(&lists) {
             return;
         }
@@ -446,5 +462,23 @@ fn apply_language(locale: &str, cx: &mut App) {
     }
     if changed {
         cx.refresh_windows();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_jump_list_leaves_archives_out() {
+        let disk = PathBuf::from("/home/me/docs");
+        let archive = PathBuf::from("archive:///home/me/pack.zip!/photos");
+        let settings = settings::Settings {
+            favorites: Some(vec![archive.clone(), disk.clone()]),
+            pinned: vec![archive.clone()],
+            recent: vec![archive, disk.clone()],
+            ..settings::Settings::default()
+        };
+        assert_eq!(jump_lists(&settings), (vec![disk.clone()], vec![disk]));
     }
 }

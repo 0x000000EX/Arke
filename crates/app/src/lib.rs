@@ -272,9 +272,10 @@ pub fn run() -> std::process::ExitCode {
                 args.path = None;
                 args.page = Some(Page::RecycleBin);
             }
-            // A server's URI from the desktop, in Arke's own spelling (`route_desktop_uri`).
+            // A server's URI from the desktop, in Arke's own spelling (`route_desktop_uri`), or a
+            // place in an archive.
             arke_core::takeover::Route::Arke(Target::Folder(folder))
-                if arke_core::remote::is_remote(&folder) =>
+                if arke_core::site::off_disk(&folder) =>
             {
                 args.path = Some(folder);
             }
@@ -349,8 +350,10 @@ fn app_main(mut args: Args) {
 
     // Relative paths resolve against the launching process's cwd, so make them absolute before
     // handing off. std::path::absolute is string handling only (GetFullPathNameW) and never touches
-    // the filesystem.
+    // the filesystem. A server's URL or a place in an archive is no path for it: it would be made
+    // a folder of the cwd.
     if let Some(path) = &args.path
+        && !arke_core::site::off_disk(path)
         && let Ok(abs) = std::path::absolute(path)
     {
         args.path = Some(abs);
