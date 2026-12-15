@@ -7,6 +7,10 @@
 //! Every format's entries go through the same `safe_relative_path` and `write_new_file` below, so
 //! the rules are the same for all of them.
 //!
+//! Looking through an archive like a folder (#515): [`read_tree`] lists everything in it once
+//! (`contents`), [`extract_items`] and [`read_item`] take single items out (`take`), and
+//! [`change_zip`] changes a zip (`edit`).
+//!
 //! Safety rules:
 //! - Every entry path is rechecked: absolute paths, `..` and drive letters are rejected (zip slip).
 //!   Characters Windows forbids become `_`; reserved names (CON, NUL...) get a `_` prefix.
@@ -30,6 +34,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 mod bsdtar;
 mod contents;
 mod dates;
+mod edit;
 #[cfg(windows)]
 mod libarchive;
 #[cfg(windows)]
@@ -45,6 +50,7 @@ mod zstd;
 pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
+pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip};
 pub use take::{ItemStart, extract_items, read_item};
 
 use contents::{Each, Found, FoundKind};
@@ -258,6 +264,64 @@ pub enum ArchiveError {
         /// What was asked for.
         name: String,
     },
+    /// Something by that name is in the zip already.
+    #[error("{}", t!("archive.exists", path = .name))]
+    ItemExists {
+        /// Its path in the zip.
+        name: String,
+    },
+    /// An item of a zip can't have this name.
+    #[error("{source}")]
+    BadName {
+        /// What is wrong with it.
+        source: crate::path::NameError,
+    },
+    /// A folder of a zip was to be moved into itself.
+    #[error("{}", t!("archive.into_itself", name = .name))]
+    IntoItself {
+        /// The folder's path in the zip.
+        name: String,
+    },
+    /// The zip can't be changed. Nothing was.
+    #[error("{reason}")]
+    Unchangeable {
+        /// Why.
+        reason: Unchangeable,
+    },
+    /// The changed zip was written, but couldn't take the original's place (a program has that
+    /// open, say). The original is as it was.
+    #[error("{}", t!("archive.replace_failed", error = .source))]
+    Replace {
+        /// Underlying error.
+        #[source]
+        source: io::Error,
+    },
+    /// The changed zip didn't read back as what it should be. The original is as it was.
+    #[error("{}", t!("archive.check_failed"))]
+    CheckFailed,
+}
+
+/// Why an archive can't be changed. Display is the localized, user-facing message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum Unchangeable {
+    /// Not a zip.
+    #[error("{}", t!("archive.fixed_format"))]
+    Format,
+    /// A set of several files.
+    #[error("{}", t!("archive.fixed_split"))]
+    Split,
+    /// Something comes before the zip in the file: a program that unpacks it, mostly.
+    #[error("{}", t!("archive.fixed_program"))]
+    Program,
+    /// It is signed, and wouldn't be any more.
+    #[error("{}", t!("archive.fixed_signed"))]
+    Signed,
+    /// It has something in it that would be lost.
+    #[error("{}", t!("archive.fixed_unknown"))]
+    Unknown,
+    /// Its files are protected in more than one way, so there is none to add others with.
+    #[error("{}", t!("archive.fixed_passwords"))]
+    Passwords,
 }
 
 /// An error reported by Windows' libarchive (archiveint.dll) or by tar.exe.
@@ -949,9 +1013,20 @@ fn write_zip(to: File, entries: &[Entry], adding: &mut Adding<'_>) -> Result<boo
     Ok(true)
 }
 
-/// Puts files and folders into a zip that is being written.
+/// How the files put into a zip are encrypted, with which password.
+#[derive(Clone, Copy)]
+enum Lock<'a> {
+    Aes(zip::AesMode, &'a str),
+    /// The old method, for zips that have it already.
+    ZipCrypto(&'a str),
+}
+
+/// Puts files and folders into a zip that is being written: a new one, or one that is changed
+/// ([`edit`]).
 struct Adding<'a> {
     opts: &'a CompressOptions<'a>,
+    /// Folders are never encrypted.
+    lock: Option<Lock<'a>>,
     progress: ExtractProgress,
     /// Folders added.
     dirs: u64,
@@ -965,6 +1040,7 @@ impl<'a> Adding<'a> {
     fn new(total: u64, opts: &'a CompressOptions<'a>) -> Self {
         Self {
             opts,
+            lock: None,
             progress: ExtractProgress {
                 total,
                 ..ExtractProgress::default()
@@ -1008,7 +1084,7 @@ impl<'a> Adding<'a> {
                     };
                     let options = Self::options().large_file(*size >= u64::from(u32::MAX));
                     let options = with_time(options, *modified, self.opts);
-                    if !self.add_file(zip, (path, file), (name, *size), options)? {
+                    if !self.add_file(zip, (path.as_path(), file), (name, *size), options)? {
                         return Ok(false);
                     }
                 }
@@ -1031,6 +1107,7 @@ impl<'a> Adding<'a> {
         (name, size): (&str, u64),
         options: zip::write::SimpleFileOptions,
     ) -> Result<bool, ArchiveError> {
+        use zip::unstable::write::FileOptionsExt;
         let stored = is_precompressed(name)
             || (size >= SAMPLE_LEN as u64 && !samples_well(&mut file, &mut self.buf));
         let options = if stored {
@@ -1038,8 +1115,17 @@ impl<'a> Adding<'a> {
         } else {
             options
         };
-        zip.start_file(name, options)
-            .map_err(|source| ArchiveError::Zip { source })?;
+        let started = match self.lock {
+            None => zip.start_file(name, options),
+            Some(Lock::Aes(mode, password)) => {
+                zip.start_file(name, options.with_aes_encryption(mode, password))
+            }
+            Some(Lock::ZipCrypto(password)) => {
+                FileOptionsExt::with_deprecated_encryption(options, password.as_bytes())
+                    .and_then(|options| zip.start_file(name, options))
+            }
+        };
+        started.map_err(|source| ArchiveError::Zip { source })?;
         loop {
             if self.cancelled() {
                 return Ok(false);
@@ -2163,6 +2249,7 @@ mod tests {
     use zip::write::SimpleFileOptions;
 
     mod dates;
+    mod edit;
     mod flatten;
     mod formats;
     mod parallel;

@@ -15,11 +15,11 @@
 //! Memory: an item takes 64 bytes, 4 more for its place in its folder, and its own name (not its
 //! path) in one shared string: about 45 MB for 500,000 files with names of 20 bytes.
 
-use super::records::Tail;
+use super::records::{Directory, Tail};
 use super::split::Source;
 use super::{
-    ArchiveError, ArchiveKind, CountingReader, ExtractProgress, Watch, dates, safe_relative_path,
-    scan_tar, sevenz, system, zip_method,
+    ArchiveError, ArchiveKind, CountingReader, ExtractProgress, Unchangeable, Watch, dates,
+    safe_relative_path, scan_tar, sevenz, system, zip_method,
 };
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -227,6 +227,8 @@ pub struct ArchiveTree {
     items: Vec<u32>,
     complete: bool,
     left_out: LeftOut,
+    /// Why the archive can't be changed.
+    barred: Option<Unchangeable>,
 }
 
 impl ArchiveTree {
@@ -250,6 +252,12 @@ impl ArchiveTree {
     /// What isn't listed, and what is under another name than the archive has.
     pub const fn left_out(&self) -> LeftOut {
         self.left_out
+    }
+
+    /// Whether [`super::change_zip`] can change the archive, or why not: for leaving out what can't
+    /// be done, or saying why.
+    pub fn changeable(&self) -> Result<(), Unchangeable> {
+        self.barred.map_or(Ok(()), Err)
     }
 
     /// How many items there are, folders included and the archive itself not.
@@ -565,6 +573,7 @@ fn arrange(
         items,
         complete,
         left_out,
+        barred: Some(Unchangeable::Format),
     }
 }
 
@@ -677,12 +686,15 @@ pub fn read_tree(
         count: &count,
         due: (!at_once).then(|| Instant::now() + opts.partial_every),
     };
-    let mut replaced = 0;
+    let mut facts = ZipFacts {
+        replaced: 0,
+        barred: Some(Unchangeable::Format),
+    };
     let each: Each<'_> = &mut |found: Found<'_>| growing.add(&found);
     let scanned = match kind {
         ArchiveKind::Zip => {
             let source = Source::open(file, archive, kind)?;
-            scan_zip(source, opts.local_time, each).map(|hidden| replaced = hidden)
+            scan_zip(source, opts.local_time, each).map(|of_zip| facts = of_zip)
         }
         ArchiveKind::SevenZip => {
             let source = Source::open(file, archive, kind)?;
@@ -709,25 +721,43 @@ pub fn read_tree(
         Err(_) if cancelled => {}
         scanned => scanned?,
     }
-    growing.builder.left_out.replaced = replaced;
-    Ok(growing.builder.finish(kind, stamp, !cancelled))
+    growing.builder.left_out.replaced = facts.replaced;
+    let mut tree = growing.builder.finish(kind, stamp, !cancelled);
+    tree.barred = facts.barred;
+    Ok(tree)
 }
 
-/// Goes through the directory of a zip. Returns how many entries it has that later ones of the
-/// same name replace.
+/// What is known of a zip besides its entries.
+struct ZipFacts {
+    /// How many entries it has that later ones of the same name replace.
+    replaced: u64,
+    /// Why it can't be changed.
+    barred: Option<Unchangeable>,
+}
+
+/// Goes through the directory of a zip.
 fn scan_zip(
     source: Source,
     local_time: &(dyn Fn(SystemTime) -> Option<[u16; 6]> + Sync),
     each: Each<'_>,
-) -> Result<u64, ArchiveError> {
+) -> Result<ZipFacts, ArchiveError> {
+    let split = matches!(source, Source::Split(_));
     let zip = zip::ZipArchive::new(BufReader::new(source))
         .map_err(|source| ArchiveError::NotZip { source })?;
-    let (start, entries) = (zip.central_directory_start(), zip.metadata());
+    let (start, offset) = (zip.central_directory_start(), zip.offset());
+    let entries = zip.metadata();
     let tail = Tail::read(&mut zip.into_inner(), start).map_err(|source| ArchiveError::NotZip {
         source: source.into(),
     })?;
     scan_directory(&entries, &tail, local_time, each)?;
-    Ok(tail.count().saturating_sub(entries.len()) as u64)
+    Ok(ZipFacts {
+        replaced: tail.records().len().saturating_sub(entries.len()) as u64,
+        barred: if split {
+            Some(Unchangeable::Split)
+        } else {
+            Directory::parse(&tail, offset).err()
+        },
+    })
 }
 
 /// The entries of a zip from its directory alone: no local header is read, which with many
@@ -824,7 +854,14 @@ mod tests {
     #[test]
     fn items_with_the_same_name_are_all_there() {
         // As names they differ; on the disk they would be the same.
-        let tree = tree(&["d/a?.txt", "d/a*.txt", "d/a_ (2).txt", "d/a|.txt", "d//b", "d/b"]);
+        let tree = tree(&[
+            "d/a?.txt",
+            "d/a*.txt",
+            "d/a_ (2).txt",
+            "d/a|.txt",
+            "d//b",
+            "d/b",
+        ]);
         assert_eq!(
             names(&tree, "d"),
             [

@@ -20,14 +20,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Start of a zip's end of central directory record.
-const EOCD_SIG: u32 = 0x0605_4b50;
-const EOCD_LEN: usize = 22;
+pub(super) const EOCD_SIG: u32 = 0x0605_4b50;
+pub(super) const EOCD_LEN: usize = 22;
 /// Start of the zip64 end record, and its fixed length.
-const EOCD64_SIG: u32 = 0x0606_4b50;
-const EOCD64_LEN: usize = 56;
+pub(super) const EOCD64_SIG: u32 = 0x0606_4b50;
+pub(super) const EOCD64_LEN: usize = 56;
 /// Start of the zip64 end record locator, which sits right before the end record.
-const LOCATOR_SIG: u32 = 0x0706_4b50;
-const LOCATOR_LEN: usize = 20;
+pub(super) const LOCATOR_SIG: u32 = 0x0706_4b50;
+pub(super) const LOCATOR_LEN: usize = 20;
 /// The first 4 bytes of the first disk of a split zip.
 const SPANNING_SIG: u32 = 0x0807_4b50;
 /// Where the end record is looked for: it is followed by a comment of at most 64 KiB, and the
@@ -409,6 +409,11 @@ fn read_end_record<R: Read + Seek>(reader: &mut R) -> io::Result<Option<EndRecor
         }));
     }
     Ok(None)
+}
+
+/// Whether the zip is the last disk of a split one.
+pub(super) fn is_spanned(file: &mut File) -> bool {
+    read_end_record(file).is_ok_and(|end| end.is_some_and(|end| end.disks() > 1))
 }
 
 /// The files of a split zip: `x.z01`, `x.z02`... and `archive` itself as the last disk.
