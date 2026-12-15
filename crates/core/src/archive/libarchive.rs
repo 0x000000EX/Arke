@@ -501,7 +501,10 @@ pub(super) fn scan(
 
 /// Whether getting to the next entry means decoding this one, whatever is made of it.
 fn reads_through(kind: ArchiveKind, volumes: &[PathBuf]) -> bool {
-    kind != ArchiveKind::Rar || volumes.first().is_some_and(|first| rar_sums::is_solid(first))
+    kind != ArchiveKind::Rar
+        || volumes
+            .first()
+            .is_some_and(|first| rar_sums::is_solid(first))
 }
 
 /// Takes entries out with the shared rules; progress is compressed bytes read out of all volumes.

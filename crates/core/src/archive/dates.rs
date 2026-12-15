@@ -88,7 +88,7 @@ fn exact(extra: &[u8]) -> Option<SystemTime> {
     while let Some(head) = extra.get(at..at + 4) {
         let len = usize::from(le16(head, 2));
         let data = extra.get(at + 4..at + 4 + len)?;
-        let date = match le16(head, 0) {
+        let changed = match le16(head, 0) {
             // The one attribute it has: 24 bytes of times, the date of change first.
             NTFS if len == 32 && le16(data, 4) == 1 && le16(data, 6) == 24 => {
                 from_filetime(le64(data, 8))
@@ -97,8 +97,8 @@ fn exact(extra: &[u8]) -> Option<SystemTime> {
             TIMESTAMP if len >= 5 && data[0] & 1 != 0 => from_unix(le32(data, 1).into(), 0),
             _ => None,
         };
-        if date.is_some() {
-            return date;
+        if changed.is_some() {
+            return changed;
         }
         at += 4 + len;
     }
@@ -213,7 +213,7 @@ mod tests {
             out.extend_from_slice(data);
             out
         };
-        let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_704_067_200);
+        let time = SystemTime::UNIX_EPOCH + Duration::from_hours(473_352);
         let ticks = crate::time::filetime_from_system_time(time).unwrap();
         let mut times = vec![0, 0, 0, 0, 1, 0, 24, 0];
         times.extend_from_slice(&ticks.to_le_bytes());

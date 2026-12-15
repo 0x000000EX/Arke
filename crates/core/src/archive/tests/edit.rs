@@ -583,8 +583,8 @@ fn a_cancel_or_a_full_drive_leaves_the_zip_alone() {
         let err = change(&zip, copied_first).unwrap_err();
         ROOM_LEFT.set(None);
         let full = match &err {
-            ArchiveError::WriteZip { source } => Some(source.raw_os_error()),
-            ArchiveError::Zip {
+            ArchiveError::WriteZip { source }
+            | ArchiveError::Zip {
                 source: zip::result::ZipError::Io(source),
             } => Some(source.raw_os_error()),
             _ => None,
@@ -814,7 +814,7 @@ fn the_file_keeps_what_windows_knows_of_it() {
         .open(&zip)
         .unwrap();
     file.write_all(&fs::read(&plain).unwrap()).unwrap();
-    let created = SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000);
+    let created = SystemTime::UNIX_EPOCH + Duration::from_mins(25_000_000);
     file.set_times(fs::FileTimes::new().set_created(created))
         .unwrap();
     drop(file);
