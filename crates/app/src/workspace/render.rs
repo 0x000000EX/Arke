@@ -69,6 +69,7 @@ impl Render for Workspace {
         self.welcome_follow_navigation(cx);
         // Once the pages followed the navigation: what the tab shows now is settled.
         self.keys_follow_content(window, cx);
+        let questions = self.render_covered_questions(window, cx);
         Self::whats_new_on_startup(window, cx);
         Self::welcome_on_startup(window, cx);
         self.save_session_if_changed(window, cx);
@@ -290,6 +291,7 @@ impl Render for Workspace {
             .children(editor)
             .children(sidebar_menu)
             .children(place_menu)
+            .children(questions)
             .children(self.render_welcome_tip(cx))
             .children(update_page::update_notice(cx))
             .children(self.render_updated_notice(cx))

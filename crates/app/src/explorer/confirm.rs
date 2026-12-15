@@ -805,6 +805,22 @@ impl Explorer {
         self.confirm_dialog.open.as_ref().map(|c| c.ok.to_string())
     }
 
+    /// What this pane asks while a page covers it, for the window to draw over the page: the pane
+    /// isn't drawn then, but the sidebar's menus still work through it.
+    pub(crate) fn render_questions(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        self.poll_too_big_ask(window, cx);
+        self.poll_admin_ask(window, cx);
+        self.poll_properties_ask(window, cx);
+        self.poll_conflict_ask(window, cx);
+        let confirm = self.render_confirm(window, cx);
+        let conflicts = self.render_conflicts(window, cx);
+        confirm.into_iter().chain(conflicts).collect()
+    }
+
     pub(super) fn render_confirm(
         &self,
         window: &Window,

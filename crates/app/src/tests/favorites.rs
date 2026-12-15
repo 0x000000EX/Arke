@@ -1298,12 +1298,16 @@ fn folder_menus_match_wherever_the_folder_is(cx: &mut TestAppContext) {
         ]),
         "a list row"
     );
-    // A folder in the tree: under the favorite `C:\w` (see above).
-    assert_eq!(
-        menu(cx, "sidebar d"),
-        with(&["sidebar.add_favorite"]),
-        "a folder in the tree"
+    // A folder in the tree: under the favorite `C:\w` (see above). It is the folder itself, not a
+    // link to it, so it has the list's row of buttons, Copy among them.
+    let mut in_tree = drawn_rows(&["menu.cut", "menu.copy", "menu.rename", "menu.delete", "-"]);
+    let copy = t!("menu.copy").into_owned();
+    in_tree.extend(
+        with(&["sidebar.add_favorite"])
+            .into_iter()
+            .filter(|row| *row != copy),
     );
+    assert_eq!(menu(cx, "sidebar d"), in_tree, "a folder in the tree");
     open_home(cx, false);
     refresh(cx);
     assert_eq!(

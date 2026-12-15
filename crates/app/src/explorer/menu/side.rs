@@ -13,17 +13,21 @@
 //! is drawn, and its hover and keys work, as under any other row.
 
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
+use arke_core::path::NameError;
 use gpui::{AnyElement, Bounds, Context, FocusHandle, Pixels, Point, SharedString, Window};
 
 use super::access::Cues;
 use super::build::{as_set, more_options};
-use super::{ContextMenu, LevelPopup, MenuCommand, MenuEntry, MenuItem, text_row};
+use super::{ContextMenu, LevelPopup, MenuCommand, MenuEntry, MenuItem, action, lab, text_row};
 use crate::assets::Icon;
+use crate::explorer::ops::{OpFollowUp, commit_problem};
 use crate::explorer::{Explorer, ExplorerEvent};
-use crate::shell::Access;
+use crate::shell::{Access, ClipboardFiles, FileOp};
 
 /// The window's menu a submenu belongs to.
 pub(crate) struct SideMenu {
@@ -89,10 +93,20 @@ fn kept(text: &str) -> &'static str {
     new
 }
 
+/// The commands that are icon buttons in a menu, as in the list's, with the name of their letter:
+/// together, in the menu of a folder that can be deleted. A menu with Copy alone of them has it as
+/// a row.
+const BUTTONS: [(MenuCommand, &str); 4] = [
+    (MenuCommand::Cut, "cut"),
+    (MenuCommand::Copy, "copy"),
+    (MenuCommand::Rename, "rename"),
+    (MenuCommand::Delete, "delete"),
+];
+
 /// Windows' rows never shown in the menu of a place, whether the menu has a row for them or not.
-/// Open is a click there. The others act on the place itself, and File Explorer's menu leaves out
-/// the ones that don't apply (a drive can't be renamed this way, nor a favorite deleted); Windows'
-/// own rows for them would run without Arke's undo and questions.
+/// Open is a click there. The others change the place itself, and the menu has Arke's own where
+/// that is offered: Windows' would run without Arke's undo and questions, for a drive or a
+/// favorite too.
 const LEFT_OUT: [MenuCommand; 6] = [
     MenuCommand::Open,
     MenuCommand::Cut,
@@ -168,11 +182,18 @@ impl Explorer {
         self.release_shell_menu();
         let mut entries: Vec<MenuEntry> = Vec::with_capacity(place.rows.len() * 2);
         let mut icons = Vec::with_capacity(place.rows.len());
+        let deletes = (place.rows.iter()).any(|row| row.command == MenuCommand::Delete);
+        let mut buttons = Vec::new();
         for row in place.rows {
+            icons.push(row.icon);
+            let button = BUTTONS.iter().find(|(command, _)| *command == row.command);
+            if let Some(&(command, letter)) = button.filter(|_| deletes) {
+                buttons.push(action(lab(letter, row.label), command, true));
+                continue;
+            }
             if row.line_before {
                 entries.push(MenuEntry::Separator);
             }
-            icons.push(row.icon);
             let mut entry = if row.command == MenuCommand::MoreOptions {
                 more_options()
             } else {
@@ -188,6 +209,9 @@ impl Explorer {
                 *access = row.access;
             }
             entries.push(entry);
+        }
+        if !buttons.is_empty() {
+            entries.extend([MenuEntry::Separator, MenuEntry::Actions(buttons)]);
         }
         let targets = vec![(place.path, place.folder)];
         let entries = as_set(entries, place.extended, cx);
@@ -209,6 +233,53 @@ impl Explorer {
         self.add_windows_menu(&mut menu, cx);
         window.focus(&menu.focus, cx);
         self.show_menu(menu, window, cx);
+    }
+
+    /// Whether there is something to paste into the folder `dest` (a format check only), as
+    /// `can_paste_here` says for the folder shown.
+    pub(crate) fn can_paste_into(&self, dest: &Path) -> bool {
+        let shell = &self.services.shell;
+        if arke_core::remote::is_remote(dest) {
+            shell.clipboard_has_files()
+        } else {
+            shell.clipboard_can_paste()
+        }
+    }
+
+    /// Puts the folder `path` on the clipboard to be moved, as Cut does for the selection.
+    pub(crate) fn cut_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return;
+        };
+        let parent = parent.to_path_buf();
+        let names = HashSet::from([Arc::from(name.to_string_lossy().as_ref())]);
+        let files = ClipboardFiles {
+            paths: vec![path],
+            cut: true,
+        };
+        self.set_clipboard(files, parent, names, cx);
+    }
+
+    /// Renames the folder `path` to what was `typed` for it outside the list, by the operation the
+    /// list's rename runs. The same name, or none, leaves it alone; one it can't have is refused,
+    /// saying why.
+    pub(crate) fn rename_folder(
+        &mut self,
+        path: &Path,
+        typed: &str,
+        cx: &mut Context<Self>,
+    ) -> Result<(), NameError> {
+        if let Some(problem) = commit_problem(typed) {
+            return Err(problem);
+        }
+        let new_name = typed.trim().to_owned();
+        let same = path.file_name().is_some_and(|old| *old == *new_name);
+        if !new_name.is_empty() && !same {
+            let path = path.to_path_buf();
+            let op = FileOp::Rename { path, new_name };
+            self.run_op(op, OpFollowUp::default(), cx);
+        }
+        Ok(())
     }
 
     /// The submenu of the window's menu `serial`, if it is open.

@@ -325,9 +325,19 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let picked = if let Some(place) = self.place_menu.take_if(|menu| menu.view == *view) {
+            // Delete picked with Shift held, as in the list's menu.
+            let for_good = command == MenuCommand::DeleteForever;
+            let command = if for_good {
+                MenuCommand::Delete
+            } else {
+                command
+            };
             let mut rows = place.actions.into_iter();
-            rows.find(|(row, _)| *row == command)
-                .map(|(_, action)| action)
+            let mut picked = rows.find(|(row, _)| *row == command);
+            if let Some((_, SidebarAction::DeleteFolder { forever, .. })) = &mut picked {
+                *forever = for_good;
+            }
+            picked.map(|(_, action)| action)
         } else if let MenuCommand::Side(ix) = command {
             (self.sub_menu.take()).and_then(|sub| sub.actions.get(ix).cloned())
         } else {

@@ -194,6 +194,15 @@ pub(super) enum SidebarAction {
     /// Puts the folder itself on the clipboard, to be pasted as a copy of it, beside "Copy path"
     /// (D#774: only the path was offered, and pasting it made a text file).
     CopyItem(PathBuf),
+    /// A folder of the tree itself, as the file list's commands do to one of its folders: cut it,
+    /// paste into it, name it (in its row) and delete it, for good with `forever` (Shift held).
+    CutItem(PathBuf),
+    PasteInto(PathBuf),
+    RenameFolder(PathBuf),
+    DeleteFolder {
+        path: PathBuf,
+        forever: bool,
+    },
     /// Properties of a folder (`true`: no need to ask the disk) or a file.
     Properties(PathBuf, bool),
     /// A drive (or any folder): Windows Terminal there, File Explorer there.
@@ -659,9 +668,10 @@ impl Sidebar {
     }
 
     /// The box to draw in the tree for `path`, while it is the place being renamed (Home draws
-    /// it instead when it shows).
+    /// it instead when it shows) or the folder (which only the tree has a row for).
     fn place_rename_box(&self, path: &Path) -> Option<Entity<TextInput>> {
-        if self.props.home_open {
+        let folder = self.place_rename.as_ref().is_some_and(|r| r.folder);
+        if self.props.home_open && !folder {
             return None;
         }
         self.place_rename_input(path)

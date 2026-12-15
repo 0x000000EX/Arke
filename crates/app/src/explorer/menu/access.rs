@@ -362,6 +362,12 @@ mod access_tests {
             "open_tab fav_remove move_list move_tiles rename terminal open_explorer copy_item \
          copy_path props",
         ),
+        // A folder of the tree, with the list's icon buttons.
+        (
+            "side_tree",
+            "open_tab new_window open_split fav_add terminal open_explorer copy_path props more \
+         cut copy rename delete",
+        ),
         // A recent file on Home, and a favorite that is a file.
         (
             "side_file",

@@ -21,7 +21,7 @@ use crate::explorer::{
     MenuUp, access_key_text, access_text, assign_access, glyph_for, kind_icon, submenu_chevron,
 };
 use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
-use crate::shell::{Access, PlaceKind};
+use crate::shell::{Access, Place, PlaceKind};
 use crate::theme::{self, UiFont as _};
 use crate::workspace::{Tab, Workspace};
 
@@ -34,6 +34,9 @@ pub(in crate::workspace) enum MenuFor {
     /// A row of the tree under This PC or Network, or a drive or network card on Home; `depth` 0
     /// is the place itself.
     Tree { depth: usize },
+    /// A folder of the path bar, `depth` as in the tree. It has no Cut, Paste, Rename and Delete:
+    /// the list is in it, and it has no row to type a name in.
+    PathBar { depth: usize },
     /// A favorite in the sidebar: a tile, a row of a name too long for one, a pinned list row.
     Favorite,
     /// A favorite card on Home (Home shows the tiles only).
@@ -55,7 +58,11 @@ pub(super) const fn list_command(action: &SidebarAction) -> Option<MenuCommand> 
         A::ToggleSearchNetwork(_) => C::ToggleSearchNetwork,
         A::OpenTerminal(_) => C::OpenTerminal,
         A::OpenInExplorer(_) => C::RevealInExplorer,
+        A::CutItem(_) => C::Cut,
         A::CopyItem(_) => C::Copy,
+        A::PasteInto(_) => C::Paste,
+        A::RenameFolder(_) => C::Rename,
+        A::DeleteFolder { .. } => C::Delete,
         A::CopyPath(_) => C::CopyPath,
         A::Properties(..) => C::Properties,
         A::MoreOptions(_) => C::MoreOptions,
@@ -132,7 +139,11 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         | A::ToggleSearchNetwork(_)
         | A::OpenTerminal(_)
         | A::OpenInExplorer(_)
+        | A::CutItem(_)
         | A::CopyItem(_)
+        | A::PasteInto(_)
+        | A::RenameFolder(_)
+        | A::DeleteFolder { .. }
         | A::CopyPath(_)
         | A::Properties(..)
         | A::MoreOptions(_)
@@ -201,7 +212,13 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::OpenInSplit(_) => "open_split",
         A::MoreOptions(_) => "more",
         A::HidePlace(_) => "hide_place",
-        A::MapDrive
+        // The icon buttons have the list's own letters (`explorer/menu/side.rs`), and Paste has
+        // none, as in the menu of a folder in the list.
+        A::CutItem(_)
+        | A::RenameFolder(_)
+        | A::DeleteFolder { .. }
+        | A::PasteInto(_)
+        | A::MapDrive
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
@@ -273,7 +290,11 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::MapDrive => 2,
         A::OpenTerminal(_)
         | A::OpenInExplorer(_)
+        | A::CutItem(_)
         | A::CopyItem(_)
+        | A::PasteInto(_)
+        | A::RenameFolder(_)
+        | A::DeleteFolder { .. }
         | A::CopyPath(_)
         | A::Properties(..)
         | A::MoreOptions(_) => 3,
@@ -319,6 +340,33 @@ fn is_system_drive(path: &Path) -> bool {
             .trim_end_matches('\\')
             .eq_ignore_ascii_case(d.trim_end_matches('\\'))
     })
+}
+
+/// Whether the folder `path` of the sidebar's tree can be cut, renamed and deleted, or pasted
+/// into, from its menu. Not a drive, a server or a share of one, a place the sidebar or Windows
+/// keeps (the user's own folders such as Documents, a cloud folder, a saved location), the storage
+/// of a phone, nor what is in a drive's Recycle Bin, which has its page.
+fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
+    use arke_core::path::key;
+    // A drive's root and a share have no parent.
+    if path.parent().is_none() || arke_core::net::bare_server(path).is_some() {
+        return false;
+    }
+    if let Some(url) = arke_core::remote::RemoteUrl::from_path(path) {
+        let names = url.path.split('/').filter(|name| !name.is_empty()).count();
+        // A phone's first level is its storage.
+        if names <= usize::from(url.scheme.is_mtp()) {
+            return false;
+        }
+    }
+    if (path.components()).any(|c| c.as_os_str().eq_ignore_ascii_case("$Recycle.Bin")) {
+        return false;
+    }
+    let mine = key(path);
+    let is_it = |place: &PathBuf| key(place) == mine;
+    !(places.iter().any(|p| is_it(&p.path))
+        || settings.net_places.iter().any(is_it)
+        || settings.remote_places.iter().any(|p| is_it(&p.url)))
 }
 
 /// The menu of a file outside the file list: a recent file on Home, or (`favorite`) a favorite
@@ -452,7 +500,14 @@ impl Workspace {
             return file_menu(path, true, settings);
         }
         // The place itself (a drive, a network place, a favorite), not a folder in its tree.
-        let top = !matches!(at, MenuFor::Tree { depth } if depth > 0);
+        let depth = match at {
+            MenuFor::Tree { depth } | MenuFor::PathBar { depth } => depth,
+            MenuFor::Favorite | MenuFor::HomeFavorite => 0,
+        };
+        let top = depth == 0;
+        // A folder of the tree is there itself; a favorite is only a link to its folder.
+        let own =
+            matches!(at, MenuFor::Tree { .. }) && !top && is_plain_folder(path, places, settings);
         let mut items = vec![row(
             t!("sidebar.open_in_new_tab"),
             SidebarAction::OpenInNewTab(place.clone()),
@@ -515,7 +570,7 @@ impl Workspace {
         }
         // A drive or a folder of This PC on its own off the sidebar (#670); Home and the path
         // bar still list it.
-        if matches!(at, MenuFor::Tree { depth: 0 }) && places.iter().any(|p| p.path == path) {
+        if top && !favorite && places.iter().any(|p| p.path == path) {
             items.push(row(
                 t!("sidebar.hide_place"),
                 SidebarAction::HidePlace(place.clone()),
@@ -601,9 +656,16 @@ impl Workspace {
                 SidebarAction::OpenInExplorer(place.clone()),
             ));
         }
+        // Into this folder, while the clipboard has something to paste (a format check only).
+        if own && view.can_paste_into(path) {
+            items.push(row(
+                t!("menu.paste"),
+                SidebarAction::PasteInto(place.clone()),
+            ));
+        }
         // The folder itself, to paste a copy of it (D#774). Not a whole drive or share, which
         // File Explorer doesn't offer to copy either, nor a server, which has no folder to copy.
-        if !remote && !server && path.parent().is_some() {
+        if !own && !remote && !server && path.parent().is_some() {
             items.push(row(t!("menu.copy"), SidebarAction::CopyItem(place.clone())));
         }
         items.push(row(
@@ -630,8 +692,26 @@ impl Workspace {
         if !remote && !server && (local_place || !top || favorite) {
             items.push(row(
                 t!("menu.more_options"),
-                SidebarAction::MoreOptions(place),
+                SidebarAction::MoreOptions(place.clone()),
             ));
+        }
+        // The row of icon buttons the list's menu has: last, as there.
+        if own {
+            items.extend([
+                row(t!("menu.cut"), SidebarAction::CutItem(place.clone())),
+                row(t!("menu.copy"), SidebarAction::CopyItem(place.clone())),
+                row(
+                    t!("menu.rename"),
+                    SidebarAction::RenameFolder(place.clone()),
+                ),
+                row(
+                    t!("menu.delete"),
+                    SidebarAction::DeleteFolder {
+                        path: place,
+                        forever: false,
+                    },
+                ),
+            ]);
         }
         items
     }
@@ -1500,5 +1580,76 @@ impl Workspace {
             ));
         }
         items
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::RemotePlace;
+    use crate::shell::KnownFolder;
+
+    /// Delete, Cut and Rename are offered for a folder that is just a folder: no drive, server,
+    /// share, place of the sidebar's or Windows', saved location, phone storage or Recycle Bin.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn only_a_plain_folder_can_be_cut_renamed_and_deleted() {
+        let place = |path: &str, kind| Place {
+            label: String::new(),
+            path: path.into(),
+            kind,
+        };
+        let places = [
+            place(
+                r"C:\",
+                PlaceKind::Drive {
+                    remote: false,
+                    space: None,
+                },
+            ),
+            place(r"C:\Users\me", PlaceKind::Folder(KnownFolder::Profile)),
+            place(r"D:\Papers", PlaceKind::Folder(KnownFolder::Documents)),
+            place(r"C:\Users\me\Cloud", PlaceKind::Cloud),
+            place(r"\\wsl.localhost\Ubuntu", PlaceKind::Wsl),
+        ];
+        let settings = Settings {
+            net_places: vec![r"\\nas\docs\team".into()],
+            remote_places: vec![RemotePlace {
+                url: "sftp://me@box/srv".into(),
+                key_file: None,
+                other: serde_json::Map::new(),
+            }],
+            ..Settings::default()
+        };
+        let can = |path: &str| is_plain_folder(Path::new(path), &places, &settings);
+        for path in [
+            r"C:\",
+            r"E:\",
+            r"\\nas",
+            r"\\nas\docs",
+            r"\\nas\docs\team",
+            r"\\wsl.localhost\Ubuntu",
+            r"c:\users\ME",
+            r"D:\Papers",
+            r"C:\Users\me\Cloud",
+            r"C:\$Recycle.Bin",
+            r"C:\$RECYCLE.BIN\S-1-5-21",
+            "sftp://me@box/",
+            "sftp://me@box/srv",
+            "mtp://phone/Storage",
+        ] {
+            assert!(!can(path), "{path}");
+        }
+        for path in [
+            r"C:\Users\me\Projects",
+            r"D:\Papers\2026",
+            r"\\nas\docs\old",
+            r"\\nas\docs\team\old",
+            r"\\wsl.localhost\Ubuntu\srv",
+            "sftp://me@box/srv/old",
+            "mtp://phone/Storage/DCIM",
+        ] {
+            assert!(can(path), "{path}");
+        }
     }
 }

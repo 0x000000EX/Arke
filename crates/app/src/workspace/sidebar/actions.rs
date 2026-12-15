@@ -130,6 +130,21 @@ impl Workspace {
                 self.active_view()
                     .update(cx, |e, cx| e.put_paths_on_clipboard(vec![path], cx));
             }
+            SidebarAction::CutItem(path) => {
+                self.active_view()
+                    .update(cx, |e, cx| e.cut_folder(path, cx));
+            }
+            SidebarAction::PasteInto(path) => {
+                self.active_view()
+                    .update(cx, |e, cx| e.paste_into(path, cx));
+            }
+            SidebarAction::RenameFolder(path) => self.start_folder_rename(&path, window, cx),
+            // Asked about, recycled and undone as the list's Delete is.
+            SidebarAction::DeleteFolder { path, forever } => {
+                self.active_view().update(cx, |e, cx| {
+                    e.delete_dropped(vec![path], !forever, window, cx);
+                });
+            }
             SidebarAction::Properties(path, folder) => {
                 self.active_view()
                     .update(cx, |e, cx| e.open_properties(vec![(path, folder)], cx));
