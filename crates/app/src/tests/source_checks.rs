@@ -2188,6 +2188,233 @@ fn test_hooks(source: &str) -> Vec<(usize, String)> {
     found
 }
 
+/// Where code asks whether a path is on a server (`remote::is_remote`, `RemoteUrl::from_path`), on
+/// how many lines, and why that is the question there. The answer "no" doesn't make a path one on
+/// the disk: it can be in an archive.
+const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
+    (
+        "app/explorer.rs",
+        1,
+        "the key file of a saved server: the saved ones are all servers",
+    ),
+    (
+        "app/explorer/dnd.rs",
+        1,
+        "virtual files for another program come from a server; a drag with anything else off the \
+         disk stays in Arke",
+    ),
+    (
+        "app/explorer/ops.rs",
+        1,
+        "servers send no change notices; the folder an archive file is in does",
+    ),
+    (
+        "app/media.rs",
+        1,
+        "a phone has pictures of its photos to ask for",
+    ),
+    (
+        "app/net_dialog.rs",
+        4,
+        "the dialog a server is added and signed in with",
+    ),
+    (
+        "app/op_queue.rs",
+        1,
+        "a server's connection stands in for a drive; an archive has its file's drive",
+    ),
+    (
+        "app/remote_shell.rs",
+        1,
+        "what is done on a server; what goes on to the system asks on_disk or off_disk (see \
+         the_remote_shell_keeps_other_paths_from_the_system)",
+    ),
+    (
+        "app/settings.rs",
+        1,
+        "whether a web address is on a WebDAV server the user has",
+    ),
+    (
+        "app/workspace/events.rs",
+        5,
+        "signing in to a server; a place in an archive signs in to the share its file is on",
+    ),
+    (
+        "app/workspace/sidebar/actions.rs",
+        2,
+        "taking a saved server off the list",
+    ),
+    (
+        "app/workspace/sidebar/menu.rs",
+        2,
+        "what can't be done on a phone or at a server's top; both ask in_archive as well",
+    ),
+    (
+        "app/workspace/sidebar/tree.rs",
+        1,
+        "the name of a saved server",
+    ),
+    ("core/remote.rs", 1, "where it is defined"),
+    (
+        "core/site.rs",
+        2,
+        "site_of and off_disk themselves, which ask about archives too",
+    ),
+];
+
+/// Whether `code` asks if a path is on a server. Not a method or another function that happens to
+/// end in the name.
+fn asks_for_a_server(code: &str) -> bool {
+    const NAME: &str = "is_remote";
+    let called = code.match_indices(NAME).any(|(at, _)| {
+        let after = &code[at + NAME.len()..];
+        !code[..at].ends_with(['_', '.'])
+            && !after.starts_with("(&self")
+            && !after.starts_with(|c: char| c.is_alphanumeric() || c == '_')
+    });
+    called || code.contains("RemoteUrl::from_path")
+}
+
+/// Code that finds a path isn't on a server and takes it for one on the disk is how a new kind of
+/// place ends up in Windows' shell, in a terminal or in the search index: it happened one bug
+/// report at a time when phones came. So code asks `arke_core::site` instead: `off_disk`, whose
+/// "no" does mean the disk, or `site_of`, whose match leaves no kind of place out. Where a server
+/// really is the question is listed in [`ASKS_FOR_A_SERVER`]. The crate that talks to the servers
+/// (`remote`) only gets theirs, from `routing.rs`.
+#[test]
+fn only_what_is_about_servers_asks_for_one() {
+    let mut problems = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for (name, path) in workspace_sources() {
+        if name == "app/tests.rs"
+            || name.starts_with("app/tests/")
+            || name.ends_with("/tests.rs")
+            || (name.starts_with("remote/") && name != "remote/routing.rs")
+        {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        let found: Vec<String> = non_test_lines(&source)
+            .into_iter()
+            .filter(|(_, code, _)| asks_for_a_server(code))
+            .map(|(no, code, _)| format!("    {}: {}", no + 1, code.trim()))
+            .collect();
+        let listed = ASKS_FOR_A_SERVER
+            .iter()
+            .find(|(file, _, _)| *file == name)
+            .map_or(0, |(_, count, _)| *count);
+        if listed != 0 {
+            seen.insert(name.clone());
+        }
+        if found.len() != listed {
+            problems.push(format!(
+                "{name}: asks {} times whether a path is on a server, listed {listed}. If the \
+                 other answer is taken for \"on the disk\", ask arke_core::site (off_disk, \
+                 site_of): a place in an archive is neither. If it really is about servers, list \
+                 it in ASKS_FOR_A_SERVER with the reason\n{}",
+                found.len(),
+                found.join("\n")
+            ));
+        }
+    }
+    for (file, _, _) in ASKS_FOR_A_SERVER {
+        if !seen.contains(*file) {
+            problems.push(format!(
+                "{file}: listed in ASKS_FOR_A_SERVER, but there is no such file"
+            ));
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+/// The functions of `RemoteShell` that take a path and hand it on without asking where it is.
+const HANDED_ON_UNASKED: &[(&str, &str)] = &[
+    (
+        "device_thumbnail",
+        "only a phone's items have one: any other has none, and the system isn't asked",
+    ),
+    (
+        "disk_spaces",
+        "the drives and shares the system itself listed",
+    ),
+    (
+        "eject_drive",
+        "a drive the system itself said can be ejected",
+    ),
+    (
+        "eject_with_windows",
+        "a drive the system itself said can be ejected",
+    ),
+    (
+        "hand_drive_to_explorer",
+        "a drive's root, as the system named it",
+    ),
+    ("net_disconnect", "a mapped drive the system listed"),
+    (
+        "opens_with_arke",
+        "by the type in its name: the system sees no path",
+    ),
+    ("remove_recent_file", "an entry of the system's own list"),
+    (
+        "run_program",
+        "a program from the settings; the files for it are written on its command line by \
+         external.rs, which is only given ones on the disk",
+    ),
+];
+
+/// `RemoteShell` is the last thing between a path and the system, so each of its functions that
+/// takes one asks first whether the system has such a place: `on_disk`, `all_on_disk`,
+/// `off_disk`, `site_of`, or `outside_archives` for an operation. One that can't be given any
+/// other is listed in [`HANDED_ON_UNASKED`] with the reason.
+#[test]
+fn the_remote_shell_keeps_other_paths_from_the_system() {
+    const PATHS: &[&str] = &[
+        "&Path",
+        "PathBuf",
+        "&FileOp",
+        "&SettledOp",
+        "&ClipboardFiles",
+        "&DragImageRequest",
+        "FolderVisit",
+    ];
+    const ASKS: &[&str] = &[
+        "on_disk(",
+        "off_disk(",
+        "site_of(",
+        "outside_archives(",
+        "in_archive(",
+    ];
+    let functions = item_functions("app/src/remote_shell.rs", "impl Shell for RemoteShell {");
+    let mut taking = 0;
+    let mut problems = Vec::new();
+    for (name, code) in &functions {
+        let params = code.split(")->").next().unwrap_or_default();
+        let params = params.split("){").next().unwrap_or_default();
+        if !PATHS.iter().any(|path| params.contains(path)) {
+            continue;
+        }
+        taking += 1;
+        let asks = ASKS.iter().any(|ask| code.contains(ask));
+        let listed = HANDED_ON_UNASKED.iter().any(|(listed, _)| listed == name);
+        if !asks && !listed {
+            problems.push(format!(
+                "{name}: hands a path to the system without asking on_disk or off_disk whether it \
+                 is one there"
+            ));
+        }
+        if asks && listed {
+            problems.push(format!("{name}: asks, take it off HANDED_ON_UNASKED"));
+        }
+    }
+    for (name, _) in HANDED_ON_UNASKED {
+        if !functions.contains_key(*name) {
+            problems.push(format!("{name}: listed, but there is no such function"));
+        }
+    }
+    assert!(taking > 50, "found too few functions: {taking}");
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
 /// Files that redraw every window, with how many times and why: a change that reaches everything
 /// drawn, or state no view can follow. Everything else changes a store or a global through `cx`,
 /// and the views that draw it follow it (`redraw::follow`).
