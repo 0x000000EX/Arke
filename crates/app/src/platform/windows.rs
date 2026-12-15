@@ -3516,8 +3516,7 @@ fn cloud_roots() -> Vec<crate::cloud_places::SyncRoot> {
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
     let read = || -> windows::core::Result<Vec<crate::cloud_places::SyncRoot>> {
         let roots = StorageProviderSyncRootManager::GetCurrentSyncRoots()?;
-        let mut out = Vec::new();
-        for ix in 0..roots.Size()? {
+        let one = |ix: u32| -> windows::core::Result<crate::cloud_places::SyncRoot> {
             let root = roots.GetAt(ix)?;
             let path = PathBuf::from(root.Path()?.cast::<IStorageItem>()?.Path()?.to_string());
             let name = root.DisplayNameResource()?.to_string();
@@ -3527,18 +3526,13 @@ fn cloud_roots() -> Vec<crate::cloud_places::SyncRoot> {
             let label = crate::cloud_places::root_label(&name, folder);
             let id = root.Id()?.to_string();
             let provider = id.split('!').next().unwrap_or_default().to_owned();
-            if !out
-                .iter()
-                .any(|r: &crate::cloud_places::SyncRoot| r.path == path)
-            {
-                out.push(crate::cloud_places::SyncRoot {
-                    provider,
-                    label,
-                    path,
-                });
-            }
-        }
-        Ok(out)
+            Ok(crate::cloud_places::SyncRoot {
+                provider,
+                label,
+                path,
+            })
+        };
+        Ok(crate::cloud_places::gather((0..roots.Size()?).map(one)))
     };
     let roots = read().unwrap_or_default();
     if com.is_ok() {
