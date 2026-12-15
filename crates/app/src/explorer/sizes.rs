@@ -43,6 +43,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use arke_core::EntryKind;
 use arke_core::fs::Fs;
+use arke_core::site::off_disk;
 use gpui::{App, Context, Global};
 use parking_lot::{Condvar, Mutex};
 
@@ -263,7 +264,7 @@ pub(super) struct TotalWalk {
 impl TotalWalk {
     /// Starts working out the total of `path` on a low-priority thread; `done` is called from it
     /// with the result (`None`: unreadable, or stopped meanwhile). Nothing is walked for a folder
-    /// on a server.
+    /// on a server or in an archive.
     pub(super) fn start(
         path: PathBuf,
         fs: Arc<dyn Fs>,
@@ -274,7 +275,7 @@ impl TotalWalk {
         let walk = Self {
             cancel: Arc::clone(&cancel),
         };
-        if arke_core::remote::is_remote(&path) {
+        if off_disk(&path) {
             done(None);
             return walk;
         }
@@ -291,7 +292,7 @@ impl TotalWalk {
 
     /// What the cache already knows of `path`'s total (a recent walk of the list's, or an earlier
     /// ask), on a background thread: `done` gets [`Total::Known`], or [`Total::Ask`] when it knows
-    /// nothing ([`Total::Unknown`] for a folder on a server). Nothing is walked.
+    /// nothing ([`Total::Unknown`] for a folder that isn't on this disk). Nothing is walked.
     pub(super) fn cached(
         path: PathBuf,
         fs: Arc<dyn Fs>,
@@ -301,7 +302,7 @@ impl TotalWalk {
         let walk = Self {
             cancel: Arc::new(AtomicBool::new(false)),
         };
-        if arke_core::remote::is_remote(&path) {
+        if off_disk(&path) {
             done(Total::Unknown);
             return walk;
         }
@@ -318,7 +319,7 @@ impl TotalWalk {
 
     /// Works out the totals of `paths` one after the other on a low-priority thread (the
     /// selected folders the status row was asked about, #991); `each` is called from it with each
-    /// result (`None`: unreadable, or on a server). Stops at the next folder once dropped.
+    /// result (`None`: unreadable, or not on this disk). Stops at the next folder once dropped.
     pub(super) fn start_each(
         paths: Vec<PathBuf>,
         fs: Arc<dyn Fs>,
@@ -337,7 +338,7 @@ impl TotalWalk {
                 if cancel.load(Ordering::Relaxed) {
                     return;
                 }
-                let bytes = if arke_core::remote::is_remote(&path) {
+                let bytes = if off_disk(&path) {
                     None
                 } else {
                     shared.total_of(&*fs, &path, &cancel)

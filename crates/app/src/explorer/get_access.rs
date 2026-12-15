@@ -28,9 +28,9 @@ use crate::shell::{AccessGrant, FolderAccess, ShellError};
 
 impl Explorer {
     /// Asks in the background how the folder at `path`, which just failed to list, stands; the
-    /// answer comes back as [`AppEvent::FolderAccess`]. Nothing for servers and phones.
+    /// answer comes back as [`AppEvent::FolderAccess`]. Nothing for servers, phones and archives.
     pub(super) fn ask_folder_access(&self, path: PathBuf) {
-        if arke_core::remote::is_remote(&path) {
+        if arke_core::site::off_disk(&path) {
             return;
         }
         let shell = Arc::clone(&self.services.shell);

@@ -753,11 +753,11 @@ impl Explorer {
                 .settings
                 .external_preview,
         );
-        // Servers (SFTP, WebDAV) are Arke's own; another program can't read them.
+        // Servers (SFTP, WebDAV) and archives are Arke's own; another program can't read them.
         let item = (program.is_some() && !self.quick_look.open)
             .then(|| self.item_target(true))
             .flatten()
-            .filter(|(path, _)| !arke_core::remote::is_remote(path));
+            .filter(|(path, _)| !arke_core::site::off_disk(path));
         let (Some(program), Some((item, _))) = (program, item) else {
             self.toggle_quick_look(cx);
             return;
@@ -804,7 +804,7 @@ impl Explorer {
         }
         let Some((path, _)) = self
             .item_target(true)
-            .filter(|(path, _)| !arke_core::remote::is_remote(path))
+            .filter(|(path, _)| !arke_core::site::off_disk(path))
         else {
             return;
         };

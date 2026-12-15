@@ -192,14 +192,14 @@ impl Default for Sound {
 }
 
 /// Whether Quick Look plays this item: a local video or audio file with content (an online-only
-/// file isn't downloaded by looking at it, and servers' files aren't Windows').
+/// file isn't downloaded by looking at it, and servers' and archives' files aren't Windows').
 fn plays(path: &Path, entry: &Entry) -> bool {
     // A `.ts` recording once its preview has read it (D703).
     matches!(known_kind(path, entry), FileKind::Video | FileKind::Audio)
         && !entry.is_dir_like()
         && !entry.is_cloud_placeholder()
         && entry.size > 0
-        && !arke_core::remote::is_remote(path)
+        && !arke_core::site::off_disk(path)
 }
 
 /// `seconds` as the time Quick Look's details show lengths in.
