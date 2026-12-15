@@ -2,14 +2,16 @@
 //! folders on this PC's drives.
 //!
 //! The file system is asked the same as `FindFirstFileExW` asks it, with a buffer of the same size;
-//! what falls away is what `FindNextFileW` does for every item on top (a call, a lock, half a
-//! kilobyte copied out). In a folder of 100,000 files that was a good part of the listing.
+//! what falls away is what `FindNextFileW` does for every item on top (a call, a lock, the record
+//! copied out), and in a big folder other threads convert what was read while the next is read.
 //!
 //! Everything else stays with `FindFirstFileExW` ([`super::read_dir`]): file servers, which it
 //! asks in fewer round trips, and whatever this can't open or read.
 
+use std::collections::VecDeque;
 use std::io;
 use std::path::{Component, Path, Prefix};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::ERROR_NO_MORE_FILES;
 use windows::Win32::Storage::FileSystem::{
@@ -25,6 +27,16 @@ use crate::entry::Entry;
 /// What one read asks for: about 500 items with names of usual length. As much as
 /// `FindFirstFileExW` asks for with large fetches, so nothing sees requests it didn't before.
 const BUFFER_BYTES: usize = 64 * 1024;
+
+/// From this read on, buffers are converted on threads of their own ([`Converters`]): about 2,000
+/// items in, so a folder of usual size starts none.
+const CONVERTERS_FROM: usize = 4;
+/// How many threads: two, so that converting keeps up with the reads.
+const CONVERTERS: usize = 2;
+/// Most buffers on their way through the converters at once (half a megabyte).
+const AHEAD: usize = 8;
+/// A read this long came from the disk, not from memory.
+const SLOW_READ: Duration = Duration::from_millis(5);
 
 /// Offsets in a `FILE_FULL_DIR_INFO` record (NextEntryOffset at 0, FileIndex, CreationTime,
 /// LastAccessTime, LastWriteTime, ChangeTime, EndOfFile, AllocationSize, FileAttributes,
@@ -90,9 +102,14 @@ pub(super) fn open(dir: &Path, pattern: &[u16]) -> Option<io::Result<HandleEntri
     let batch = buffer.entries(&mut text)?.into_iter();
     Some(Ok(HandleEntries {
         dir: Some(handle),
-        buffer,
+        spare: vec![buffer],
         batch,
         text,
+        reads: 0,
+        slow: false,
+        converters: None,
+        waiting: VecDeque::new(),
+        failed: None,
     }))
 }
 
@@ -108,33 +125,146 @@ fn on_a_drive(dir: &Path) -> bool {
         && !is_network(dir)
 }
 
-/// The entries of one listing, read a buffer at a time as they're asked for.
+/// The entries of one listing, read a buffer at a time as they're asked for. Always in the order
+/// read, whichever thread converts them.
 pub(super) struct HandleEntries {
-    /// `None` once the listing has ended (or failed).
+    /// `None` once everything is read (or a read failed).
     dir: Option<Handle>,
-    buffer: Buffer,
-    /// What the last read brought, not handed out yet.
+    /// Buffers not in use.
+    spare: Vec<Buffer>,
+    /// Converted, not handed out yet.
     batch: std::vec::IntoIter<Entry>,
     /// Where names are converted ([`Listed::entry`]).
     text: Vec<u8>,
+    /// Buffers read after the first.
+    reads: usize,
+    /// The last read took long ([`SLOW_READ`]), and so may the next.
+    slow: bool,
+    converters: Option<Converters>,
+    /// What the converters have been given and not handed out yet, in the order read.
+    waiting: VecDeque<flume::Receiver<Converted>>,
+    /// Why reading ended, for after what was read before.
+    failed: Option<io::Error>,
 }
 
 impl HandleEntries {
-    /// Reads on; `None` at the end.
+    /// The next converted entries; `None` at the end. While the converters work on what was read,
+    /// the next buffers are read, so a big folder takes little more than its reads.
     fn next_batch(&mut self) -> Option<io::Result<Vec<Entry>>> {
-        let dir = self.dir.as_ref()?;
-        let read = match self.buffer.fill(dir, FileFullDirectoryInfo) {
-            Ok(true) => self.buffer.entries(&mut self.text).ok_or_else(unreadable),
-            Ok(false) => {
-                self.dir = None;
+        loop {
+            if let Some(first) = self.waiting.front() {
+                // Nothing is held back over a slow read: a folder on such a disk is shown as far
+                // as it is read (`service::SNAPSHOT_INTERVAL`).
+                let wait = self.dir.is_none() || self.slow || self.waiting.len() >= AHEAD;
+                let converted = if wait {
+                    first.recv().ok()
+                } else {
+                    first.try_recv().ok()
+                };
+                if let Some(Converted { entries, buffer }) = converted {
+                    self.waiting.pop_front();
+                    self.spare.push(buffer);
+                    return Some(entries.ok_or_else(|| self.give_up()));
+                }
+                if wait {
+                    // Its converter is gone, which only a panic does.
+                    return Some(Err(self.give_up()));
+                }
+            }
+            let Some(dir) = &self.dir else {
+                return self.failed.take().map(Err);
+            };
+            let mut buffer = self.spare.pop().unwrap_or_else(Buffer::new);
+            let started = Instant::now();
+            match buffer.fill(dir, FileFullDirectoryInfo) {
+                Ok(true) => {}
+                Ok(false) => {
+                    self.dir = None;
+                    continue;
+                }
+                Err(err) => {
+                    self.dir = None;
+                    self.failed = Some(err.into());
+                    continue;
+                }
+            }
+            self.slow = started.elapsed() > SLOW_READ;
+            self.reads += 1;
+            if self.reads == CONVERTERS_FROM {
+                self.converters = Converters::start();
+            }
+            if let Some(converters) = &self.converters {
+                self.waiting.push_back(converters.convert(buffer));
+            } else {
+                let entries = buffer.entries(&mut self.text);
+                self.spare.push(buffer);
+                return Some(entries.ok_or_else(|| self.give_up()));
+            }
+        }
+    }
+
+    /// Ends the listing: the file system answered with something that isn't a list of records.
+    fn give_up(&mut self) -> io::Error {
+        self.dir = None;
+        self.waiting.clear();
+        self.failed = None;
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the folder's records are unreadable",
+        )
+    }
+}
+
+/// Threads that turn the buffers of one big folder into entries. They end with the listing.
+struct Converters(flume::Sender<Job>);
+
+/// A buffer to convert, and where to send the result.
+struct Job {
+    buffer: Buffer,
+    done: flume::Sender<Converted>,
+}
+
+/// A buffer's entries ([`Buffer::entries`]), and the buffer to use again.
+struct Converted {
+    entries: Option<Vec<Entry>>,
+    buffer: Buffer,
+}
+
+impl Converters {
+    /// `None` where there are no cores to spare for them, or no threads to be had: the buffers
+    /// are then converted as they're read.
+    fn start() -> Option<Self> {
+        let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        if cores < CONVERTERS + 2 {
+            return None;
+        }
+        let (jobs, queue) = flume::unbounded::<Job>();
+        for _ in 0..CONVERTERS {
+            let queue = queue.clone();
+            let started = std::thread::Builder::new()
+                .name("list-convert".into())
+                .spawn(move || {
+                    let mut text = Vec::new();
+                    for Job { buffer, done } in queue {
+                        let entries = buffer.entries(&mut text);
+                        // Ignored: the listing was given up.
+                        let _ = done.send(Converted { entries, buffer });
+                    }
+                });
+            if let Err(err) = started {
+                log::warn!("no thread to help with a big folder: {err}");
                 return None;
             }
-            Err(err) => Err(err.into()),
-        };
-        if read.is_err() {
-            self.dir = None;
         }
-        Some(read)
+        Some(Self(jobs))
+    }
+
+    /// Has `buffer` converted; the result arrives on what is returned.
+    fn convert(&self, buffer: Buffer) -> flume::Receiver<Converted> {
+        let (done, converted) = flume::bounded(1);
+        // Ignored: with the converters gone nobody answers, which the listing sees.
+        let _ = self.0.send(Job { buffer, done });
+        converted
     }
 }
 
@@ -152,14 +282,6 @@ impl Iterator for HandleEntries {
             }
         }
     }
-}
-
-/// The file system answered with something that isn't a list of records.
-fn unreadable() -> io::Error {
-    io::Error::new(
-        io::ErrorKind::InvalidData,
-        "the folder's records are unreadable",
-    )
 }
 
 /// What one read brings. `u64`s, since the records start on multiples of 8.
@@ -371,6 +493,70 @@ mod tests {
             set(&mut bad, at, value);
             assert!(bad.entries(&mut Vec::new()).is_none(), "{why}");
         }
+    }
+
+    /// A big folder is converted on threads where there are cores for them, in order, with a
+    /// handful of buffers used over and over, and its handle is closed at the end.
+    #[test]
+    fn a_big_folder_is_converted_on_threads_in_order() {
+        const ITEMS: usize = 1200;
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path();
+        crate::winfs::tests::fill(dir, ITEMS);
+        let mut listing = open(dir, &wide(dir.join("*"))).unwrap().unwrap();
+        let names: Vec<String> = listing
+            .by_ref()
+            .map(|e| e.unwrap().name.to_string())
+            .collect();
+        assert_eq!(names.len(), ITEMS);
+        assert!(names.is_sorted());
+        let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        assert_eq!(listing.converters.is_some(), cores >= CONVERTERS + 2);
+        assert!(listing.dir.is_none());
+        assert!(listing.waiting.is_empty());
+        assert!(listing.spare.len() <= AHEAD + 1);
+    }
+
+    /// What the converters were given and lost ends the list with an error, rather than leaving a
+    /// gap in it or waiting forever; a failed read is told after what was read before it.
+    #[test]
+    fn a_listing_that_breaks_off_says_so() {
+        let broken = |waiting: VecDeque<flume::Receiver<Converted>>| HandleEntries {
+            dir: None,
+            spare: Vec::new(),
+            batch: Vec::new().into_iter(),
+            text: Vec::new(),
+            reads: 0,
+            slow: false,
+            converters: None,
+            waiting,
+            failed: Some(io::ErrorKind::NotFound.into()),
+        };
+        let converted = |name: &str| {
+            let buffer = filled(&[(name, 1, 0x20, 0)]);
+            let (done, converted) = flume::bounded(1);
+            let entries = buffer.entries(&mut Vec::new());
+            assert!(done.send(Converted { entries, buffer }).is_ok());
+            converted
+        };
+        let told = |listing: HandleEntries| -> Vec<Result<String, io::ErrorKind>> {
+            listing
+                .map(|e| e.map(|e| e.name.to_string()).map_err(|e| e.kind()))
+                .collect()
+        };
+        let (_, lost) = flume::bounded(1);
+        assert_eq!(
+            told(broken([converted("a"), lost, converted("c")].into())),
+            [Ok("a".to_owned()), Err(io::ErrorKind::InvalidData)]
+        );
+        assert_eq!(
+            told(broken([converted("a"), converted("b")].into())),
+            [
+                Ok("a".to_owned()),
+                Ok("b".to_owned()),
+                Err(io::ErrorKind::NotFound)
+            ]
+        );
     }
 
     /// Folders on this PC's drives are read by handle. The others, and what isn't a folder, are

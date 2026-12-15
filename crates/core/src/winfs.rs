@@ -1364,7 +1364,7 @@ mod tests {
 
     /// Makes `count` folders in `dir`, with names long enough that a few hundred of them fill the
     /// buffer of a directory read. Folders, because an antivirus doesn't scan them.
-    fn fill(dir: &Path, count: usize) {
+    pub(super) fn fill(dir: &Path, count: usize) {
         std::fs::create_dir_all(dir).unwrap();
         let padding = "x".repeat(180);
         for i in 0..count {
@@ -1515,7 +1515,9 @@ mod tests {
     /// What listing a folder costs against std, and that both say the same of it: the folder
     /// `ARKE_LIST_DIR` names (`cargo nextest run --release --workspace -E
     /// "test(folder_listing_speed)" --run-ignored all --no-capture`). Also worth running on a
-    /// OneDrive folder, an exFAT disk and a subst drive.
+    /// OneDrive folder, an exFAT disk and a subst drive. This crate's tests count every
+    /// allocation, which costs the threads that help with a big folder the most: for real numbers
+    /// take `arke --bench list`.
     #[test]
     #[ignore = "benchmark: lists the folder in ARKE_LIST_DIR"]
     #[expect(
