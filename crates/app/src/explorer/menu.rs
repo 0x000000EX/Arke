@@ -1033,6 +1033,22 @@ impl ContextMenu {
             .map(str::to_owned)
     }
 
+    /// Test helper: how the top level's rows and icon buttons look beside their text: each one's
+    /// label, icon and the key on its right.
+    #[cfg(test)]
+    pub(crate) fn looks(&self) -> Vec<(String, Option<Icon>, Option<&'static str>)> {
+        let item = |i: &MenuItem| (i.label.to_string(), i.glyph, i.shortcut);
+        self.entries
+            .iter()
+            .flat_map(|e| match e {
+                MenuEntry::Item(i) => vec![item(i)],
+                MenuEntry::Submenu { label, glyph, .. } => vec![(label.to_string(), *glyph, None)],
+                MenuEntry::Actions(items) => items.iter().map(item).collect(),
+                MenuEntry::Separator => Vec::new(),
+            })
+            .collect()
+    }
+
     /// Test helper: checked items at the top level.
     #[cfg(test)]
     pub(crate) fn checked_labels(&self) -> Vec<String> {

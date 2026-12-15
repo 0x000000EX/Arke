@@ -2,11 +2,13 @@
 //! and its empty space, the sidebar's rows and tiles, and Home's cards and recent files. What
 //! Settings › Context menu, Shift and the pins do is the same in all of them.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{Modifiers, MouseButton};
 
 use super::*;
+use crate::explorer::ContextMenuForTest;
 use crate::home::RecentFile;
 use crate::settings::SettingsStore;
 use crate::shell::{Place, PlaceKind, ShellMenuEntry};
@@ -243,6 +245,38 @@ fn rows_turned_off_stay_off_everywhere(cx: &mut TestAppContext) {
         let rows = labels(cx, what);
         let shown: Vec<&String> = rows.iter().filter(|r| off.contains(r)).collect();
         assert!(shown.is_empty(), "{what} still has {shown:?}");
+    });
+}
+
+/// A row has the same icon in every menu that has it, the list's too, and every row has one but
+/// "More options" and the list's own "View". The key on its right is the same outside the list,
+/// where the list's keys (Enter, Alt+Enter) are for what is selected there.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_row_looks_the_same_everywhere(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx, Arc::new(FakeShell::default()));
+    let mut beside = BESIDE.to_vec();
+    beside.push(SHARE);
+    let bare = [t!("menu.more_options"), t!("menu.view")].map(std::borrow::Cow::into_owned);
+    let mut icons = HashMap::new();
+    let mut keys = HashMap::new();
+    everywhere(&view, cx, &beside, false, |cx, what| {
+        let in_list = what.contains("list");
+        let rows = view.update(cx, |v, _| {
+            v.context_menu.open.as_ref().map(ContextMenuForTest::looks)
+        });
+        for (label, icon, key) in rows.unwrap_or_else(|| panic!("{what}: no menu")) {
+            assert!(
+                icon.is_some() || bare.contains(&label),
+                "{what}: {label:?} has no icon"
+            );
+            let first = *icons.entry(label.clone()).or_insert(icon);
+            assert_eq!(icon, first, "{what}: the icon of {label:?}");
+            if !in_list {
+                let first = *keys.entry(label.clone()).or_insert(key);
+                assert_eq!(key, first, "{what}: the key of {label:?}");
+            }
+        }
     });
 }
 
