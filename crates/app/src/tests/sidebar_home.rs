@@ -286,3 +286,26 @@ fn a_pinned_folder_without_subfolders_has_no_arrow_from_the_start(cx: &mut TestA
         "a folder with a subfolder keeps it"
     );
 }
+
+/// Discussion #1506: a folder opened from Home has nothing selected. The folder the pane had
+/// under Home (the user's, in a new window) is not one the new folder was entered from, so it
+/// isn't selected the way going up selects the folder left.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_opened_from_home_selects_nothing(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![dir("a"), dir("b")]);
+    fs.insert_dir(r"C:\w\a", vec![file("f.txt", 1)]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\w\a");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w\a"));
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    screen::connect(cx);
+    open_home(cx, false);
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\w"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    let selected = view.update(cx, |v, _| selected_names(v));
+    assert!(selected.is_empty(), "{selected:?} is selected");
+}
