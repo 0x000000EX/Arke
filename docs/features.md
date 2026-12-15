@@ -151,6 +151,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 ## Windows
 
+- Arke's windows are made without the system menu style, so tools that extend the window frame
+  into the client area can't draw Windows' own caption buttons over Arke's. The system menu itself
+  (Restore, Move, Size, Minimize, Maximize, Close) still opens with Alt+Space, a right click on the
+  title bar and Shift+right-click on the taskbar button; Arke shows it.
 - A context menu of its own, with the full Windows menu under "More options" or, if you like, in the
   main menu. Windows commands you pin (Git Bash, Windows Terminal, VS Code, 7-Zip, NanaZip...) show as
   soon as the menu opens, and Shift+right-click shows the whole Windows menu at once, extended

@@ -175,6 +175,9 @@ impl WindowsWindowInner {
             WM_POINTERCAPTURECHANGED => self.handle_pointer_capture_changed_msg(wparam),
             // Arke: touching a menu leaves focus in the window it belongs to, as clicking does.
             WM_POINTERACTIVATE if self.popup => Some(PA_NOACTIVATE as isize),
+            // Arke: the system menu of a window made without `WS_SYSMENU` (see `system_menu.rs`).
+            WM_SYSCOMMAND => self.handle_syscommand_msg(wparam, lparam),
+            crate::system_menu::WM_POPUPSYSTEMMENU => self.handle_popup_system_menu_msg(lparam),
             WM_SYSKEYUP => self.handle_syskeyup_msg(wparam, lparam),
             WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
             WM_CHAR => self.handle_char_msg(wparam),
@@ -483,6 +486,36 @@ impl WindowsWindowInner {
             self.state.callbacks.input.set(Some(func));
         }
 
+        Some(0)
+    }
+
+    /// Arke: Alt+Space. `DefWindowProc` turns the key into `SC_KEYMENU` with the space in `lparam`
+    /// and opens the system menu, which a window without `WS_SYSMENU` doesn't have; the menu is
+    /// shown here, at the corner of the window. Any other command is left to `DefWindowProc`.
+    fn handle_syscommand_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+        let key_menu = (wparam.0 & 0xFFF0) == SC_KEYMENU as usize;
+        if !self.own_system_menu || !key_menu || lparam.0 != isize::from(b' ') {
+            return None;
+        }
+        self.show_system_menu(self.client_corner(), false);
+        Some(0)
+    }
+
+    /// Arke: the taskbar asks a window to show its system menu (Shift+right click on its button)
+    /// at the position in `lparam`, in screen pixels.
+    fn handle_popup_system_menu_msg(&self, lparam: LPARAM) -> Option<isize> {
+        if !self.own_system_menu {
+            return None;
+        }
+        let mut at = POINT {
+            x: lparam.signed_loword().into(),
+            y: lparam.signed_hiword().into(),
+        };
+        if lparam.0 == 0 {
+            // SAFETY: `at` is a valid `POINT` that `GetCursorPos` fills in.
+            unsafe { GetCursorPos(&mut at) }.log_err();
+        }
+        self.show_system_menu(at, true);
         Some(0)
     }
 
@@ -1560,6 +1593,18 @@ impl WindowsWindowInner {
                 return Some(0);
             }
         } else {
+        }
+
+        // Arke: a right click on the title bar opens the system menu, which `DefWindowProc` shows
+        // only for a window with `WS_SYSMENU` (see `system_menu.rs`). It gets here only when the
+        // app didn't take the click.
+        if button == MouseButton::Right && wparam.0 as u32 == HTCAPTION && self.own_system_menu {
+            let at = POINT {
+                x: lparam.signed_loword().into(),
+                y: lparam.signed_hiword().into(),
+            };
+            self.show_system_menu(at, false);
+            return Some(0);
         }
 
         let last_pressed = self.state.nc_button_pressed.take();

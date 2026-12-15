@@ -134,6 +134,9 @@ pub(crate) struct WindowsWindowInner {
     /// Arke: a `WindowKind::AnchoredPopup` (a menu level). It is owned by its parent window,
     /// never activated, and never takes focus.
     pub(crate) popup: bool,
+    /// Arke: made without `WS_SYSMENU` because it draws its own title bar, so Windows shows no
+    /// system menu and `show_system_menu` does (see `system_menu.rs`).
+    pub(crate) own_system_menu: bool,
     /// Arke: mouse input goes to the window below this popup (see `set_popup_mouse_passthrough`).
     pub(crate) mouse_passthrough: Cell<bool>,
     /// Arke: the part of this popup that takes the mouse, in client pixels; elsewhere it goes to
@@ -345,6 +348,7 @@ impl WindowsWindowInner {
             system_settings: WindowsSystemSettings::new(),
             parent_hwnd: context.parent_hwnd,
             popup: context.popup,
+            own_system_menu: context.own_system_menu,
             mouse_passthrough: Cell::new(false),
             hit_area: Cell::new(None),
         }))
@@ -460,6 +464,58 @@ impl WindowsWindowInner {
     pub(crate) fn system_settings(&self) -> &WindowsSystemSettings {
         &self.system_settings
     }
+
+    /// Arke: the top left corner of the client area on the screen, where Alt+Space opens the
+    /// system menu (the corner of the window, since there is no title bar above it).
+    pub(crate) fn client_corner(&self) -> POINT {
+        let mut corner = POINT::default();
+        // SAFETY: `corner` is a valid `POINT` that the call converts in place.
+        unsafe { ClientToScreen(self.hwnd, &mut corner) }.ok().log_err();
+        corner
+    }
+
+    /// Arke: shows the system menu of a window made without `WS_SYSMENU` (see `system_menu.rs`)
+    /// with its top left corner at `at`, in screen pixels, and posts what is chosen from it to
+    /// the window as the `WM_SYSCOMMAND` the system's own menu sends. `activate`: the window may
+    /// not be the foreground one (the taskbar asked), and a menu of a background window doesn't
+    /// close when something else is clicked. Does nothing for a window that has the system's
+    /// menu, is disabled (a dialog is open over it), or is full screen.
+    pub(crate) fn show_system_menu(&self, at: POINT, activate: bool) {
+        if !self.own_system_menu
+            || self.state.is_fullscreen()
+            || unsafe { !IsWindowEnabled(self.hwnd).as_bool() }
+        {
+            return;
+        }
+        let minimized = unsafe { IsIconic(self.hwnd) }.as_bool();
+        let state = crate::system_menu::MenuState {
+            maximized: self.state.is_maximized(),
+            minimized,
+            movable: self.is_movable,
+            resizable: self.is_resizable,
+            minimizable: self.is_minimizable,
+        };
+        if activate {
+            // Ignored: refused, the menu still works, it only stays until Escape or a choice.
+            // SAFETY: this window.
+            let _ = unsafe { SetForegroundWindow(self.hwnd) };
+        }
+        let Some(command) = crate::system_menu::track(self.hwnd, at, state) else {
+            return;
+        };
+        // Posted, not sent: Move and Size start the system's own loop, which shouldn't run
+        // inside this message. A command sent by the keyboard has no pointer position.
+        // SAFETY: posts to this window, which is valid for as long as `self`.
+        unsafe {
+            PostMessageW(
+                Some(self.hwnd),
+                WM_SYSCOMMAND,
+                WPARAM(command as usize),
+                LPARAM(0),
+            )
+            .log_err();
+        }
+    }
 }
 
 #[derive(Default)]
@@ -502,6 +558,7 @@ struct WindowCreateContext {
     vsync_wake: Arc<VSyncWake>,
     parent_hwnd: Option<HWND>,
     popup: bool,
+    own_system_menu: bool,
 }
 
 impl WindowsWindow {
@@ -643,6 +700,14 @@ impl WindowsWindow {
             vsync_wake,
             parent_hwnd,
             popup: popup.is_some(),
+            // Every window made the ordinary way (not a popup or a menu) that goes without
+            // `WS_SYSMENU`.
+            own_system_menu: popup.is_none()
+                && params.kind != WindowKind::PopUp
+                && !crate::system_menu::keeps_system_menu(
+                    params.kind == WindowKind::Dialog,
+                    hide_title_bar,
+                ),
         };
         // A popup is made at its place, so it gets that monitor's DPI from the start.
         let (x, y, width, height) = match popup {
