@@ -515,6 +515,24 @@ mod tests {
         assert!(!shelf.items()[1].missing);
     }
 
+    /// #1648: a check of a full shelf took half a second on the UI thread, since every item
+    /// looked its place up by making the keys of the others again. The work has to grow with the
+    /// items, not with their square.
+    #[test]
+    fn applying_a_check_makes_each_key_a_few_times_only() {
+        const COUNT: usize = 300;
+        let mut shelf = Shelf::default();
+        shelf.add((0..COUNT).map(|n| (p(&format!(r"C:\f{n}")), false)));
+        let found: Vec<_> = (0..COUNT)
+            .map(|n| (p(&format!(r"C:\f{n}")), Some(n % 2 == 0)))
+            .collect();
+        crate::folder_views::KEY_CALLS.with(|calls| calls.set(0));
+        shelf.apply_check(&found, &HashSet::new());
+        let made = crate::folder_views::KEY_CALLS.with(std::cell::Cell::get);
+        assert!(made <= 4 * COUNT, "{made} keys for {COUNT} items");
+        assert!(shelf.items()[0].is_dir && !shelf.items()[1].is_dir);
+    }
+
     #[test]
     fn file_round_trip_skips_bad_items() {
         let tmp_dir = tempfile::tempdir().unwrap();
