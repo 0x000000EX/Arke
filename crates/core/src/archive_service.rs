@@ -388,7 +388,7 @@ impl Archives {
             .name("archive-list".to_owned())
             .spawn(move || {
                 if let Some(this) = this.upgrade() {
-                    this.read(&job, &file, kind, password.as_deref());
+                    this.read_listing(&job, &file, kind, password.as_deref());
                 }
             });
         if let Err(source) = spawned {
@@ -398,7 +398,13 @@ impl Archives {
     }
 
     /// Reads `file` for `reading`, on a thread of its own.
-    fn read(&self, reading: &Reading, file: &Path, kind: ArchiveKind, password: Option<&str>) {
+    fn read_listing(
+        &self,
+        reading: &Reading,
+        file: &Path,
+        kind: ArchiveKind,
+        password: Option<&str>,
+    ) {
         let options = TreeOptions {
             cancel: &reading.cancel,
             progress: &|_| reading.stop_if_alone(),

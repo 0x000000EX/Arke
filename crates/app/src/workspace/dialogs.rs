@@ -147,7 +147,11 @@ impl Workspace {
         let extracts = matches!(wanted, Wanted::Extract(..));
         let dialog = cx.new(|cx| {
             let dialog = ArchivePasswordDialog::new(name, wrong, window, cx);
-            if extracts { dialog } else { dialog.for_opening() }
+            if extracts {
+                dialog
+            } else {
+                dialog.for_opening()
+            }
         });
         if let Wanted::Answer(question) = &wanted {
             let (waiting, asked) = (question.waiting.clone(), dialog.clone());

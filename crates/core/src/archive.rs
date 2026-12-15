@@ -1612,9 +1612,7 @@ impl<'a> Places<'a> {
                     .map(|item| item.file_name().to_string_lossy().to_ascii_lowercase())
                     .collect()
             }),
-            Dest::Placed(_) | Dest::Memory(_) | Dest::Stream(_) => {
-                std::collections::HashSet::new()
-            }
+            Dest::Placed(_) | Dest::Memory(_) | Dest::Stream(_) => std::collections::HashSet::new(),
         };
         Self {
             dest,

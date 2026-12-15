@@ -1090,9 +1090,8 @@ mod tests {
     /// program opens stays with it.
     #[test]
     fn archives_open_as_folders_unless_a_program_has_them() {
-        let opens = |class, program: Option<&str>| {
-            archive_opens_as_folder(class, program.map(Path::new))
-        };
+        let opens =
+            |class, program: Option<&str>| archive_opens_as_folder(class, program.map(Path::new));
         let explorer = Some(r"C:\WINDOWS\Explorer.exe");
         assert!(opens(Some("CompressedFolder"), explorer));
         assert!(opens(Some("ArchiveFolder"), explorer));

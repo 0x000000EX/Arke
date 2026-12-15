@@ -13,8 +13,8 @@ use super::*;
 use crate::explorer::PreviewBody;
 use crate::remote_shell::RemoteShell;
 use crate::settings::SettingsStore;
-use crate::shell::{Landing, Placed, Seen, SettledOp, Undo};
 use crate::shelf::ShelfStore;
+use crate::shell::{Landing, Placed, Seen, SettledOp, Undo};
 use arke_core::archive_path::ArchivePath;
 use arke_core::archive_service::{ArchiveConfig, Archives};
 use arke_remote::Remotes;
@@ -104,8 +104,7 @@ impl World {
     ) {
         let (fake, system): (Arc<FakeShell>, Arc<FakeShell>) =
             (Arc::clone(&self.shell), Arc::clone(&self.shell));
-        let archives =
-            cx.update(|cx| crate::remote_shell::start_archives(fake, &self.remotes, cx));
+        let archives = cx.update(|cx| crate::remote_shell::start_archives(fake, &self.remotes, cx));
         let listed: Arc<Archives> = Arc::clone(&archives);
         let disk = Arc::new(arke_core::RealFs);
         let fs = arke_remote::RoutingFs::new(disk, Arc::clone(&self.remotes));
@@ -193,7 +192,9 @@ fn items_are_copied_out_of_an_archive(cx: &mut TestAppContext) {
         go(&view, cx, &root);
         let out = world.folder(&format!("out-{n}"));
         let sources = ["docs", "note.txt"].map(|name| root.join(name)).to_vec();
-        view.update(cx, |v, cx| v.transfer_paths(sources, out.clone(), false, cx));
+        view.update(cx, |v, cx| {
+            v.transfer_paths(sources, out.clone(), false, cx)
+        });
         wait_until_app(cx, &view, "copied", |_, cx| done(cx) == n + 1);
         assert_unpacked(&out);
         assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
@@ -336,7 +337,9 @@ fn an_archive_in_an_archive_opens_as_a_folder(cx: &mut TestAppContext) {
     wait_until(cx, &view, "into it", loaded(&text(&inner)));
     let out = world.folder("out");
     let sources = ["docs", "note.txt"].map(|name| inner.join(name)).to_vec();
-    view.update(cx, |v, cx| v.transfer_paths(sources, out.clone(), false, cx));
+    view.update(cx, |v, cx| {
+        v.transfer_paths(sources, out.clone(), false, cx)
+    });
     wait_until_app(cx, &view, "copied", |_, cx| done(cx) == 1);
     assert_unpacked(&out);
     assert!(world.opened().is_empty());

@@ -102,10 +102,8 @@ impl Explorer {
     /// "Open as a folder": into the archive here, or with several each in a tab of its own. Asks
     /// for no default program: the menu says what happens.
     pub(super) fn open_as_folder(&mut self, archives: &[PathBuf], cx: &mut Context<Self>) {
-        let mut folders: Vec<PathBuf> = archives
-            .iter()
-            .filter_map(|path| as_folder(path))
-            .collect();
+        let mut folders: Vec<PathBuf> =
+            archives.iter().filter_map(|path| as_folder(path)).collect();
         if folders.len() > 1 {
             Self::enter_archives(folders, EnterIn::Tab { activate: true }, cx);
         } else if let Some(folder) = folders.pop() {

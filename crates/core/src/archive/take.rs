@@ -212,8 +212,8 @@ pub fn extract_to(
     };
     let (wanted, twins) = Wanted::placed(tree, items);
     let dest = Dest::Placed(Placing { beside, placed });
-    let places = Places::new(dest, Some(&wanted));
-    let mut summary = take_out(archive, tree.kind(), &places, opts)?;
+    let into = Places::new(dest, Some(&wanted));
+    let mut summary = take_out(archive, tree.kind(), &into, opts)?;
     for twin in &twins {
         if summary.cancelled || cancelled(opts) {
             summary.cancelled = true;

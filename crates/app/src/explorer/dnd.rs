@@ -615,9 +615,7 @@ impl DragPreview {
         cx.spawn(async move |cx| {
             let listed = rx.recv_async().await;
             cx.update(|cx| match listed {
-                Ok(Ok(locked))
-                    if cx.has_active_drag() && DRAG_ID.load(Ordering::Relaxed) == id =>
-                {
+                Ok(Ok(locked)) if cx.has_active_drag() && DRAG_ID.load(Ordering::Relaxed) == id => {
                     cx.set_global(PendingDragOut {
                         paths,
                         remote: Some(items),

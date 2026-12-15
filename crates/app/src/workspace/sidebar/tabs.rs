@@ -338,12 +338,7 @@ impl Sidebar {
     }
 
     /// Dual-pane tab: one row split in half, the active half tinted; clicking a half focuses that pane.
-    fn tab_halves(
-        &self,
-        ix: usize,
-        active_pane: Option<usize>,
-        tab: &TabRow,
-    ) -> Vec<AnyElement> {
+    fn tab_halves(&self, ix: usize, active_pane: Option<usize>, tab: &TabRow) -> Vec<AnyElement> {
         tab.titles
             .iter()
             .cloned()
