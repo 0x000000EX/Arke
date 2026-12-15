@@ -823,6 +823,12 @@ pub(super) fn report_card(
                 .text_color(theme::text_subtle())
                 .child(what.into_owned()),
         )
+        .children((!repo.is_empty()).then(|| {
+            div()
+                .text_size(theme::fs_12())
+                .text_color(theme::text_subtle())
+                .child(t!("report.paste_hint").into_owned())
+        }))
         .child(options)
         .child(crate::scrollbar::nested(
             div()
