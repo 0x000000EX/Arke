@@ -41,7 +41,7 @@
 //!   [`MediaStore::want`] per list. The loaders are told when the frame ends, if that changed.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -713,7 +713,7 @@ pub(crate) struct MediaStore {
 #[cfg(windows)]
 pub(crate) fn drive_root(path: &Path) -> Option<PathBuf> {
     match path.components().next()? {
-        Component::Prefix(p) => match p.kind() {
+        std::path::Component::Prefix(p) => match p.kind() {
             std::path::Prefix::Disk(letter) | std::path::Prefix::VerbatimDisk(letter) => Some(
                 PathBuf::from(format!("{}:\\", char::from(letter.to_ascii_uppercase()))),
             ),
