@@ -1484,8 +1484,13 @@ fn failure_log(
     use arke_platform::op_summary::{PathKind, failure_line, path_kind};
     let known = std::cell::RefCell::new(Vec::<(char, u32)>::new());
     let drive = |letter: char| {
-        if let Some((_, kind)) = known.borrow().iter().find(|(l, _)| *l == letter) {
-            return *kind;
+        let cached = known
+            .borrow()
+            .iter()
+            .find(|(l, _)| *l == letter)
+            .map(|(_, kind)| *kind);
+        if let Some(kind) = cached {
+            return kind;
         }
         let kind = drive_type(letter);
         known.borrow_mut().push((letter, kind));
