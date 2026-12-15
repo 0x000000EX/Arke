@@ -1145,7 +1145,7 @@ pub(crate) fn reload_places_everywhere(cx: &mut App) {
 pub(crate) fn reload_remote_everywhere(folder: &Path, cx: &mut App) {
     for window in cx.windows() {
         if let Some(workspace) = window.downcast::<Workspace>() {
-            let _ = workspace.update(cx, |ws, _, cx| ws.reload_remote(folder, cx));
+            let _ = workspace.update(cx, |ws, _, cx| ws.reload_remote(folder, None, cx));
         }
     }
 }
