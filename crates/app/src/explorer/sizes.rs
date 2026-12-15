@@ -23,6 +23,8 @@
 //!   answered from the index in one pass instead of a walk (`IndexService::child_dir_sizes`);
 //!   folders the index skips are still walked, so totals are the same. Others are walked.
 //! - Can be turned off with the "Calculate folder sizes" setting.
+//! - Folders among search results show what the cache knows; none is walked for them
+//!   ([`Explorer::hit_size`]).
 //! - One folder's total outside the list (the preview pane's folder, the status row's) goes
 //!   through [`TotalWalk`]: the same cache and walk slots, one walk for the one folder, stopped
 //!   when it is no longer wanted. The status row's is asked for by a click; with the setting off
@@ -66,7 +68,20 @@ struct Known {
 
 impl Known {
     fn reusable(&self, modified: Option<SystemTime>) -> bool {
-        !self.outdated && self.modified == modified && self.at.elapsed() < REUSE_FOR
+        self.modified == modified && self.recent()
+    }
+
+    /// [`Self::reusable`] for a time from the search index, which keeps whole seconds.
+    fn reusable_to_the_second(&self, modified: Option<SystemTime>) -> bool {
+        let secs = |time: Option<SystemTime>| {
+            time.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+        };
+        secs(self.modified) == secs(modified) && self.recent()
+    }
+
+    fn recent(&self) -> bool {
+        !self.outdated && self.at.elapsed() < REUSE_FOR
     }
 }
 
@@ -349,6 +364,9 @@ pub(crate) struct FolderSizes {
     /// Tree revision and listing version when the expanded folders were last looked at
     /// ([`Explorer::track_expanded_folders`])
     tree_checked: Option<(u64, u64)>,
+    /// What the app knows of every folder, while the setting is on: the search results show the
+    /// sizes in it ([`Explorer::hit_size`]).
+    shared: Option<Arc<SharedSizes>>,
 }
 
 /// Subfolders for one tab's worker thread to compute, in order. The thread runs while there is
@@ -501,7 +519,11 @@ impl Explorer {
     /// Before each render: once the current folder is listed, look up what is known and hand
     /// what isn't to the worker (the ones on screen, selected, or all when sorting by size).
     pub(super) fn sync_folder_sizes(&mut self, cx: &mut Context<Self>) {
-        let on = enabled(cx) && !self.search.mode;
+        let calculate = enabled(cx);
+        if calculate != self.folder_sizes.shared.is_some() {
+            self.folder_sizes.shared = calculate.then(|| shared(cx));
+        }
+        let on = calculate && !self.search.mode;
         let shown = self.model.as_ref().map(|m| m.path.as_path());
         // Folder changed (or turned off): drop the previous folder's sizes, or same-named
         // subfolders would show wrong values.
@@ -940,6 +962,25 @@ impl Explorer {
             None if pending => FolderSize::Computing,
             None => FolderSize::Unknown,
         }
+    }
+
+    /// What the Size column shows for a search hit that is a folder: the size the app knows from
+    /// a list that worked it out, in this tab or another. Nothing is walked for a hit, as a
+    /// search can find folders all over the disks, anew with every character typed.
+    pub(super) fn hit_size(&self, hit: &arke_core::SearchHit) -> FolderSize {
+        let Some(shared) = &self.folder_sizes.shared else {
+            return FolderSize::Unknown;
+        };
+        let is_folder = hit.entry.kind == EntryKind::Dir;
+        let Some(results) = self.search.results.as_ref().filter(|_| is_folder) else {
+            return FolderSize::Unknown;
+        };
+        let known = shared.get(&results.root.join(&*hit.rel));
+        known.map_or(FolderSize::Unknown, |known| FolderSize::Known {
+            bytes: known.bytes,
+            // Nothing works it out again here, so one a list would is shown as out of date.
+            fresh: known.reusable_to_the_second(hit.entry.modified),
+        })
     }
 }
 
