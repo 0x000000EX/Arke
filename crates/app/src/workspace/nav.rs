@@ -38,8 +38,8 @@ struct Heard {
     logged: u8,
 }
 
-/// Messages of a burst written to the log.
-const HEARD_LOGGED: u8 = 4;
+/// Messages of a burst written to the log: the first says which kind the touchpad sends.
+const HEARD_LOGGED: u8 = 1;
 
 /// A two-finger swipe across the touchpad, as Windows reports it: through Direct Manipulation, as
 /// a precision touchpad does, pixels with a start and an end (#1635); else horizontal wheel
