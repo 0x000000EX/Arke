@@ -317,13 +317,11 @@ async fn agent_sign_in(handle: &mut Handle<Client>, user: &str) -> AgentTry {
 async fn agent_sign_in(handle: &mut Handle<Client>, user: &str) -> AgentTry {
     use russh::keys::agent::client::AgentClient;
     let connect = tokio::time::timeout(Duration::from_secs(3), AgentClient::connect_env());
-    match connect.await {
-        Ok(Ok(mut agent)) => try_agent(handle, user, &mut agent).await,
-        _ => {
-            log::info!("sftp: no SSH agent to connect to (SSH_AUTH_SOCK)");
-            AgentTry::NoKey
-        }
-    }
+    let Ok(Ok(mut agent)) = connect.await else {
+        log::info!("sftp: no SSH agent to connect to (SSH_AUTH_SOCK)");
+        return AgentTry::NoKey;
+    };
+    try_agent(handle, user, &mut agent).await
 }
 
 async fn try_agent<S>(

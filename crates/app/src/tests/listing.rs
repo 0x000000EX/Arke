@@ -874,16 +874,16 @@ fn a_quick_second_press_on_retry_does_not_go_up(cx: &mut TestAppContext) {
             click_count,
         });
     }
-    // The folder is still refused: going up would open its parent, long enough to be listed.
-    let until = Instant::now() + Duration::from_secs(1);
-    while Instant::now() < until && view.update(cx, |v, _| v.failed.is_some()) {
+    // Retry reads the folder again, so its page is gone for a moment. Going up would list the
+    // parent, and the page wouldn't come back.
+    let until = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < until {
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(
-        view.update(cx, |v, _| v.failed.is_some()),
-        "the page of the refused folder stays"
-    );
+    wait_until(cx, &view, "the page of the refused folder stays", |v| {
+        v.failed.is_some() && offers_access(v, false)
+    });
 }
 
 /// A "no" at the system's prompt changes nothing: the page stays, and so does the button, to be
