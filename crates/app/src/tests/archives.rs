@@ -129,17 +129,15 @@ const ENTRIES: &[EntryPoint] = &[
         "starts where any new window does, as on a server",
         "tabs_panes_and_windows",
     ),
-    partly(
+    works(
         "the path bar: typing",
         "takes names, `..` and paths through the archive",
-        "a path through an archive typed outside of it isn't found",
         "the_path_bar_reads_as_a_path_through_the_archive",
     ),
-    partly(
+    works(
         "the path bar: levels, their lists and suggestions",
-        "the archive is one level among the folders",
-        "the list of the archive's own folder doesn't mark it",
-        "the_path_bar_reads_as_a_path_through_the_archive",
+        "the archive is one level among the folders, and is in the list of its folder",
+        "the_path_bar_looks_into_archives",
     ),
     works(
         "copying the address and paths",
@@ -588,6 +586,39 @@ fn open_as_a_folder_goes_in_either_way(cx: &mut TestAppContext) {
         wait_tab(&ws, cx, "a tab for each", root);
     }
     assert!(world.shell.opened.lock().is_empty());
+    world.assert_kept_in(cx);
+}
+
+/// Typing a path through an archive suggests its folders, and the archive is in the › menu of the
+/// folder it is in.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_path_bar_looks_into_archives(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t\docs");
+    for root in ROOTS {
+        cx.dispatch_action(FocusPathBar);
+        cx.simulate_input(&format!(r"{}\ph", shown(root)));
+        wait_until(cx, &view, "its folders are suggested", |v| {
+            v.suggestion_names() == ["photos"]
+        });
+        cx.simulate_keystrokes("escape");
+
+        cx.update(|window, cx| {
+            view.update(cx, |v, cx| {
+                let current = Some(PathBuf::from(root));
+                v.show_folders(r"C:\t".into(), current, gpui::px(50.), true, window, cx);
+            });
+        });
+        let name = arke_core::path::shown_name(Path::new(root));
+        let docs = String::from("docs");
+        let rows = [(docs, None::<String>, false), (name, None, true)];
+        wait_until(cx, &view, "the archive is listed", |v| {
+            v.path_popup_rows_for_test()
+                .is_some_and(|found| found == rows)
+        });
+        cx.simulate_keystrokes("escape");
+    }
     world.assert_kept_in(cx);
 }
 
