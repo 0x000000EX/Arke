@@ -294,6 +294,7 @@ impl Explorer {
                             self.metrics.clock = StartClock::Untimed;
                         }
                         self.metrics.listing_ready = true;
+                        self.metrics.listed.get_or_insert_with(Instant::now);
                     }
                     // Full content replaced: drop selections that no longer exist (nested tree
                     // rows included, so the whole list).

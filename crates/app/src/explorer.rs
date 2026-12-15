@@ -914,6 +914,12 @@ pub(crate) struct Metrics {
     /// The listing the first frame waited for. A listing of another one (the window started on
     /// Home, and a folder was opened minutes later) isn't the start's (#343).
     timed_listing: Option<Gen>,
+    /// When the pane was made, once its window was there.
+    made: Option<Instant>,
+    /// When its first full listing was taken in, to be drawn in the next frame.
+    listed: Option<Instant>,
+    /// Frames drawn so far, up to the one with that listing.
+    frames: u32,
 }
 
 /// How a pane's first frame and first full listing are logged. A window hands its timing to the
@@ -1575,7 +1581,10 @@ impl Explorer {
             shortcut_targets: Vec::new(),
             last_timing: None,
             started_at,
-            metrics: Metrics::default(),
+            metrics: Metrics {
+                made: Some(Instant::now()),
+                ..Metrics::default()
+            },
             bench,
             loading_task: None,
             delta_merge: None,
