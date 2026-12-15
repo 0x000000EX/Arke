@@ -945,7 +945,8 @@ impl Plan {
             let agreed = item.landing == Landing::Replaces;
             let replaced: &[Seen] = if agreed { &op.replaced } else { &[] };
             let found = there.map(|id| found(tree, id));
-            let free = SettledOp::may_write(replaced, None, &target, found.as_ref());
+            let free = SettledOp::may_write(replaced, None, &target, found.as_ref())
+                || found.is_some_and(|now| replaced.iter().any(|seen| undated(seen, &target, now)));
             if !free || !given.insert(fold(&to)) {
                 let taken = ItemFailure::new(target, FailReason::NameTaken, String::new());
                 self.failed.push(taken);
@@ -976,6 +977,17 @@ impl Plan {
         }
         changes
     }
+}
+
+/// Whether the user chose to replace the file `now` at `target`, which has no date, as some
+/// programs zip files: without one nothing on a disk is replaced ([`Seen::is`]), but here a size
+/// that is still the same has to do. The zip itself is the one this was worked out on.
+fn undated(seen: &Seen, target: &Path, now: Found) -> bool {
+    seen.modified.is_none()
+        && now.modified.is_none()
+        && !now.is_dir
+        && now.size == seen.size
+        && arke_core::path::key(&seen.path) == arke_core::path::key(target)
 }
 
 /// The names in the folder `folder` of a zip, lowercased, with those `given` away in it.

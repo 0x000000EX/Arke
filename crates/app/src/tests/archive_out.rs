@@ -76,12 +76,14 @@ impl World {
         root.to_path()
     }
 
-    /// The service without anybody to ask for a password.
+    /// The service without anybody to ask for a password. Items have a date once the shell has a
+    /// clock, as in a window.
     pub(super) fn archives(&self) -> Arc<Archives> {
+        let shell = Arc::clone(&self.shell);
         Archives::new(ArchiveConfig {
             cache_dir: self.remotes.cache_dir().to_path_buf(),
             decode_legacy: Box::new(|bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned()),
-            local_time: Box::new(|_| None),
+            local_time: Box::new(move |time| shell.local_parts(time)),
             keep_for: Duration::from_secs(600),
         })
     }
