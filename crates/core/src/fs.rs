@@ -245,6 +245,20 @@ pub fn is_network_path(path: &Path) -> bool {
     }
 }
 
+/// Whether folders are listed the way they were before 0.14 (`ARKE_OLD_LISTING=1`): with
+/// `FindFirstFileExW` instead of by their handle, and not before their window is there. For a
+/// PC where the new way goes wrong, until that is fixed. Windows only; read once.
+pub fn old_listing() -> bool {
+    static ASKED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    cfg!(windows)
+        && *ASKED.get_or_init(|| asks_for_old_listing(std::env::var_os("ARKE_OLD_LISTING")))
+}
+
+/// Whether the variable's `value` turns it on: anything but nothing and `0`.
+fn asks_for_old_listing(value: Option<OsString>) -> bool {
+    value.is_some_and(|value| !value.is_empty() && value != "0")
+}
+
 /// Replaces `path` with `bytes` so that it is always either the old file or the whole new one:
 /// written to `tmp`, flushed to the disk, then renamed over `path`. Without the flush a power cut
 /// right after the rename can leave `path` full of zeros (the rename reaches the disk before the
@@ -817,6 +831,21 @@ mod folds_case_tests {
         });
         if on_fat {
             assert!(RealFs.folds_case(efi));
+        }
+    }
+}
+
+#[cfg(test)]
+mod old_listing_tests {
+    use super::asks_for_old_listing;
+
+    #[test]
+    fn the_old_listing_is_asked_for_with_anything_but_0() {
+        for value in [None, Some(""), Some("0")] {
+            assert!(!asks_for_old_listing(value.map(Into::into)), "{value:?}");
+        }
+        for value in ["1", "true"] {
+            assert!(asks_for_old_listing(Some(value.into())), "{value}");
         }
     }
 }

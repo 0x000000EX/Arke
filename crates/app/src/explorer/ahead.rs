@@ -23,9 +23,11 @@ struct OpeningList(Option<ListAhead>);
 
 impl Global for OpeningList {}
 
-/// Whether `path` is one to list ahead. String handling only.
+/// Whether `path` is one to list ahead. String handling only. With `ARKE_OLD_LISTING` none is.
 fn on_this_pc(path: &Path) -> bool {
-    !arke_core::site::off_disk(path) && !arke_core::path::is_unc(path)
+    !arke_core::site::off_disk(path)
+        && !arke_core::path::is_unc(path)
+        && !arke_core::fs::old_listing()
 }
 
 /// Dotfiles and protected system files are hidden as `settings` say. A pane sets this when the

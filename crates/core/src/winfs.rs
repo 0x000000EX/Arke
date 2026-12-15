@@ -903,7 +903,9 @@ pub(crate) fn read_dir(dir: &Path) -> Option<io::Result<crate::fs::DirIter>> {
     if no_large_fetch().lock().contains(&volume) {
         return None;
     }
-    if let Some(listed) = by_handle::open(dir, &pattern) {
+    if !crate::fs::old_listing()
+        && let Some(listed) = by_handle::open(dir, &pattern)
+    {
         return Some(listed.map(|entries| Box::new(entries) as crate::fs::DirIter));
     }
     find_dir(&pattern, volume)

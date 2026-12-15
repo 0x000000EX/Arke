@@ -32,6 +32,9 @@
 //!                               (internal, run as administrator) that class for programs running
 //!                               as administrator, see `platform/windows/machine_class.rs`
 //!
+//! With `ARKE_OLD_LISTING=1` in the environment folders are listed the way they were before 0.14
+//! (`arke_core::fs::old_listing`), for a PC where the new way goes wrong.
+//!
 //! By default the first Arke stays in the background after its last window closes, so later
 //! launches only open a window without reinitializing the GPU. See `instance.rs`.
 
@@ -499,6 +502,9 @@ fn app_main(mut args: Args) {
             "standalone mode"
         }
     );
+    if arke_core::fs::old_listing() {
+        log::info!("ARKE_OLD_LISTING is set: folders are listed as before 0.14");
+    }
     // Logs where the UI thread is held up for more than half a second (`ui_stall.rs`).
     ui_stall::start();
 
