@@ -12,8 +12,8 @@ use crate::explorer::Services;
 use crate::global_search::GlobalSearch;
 use crate::open_request::{answer_taken_over, note_open_by, open_fresh};
 use crate::{
-    explorer, media, paths, platform, remote_shell, settings, theme, update, update_route,
-    workspace,
+    child_hosts, explorer, media, paths, platform, remote_shell, settings, theme, update,
+    update_route, workspace,
 };
 
 /// Drives removed, locked or dismounted from outside Arke: watchers on them were already closed
@@ -374,6 +374,22 @@ pub(crate) fn follow_jump_list(store: &gpui::Entity<settings::SettingsStore>, cx
         let _ = tx.send(lists);
     })
     .detach();
+}
+
+/// "Remember folders you visit" (#977) goes for what the menu hosts learn as well: while it is off,
+/// the kinds of items right-clicked last aren't written down (`shell_host/learned.rs`).
+pub(crate) fn follow_menu_learning(store: &gpui::Entity<settings::SettingsStore>, cx: &mut App) {
+    let mut applied: Option<bool> = None;
+    let mut apply = move |store: &settings::SettingsStore| {
+        // Before settings load the values are defaults.
+        let keep = store.settings.remember_folders;
+        if store.loaded && applied.replace(keep) != Some(keep) {
+            child_hosts::keep_menu_kinds(keep);
+        }
+    };
+    apply(store.read(cx));
+    cx.observe(store, move |store, cx| apply(store.read(cx)))
+        .detach();
 }
 
 /// "Language" setting: switch when loaded or changed and redraw all windows (input placeholders

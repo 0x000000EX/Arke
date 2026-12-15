@@ -1304,35 +1304,7 @@ fn read_left_out(
 /// key still matches for other files.
 pub(crate) fn pin_key(path: &[&str]) -> String {
     path.iter()
-        .map(|label| {
-            let mut out = String::with_capacity(label.len());
-            let mut closing: Option<char> = None;
-            for c in label.chars() {
-                match closing {
-                    Some(end) if c == end => {
-                        out.push(c);
-                        closing = None;
-                    }
-                    Some(_) => {}
-                    None => {
-                        out.push(c);
-                        let end = match c {
-                            '"' => Some('"'),
-                            '“' => Some('”'),
-                            // CJK corner brackets, used in localized labels on zh/ja systems.
-                            '「' => Some('」'),
-                            '『' => Some('』'),
-                            _ => None,
-                        };
-                        if end.is_some() {
-                            out.push('…');
-                            closing = end;
-                        }
-                    }
-                }
-            }
-            out.trim().to_string()
-        })
+        .map(|label| crate::menu_names::without_quoted(label))
         .collect::<Vec<_>>()
         .join(" › ")
 }

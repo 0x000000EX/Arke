@@ -1391,6 +1391,14 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "shell helper process: what open menus were read from; never drawn",
     ),
     (
+        "shell_host/learned.rs LEARNED",
+        "shell helper process: what it warms up with; never drawn",
+    ),
+    (
+        "shell_host/learned.rs SAVING",
+        "a write in progress; never drawn",
+    ),
+    (
         "texts.rs LINUX",
         "which keys have a Linux wording, worked out once; never changes",
     ),

@@ -97,6 +97,11 @@ mod localized;
 mod locked_drives;
 mod media;
 mod media_budget;
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "what the menu host learns of a menu, on Windows")
+)]
+mod menu_names;
 mod menu_order;
 mod menu_pin_looks;
 mod net_dialog;
@@ -175,8 +180,8 @@ use crate::cli::{Args, BenchArg, edit_label, parse_args, text_args};
 use crate::explorer::Services;
 use crate::follow_settings::{
     follow_autostart_setting, follow_drive_removals, follow_jump_list, follow_language_setting,
-    follow_pin_identity, follow_start_menu_setting, follow_takeover_setting, follow_update_route,
-    follow_win_e_hook, start_type_names,
+    follow_menu_learning, follow_pin_identity, follow_start_menu_setting, follow_takeover_setting,
+    follow_update_route, follow_win_e_hook, start_type_names,
 };
 use crate::instance::{OpenRequest, Page, Request};
 use crate::open_request::{
@@ -602,6 +607,7 @@ fn app_main(mut args: Args) {
         }
         if bench.is_none() {
             follow_jump_list(&store, cx);
+            follow_menu_learning(&store, cx);
             follow_start_menu_setting(&store, &services, cx);
             follow_pin_identity(&store, &services, cx);
         }
