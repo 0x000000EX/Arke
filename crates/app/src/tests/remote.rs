@@ -734,3 +734,28 @@ fn pictures_on_a_server_are_not_left_blank_in_the_photo_view(cx: &mut TestAppCon
     let unread = view.update(cx, |v, cx| v.network_unread(Path::new(SERVER), cx));
     assert!(unread, "a picture on a server is not waited for");
 }
+
+/// The menu has no Properties on a server (its window would walk folders and read pictures
+/// there), so Alt+Enter opens none either.
+#[gpui::test]
+fn alt_enter_opens_no_properties_window_on_a_server(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        server_fs(&["a.txt"]),
+        Arc::new(FakeShell::default()),
+        SERVER,
+    );
+    wait_until(cx, &view, "load", loaded(SERVER));
+    // Clicking the row also gives the list the keyboard, as in the local Alt+Enter test.
+    let row = cx.debug_bounds("name:a.txt").expect("the row is drawn");
+    cx.simulate_click(row.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-enter");
+    cx.run_until_parked();
+    let windows = cx
+        .windows()
+        .into_iter()
+        .filter_map(|w| w.downcast::<crate::properties::Properties>())
+        .count();
+    assert_eq!(windows, 0, "no Properties window for an item on a server");
+}
