@@ -49,13 +49,68 @@ pub fn drag_out(
 /// What a drag of local files offers the program they are dropped on, for as long as it runs.
 struct DragData {
     object: windows::Win32::System::Com::IDataObject,
+    _background: BackgroundDrop,
 }
 
 impl DragData {
     fn new(paths: &[PathBuf]) -> Result<Self, PlatformError> {
+        let background = BackgroundDrop::allow();
         let object = drag_data_object(paths)?;
         add_hdrop(&object, paths)?;
-        Ok(Self { object })
+        Ok(Self {
+            object,
+            _background: background,
+        })
+    }
+}
+
+/// Lets the program files are dropped on copy them in the background while this lives (#1583).
+///
+/// The shell's data object offers that (`IDataObjectAsyncCapability`) only on a thread with a
+/// thread reference, and without one ignores `SetAsyncMode` and still reports success. File
+/// Explorer then copies within its `Drop`, and it and Arke, waiting in the drag loop, both stand
+/// still until the last byte. Set for the drag only, so no other shell call on this thread starts
+/// to work differently.
+struct BackgroundDrop {
+    before: Option<windows::core::IUnknown>,
+}
+
+impl BackgroundDrop {
+    fn allow() -> Self {
+        use std::cell::OnceCell;
+        use windows::Win32::UI::Shell::{SHCreateThreadRef, SHGetThreadRef, SHSetThreadRef};
+        use windows::core::IUnknown;
+
+        thread_local! {
+            /// This thread's reference, with the count it keeps. Made once and kept: a copy may
+            /// hold on to it after the drag is over.
+            static REFERENCE: OnceCell<Option<IUnknown>> = const { OnceCell::new() };
+        }
+        // SAFETY: a plain query about this thread; fails when it has no reference.
+        let before = unsafe { SHGetThreadRef() }.ok();
+        REFERENCE.with(|reference| {
+            let reference = reference.get_or_init(|| {
+                let count: &'static mut i32 = Box::leak(Box::new(0));
+                let mut made = None;
+                // SAFETY: the count is never freed, so it outlives the reference; made is a valid
+                // out pointer.
+                unsafe { SHCreateThreadRef(count, &raw mut made) }.ok()?;
+                made
+            });
+            // Without it the drag still works, as it did: the drop just isn't in the background.
+            // SAFETY: a valid reference of this thread, which the thread-local keeps alive.
+            if let Err(err) = unsafe { SHSetThreadRef(reference.as_ref()) } {
+                log::info!("drag out: the drop can't go on in the background: {err}");
+            }
+        });
+        Self { before }
+    }
+}
+
+impl Drop for BackgroundDrop {
+    fn drop(&mut self) {
+        // SAFETY: puts back what this thread had before the drag, a valid reference or none.
+        let _ = unsafe { windows::Win32::UI::Shell::SHSetThreadRef(self.before.as_ref()) };
     }
 }
 
