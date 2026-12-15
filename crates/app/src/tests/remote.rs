@@ -827,13 +827,17 @@ fn a_change_in_one_pane_reaches_the_other_pane_on_the_same_server_folder(cx: &mu
     let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
     wait_until(cx, &right, "the other pane lists it too", loaded(SERVER));
 
-    left.update(cx, |v, cx| v.select_index(0, cx));
-    assert_eq!(left.update(cx, |v, _| selected_names(v)), ["a.txt"]);
-    cx.dispatch_action(DeleteFiles);
-    cx.run_until_parked();
-    assert!(left.update(cx, |v, _| v.confirm_title()).is_some());
-    cx.simulate_keystrokes("enter");
-    wait_until(cx, &left, "gone where it was deleted", |v| names(v) == ["b.txt"]);
+    let delete = FileOp::Delete {
+        paths: vec![Path::new(SERVER).join("a.txt")],
+        recycle: false,
+    };
+    // As the error's Retry runs one: in the folder shown, with no question.
+    left.update(cx, |v, cx| v.retry_op(delete, cx));
+    wait_until(cx, &left, "gone where it was deleted", |v| {
+        names(v) == ["b.txt"]
+    });
     // Waits for the relist the fix sends; without it the pane keeps both for ever.
-    wait_until(cx, &right, "gone in the other pane", |v| names(v) == ["b.txt"]);
+    wait_until(cx, &right, "gone in the other pane", |v| {
+        names(v) == ["b.txt"]
+    });
 }

@@ -252,9 +252,9 @@ pub(super) fn crash_line(log: &str) -> String {
         return "- Last crash: none in the log\n".to_owned();
     };
     let code = line[HEAD.len()..].split(' ').next().unwrap_or("?");
-    let module = line
-        .split_once(" in module ")
-        .map_or("?", |(_, rest)| rest.split_once(" (thread ").map_or(rest, |(m, _)| m));
+    let module = line.split_once(" in module ").map_or("?", |(_, rest)| {
+        rest.split_once(" (thread ").map_or(rest, |(m, _)| m)
+    });
     let module = module.rsplit('\\').next().unwrap_or(module);
     let thread = line
         .split_once(" (thread ")
@@ -310,7 +310,10 @@ pub(super) fn menu_trouble_line(log: &str) -> String {
         parts.push(part);
     }
     if stopped > 0 {
-        parts.push(format!("{} stopped after a timeout", counted(stopped, "host")));
+        parts.push(format!(
+            "{} stopped after a timeout",
+            counted(stopped, "host")
+        ));
     }
     if ended > 0 {
         parts.push(format!("{} ended during a command", counted(ended, "host")));
@@ -353,7 +356,10 @@ pub(super) fn display_lines(display: &DisplayReport, shown: Option<ShownWindow>)
             (s.viewport.0 * s.scale).round() as u32,
             (s.viewport.1 * s.scale).round() as u32,
         );
-        let laid_out = format!("{:.0}x{:.0} at scale {}", s.viewport.0, s.viewport.1, s.scale);
+        let laid_out = format!(
+            "{:.0}x{:.0} at scale {}",
+            s.viewport.0, s.viewport.1, s.scale
+        );
         (size, laid_out)
     });
     match (&display.window, drawn) {
@@ -376,7 +382,11 @@ pub(super) fn display_lines(display: &DisplayReport, shown: Option<ShownWindow>)
             );
         }
         (None, Some((size, laid_out))) => {
-            let _ = writeln!(out, "- Window: drawn at {}x{} px ({laid_out})", size.0, size.1);
+            let _ = writeln!(
+                out,
+                "- Window: drawn at {}x{} px ({laid_out})",
+                size.0, size.1
+            );
         }
         (None, None) => {}
     }

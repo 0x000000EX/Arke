@@ -55,7 +55,7 @@ impl Chord {
             return Some(chord);
         }
         virtual_key(rest)?;
-        chord.key = rest.to_owned();
+        rest.clone_into(&mut chord.key);
         Some(chord)
     }
 

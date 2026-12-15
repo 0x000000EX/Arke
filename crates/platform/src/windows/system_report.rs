@@ -24,10 +24,11 @@ use windows::Win32::System::ProcessStatus::{K32EnumProcessModules, K32GetModuleF
 use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::UI::HiDpi::{
-    AreDpiAwarenessContextsEqual, DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
-    DPI_AWARENESS_PER_MONITOR_AWARE, DPI_AWARENESS_SYSTEM_AWARE, DPI_AWARENESS_UNAWARE,
-    GetAwarenessFromDpiAwarenessContext, GetDpiForMonitor, GetDpiForWindow,
-    GetThreadDpiAwarenessContext, GetWindowDpiAwarenessContext, MDT_EFFECTIVE_DPI,
+    AreDpiAwarenessContextsEqual, DPI_AWARENESS_CONTEXT,
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, DPI_AWARENESS_PER_MONITOR_AWARE,
+    DPI_AWARENESS_SYSTEM_AWARE, DPI_AWARENESS_UNAWARE, GetAwarenessFromDpiAwarenessContext,
+    GetDpiForMonitor, GetDpiForWindow, GetThreadDpiAwarenessContext, GetWindowDpiAwarenessContext,
+    MDT_EFFECTIVE_DPI,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows::core::{BOOL, PCWSTR};
@@ -193,10 +194,8 @@ pub fn display(window: Option<WindowRef>) -> DisplayReport {
 /// How a scaling context is called.
 fn awareness_name(context: DPI_AWARENESS_CONTEXT) -> &'static str {
     // SAFETY: plain calls on a context the system gave.
-    if unsafe {
-        AreDpiAwarenessContextsEqual(context, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
-    }
-    .as_bool()
+    if unsafe { AreDpiAwarenessContextsEqual(context, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) }
+        .as_bool()
     {
         return "per-monitor v2";
     }
@@ -301,12 +300,11 @@ mod tests {
         assert!(edition.product.starts_with("Windows"), "{edition:?}");
         assert!(edition.build >= 10_000, "{edition:?}");
         // Whatever is loaded, none of it is Microsoft's by its own account.
-        assert!(
-            foreign_modules().iter().all(|m| m
-                .publisher
+        assert!(foreign_modules().iter().all(|m| {
+            m.publisher
                 .as_deref()
-                .is_none_or(|p| !p.to_lowercase().contains("microsoft")))
-        );
+                .is_none_or(|p| !p.to_lowercase().contains("microsoft"))
+        }));
         let display = display(None);
         assert!(display.awareness.is_some());
         assert!(display.window.is_none());

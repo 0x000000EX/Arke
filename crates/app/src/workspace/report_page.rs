@@ -632,8 +632,8 @@ impl Workspace {
         let (shown, with_log, mask) = text_to_send(cx);
         let (tx, rx) = flume::bounded::<(Result<String, ReportError>, Option<String>)>(1);
         crate::explorer::spawn_thread("report-copy", move || {
-            let text = shown
-                .unwrap_or_else(|| prepare(&settings, with_log, mask, WindowFacts::default()));
+            let text =
+                shown.unwrap_or_else(|| prepare(&settings, with_log, mask, WindowFacts::default()));
             let text = to_paste(&text, MAX_PASTE);
             let result = shell
                 .set_clipboard_text(&text)
@@ -1125,7 +1125,10 @@ mod tests {
                 "{line}"
             );
         }
-        for marker in ["<!-- release-notice:preview -->", "<!-- release-notice:stable -->"] {
+        for marker in [
+            "<!-- release-notice:preview -->",
+            "<!-- release-notice:stable -->",
+        ] {
             assert!(script.contains(marker), "{marker}");
         }
     }
@@ -1145,7 +1148,10 @@ mod tests {
         let form = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.github/ISSUE_TEMPLATE/bug_report.yml");
         let form = std::fs::read_to_string(form).unwrap();
-        assert!(form.contains("Ctrl+V") && form.contains("drag"), "the form's Log field");
+        assert!(
+            form.contains("Ctrl+V") && form.contains("drag"),
+            "the form's Log field"
+        );
     }
 
     /// What the address holds is what helps: the warnings and errors, a crash, the lines around
@@ -1173,11 +1179,21 @@ mod tests {
         assert!(at("line number 1503 ").is_some(), "after the error");
         let newest = at("line number 2999 ").expect("the newest line");
         assert!(error < newest, "time order");
-        assert!(url.contains(&encode("…\n")), "a mark where lines are left out");
-        assert!(at("line number 700 ").is_none(), "no chatter far from anything");
+        assert!(
+            url.contains(&encode("…\n")),
+            "a mark where lines are left out"
+        );
+        assert!(
+            at("line number 700 ").is_none(),
+            "no chatter far from anything"
+        );
         // Whole characters, whole escapes: it decodes back to the text it was made from.
         let log = url.split("&log=").nth(1).unwrap();
-        assert!(percent_encoding::percent_decode_str(log).decode_utf8().is_ok());
+        assert!(
+            percent_encoding::percent_decode_str(log)
+                .decode_utf8()
+                .is_ok()
+        );
     }
 
     /// A long log is cut from the oldest lines: the report's sections and the newest lines stay.

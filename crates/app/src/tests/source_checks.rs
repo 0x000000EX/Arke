@@ -482,7 +482,11 @@ fn assert_passes_everything_on(
     );
     let stale: Vec<&str> = own_names
         .into_iter()
-        .filter(|f| wrapper.get(*f).is_none_or(|body| body.contains(&format!("{via}.{f}("))))
+        .filter(|f| {
+            wrapper
+                .get(*f)
+                .is_none_or(|body| body.contains(&format!("{via}.{f}(")))
+        })
         .collect();
     assert!(stale.is_empty(), "listed, but they call through: {stale:?}");
 }

@@ -387,7 +387,9 @@ const DRIVE_RAMDISK: u32 = 6;
 pub fn path_kind(path: &Path, drive_type: impl FnOnce(char) -> u32) -> PathKind {
     let text = path.to_string_lossy();
     if arke_core::remote::is_remote(path) {
-        let phone = text.get(..4).is_some_and(|s| s.eq_ignore_ascii_case("mtp:"));
+        let phone = text
+            .get(..4)
+            .is_some_and(|s| s.eq_ignore_ascii_case("mtp:"));
         return if phone {
             PathKind::Phone
         } else {
@@ -435,7 +437,10 @@ pub fn failure_line(
     let mut groups: Vec<(Cause, PathKind, usize)> = Vec::new();
     for &(code, reason, kind) in causes {
         let cause = Cause::new(code, reason);
-        match groups.iter_mut().find(|(c, k, _)| *c == cause && *k == kind) {
+        match groups
+            .iter_mut()
+            .find(|(c, k, _)| *c == cause && *k == kind)
+        {
             Some(group) => group.2 += 1,
             None => groups.push((cause, kind, 1)),
         }

@@ -174,7 +174,10 @@ mod tests {
             Ok(Box::new(std::iter::empty()))
         }
         fn stat(&self, path: &Path) -> io::Result<Entry> {
-            Err(io::Error::new(io::ErrorKind::NotFound, path.display().to_string()))
+            Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                path.display().to_string(),
+            ))
         }
         fn watch(&self, _: &Path, _: WatchCallback) -> io::Result<Box<dyn Send>> {
             Err(unsupported())
@@ -201,8 +204,10 @@ mod tests {
     fn size_walks_of_local_folders_use_the_local_walk() {
         let fs = routing(Arc::new(OwnWalk));
         let mut seen = Vec::new();
-        fs.scan_sizes(Path::new(r"C:\w"), &mut |item| seen.push(format!("{item:?}")))
-            .unwrap();
+        fs.scan_sizes(Path::new(r"C:\w"), &mut |item| {
+            seen.push(format!("{item:?}"));
+        })
+        .unwrap();
         assert_eq!(seen, ["File(7)"]);
     }
 

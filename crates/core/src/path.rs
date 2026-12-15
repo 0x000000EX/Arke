@@ -795,7 +795,10 @@ mod tests {
             (r"C:\a.txt", false),
             (r"\\?\C:\a.txt", false),
             (r"\\.\PIPE\x", false),
-            (r"\\?\Volume{0f1e2d3c-0000-0000-0000-000000000000}\a.txt", false),
+            (
+                r"\\?\Volume{0f1e2d3c-0000-0000-0000-000000000000}\a.txt",
+                false,
+            ),
             (r"\\?\Z", false),
             (r"1:\a.txt", false),
             ("relative.txt", false),

@@ -68,7 +68,11 @@ pub fn plan(
         }
         let current = process(name);
         let wanted = if name.eq_ignore_ascii_case("PATH") {
-            merge_path(old.unwrap_or_default(), value, current.as_deref().unwrap_or_default())
+            merge_path(
+                old.unwrap_or_default(),
+                value,
+                current.as_deref().unwrap_or_default(),
+            )
         } else {
             value.clone()
         };

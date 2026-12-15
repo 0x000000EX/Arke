@@ -833,7 +833,9 @@ mod global_tests {
     #[test]
     fn the_global_command_takes_alt_shift_with_punctuation() {
         let global = find("global_search").unwrap();
-        for pressed in ["alt->", "alt-<", "alt-\"", "alt-?", "alt-:", "alt-_", "alt-+"] {
+        for pressed in [
+            "alt->", "alt-<", "alt-\"", "alt-?", "alt-:", "alt-_", "alt-+",
+        ] {
             assert!(assignable_to(global, &key(pressed)), "{pressed}");
         }
         assert!(assignable_to(global, &key("ctrl-alt-.")));

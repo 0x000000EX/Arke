@@ -1771,7 +1771,10 @@ mod tests {
             (r"\\?\UNC\server\share\a.txt", true),
             ("//server/share/a.txt", true),
             (r"\\.\PIPE\x", false),
-            (r"\\?\Volume{0f1e2d3c-0000-0000-0000-000000000000}\a.txt", false),
+            (
+                r"\\?\Volume{0f1e2d3c-0000-0000-0000-000000000000}\a.txt",
+                false,
+            ),
             ("relative.txt", false),
             ("", false),
         ];
@@ -1787,7 +1790,11 @@ mod tests {
                 network,
                 "platform layer: {text}"
             );
-            assert_eq!(arke_core::fs::is_network_path(path), network, "core: {text}");
+            assert_eq!(
+                arke_core::fs::is_network_path(path),
+                network,
+                "core: {text}"
+            );
         }
     }
 

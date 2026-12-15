@@ -1692,7 +1692,7 @@ fn a_name_cut_after_its_dash_keeps_the_dash(cx: &mut TestAppContext) {
     let font = crate::theme::ui_font_at(gpui::FontWeight::NORMAL);
     let size = crate::theme::fs_14();
     let (system, id) = cx.update(|cx| {
-        let system = cx.text_system().clone();
+        let system = Arc::clone(cx.text_system());
         let id = system.resolve_font(&font);
         (system, id)
     });
@@ -1709,12 +1709,7 @@ fn a_name_cut_after_its_dash_keeps_the_dash(cx: &mut TestAppContext) {
         strikethrough: None,
     }];
     let mut wrapper = system.line_wrapper(font, size);
-    let (shown, _) = wrapper.truncate_line(
-        "-Attack".into(),
-        room,
-        "…",
-        &runs,
-        gpui::TruncateFrom::End,
-    );
+    let (shown, _) =
+        wrapper.truncate_line("-Attack".into(), room, "…", &runs, gpui::TruncateFrom::End);
     assert_eq!(&*shown, "-…");
 }

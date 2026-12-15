@@ -1502,17 +1502,17 @@ fn failure_log(
             FileOp::Copy { dest, .. } | FileOp::Move { dest, .. } => Some(dest.clone()),
             other => op_paths(other).into_iter().next(),
         })
-        .map_or(PathKind::Unknown, |path| path_kind(&path, &drive));
+        .map_or(PathKind::Unknown, |path| path_kind(&path, drive));
     let mut causes: Vec<(Option<u32>, FailReason, PathKind)> = match error {
         ShellError::Items { failed } | ShellError::Stopped { failed, .. } => failed
             .iter()
-            .map(|f| (f.code, f.reason, path_kind(&f.path, &drive)))
+            .map(|f| (f.code, f.reason, path_kind(&f.path, drive)))
             .collect(),
         ShellError::Os(e) => vec![(Some(e.code().cast_unsigned()), FailReason::Other, place)],
         ShellError::Path { path, source } => vec![(
             Some(source.code().cast_unsigned()),
             FailReason::Other,
-            path_kind(path, &drive),
+            path_kind(path, drive),
         )],
         ShellError::Io(e) => vec![(
             e.raw_os_error().map(i32::cast_unsigned),

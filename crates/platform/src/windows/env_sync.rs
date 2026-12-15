@@ -81,10 +81,12 @@ fn apply(changes: &[Change]) {
 /// `None` when they can't be read.
 fn system_vars() -> Option<Vec<Var>> {
     let mut token = HANDLE::default();
-    // SAFETY: the pseudo handle of this process, and an out pointer that lives through the call.
+    // SAFETY: plain call; the pseudo handle of this process needs no closing.
+    let process = unsafe { GetCurrentProcess() };
+    // SAFETY: a process handle, and an out pointer that lives through the call.
     unsafe {
         OpenProcessToken(
-            GetCurrentProcess(),
+            process,
             TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE,
             &raw mut token,
         )
@@ -98,9 +100,10 @@ fn system_vars() -> Option<Vec<Var>> {
     unsafe { CreateEnvironmentBlock(&raw mut block, Some(*token), false) }.ok()?;
     let first = block.cast::<u16>().cast_const();
     let mut len = 0;
-    // SAFETY: the block is NUL-ended entries followed by one more NUL; the loop stops at the first
-    // empty entry, and reads the second unit only after a NUL.
-    while unsafe { *first.add(len) } != 0 || unsafe { *first.add(len + 1) } != 0 {
+    // SAFETY: the block is NUL-ended entries followed by one more NUL; the loop below stops at the
+    // first empty entry, and reads the second unit only after a NUL.
+    let unit = |at: usize| unsafe { first.wrapping_add(at).read() };
+    while unit(len) != 0 || unit(len + 1) != 0 {
         len += 1;
     }
     // SAFETY: the `len` units read above, which nothing changes while the block is held.

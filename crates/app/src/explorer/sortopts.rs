@@ -144,7 +144,7 @@ impl Explorer {
     /// The columns this folder can be sorted and grouped by, in the order of [`SORT_COLUMNS`].
     /// A server lists no created time and no picture sizes (reading those would download every
     /// picture), so there they are left out of the flyout, the menus and the headers.
-    pub(super) fn sort_columns(&self) -> Vec<SortColumn> {
+    pub(crate) fn sort_columns(&self) -> Vec<SortColumn> {
         SORT_COLUMNS
             .into_iter()
             .filter(|column| self.sort_offered(*column))

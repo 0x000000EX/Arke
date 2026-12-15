@@ -1161,7 +1161,7 @@ mod tests {
                         break;
                     };
                     // SAFETY: the caller gives room for `celt` commands.
-                    unsafe { out.add(got as usize).write(Some(next.clone())) };
+                    unsafe { out.wrapping_add(got as usize).write(Some(next.clone())) };
                     self.at.set(self.at.get() + 1);
                     got += 1;
                 }

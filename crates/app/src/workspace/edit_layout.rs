@@ -1958,8 +1958,8 @@ impl Workspace {
     ) -> Option<FocusHandle> {
         let back = back?;
         let sidebar = self.sidebar.read(cx).focus == *back;
-        let row = self.page_focus(cx).is_none()
-            && self.active_view().read(cx).toolbar_focus() == back;
+        let row =
+            self.page_focus(cx).is_none() && self.active_view().read(cx).toolbar_focus() == back;
         (row || (sidebar && Self::sidebar_takes_keys(cx))).then(|| back.clone())
     }
 
