@@ -646,7 +646,25 @@ fn whole_rows(cx: &mut VisualTestContext) -> Vec<String> {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_folders_menu_has_the_windows_items_in_it(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
-    let (_ws, cx) = window_on(cx, Arc::clone(&shell), Vec::new());
+    // Windows Terminal's own "Open in Terminal", read on its own as a packaged command: the menu
+    // has Arke's.
+    let terminal = "{9F156763-7844-4DC4-B2B1-901F640F5155}";
+    // (The fake shell says every item's kind is `.txt`.)
+    *shell.packaged_types.lock() = vec![(terminal.into(), vec![".txt".into()])];
+    shell.extensions.lock().push((
+        crate::shell::MenuHandler::command(terminal),
+        vec![crate::shell::ShellMenuEntry::Item {
+            access: None,
+            id: 1,
+            verb: Some(terminal.into()),
+            label: "Open in Terminal".into(),
+            enabled: true,
+            checked: false,
+            default: false,
+            icon: None,
+        }],
+    ));
+    let (ws, cx) = window_on(cx, Arc::clone(&shell), Vec::new());
     open_drive_c(cx);
     let own = row_menu(cx, "a");
     cx.simulate_keystrokes("escape");
@@ -656,7 +674,16 @@ fn a_folders_menu_has_the_windows_items_in_it(cx: &mut TestAppContext) {
         st.pin_hint_seen = true;
     });
     open_menu(cx, "sidebar a");
-    let rows = whole_rows(cx);
+    whole_rows(cx);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "the packaged command read", |v| {
+        v.context_menu
+            .open
+            .as_ref()
+            .is_some_and(|m| m.parts_read() == 1)
+    });
+    refresh(cx);
+    let rows = side_menus::labels(cx).expect("the menu is open");
     let more = t!("menu.more_options").to_string();
     assert!(!rows.contains(&more), "{rows:?}");
     let own: Vec<&String> = own.iter().filter(|r| **r != more).collect();
@@ -669,7 +696,12 @@ fn a_folders_menu_has_the_windows_items_in_it(cx: &mut TestAppContext) {
         shell.system_menus.lock().last(),
         Some(&vec![PathBuf::from(r"C:\a")])
     );
-    for key in ["menu.copy_path", "menu.properties", "menu.open"] {
+    for key in [
+        "menu.copy_path",
+        "menu.properties",
+        "menu.open",
+        "menu.open_terminal",
+    ] {
         let label = t!(key).to_string();
         let times = rows.iter().filter(|r| **r == label).count();
         assert!(times <= 1, "{key} once at most: {rows:?}");

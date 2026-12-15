@@ -53,7 +53,7 @@ impl ContextMenu {
     /// other names.
     ///
     /// [covers]: ContextMenu::covers
-    fn ours(&self) -> std::borrow::Cow<'_, [MenuEntry]> {
+    pub(super) fn ours(&self) -> std::borrow::Cow<'_, [MenuEntry]> {
         if self.covers.is_empty() {
             return std::borrow::Cow::Borrowed(&self.entries);
         }
@@ -1054,7 +1054,7 @@ impl ContextMenu {
             return;
         }
         let hint = self.pin_hint;
-        let covered = covered_verbs(&self.entries);
+        let covered = covered_verbs(&self.ours());
         let Some(children) = shell_rows_mut(
             self.expanded,
             self.shell_slot,
