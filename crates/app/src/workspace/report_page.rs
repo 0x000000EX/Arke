@@ -1042,6 +1042,31 @@ mod tests {
         assert!(copied.contains("exception 1999 ") && !copied.contains("exception 0 "));
     }
 
+    /// The comment that tells an issue its fix is out asks, for the ones it doesn't fix for the
+    /// reporter, for a new problem report from the new version (what the report says about the PC
+    /// has grown since), and keeps the markers the workflow finds its earlier comments by.
+    #[test]
+    fn the_release_notice_asks_for_a_new_report() {
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.github/release-notice.sh");
+        let script = std::fs::read_to_string(script).unwrap();
+        // The preview's, the stable release's and the one that asks to try it.
+        let comments: Vec<&str> = script
+            .lines()
+            .filter(|line| line.starts_with("  text=") || line.starts_with("  ask="))
+            .collect();
+        assert_eq!(comments.len(), 3, "{comments:?}");
+        for line in comments {
+            assert!(
+                line.contains("new problem report") && line.contains("Report a problem"),
+                "{line}"
+            );
+        }
+        for marker in ["<!-- release-notice:preview -->", "<!-- release-notice:stable -->"] {
+            assert!(script.contains(marker), "{marker}");
+        }
+    }
+
     /// The form on GitHub gets only some of the log, so the page and the form both say where the
     /// complete report is and how to bring it in: on the clipboard, Ctrl+V in the Log box; too long
     /// for that, the saved file dragged in. In every language the page has.
