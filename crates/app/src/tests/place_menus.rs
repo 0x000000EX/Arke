@@ -365,10 +365,130 @@ fn pick(view: &Entity<Explorer>, cx: &mut VisualTestContext, spot: Spot, key: &s
 /// A folder of the sidebar's tree.
 const OTHER: Spot = Spot::Drawn("sidebar other");
 
-/// Cut, Paste, Rename and Delete are in the menu of a folder of the tree, and of nothing else
-/// outside the file list: not of a drive, a share, one of the user's own folders (Documents), a
-/// favorite, which is only a link to its folder, or a folder of the path bar. Windows' own rows
-/// for them aren't there either, with the whole menu shown.
+/// Paste is in the menu of every place of the sidebar and Home that files can go into, a folder or
+/// not: drives, the user's own folders, favorites, shares and saved servers' folders. It isn't in
+/// that of a server, which only lists its shares, a disc, a phone, which Arke only reads, a file,
+/// or a folder of the path bar. With nothing to paste no menu has it, as in the list.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn paste_is_offered_wherever_files_can_go(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().extend([
+        Place {
+            label: "DVD Drive (E:)".into(),
+            path: PathBuf::from(r"E:\"),
+            kind: PlaceKind::Drive {
+                remote: false,
+                space: None,
+            },
+        },
+        Place {
+            label: "Pixel".into(),
+            path: PathBuf::from("mtp://pixel-1"),
+            kind: PlaceKind::Phone,
+        },
+    ]);
+    shell.blank_discs.lock().push(PathBuf::from(r"E:\"));
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    change(cx, |st| {
+        st.net_places.push(r"\\box".into());
+        st.remote_places.push(crate::settings::RemotePlace {
+            url: "sftp://me@files/srv".into(),
+            key_file: None,
+            other: serde_json::Map::new(),
+        });
+        st.pin_file(Path::new(r"C:\work\a.txt"));
+    });
+    // Room for every row, so none is scrolled out from under the pointer.
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1400.)));
+    refresh(cx);
+    let paste = t!("menu.paste").into_owned();
+    let beside = [
+        ("a folder of the tree", OTHER, true),
+        (
+            "a drive in the sidebar",
+            Spot::Drawn("sidebar Local Disk (C:)"),
+            true,
+        ),
+        ("the user's Documents", Spot::Drawn("sidebar papers"), true),
+        ("a favorite", Spot::Drawn("tile-slot-0"), true),
+        (SHARE.0, SHARE.1, true),
+        (
+            "a saved server's folder",
+            Spot::Drawn("sidebar srv (files)"),
+            true,
+        ),
+        ("a server", Spot::Drawn(r"sidebar \\box"), false),
+        ("a disc", Spot::Drawn("sidebar DVD Drive (E:)"), false),
+        ("a phone", Spot::Drawn("sidebar Pixel"), false),
+        ("a favorite file", Spot::Drawn("pin-row-0"), false),
+        ("a folder of the path bar", Spot::Drawn("crumb-1"), false),
+    ];
+    let on_home = [
+        (ON_HOME[0].0, ON_HOME[0].1, true),
+        (ON_HOME[1].0, ON_HOME[1].1, true),
+        (ON_HOME[2].0, ON_HOME[2].1, false),
+    ];
+
+    for (what, spot, _) in beside {
+        open(&view, cx, spot, false);
+        let rows = labels(cx, what);
+        assert!(!rows.contains(&paste), "{what}, nothing to paste: {rows:?}");
+        close(cx, what);
+    }
+    right_click(&view, cx, Some(1));
+    run_command(&view, cx, MenuCommand::Copy);
+    wait_shell_in(cx, "a file on the clipboard", || {
+        shell.clipboard().is_some()
+    });
+    let check = |cx: &mut VisualTestContext, what: &str, spot: Spot, offered: bool| {
+        open(&view, cx, spot, false);
+        let rows = labels(cx, what);
+        assert_eq!(rows.contains(&paste), offered, "{what}: {rows:?}");
+        close(cx, what);
+    };
+    for (what, spot, offered) in beside {
+        check(cx, what, spot, offered);
+    }
+    open_home(cx, false);
+    settle(cx, "Home lists the recent file", |cx| {
+        cx.debug_bounds("home-recent a.txt").is_some()
+    });
+    for (what, spot, offered) in on_home {
+        check(cx, what, spot, offered);
+    }
+}
+
+/// Paste in a favorite's menu copies into the folder the favorite points at, by the list's own
+/// paste, and the favorites stay as they are.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_paste_on_a_favorite_goes_into_its_folder(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    pick(&view, cx, OTHER, "menu.copy");
+    wait_shell_in(cx, "the folder on the clipboard", || {
+        shell.clipboard().is_some()
+    });
+    let before = settings(cx);
+    pick(&view, cx, Spot::Drawn("tile-slot-0"), "menu.paste");
+    wait_shell_in(cx, "the folder copied", || !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Copy {
+            sources: vec![PathBuf::from(r"C:\other")],
+            dest: PathBuf::from(r"C:\work"),
+        }]
+    );
+    let after = settings(cx);
+    assert_eq!(after.favorites, before.favorites);
+    assert_eq!(after.pinned, before.pinned);
+}
+
+/// Cut, Rename and Delete are in the menu of a folder of the tree, and of nothing else outside
+/// the file list: not of a drive, a share, one of the user's own folders (Documents), a favorite,
+/// which is only a link to its folder, or a folder of the path bar. Windows' own rows for them
+/// aren't there either, nor its Paste, with the whole menu shown.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn only_a_folder_of_the_tree_is_cut_renamed_and_deleted(cx: &mut TestAppContext) {
@@ -401,7 +521,7 @@ fn only_a_folder_of_the_tree_is_cut_renamed_and_deleted(cx: &mut TestAppContext)
     };
     let all = words(&["menu.cut", "menu.paste", "menu.rename", "menu.delete"]);
     // A favorite and a network place have a "Rename" of their own, for the name Arke shows.
-    let rest = words(&["menu.cut", "menu.paste", "menu.delete"]);
+    let rest = words(&["menu.cut", "menu.delete"]);
     let windows_own = |rows: &[String]| rows.iter().any(|r| r.starts_with("Windows' "));
 
     open(&view, cx, OTHER, true);
