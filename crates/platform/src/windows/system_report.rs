@@ -214,8 +214,10 @@ fn window_display(hwnd: HWND) -> Option<WindowDisplay> {
     let mut rect = RECT::default();
     // SAFETY: a stale handle only makes the call fail; rect is writable.
     unsafe { GetClientRect(hwnd, &raw mut rect) }.ok()?;
-    // SAFETY: plain calls; a stale handle gives 0 and an invalid context.
-    let (dpi, context) = unsafe { (GetDpiForWindow(hwnd), GetWindowDpiAwarenessContext(hwnd)) };
+    // SAFETY: plain call; a stale handle gives 0.
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    // SAFETY: plain call; a stale handle gives an invalid context.
+    let context = unsafe { GetWindowDpiAwarenessContext(hwnd) };
     Some(WindowDisplay {
         size: (
             u32::try_from(rect.right - rect.left).unwrap_or(0),

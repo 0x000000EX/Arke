@@ -97,10 +97,41 @@ fn identity() -> arke_core::scrub::Identity {
     }
 }
 
+/// The window the report is about, as it is known on the UI thread when the report is prepared:
+/// the report's own thread can't ask GPUI.
+#[derive(Clone, Copy, Debug, Default)]
+struct WindowFacts {
+    /// How GPUI draws it.
+    shown: Option<diagnostics::ShownWindow>,
+    /// The system's handle of it, for what the system says about it.
+    native: Option<crate::shell::WindowRef>,
+}
+
+/// The active window's facts, for the display lines of the report. UI thread, outside a window's
+/// own update.
+fn window_facts(cx: &mut App) -> WindowFacts {
+    cx.active_window()
+        .and_then(|handle| {
+            handle
+                .update(cx, |_, window, _| {
+                    let size = window.viewport_size();
+                    WindowFacts {
+                        shown: Some(diagnostics::ShownWindow {
+                            viewport: (f32::from(size.width), f32::from(size.height)),
+                            scale: window.scale_factor(),
+                        }),
+                        native: crate::shell::window_ref(window),
+                    }
+                })
+                .ok()
+        })
+        .unwrap_or_default()
+}
+
 /// The report as sent: composed, then scrubbed. Runs on a background thread.
-fn prepare(s: &Settings, with_log: bool, mask_names: bool) -> String {
+fn prepare(s: &Settings, with_log: bool, mask_names: bool, window: WindowFacts) -> String {
     arke_core::scrub::scrub(
-        &compose(s, with_log, true, mask_names),
+        &compose(s, with_log, true, mask_names, window),
         &identity(),
         mask_names,
     )
@@ -232,29 +263,42 @@ fn log_tail(previous: &str, current: &str, max_bytes: usize) -> String {
     kept.join("\n")
 }
 
-/// The latest log lines, from the previous log file too. Runs on a background thread.
-fn recent_log() -> String {
-    let Some(path) = crate::crashlog::log_path() else {
-        return t!("report.no_log").into_owned();
-    };
-    let Ok(current) = std::fs::read_to_string(path) else {
-        return t!("report.no_log").into_owned();
-    };
+/// The log as it is on disk: what the previous log file holds, then the current one's; `None`
+/// when there is no log file to read (a debug build logs to the console). Runs on a background
+/// thread.
+fn read_logs() -> Option<(String, String)> {
+    let current = std::fs::read_to_string(crate::crashlog::log_path()?).ok()?;
     // Missing (the log hasn't rotated yet) or unreadable: the current log alone.
     let previous = crate::crashlog::previous_log_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .unwrap_or_default();
-    log_tail(&previous, &current, LOG_BYTES)
+    Some((previous, current))
 }
 
 /// Full report text. Runs on a background thread; `with_registry` false leaves out what needs
-/// reading the system (the registry, the drives, the security software), as the tests do.
-/// `mask_names` hides volume labels, as the scrub that follows hides file names.
-fn compose(s: &Settings, with_log: bool, with_registry: bool, mask_names: bool) -> String {
+/// reading the system (the registry, the drives, the security software, the display), as the
+/// tests do. `mask_names` hides volume labels, as the scrub that follows hides file names.
+/// `window` is what the UI thread knew of the window the report is about.
+fn compose(
+    s: &Settings,
+    with_log: bool,
+    with_registry: bool,
+    mask_names: bool,
+    window: WindowFacts,
+) -> String {
     use std::fmt::Write as _;
+    // The lines taken from the log (the last crash, the menus held up) go with the log itself.
+    let logs = if with_log { read_logs() } else { None };
     let mut environment = environment();
     if with_registry {
-        environment.push_str(&diagnostics::environment_lines());
+        let whole = logs
+            .as_ref()
+            .map(|(previous, current)| format!("{previous}\n{current}"));
+        environment.push_str(&diagnostics::environment_lines(
+            window.shown,
+            window.native,
+            whole.as_deref(),
+        ));
     }
     let mut out = format!(
         "## {}\n\n{}\n## {}\n\n{}\n## {}\n\n{}",
@@ -276,12 +320,11 @@ fn compose(s: &Settings, with_log: bool, with_registry: bool, mask_names: bool) 
         );
     }
     if with_log {
-        let _ = write!(
-            out,
-            "\n## {}\n\n```\n{}\n```\n",
-            t!("report.log"),
-            recent_log()
+        let log = logs.map_or_else(
+            || t!("report.no_log").into_owned(),
+            |(previous, current)| log_tail(&previous, &current, LOG_BYTES),
         );
+        let _ = write!(out, "\n## {}\n\n```\n{}\n```\n", t!("report.log"), log);
     }
     out
 }
@@ -519,10 +562,22 @@ fn refresh_draft(cx: &mut App) {
     d.loading = true;
     let (generation, with_log, mask) = (d.generation, d.include_log, d.mask_names);
     cx.set_global(d);
+    // After the click that came here is handled: GPUI can't be asked about a window while it
+    // handles one.
+    cx.defer(move |cx| start_prepare(generation, with_log, mask, cx));
+}
+
+/// Reads the window's facts on the UI thread, then prepares the report of `generation` on a
+/// background thread, unless a newer one was asked for meanwhile.
+fn start_prepare(generation: u64, with_log: bool, mask: bool, cx: &mut App) {
+    if draft(cx).generation != generation {
+        return;
+    }
+    let window = window_facts(cx);
     let settings = SettingsStore::global(cx).read(cx).settings.clone();
     let (tx, rx) = flume::bounded::<String>(1);
     crate::explorer::spawn_thread("report-prepare", move || {
-        let _ = tx.send(prepare(&settings, with_log, mask));
+        let _ = tx.send(prepare(&settings, with_log, mask, window));
     });
     cx.spawn(async move |cx| {
         if let Ok(text) = rx.recv_async().await {
@@ -577,7 +632,8 @@ impl Workspace {
         let (shown, with_log, mask) = text_to_send(cx);
         let (tx, rx) = flume::bounded::<(Result<String, ReportError>, Option<String>)>(1);
         crate::explorer::spawn_thread("report-copy", move || {
-            let text = shown.unwrap_or_else(|| prepare(&settings, with_log, mask));
+            let text = shown
+                .unwrap_or_else(|| prepare(&settings, with_log, mask, WindowFacts::default()));
             let text = to_paste(&text, MAX_PASTE);
             let result = shell
                 .set_clipboard_text(&text)
@@ -648,7 +704,8 @@ impl Workspace {
                         format!(" {y}-{m:02}-{d:02} {h:02}{mi:02}")
                     });
                 let path = folder.join(format!("{}{stamp}.txt", t!("report.file_stem")));
-                let text = shown.unwrap_or_else(|| prepare(&settings, with_log, mask));
+                let text = shown
+                    .unwrap_or_else(|| prepare(&settings, with_log, mask, WindowFacts::default()));
                 std::fs::write(&path, text).map_err(ReportError::Write)?;
                 Ok(path)
             })();
@@ -926,7 +983,13 @@ mod tests {
     fn issue_urls_are_encoded_and_short_enough() {
         // Multi-byte UTF-8 is percent-encoded byte by byte.
         assert_eq!(encode("a b/中"), "a%20b%2F%E4%B8%AD");
-        let report = compose(&crate::settings::Settings::default(), false, false, true);
+        let report = compose(
+            &crate::settings::Settings::default(),
+            false,
+            false,
+            true,
+            super::WindowFacts::default(),
+        );
         assert!(
             report.contains(", start Home\n"),
             "the start location (#116)"
