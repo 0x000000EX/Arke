@@ -11,6 +11,9 @@
 //!   uploaded back.
 //! - Shell-only features (context menu extensions, Explorer, terminals, shortcuts, icons read
 //!   from the file) answer "not available" for remote paths.
+//!
+//! It is also where places in archives ([`arke_core::archive_path`]) stop: every call with a path
+//! asks whether that is one on this PC's file system before the Windows shell sees it.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -18,8 +21,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
+use arke_core::archive_path::in_archive;
 use arke_core::failure::FailReason;
 use arke_core::remote::RemoteUrl;
+use arke_core::site::{Site, off_disk, site_of};
 use arke_core::{Entry, EntryKind};
 use arke_remote::{RemoteError, Remotes, TransferSink};
 use parking_lot::Mutex;
@@ -38,8 +43,25 @@ const OPEN_MAX: u64 = 4 * 1024 * 1024 * 1024;
 /// virtual files.
 pub(crate) const STAGE_MAX: u64 = 512 * 1024 * 1024;
 
+/// Where on which server `path` is. `None` doesn't make it a path on the disk: what goes on to
+/// the Windows shell asks [`on_disk`] or [`off_disk`].
 fn remote(path: &Path) -> Option<RemoteUrl> {
     RemoteUrl::from_path(path)
+}
+
+/// Lets only a path on this PC's file system on to the Windows shell.
+fn on_disk(path: &Path) -> Result<(), ShellError> {
+    match site_of(path) {
+        Site::Disk => Ok(()),
+        Site::Server(_) => Err(ShellError::NotOnRemote),
+        Site::Archive(_) => Err(ShellError::NotInArchive),
+        Site::Unknown => Err(std::io::Error::from(std::io::ErrorKind::NotFound).into()),
+    }
+}
+
+/// [`on_disk`] for every one of `paths`.
+fn all_on_disk(paths: &[PathBuf]) -> Result<(), ShellError> {
+    paths.iter().try_for_each(|path| on_disk(path))
 }
 
 /// Progress of a remote transfer, written into the explorer's [`OpProgress`].
@@ -1025,16 +1047,28 @@ impl RemoteShell {
     }
 
     fn touches_remote(op: &FileOp) -> bool {
+        Self::touches(op, |path| remote(path).is_some())
+    }
+
+    /// Nothing is changed in an archive or copied out of it yet: an operation that would is
+    /// refused whole, before any of it is done.
+    fn outside_archives(op: &FileOp) -> Result<(), ShellError> {
+        if Self::touches(op, in_archive) {
+            return Err(ShellError::NotInArchive);
+        }
+        Ok(())
+    }
+
+    /// Whether any path of `op` is one of `these`.
+    fn touches(op: &FileOp, these: impl Fn(&Path) -> bool) -> bool {
         match op {
             FileOp::Copy { sources, dest } | FileOp::Move { sources, dest } => {
-                remote(dest).is_some() || sources.iter().any(|p| remote(p).is_some())
+                these(dest) || sources.iter().any(|p| these(p))
             }
-            FileOp::Delete { paths, .. } => paths.iter().any(|p| remote(p).is_some()),
-            FileOp::Rename { path, .. } => remote(path).is_some(),
-            FileOp::RenameMany { items } => items.iter().any(|(p, _)| remote(p).is_some()),
-            FileOp::NewFolder { parent, .. } | FileOp::NewFile { parent, .. } => {
-                remote(parent).is_some()
-            }
+            FileOp::Delete { paths, .. } => paths.iter().any(|p| these(p)),
+            FileOp::Rename { path, .. } => these(path),
+            FileOp::RenameMany { items } => items.iter().any(|(p, _)| these(p)),
+            FileOp::NewFolder { parent, .. } | FileOp::NewFile { parent, .. } => these(parent),
         }
     }
 
@@ -1325,7 +1359,10 @@ impl Shell for RemoteShell {
                 })?;
                 self.inner.open(&local, None)
             }
-            None => self.inner.open(path, sort),
+            None => {
+                on_disk(path)?;
+                self.inner.open(path, sort)
+            }
         }
     }
     fn open_many(
@@ -1333,16 +1370,16 @@ impl Shell for RemoteShell {
         paths: &[PathBuf],
         sort: Option<arke_core::SortSpec>,
     ) -> Vec<(PathBuf, ShellError)> {
-        // Remote files are downloaded and opened one by one.
-        let (remote, local): (Vec<PathBuf>, Vec<PathBuf>) =
-            paths.iter().cloned().partition(|p| remote(p).is_some());
+        // Remote files are downloaded and opened one by one; those in archives are refused there.
+        let (elsewhere, local): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.iter().cloned().partition(|p| off_disk(p));
         let mut failed = if local.is_empty() {
             Vec::new()
         } else {
             self.inner.open_many(&local, sort)
         };
         failed.extend(
-            remote
+            elsewhere
                 .into_iter()
                 .filter_map(|path| self.open(&path, sort).err().map(|e| (path, e))),
         );
@@ -1365,6 +1402,7 @@ impl Shell for RemoteShell {
         self.inner.format_time_short(time)
     }
     fn file_op(&self, op: &FileOp, owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
+        Self::outside_archives(op)?;
         if Self::touches_remote(op) {
             let progress = Arc::new(OpProgress::default());
             return outcome(self.remote_op(op, owner, &progress));
@@ -1376,6 +1414,9 @@ impl Shell for RemoteShell {
         op: &FileOp,
         owner: Option<WindowRef>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        if let Err(refused) = Self::outside_archives(op) {
+            return (Err(refused), None);
+        }
         if Self::touches_remote(op) {
             return (self.file_op(op, owner), None);
         }
@@ -1387,6 +1428,9 @@ impl Shell for RemoteShell {
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        if let Err(refused) = Self::outside_archives(op) {
+            return (Err(refused), None);
+        }
         if Self::touches_remote(op) {
             // No undo on servers: there is no recycle bin to put things back from.
             return (outcome(self.remote_op(op, owner, progress)), None);
@@ -1399,6 +1443,9 @@ impl Shell for RemoteShell {
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        if let Err(refused) = Self::outside_archives(&op.op) {
+            return (Err(refused), None);
+        }
         if Self::touches_remote(&op.op) {
             // No undo on servers, as above.
             return (outcome(self.transfer(op, owner, progress)), None);
@@ -1406,8 +1453,8 @@ impl Shell for RemoteShell {
         self.inner.file_op_settled(op, owner, progress)
     }
     fn can_elevate(&self, paths: &[PathBuf]) -> bool {
-        // Servers and phones have permissions of their own.
-        !paths.iter().any(|p| remote(p).is_some()) && self.inner.can_elevate(paths)
+        // Servers and phones have permissions of their own, and an archive has none.
+        !paths.iter().any(|p| off_disk(p)) && self.inner.can_elevate(paths)
     }
     fn file_op_elevated(
         &self,
@@ -1415,6 +1462,7 @@ impl Shell for RemoteShell {
         owner: Option<WindowRef>,
         progress: &Arc<OpProgress>,
     ) -> Result<OpOutcome, ShellError> {
+        Self::outside_archives(&op.op)?;
         if Self::touches_remote(&op.op) {
             return Err(ShellError::NotOnRemote);
         }
@@ -1428,7 +1476,7 @@ impl Shell for RemoteShell {
         after_lost_press: bool,
     ) -> Result<DragOutEnd, ShellError> {
         // Remote drags hand over virtual files (`drag_out_remote`), never URLs.
-        if paths.iter().any(|p| remote(p).is_some()) {
+        if paths.iter().any(|p| off_disk(p)) {
             return Ok(DragOutEnd::Finished);
         }
         self.inner.drag_out(paths, offers, image, after_lost_press)
@@ -1442,7 +1490,7 @@ impl Shell for RemoteShell {
         cx: &mut gpui::App,
     ) -> Option<flume::Receiver<DragOutEnd>> {
         // As `drag_out`: remote items go as virtual files, which only `drag_out_remote` has.
-        if paths.iter().any(|p| remote(p).is_some()) {
+        if paths.iter().any(|p| off_disk(p)) {
             return None;
         }
         self.inner
@@ -1469,7 +1517,7 @@ impl Shell for RemoteShell {
         base: Option<arke_core::thumbs::Thumbnail>,
         request: &DragImageRequest,
     ) -> Option<DragImage> {
-        if remote(&request.path).is_some() {
+        if off_disk(&request.path) {
             let request = DragImageRequest {
                 own_icon: false,
                 ..request.clone()
@@ -1508,6 +1556,7 @@ impl Shell for RemoteShell {
         dest: &Path,
         owner: Option<WindowRef>,
     ) -> Result<OpOutcome, ShellError> {
+        on_disk(dest)?;
         self.inner.recycle_restore_to(items, dest, owner)
     }
     fn recycle_drag_ids(
@@ -1532,7 +1581,10 @@ impl Shell for RemoteShell {
         self.inner.recycle_purge(items, progress)
     }
     fn set_clipboard_files(&self, files: &ClipboardFiles) -> Result<u32, ShellError> {
-        if !files.paths.iter().any(|p| remote(p).is_some()) {
+        if files.paths.iter().any(|p| in_archive(p)) {
+            return Err(ShellError::NotInArchive);
+        }
+        if !files.paths.iter().any(|p| off_disk(p)) {
             *self.clip.lock() = None;
             return self.inner.set_clipboard_files(files);
         }
@@ -1591,16 +1643,16 @@ impl Shell for RemoteShell {
         self.inner.clipboard_data()
     }
     fn is_local_disk(&self, path: &Path) -> bool {
-        remote(path).is_none() && self.inner.is_local_disk(path)
+        !off_disk(path) && self.inner.is_local_disk(path)
     }
     fn is_fixed_disk(&self, path: &Path) -> bool {
-        remote(path).is_none() && self.inner.is_fixed_disk(path)
+        !off_disk(path) && self.inner.is_fixed_disk(path)
     }
     fn has_recycle_bin(&self, path: &Path) -> bool {
-        remote(path).is_none() && self.inner.has_recycle_bin(path)
+        !off_disk(path) && self.inner.has_recycle_bin(path)
     }
     fn file_icon(&self, path: &Path, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return None;
         }
         self.inner.file_icon(path, size)
@@ -1616,7 +1668,7 @@ impl Shell for RemoteShell {
         path: &Path,
         max_side: u32,
     ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return Ok(None);
         }
         self.inner.video_thumbnail(path, max_side)
@@ -1626,7 +1678,7 @@ impl Shell for RemoteShell {
         path: &Path,
         max_side: u32,
     ) -> Result<crate::shell::CloudThumb, ShellError> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return Ok(crate::shell::CloudThumb::default());
         }
         self.inner.cloud_thumbnail(path, max_side)
@@ -1638,13 +1690,13 @@ impl Shell for RemoteShell {
         &self,
         path: &Path,
     ) -> Result<Option<arke_core::media_info::MediaDetails>, ShellError> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return Ok(None);
         }
         self.inner.media_details(path)
     }
     fn open_video(&self, path: &Path, max: (u32, u32)) -> Option<crate::video_host::VideoSession> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return None;
         }
         self.inner.open_video(path, max)
@@ -1655,7 +1707,7 @@ impl Shell for RemoteShell {
         index: i32,
         px: u32,
     ) -> Option<arke_core::thumbs::Thumbnail> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return None;
         }
         self.inner.icon_resource(path, index, px)
@@ -1666,14 +1718,11 @@ impl Shell for RemoteShell {
         background: bool,
         extended: bool,
     ) -> Result<ShellMenu, ShellError> {
-        if paths.iter().any(|p| remote(p).is_some()) {
-            return Err(ShellError::NotOnRemote);
-        }
+        all_on_disk(paths)?;
         self.inner.shell_menu(paths, background, extended)
     }
     fn has_shell_menu(&self, items: &[(PathBuf, bool)], background: bool) -> bool {
-        items.iter().all(|(p, _)| remote(p).is_none())
-            && self.inner.has_shell_menu(items, background)
+        items.iter().all(|(p, _)| !off_disk(p)) && self.inner.has_shell_menu(items, background)
     }
     fn shell_menu_prefetch(&self) -> bool {
         self.inner.shell_menu_prefetch()
@@ -1694,6 +1743,7 @@ impl Shell for RemoteShell {
         title: &str,
         owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
+        all_on_disk(&files)?;
         self.inner.share(files, title, owner)
     }
     fn release_shell_menu(&self, session: u64) {
@@ -1707,7 +1757,7 @@ impl Shell for RemoteShell {
         self.inner.fill_shell_submenu(session, index)
     }
     fn shell_menu_kind(&self, paths: &[PathBuf], background: bool) -> Option<String> {
-        if paths.iter().any(|p| remote(p).is_some()) {
+        if paths.iter().any(|p| off_disk(p)) {
             return None;
         }
         self.inner.shell_menu_kind(paths, background)
@@ -1728,9 +1778,7 @@ impl Shell for RemoteShell {
         self.inner.new_file_types()
     }
     fn fill_new_file(&self, path: &Path, fill: &crate::shell::NewFill) -> Result<(), ShellError> {
-        if remote(path).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(path)?;
         self.inner.fill_new_file(path, fill)
     }
     fn shell_menu_handlers(
@@ -1738,9 +1786,7 @@ impl Shell for RemoteShell {
         paths: &[PathBuf],
         background: bool,
     ) -> Result<Vec<crate::shell::MenuHandler>, ShellError> {
-        if paths.iter().any(|p| remote(p).is_some()) {
-            return Err(ShellError::NotOnRemote);
-        }
+        all_on_disk(paths)?;
         self.inner.shell_menu_handlers(paths, background)
     }
     fn shell_menu_handler(
@@ -1751,9 +1797,7 @@ impl Shell for RemoteShell {
         handler: &crate::shell::MenuHandler,
         group: u64,
     ) -> Result<(ShellMenu, std::time::Duration), ShellError> {
-        if paths.iter().any(|p| remote(p).is_some()) {
-            return Err(ShellError::NotOnRemote);
-        }
+        all_on_disk(paths)?;
         self.inner
             .shell_menu_handler(paths, background, extended, handler, group)
     }
@@ -1761,9 +1805,7 @@ impl Shell for RemoteShell {
         &self,
         folder: &Path,
     ) -> Result<Vec<crate::shell::MenuHandler>, ShellError> {
-        if remote(folder).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(folder)?;
         self.inner.shell_drop_handlers(folder)
     }
     fn shell_drop_handler(
@@ -1773,18 +1815,15 @@ impl Shell for RemoteShell {
         handler: &crate::shell::MenuHandler,
         group: u64,
     ) -> Result<(ShellMenu, std::time::Duration), ShellError> {
-        if remote(folder).is_some() || paths.iter().any(|p| remote(p).is_some()) {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(folder)?;
+        all_on_disk(paths)?;
         self.inner.shell_drop_handler(paths, folder, handler, group)
     }
     fn set_clipboard_text(&self, text: &str) -> Result<(), ShellError> {
         self.inner.set_clipboard_text(text)
     }
     fn reveal_in_explorer(&self, path: &Path, select: bool) -> Result<(), ShellError> {
-        if remote(path).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(path)?;
         self.inner.reveal_in_explorer(path, select)
     }
     fn is_namespace_path(&self, text: &str) -> bool {
@@ -1797,40 +1836,34 @@ impl Shell for RemoteShell {
         self.inner.hand_drive_to_explorer(root);
     }
     fn run_path_verb(&self, path: &Path, verb: &str) -> Result<(), ShellError> {
-        if remote(path).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(path)?;
         self.inner.run_path_verb(path, verb)
     }
     fn file_details(&self, path: &Path) -> crate::shell::FileDetails {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return crate::shell::FileDetails::default();
         }
         self.inner.file_details(path)
     }
     fn set_attributes(&self, paths: &[PathBuf], set: u32, clear: u32) -> Result<(), ShellError> {
-        if paths.iter().any(|p| remote(p).is_some()) {
-            return Err(ShellError::NotOnRemote);
-        }
+        all_on_disk(paths)?;
         self.inner.set_attributes(paths, set, clear)
     }
     fn is_blocked(&self, path: &Path) -> bool {
-        remote(path).is_none() && self.inner.is_blocked(path)
+        !off_disk(path) && self.inner.is_blocked(path)
     }
     fn unblock(&self, path: &Path) -> Result<(), ShellError> {
-        if remote(path).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(path)?;
         self.inner.unblock(path)
     }
     fn default_app(&self, path: &Path) -> Option<String> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return None;
         }
         self.inner.default_app(path)
     }
     fn volume_info(&self, root: &Path) -> Option<crate::shell::VolumeInfo> {
-        if remote(root).is_some() {
+        if off_disk(root) {
             return None;
         }
         self.inner.volume_info(root)
@@ -1840,21 +1873,17 @@ impl Shell for RemoteShell {
         paths: &[PathBuf],
         owner: Option<WindowRef>,
     ) -> Result<(), ShellError> {
-        if paths.iter().any(|p| remote(p).is_some()) {
-            return Err(ShellError::NotOnRemote);
-        }
+        all_on_disk(paths)?;
         self.inner.show_properties(paths, owner)
     }
     fn shortcut_target(&self, path: &Path) -> Option<(PathBuf, bool)> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return None;
         }
         self.inner.shortcut_target(path)
     }
     fn set_cloud_pin(&self, paths: &[PathBuf], pin: CloudPin) -> Result<(), ShellError> {
-        if paths.iter().any(|p| remote(p).is_some()) {
-            return Err(ShellError::NotOnRemote);
-        }
+        all_on_disk(paths)?;
         self.inner.set_cloud_pin(paths, pin)
     }
     fn create_shortcuts(
@@ -1862,9 +1891,8 @@ impl Shell for RemoteShell {
         sources: &[PathBuf],
         dest: &Path,
     ) -> Result<Vec<PathBuf>, ShellError> {
-        if remote(dest).is_some() || sources.iter().any(|p| remote(p).is_some()) {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(dest)?;
+        all_on_disk(sources)?;
         self.inner.create_shortcuts(sources, dest)
     }
     fn recent_files(&self, limit: usize) -> Vec<crate::home::RecentFile> {
@@ -1874,13 +1902,13 @@ impl Shell for RemoteShell {
         self.inner.remove_recent_file(path)
     }
     fn is_ejectable(&self, root: &Path) -> bool {
-        remote(root).is_none() && self.inner.is_ejectable(root)
+        !off_disk(root) && self.inner.is_ejectable(root)
     }
     fn is_optical(&self, root: &Path) -> bool {
-        remote(root).is_none() && self.inner.is_optical(root)
+        !off_disk(root) && self.inner.is_optical(root)
     }
     fn disc_media(&self, root: &Path) -> crate::shell::DiscMedia {
-        if remote(root).is_some() {
+        if off_disk(root) {
             return crate::shell::DiscMedia::NotOptical;
         }
         self.inner.disc_media(root)
@@ -1892,85 +1920,66 @@ impl Shell for RemoteShell {
         self.inner.eject_with_windows(root)
     }
     fn is_drive_locked(&self, root: &Path) -> bool {
-        remote(root).is_none() && self.inner.is_drive_locked(root)
+        !off_disk(root) && self.inner.is_drive_locked(root)
     }
     fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {
-        if remote(root).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(root)?;
         self.inner.unlock_drive(root)
     }
     fn folder_access(&self, path: &Path) -> crate::shell::FolderAccess {
         // Servers and phones have permissions of their own.
-        if remote(path).is_some() {
+        if off_disk(path) {
             return crate::shell::FolderAccess::NotDenied;
         }
         self.inner.folder_access(path)
     }
     fn grant_folder_access(&self, path: &Path) -> Result<crate::shell::AccessGrant, ShellError> {
-        if remote(path).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(path)?;
         self.inner.grant_folder_access(path)
     }
     fn ejects_with_windows(&self) -> bool {
         self.inner.ejects_with_windows()
     }
     fn format_drive(&self, root: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
-        if remote(root).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(root)?;
         self.inner.format_drive(root, owner)
     }
     fn disk_cleanup(&self, root: &Path) -> Result<(), ShellError> {
-        if remote(root).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(root)?;
         self.inner.disk_cleanup(root)
     }
     fn choose_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
-        if remote(path).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(path)?;
         self.inner.choose_app(path, owner)
     }
     fn type_apps(&self, path: &Path, icon_px: u32) -> Vec<crate::shell::TypeApp> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return Vec::new();
         }
         self.inner.type_apps(path, icon_px)
     }
     fn open_with_type_app(&self, path: &Path, id: &str) -> Result<bool, ShellError> {
-        if remote(path).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(path)?;
         self.inner.open_with_type_app(path, id)
     }
     fn set_default_app(&self, path: &Path, owner: Option<WindowRef>) -> Result<(), ShellError> {
-        if remote(path).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(path)?;
         self.inner.set_default_app(path, owner)
     }
     fn open_terminal(&self, dir: &Path) -> Result<(), ShellError> {
-        if remote(dir).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(dir)?;
         self.inner.open_terminal(dir)
     }
     fn run_in(&self, command_line: &str, dir: &Path) -> Result<(), ShellError> {
-        if remote(dir).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(dir)?;
         self.inner.run_in(command_line, dir)
     }
     fn run_program(&self, program: &Path, args: &std::ffi::OsStr) -> Result<(), ShellError> {
         self.inner.run_program(program, args)
     }
     fn run_with_files(&self, program: &Path, files: &[PathBuf]) -> Result<(), ShellError> {
-        if remote(program).is_some() || files.iter().any(|f| remote(f).is_some()) {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(program)?;
+        all_on_disk(files)?;
         self.inner.run_with_files(program, files)
     }
     fn write_pipe(&self, pipe: &str, line: &str) -> Result<(), ShellError> {
@@ -1983,7 +1992,7 @@ impl Shell for RemoteShell {
         self.inner.decode_ansi(bytes)
     }
     fn solid_state(&self, path: &Path) -> bool {
-        remote(path).is_none() && self.inner.solid_state(path)
+        !off_disk(path) && self.inner.solid_state(path)
     }
     fn net_probe(&self) -> Option<Arc<dyn arke_core::net::NetProbe>> {
         self.inner.net_probe()
@@ -2020,13 +2029,17 @@ impl Shell for RemoteShell {
         self.inner.pick_file(request, owner)
     }
     fn drive_key(&self, path: &Path) -> String {
-        // One queue per server connection: jobs on the same server take turns.
-        remote(path).map_or_else(|| self.inner.drive_key(path), |url| url.origin())
+        match site_of(path) {
+            Site::Disk => self.inner.drive_key(path),
+            // One queue per server connection: jobs on the same server take turns.
+            Site::Server(url) => url.origin(),
+            // The drive the archive file is on is what is read.
+            Site::Archive(place) => self.inner.drive_key(place.file()),
+            Site::Unknown => String::new(),
+        }
     }
     fn render_pdf(&self, path: &Path, page: u32, max: (u32, u32)) -> Result<PdfRender, ShellError> {
-        if remote(path).is_some() {
-            return Err(ShellError::NotOnRemote);
-        }
+        on_disk(path)?;
         self.inner.render_pdf(path, page, max)
     }
     fn pdf_thumbnail(
@@ -2034,7 +2047,7 @@ impl Shell for RemoteShell {
         path: &Path,
         max_side: u32,
     ) -> Result<Option<arke_core::thumbs::Thumbnail>, ShellError> {
-        if remote(path).is_some() {
+        if off_disk(path) {
             return Ok(None);
         }
         // The local shell renders it in the thumbnail host; the trait's default would render it
@@ -2042,13 +2055,13 @@ impl Shell for RemoteShell {
         self.inner.pdf_thumbnail(path, max_side)
     }
     fn cloud_scan(&self, dir: &Path, items: &[Arc<str>]) -> CloudScan {
-        if remote(dir).is_some() {
+        if off_disk(dir) {
             return CloudScan::default();
         }
         self.inner.cloud_scan(dir, items)
     }
     fn cloud_verify(&self, dir: &Path, plain: Vec<Arc<str>>) -> (Vec<Arc<str>>, Vec<Arc<str>>) {
-        if remote(dir).is_some() {
+        if off_disk(dir) {
             return (plain, Vec::new());
         }
         self.inner.cloud_verify(dir, plain)
@@ -2058,19 +2071,19 @@ impl Shell for RemoteShell {
         dir: &Path,
         items: &[(Arc<str>, bool)],
     ) -> Vec<(Arc<str>, arke_core::entry::CloudSync)> {
-        if remote(dir).is_some() {
+        if off_disk(dir) {
             return Vec::new();
         }
         self.inner.cloud_item_states(dir, items)
     }
     fn folder_visit(&self, slot: u64, visit: Option<crate::shell::FolderVisit>) {
-        if visit.as_ref().is_some_and(|v| remote(&v.dir).is_some()) {
+        if visit.as_ref().is_some_and(|v| off_disk(&v.dir)) {
             return;
         }
         self.inner.folder_visit(slot, visit);
     }
     fn folder_revisit(&self, slot: u64) {
-        // Remote folders are never announced, so the pane's announcement is a local folder's.
+        // Folders off the disk are never announced, so the pane's announcement is one on it.
         self.inner.folder_revisit(slot);
     }
     fn beep(&self) {

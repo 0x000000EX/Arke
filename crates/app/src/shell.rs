@@ -447,6 +447,9 @@ pub(crate) enum ShellError {
     /// A Windows-only feature asked for on a remote location.
     #[error("{}", t!("error.not_on_remote"))]
     NotOnRemote,
+    /// Something asked for on an item in an archive that can't be done there, or not yet.
+    #[error("{}", arke_core::archive_fs::not_available())]
+    NotInArchive,
     /// Ejecting a drive failed.
     #[error("{}", eject_error_text(.0))]
     Eject(#[from] EjectError),
