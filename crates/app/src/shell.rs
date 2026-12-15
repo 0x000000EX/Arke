@@ -780,7 +780,7 @@ pub(crate) struct Place {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(
-    not(windows),
+    not(any(windows, test)),
     expect(dead_code, reason = "WSL and cloud sync roots are Windows'")
 )]
 pub(crate) enum PlaceKind {
