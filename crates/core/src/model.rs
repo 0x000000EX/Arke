@@ -302,9 +302,17 @@ mod tests {
         let (small, big) = (list(FREE_ASIDE_FROM - 1), list(FREE_ASIDE_FROM));
         model.set_snapshot(Arc::clone(&small), spec, true);
         model.replace_sorted(Arc::clone(&big), spec);
-        assert_eq!(Arc::strong_count(&small), 1, "a small list is let go at once");
+        assert_eq!(
+            Arc::strong_count(&small),
+            1,
+            "a small list is let go at once"
+        );
         model.replace_sorted(small, spec);
-        assert_eq!(Arc::strong_count(&big), 2, "the thread waits to be the last");
+        assert_eq!(
+            Arc::strong_count(&big),
+            2,
+            "the thread waits to be the last"
+        );
 
         let gone = Arc::downgrade(&big);
         drop(big);

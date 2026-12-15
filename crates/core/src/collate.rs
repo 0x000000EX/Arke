@@ -135,9 +135,8 @@ mod imp {
         // The wrapper passes the slice's length as the size, which the call reads as bytes: `buf`
         // has twice the room it is told about.
         // SAFETY: the call writes at most `buf.len()` bytes into `buf`, which holds twice that.
-        let got = unsafe {
-            LCMapStringEx(locale, FLAGS, name, Some(&mut *buf), None, None, LPARAM(0))
-        };
+        let got =
+            unsafe { LCMapStringEx(locale, FLAGS, name, Some(&mut *buf), None, None, LPARAM(0)) };
         let got = usize::try_from(got).ok().filter(|&n| n > 0)?;
         // SAFETY: the call wrote `got` bytes at the start of `buf`.
         let bytes = unsafe { std::slice::from_raw_parts(buf.as_ptr().cast::<u8>(), got) };

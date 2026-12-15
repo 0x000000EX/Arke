@@ -336,7 +336,8 @@ impl Buffer {
         let mut at = 0usize;
         loop {
             let head: &[u8] = raw.get(at..)?.first_chunk::<{ full::NAME }>()?;
-            let start = (at + full::NAME) / 2;
+            // In units: records and the name in them start at even bytes.
+            let start = at / 2 + full::NAME / 2;
             let len = u32_at(head, full::NAME_LENGTH)? as usize / 2;
             let listed = Listed {
                 name: units.get(start..start + len)?,
@@ -454,10 +455,8 @@ mod tests {
             ("with attributes.txt", 8, ARCHIVE, 0xA000_0003),
         ]);
         let entries = buffer.entries(&mut Vec::new()).unwrap();
-        let found: Vec<(&str, EntryKind, u64)> = entries
-            .iter()
-            .map(|e| (&*e.name, e.kind, e.size))
-            .collect();
+        let found: Vec<(&str, EntryKind, u64)> =
+            entries.iter().map(|e| (&*e.name, e.kind, e.size)).collect();
         assert_eq!(
             found,
             [

@@ -1039,8 +1039,8 @@ impl Iterator for FindEntries {
     fn next(&mut self) -> Option<Self::Item> {
         loop {
             let find = self.find.as_ref()?;
-            // SAFETY: valid find handle and output buffer.
             if !std::mem::take(&mut self.first)
+                // SAFETY: valid find handle and output buffer.
                 && let Err(err) = unsafe { FindNextFileW(find.0, &raw mut self.data) }
             {
                 self.find = None;
@@ -1427,12 +1427,12 @@ mod tests {
         assert_eq!(listed, std_rows(dir));
         assert_eq!(listed, found_rows(dir), "both ways to list a folder");
         assert!(listed.len() >= names.len() + 2);
-        let named = |name: &str| listed.iter().find(|row| row.0 == name);
-        assert!(named("\u{FFFD}a").is_some(), "one mark for one surrogate");
-        assert!(named("b\u{FFFD}\u{FFFD}").is_some());
-        assert_eq!(named("hidden.ini").map(|row| row.6 & 0x6), Some(0x6));
+        let find = |name: &str| listed.iter().find(|row| row.0 == name);
+        assert!(find("\u{FFFD}a").is_some(), "one mark for one surrogate");
+        assert!(find("b\u{FFFD}\u{FFFD}").is_some());
+        assert_eq!(find("hidden.ini").map(|row| row.6 & 0x6), Some(0x6));
         assert_eq!(
-            named("junction").map(|row| row.2),
+            find("junction").map(|row| row.2),
             Some(EntryKind::Link { is_dir: true })
         );
         assert!(rows(&dir.join("Sub")).is_empty());
@@ -1443,7 +1443,9 @@ mod tests {
     #[test]
     fn names_are_converted_as_std_converts_them() {
         let names: [Vec<u16>; 8] = [
-            "\u{1F389} a long name with an emoji".encode_utf16().collect(),
+            "\u{1F389} a long name with an emoji"
+                .encode_utf16()
+                .collect(),
             "a.txt".encode_utf16().collect(),
             Vec::new(),
             "報告 é".encode_utf16().collect(),
