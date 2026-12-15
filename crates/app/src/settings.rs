@@ -763,7 +763,10 @@ pub(crate) struct ColumnWidths {
     pub(crate) dimensions: Option<u16>,
     pub(crate) length: Option<u16>,
     pub(crate) location: Option<u16>,
+    /// Those of a zip, written once the user sized them: most files never have them.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) packed: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) ratio: Option<u16>,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
@@ -4289,6 +4292,24 @@ mod tests {
         assert_eq!(loaded, settings);
         save(&path, &loaded).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), first, "byte for byte");
+    }
+
+    /// The widths of a zip's two columns are in the file once the user sized them, and gone again
+    /// with the default width.
+    #[test]
+    fn a_zip_s_column_widths_are_written_once_sized() {
+        use crate::prefs::Col;
+        let mut widths = ColumnWidths::default();
+        let written = |widths: &ColumnWidths| serde_json::to_value(widths).unwrap();
+        for col in Col::OF_ZIP {
+            assert!(written(&widths).get(col.key()).is_none());
+            widths.set(col, Some(90));
+            let value = written(&widths);
+            assert_eq!(value[col.key()], 90);
+            assert_eq!(serde_json::from_value::<ColumnWidths>(value).unwrap(), widths);
+            widths.set(col, None);
+            assert!(written(&widths).get(col.key()).is_none());
+        }
     }
 
     /// The keys read or written by code of their own are not kept unread: `backdrop` is written
