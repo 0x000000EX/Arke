@@ -29,8 +29,12 @@ pub(crate) fn gather<E: std::fmt::Debug>(
 ) -> Vec<SyncRoot> {
     let mut out: Vec<SyncRoot> = Vec::new();
     for root in read {
-        let Ok(root) = root else {
-            return Vec::new();
+        let root = match root {
+            Ok(root) => root,
+            Err(e) => {
+                log::warn!("a sync root could not be read: {e:?}");
+                continue;
+            }
         };
         if !out.iter().any(|r| r.path == root.path) {
             out.push(root);
