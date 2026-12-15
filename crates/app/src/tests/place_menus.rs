@@ -309,6 +309,41 @@ fn windows_items_join_every_menu_once(cx: &mut TestAppContext) {
     });
 }
 
+/// A recent file's menu on Home has Copy and "Add to favorites", as the same file's in the list:
+/// the file itself goes on the clipboard, and into the favorites as a file. Once it is there, the
+/// row takes it out again.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_recent_file_is_copied_and_made_a_favorite_from_its_menu(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = window(cx, Arc::clone(&shell));
+    open_home(cx, false);
+    settle(cx, "Home lists the recent file", |cx| {
+        cx.debug_bounds("home-recent a.txt").is_some()
+    });
+    let file = PathBuf::from(r"C:\work\a.txt");
+    let pick = |cx: &mut VisualTestContext, key: &str| {
+        open(&view, cx, Spot::Drawn("home-recent a.txt"), false);
+        let rows = labels(cx, "a recent file");
+        let label = t!(key).into_owned();
+        assert!(rows.contains(&label), "no {label:?} in {rows:?}");
+        side_menus::pick(cx, &label);
+        refresh(cx);
+    };
+
+    pick(cx, "menu.copy");
+    wait_shell_in(cx, "the file on the clipboard", || {
+        shell
+            .clipboard()
+            .is_some_and(|c| !c.cut && c.paths == std::slice::from_ref(&file))
+    });
+
+    pick(cx, "sidebar.add_favorite");
+    assert!(settings(cx).is_favorite_file(&file));
+    pick(cx, "sidebar.remove_favorite");
+    assert!(!settings(cx).is_favorite_file(&file));
+}
+
 /// #1535: a Windows command pinned from "More options" is on the first level of every menu, as in
 /// the file list's (#1290), with "More options" still there.
 #[gpui::test]
