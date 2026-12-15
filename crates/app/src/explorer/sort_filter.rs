@@ -11,7 +11,7 @@ use arke_core::service::resort;
 use arke_core::{Entry, GroupKey, SortColumn, SortSpec};
 use gpui::{Context, Entity, Focusable, ScrollStrategy, Window};
 
-use super::filters::{FilterKey, Filtered};
+use super::filters::Filtered;
 use super::{
     Explorer, FocusComputerSearch, FocusFilter, FocusSearch, INLINE_FILTER_MAX, SelectNext,
     ToggleSearchMode, ViewMode, groups, scope,
@@ -279,13 +279,7 @@ impl Explorer {
     /// The displayed list: filter results when there's a query, otherwise the whole folder.
     pub(crate) fn view(&self) -> Option<Arc<Vec<Entry>>> {
         let model = self.model.as_ref()?;
-        if self.is_filtering()
-            && let Some(f) = self
-                .filter
-                .result
-                .as_ref()
-                .filter(|f| f.key.0 == model.generation)
-        {
+        if let Some(f) = self.shown_filter() {
             // Keep the previous result while the filter recomputes so the full list doesn't flash
             // back.
             return Some(Arc::clone(&f.entries));
@@ -311,13 +305,9 @@ impl Explorer {
             self.filter.clear();
             return;
         }
-        let Some(model) = &self.model else { return };
-        let key: FilterKey = (
-            model.generation,
-            model.version,
-            model.sorted_by,
-            self.query.clone(),
-        );
+        let (Some(model), Some(key)) = (&self.model, self.filter_key()) else {
+            return;
+        };
         if self.filter.result.as_ref().is_some_and(|f| f.key == key)
             || self.filter.inflight.as_ref() == Some(&key)
         {
@@ -330,12 +320,10 @@ impl Explorer {
             return;
         }
         self.filter.content = None;
+        let similar = key.4;
         if entries.len() <= INLINE_FILTER_MAX {
-            let result = filter_by_query(&entries, &query).unwrap_or_default();
-            self.filter.result = Some(Filtered {
-                key,
-                entries: Arc::new(result),
-            });
+            let found = filter_by_query(&entries, &query, similar).unwrap_or_default();
+            self.filter.result = Some(Filtered::new(key, &query, found));
             self.filter.inflight = None;
             self.filter.task = None;
             self.drop_filtered_out();
@@ -343,21 +331,17 @@ impl Explorer {
         }
         self.filter.inflight = Some(key.clone());
         self.filter.task = Some(cx.spawn(async move |this, cx| {
-            let result = cx
+            let (query, found) = cx
                 .background_executor()
-                .spawn(async move { filter_by_query(&entries, &query).unwrap_or_default() })
+                .spawn(async move {
+                    let found = filter_by_query(&entries, &query, similar).unwrap_or_default();
+                    (query, found)
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.filter.inflight = None;
-                let current = this
-                    .model
-                    .as_ref()
-                    .map(|m| (m.generation, m.version, m.sorted_by, this.query.clone()));
-                if this.is_filtering() && current.as_ref() == Some(&key) {
-                    this.filter.result = Some(Filtered {
-                        key,
-                        entries: Arc::new(result),
-                    });
+                if this.is_filtering() && this.filter_key().as_ref() == Some(&key) {
+                    this.filter.result = Some(Filtered::new(key, &query, found));
                     this.drop_filtered_out();
                     this.resolve_cursor();
                     cx.notify();
@@ -407,7 +391,7 @@ impl Explorer {
                     return;
                 }
                 // On "Similar results": opens or closes them.
-                if self.search.mode && self.similar_focused() {
+                if self.similar_focused() {
                     self.toggle_similar(cx);
                     return;
                 }
@@ -461,6 +445,7 @@ impl Explorer {
         if self.search.mode {
             self.update_search(cx);
         } else {
+            self.similar.unfocus();
             self.ensure_filtered(cx);
             self.resolve_cursor();
             self.scroll_to_top();
@@ -602,7 +587,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.list_focus, cx);
-        if self.search.mode && self.similar_focused() {
+        if self.similar_focused() {
             cx.notify();
             return;
         }

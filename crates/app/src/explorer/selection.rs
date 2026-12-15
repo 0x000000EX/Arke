@@ -100,6 +100,7 @@ impl Explorer {
         } else if let Some(view) = self.view() {
             // Arrow keys never land in a collapsed section; type to select and the like open it.
             self.reveal_item(ix);
+            self.similar.unfocus();
             self.selection.select_only(&view, ix);
             self.cursor = Some(ix);
             self.scroll_to_cursor = None;
@@ -122,6 +123,7 @@ impl Explorer {
             return;
         }
         let ix = ix.min(view.len() - 1);
+        self.similar.unfocus();
         self.selection.extend_to(&view, ix, false);
         self.drop_hidden_selection();
         self.cursor = Some(ix);
@@ -229,7 +231,9 @@ impl Explorer {
             return;
         }
         if self.side_by_side() {
-            self.select_index(self.target(Step::Left, w), cx);
+            if !self.search_move(Step::Left, w, cx) {
+                self.select_index(self.target(Step::Left, w), cx);
+            }
         } else if self.columns_active() {
             // Column view: Left goes up.
             self.go_up(&GoUp, w, cx);
@@ -250,7 +254,9 @@ impl Explorer {
             return;
         }
         if self.side_by_side() {
-            self.select_index(self.target(Step::Right, w), cx);
+            if !self.search_move(Step::Right, w, cx) {
+                self.select_index(self.target(Step::Right, w), cx);
+            }
         } else if self.columns_active()
             && let Some(ix) = self.current_cursor()
             && self.path_at(ix).is_some_and(|(_, is_dir)| is_dir)
@@ -287,7 +293,7 @@ impl Explorer {
     }
 
     /// Where `step` goes, skipping the items of collapsed sections.
-    fn target(&self, step: Step, window: &Window) -> usize {
+    pub(super) fn target(&self, step: Step, window: &Window) -> usize {
         let to = self.target_unchecked(step, window);
         if !self.sections.any_collapsed() || self.search.mode {
             return to;
@@ -429,12 +435,12 @@ impl Explorer {
         self.extend_index(self.target(Step::Next, w), cx);
     }
     pub(super) fn extend_left(&mut self, _: &ExtendLeft, w: &mut Window, cx: &mut Context<Self>) {
-        if self.side_by_side() {
+        if self.side_by_side() && !self.search_extend_move(Step::Left, w, cx) {
             self.extend_index(self.target(Step::Left, w), cx);
         }
     }
     pub(super) fn extend_right(&mut self, _: &ExtendRight, w: &mut Window, cx: &mut Context<Self>) {
-        if self.side_by_side() {
+        if self.side_by_side() && !self.search_extend_move(Step::Right, w, cx) {
             self.extend_index(self.target(Step::Right, w), cx);
         }
     }
@@ -500,6 +506,7 @@ impl Explorer {
                 .scroll_to_item(row, ScrollStrategy::Nearest);
         } else if let Some(view) = self.view() {
             self.reveal_item(ix);
+            self.similar.unfocus();
             self.selection.move_cursor(&view, ix);
             self.cursor = Some(ix);
             self.scroll_to_cursor = None;
@@ -588,7 +595,7 @@ impl Explorer {
     ) {
         let elsewhere = !self.list_focus.is_focused(window)
             || self.confirm_dialog.is_open()
-            || (self.search.mode && self.similar_focused())
+            || self.similar_focused()
             || self.typeahead.is_typing(Instant::now());
         if elsewhere {
             cx.propagate();
@@ -628,7 +635,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         // "Similar results" isn't an item: Enter opens or closes them.
-        if self.search.mode && self.similar_focused() {
+        if self.similar_focused() {
             self.toggle_similar(cx);
             return;
         }
@@ -932,6 +939,7 @@ impl Explorer {
         if self.search.mode {
             self.search_press(ix, m, event.click_count);
         } else if let Some(view) = self.view() {
+            self.similar.unfocus();
             self.press.on_release =
                 press_selection(&mut self.selection, &view, ix, m, event.click_count)
                     .map(|what| (ix, what));
@@ -1266,7 +1274,7 @@ impl Explorer {
             cx.stop_propagation();
             return;
         }
-        if text == " " && self.search.mode && self.similar_focused() {
+        if text == " " && self.similar_focused() {
             self.toggle_similar(cx);
             cx.stop_propagation();
             return;
