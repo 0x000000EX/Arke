@@ -322,6 +322,20 @@ pub enum Unchangeable {
     /// Its files are protected in more than one way, so there is none to add others with.
     #[error("{}", t!("archive.fixed_passwords"))]
     Passwords,
+    /// It is in another archive, and what is looked into is a copy of it.
+    #[error("{}", t!("archive.fixed_nested"))]
+    Nested,
+}
+
+impl Unchangeable {
+    /// Why an archive called `name` can't be changed, as far as its name tells. `None` for a zip,
+    /// which may still have something in it that says no ([`ArchiveTree::changeable`]).
+    pub fn by_name(name: &str) -> Option<Self> {
+        if byte_split(name).is_some() {
+            return Some(Self::Split);
+        }
+        (archive_kind(name) != Some(ArchiveKind::Zip)).then_some(Self::Format)
+    }
 }
 
 /// An error reported by Windows' libarchive (archiveint.dll) or by tar.exe.

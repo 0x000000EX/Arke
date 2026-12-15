@@ -124,10 +124,15 @@ impl Fs for RoutingFs {
         self.local.listed_name(path)
     }
 
-    /// A server may tell `Docs` from `docs`, and an archive can hold both (as
-    /// `arke_core::path::key` has it), so names there match as written.
+    /// A server may tell `Docs` from `docs`, so names there match as written. An archive can hold
+    /// both, but on Windows nothing is put into one beside an item it couldn't be taken out with
+    /// ([`arke_core::archive::change_zip`]).
     fn folds_case(&self, folder: &Path) -> bool {
-        !off_disk(folder) && self.local.folds_case(folder)
+        match site_of(folder) {
+            Site::Disk => self.local.folds_case(folder),
+            Site::Archive(_) => cfg!(windows),
+            Site::Server(_) | Site::Unknown => false,
+        }
     }
 
     /// A server and an archive only have their listing; a local folder is walked by the local file
@@ -332,7 +337,7 @@ mod tests {
             io::Read::read_to_string(&mut opened, &mut text).unwrap();
             assert_eq!(text, "hello");
         }
-        assert!(!fs.folds_case(Path::new(root)));
+        assert_eq!(fs.folds_case(Path::new(root)), cfg!(windows));
         assert_eq!(fs.listed_name(&item), None);
         assert!(fs.read_link(&item).is_err());
         assert!(fs.watch_tree(Path::new(root), Box::new(|_| {})).is_err());

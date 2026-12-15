@@ -1035,6 +1035,18 @@ archive.fixed_unknown:
   fr: "Ce fichier zip contient quelque chose qu'Arke ne reconnaît pas et pourrait perdre, il ne peut donc pas être modifié"
   ko: "이 zip 파일에는 Arke가 인식하지 못해 잃을 수 있는 내용이 있어 변경할 수 없습니다"
   th: "ไฟล์ zip นี้มีบางอย่างที่ Arke ไม่รู้จักและอาจสูญหาย จึงเปลี่ยนไม่ได้"
+archive.fixed_nested:
+  en: This archive is inside another one, so it can't be changed. Items can still be copied out of it.
+  zh-TW: 這個壓縮檔在另一個壓縮檔裡，所以無法更動。裡面的項目仍然可以複製出來。
+  zh-CN: 此压缩文件在另一个压缩文件里，所以无法更改。里面的项目仍然可以复制出来。
+  de: Dieses Archiv befindet sich in einem anderen und kann daher nicht geändert werden. Elemente lassen sich weiterhin daraus kopieren.
+  es: Este archivo está dentro de otro, por lo que no se puede modificar. Aun así, puedes copiar elementos desde él.
+  pt-BR: Este arquivo está dentro de outro, por isso não pode ser alterado. Ainda é possível copiar itens dele.
+  ja: このアーカイブは別のアーカイブの中にあるため、変更できません。項目をコピーすることはできます。
+  ru: "Этот архив находится внутри другого, поэтому его нельзя изменить. Элементы из него можно копировать."
+  fr: "Cette archive se trouve dans une autre, elle ne peut donc pas être modifiée. Vous pouvez toujours en copier des éléments."
+  ko: "이 압축 파일은 다른 압축 파일 안에 있어 변경할 수 없습니다. 항목을 복사할 수는 있습니다."
+  th: "ไฟล์บีบอัดนี้อยู่ในไฟล์บีบอัดอื่น จึงเปลี่ยนไม่ได้ แต่ยังคัดลอกรายการออกมาได้"
 archive.fixed_passwords:
   en: The files in this zip file are protected in different ways, so nothing can be added to it
   zh-TW: 這個 zip 檔裡的檔案用了不同的保護方式，所以無法加入檔案
