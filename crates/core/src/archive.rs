@@ -729,25 +729,21 @@ pub fn compress(
     opts: &CompressOptions<'_>,
 ) -> Result<CompressSummary, ArchiveError> {
     crate::fs::debug_assert_not_ui_thread("compress", dest);
-    let mut summary = CompressSummary::default();
     let mut entries = Vec::new();
+    let mut skipped = Vec::new();
     for source in sources {
         let Some(name) = source.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
         };
-        collect(source, &name, &mut entries, &mut summary, opts.cancel);
+        collect(source, &name, &mut entries, &mut skipped, opts.cancel);
     }
     if opts.cancel.load(Ordering::Relaxed) {
-        summary.cancelled = true;
-        return Ok(summary);
+        return Ok(CompressSummary {
+            skipped: skipped.len() as u64,
+            cancelled: true,
+            ..CompressSummary::default()
+        });
     }
-    let total: u64 = entries
-        .iter()
-        .map(|e| match e {
-            Entry::File { size, .. } => *size,
-            Entry::Dir { .. } => 0,
-        })
-        .sum();
     if dest.exists() {
         return Err(ArchiveError::Exists {
             path: dest.to_path_buf(),
@@ -762,9 +758,16 @@ pub fn compress(
             path: partial.clone(),
             source,
         })?;
-    let result = write_zip(file, &entries, total, &mut summary, opts);
+    let mut adding = Adding::new(total_size(&entries), opts);
+    let result = write_zip(file, &entries, &mut adding);
+    let summary = CompressSummary {
+        files: adding.progress.files,
+        dirs: adding.dirs,
+        skipped: (skipped.len() + adding.skipped.len()) as u64,
+        cancelled: matches!(result, Ok(false)),
+    };
     match result {
-        Ok(()) if !summary.cancelled => {
+        Ok(true) => {
             fs::rename(&partial, dest).map_err(|source| {
                 let _ = fs::remove_file(&partial);
                 ArchiveError::Create {
@@ -774,7 +777,7 @@ pub fn compress(
             })?;
             Ok(summary)
         }
-        Ok(()) => {
+        Ok(false) => {
             let _ = fs::remove_file(&partial);
             Ok(summary)
         }
@@ -785,12 +788,24 @@ pub fn compress(
     }
 }
 
+/// How much content there is in `entries`.
+fn total_size(entries: &[Entry]) -> u64 {
+    entries
+        .iter()
+        .map(|e| match e {
+            Entry::File { size, .. } => *size,
+            Entry::Dir { .. } => 0,
+        })
+        .sum()
+}
+
 /// Lists items under `path` to compress (names `/`-separated, relative to the source's folder).
+/// `skipped`: the links and what can't be read.
 fn collect(
     path: &Path,
     name: &str,
     out: &mut Vec<Entry>,
-    summary: &mut CompressSummary,
+    skipped: &mut Vec<PathBuf>,
     cancel: &AtomicBool,
 ) {
     if cancel.load(Ordering::Relaxed) {
@@ -798,11 +813,11 @@ fn collect(
     }
     // symlink_metadata: don't follow links (junctions and symlinks both count as links).
     let Ok(meta) = fs::symlink_metadata(path) else {
-        summary.skipped += 1;
+        skipped.push(path.to_path_buf());
         return;
     };
     if meta.file_type().is_symlink() || is_reparse_point(&meta) {
-        summary.skipped += 1;
+        skipped.push(path.to_path_buf());
         return;
     }
     if meta.is_dir() {
@@ -811,14 +826,14 @@ fn collect(
             modified: meta.modified().ok(),
         });
         let Ok(read) = fs::read_dir(path) else {
-            summary.skipped += 1;
+            skipped.push(path.to_path_buf());
             return;
         };
         let mut children: Vec<_> = read.filter_map(Result::ok).collect();
         children.sort_by_key(fs::DirEntry::file_name);
         for child in children {
             let child_name = format!("{name}/{}", child.file_name().to_string_lossy());
-            collect(&child.path(), &child_name, out, summary, cancel);
+            collect(&child.path(), &child_name, out, skipped, cancel);
         }
     } else {
         out.push(Entry::File {
@@ -921,84 +936,131 @@ fn samples_well(src: &mut File, buf: &mut [u8]) -> bool {
     got == 0 || compresses_well(&buf[..got])
 }
 
-fn write_zip(
-    file: File,
-    entries: &[Entry],
-    total: u64,
-    summary: &mut CompressSummary,
-    opts: &CompressOptions<'_>,
-) -> Result<(), ArchiveError> {
-    use zip::write::SimpleFileOptions;
-    let zip_err = |source| ArchiveError::Zip { source };
-    let write_err = |source| ArchiveError::WriteZip { source };
-    let mut zip = zip::ZipWriter::new(BufWriter::new(file));
-    let base = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-    let mut done = 0u64;
-    let mut buf = vec![0u8; 256 * 1024];
-    for entry in entries {
-        if opts.cancel.load(Ordering::Relaxed) {
-            summary.cancelled = true;
-            return Ok(());
-        }
-        match entry {
-            Entry::Dir { name, modified } => {
-                zip.add_directory(name.as_str(), with_time(base, *modified, opts))
-                    .map_err(zip_err)?;
-                summary.dirs += 1;
-            }
-            Entry::File {
-                path,
-                name,
-                size,
-                modified,
-            } => {
-                let Ok(mut src) = File::open(path) else {
-                    summary.skipped += 1;
-                    continue;
-                };
-                let method = if is_precompressed(name)
-                    || (*size >= SAMPLE_LEN as u64 && !samples_well(&mut src, &mut buf))
-                {
-                    zip::CompressionMethod::Stored
-                } else {
-                    zip::CompressionMethod::Deflated
-                };
-                let options = with_time(
-                    base.compression_method(method)
-                        .large_file(*size >= u64::from(u32::MAX)),
-                    *modified,
-                    opts,
-                );
-                zip.start_file(name.as_str(), options).map_err(zip_err)?;
-                loop {
-                    if opts.cancel.load(Ordering::Relaxed) {
-                        summary.cancelled = true;
-                        return Ok(());
-                    }
-                    let n = src
-                        .read(&mut buf)
-                        .map_err(|source| ArchiveError::ReadSource {
-                            path: path.clone(),
-                            source,
-                        })?;
-                    if n == 0 {
-                        break;
-                    }
-                    zip.write_all(&buf[..n]).map_err(write_err)?;
-                    done += n as u64;
-                    (opts.progress)(ExtractProgress {
-                        done,
-                        total,
-                        files: summary.files,
-                    });
-                }
-                summary.files += 1;
-            }
+/// Writes a whole zip. `false`: cancelled before the end.
+fn write_zip(to: File, entries: &[Entry], adding: &mut Adding<'_>) -> Result<bool, ArchiveError> {
+    let zip_error = |source| ArchiveError::Zip { source };
+    let mut zip = zip::ZipWriter::new(BufWriter::new(to));
+    if !adding.add(&mut zip, entries)? {
+        return Ok(false);
+    }
+    let mut out = zip.finish().map_err(zip_error)?;
+    out.flush()
+        .map_err(|source| ArchiveError::WriteZip { source })?;
+    Ok(true)
+}
+
+/// Puts files and folders into a zip that is being written.
+struct Adding<'a> {
+    opts: &'a CompressOptions<'a>,
+    progress: ExtractProgress,
+    /// Folders added.
+    dirs: u64,
+    /// The files that couldn't be opened, and aren't in the zip.
+    skipped: Vec<PathBuf>,
+    buf: Vec<u8>,
+}
+
+impl<'a> Adding<'a> {
+    /// `total`: what the progress ends at.
+    fn new(total: u64, opts: &'a CompressOptions<'a>) -> Self {
+        Self {
+            opts,
+            progress: ExtractProgress {
+                total,
+                ..ExtractProgress::default()
+            },
+            dirs: 0,
+            skipped: Vec::new(),
+            buf: vec![0; 256 * 1024],
         }
     }
-    let mut out = zip.finish().map_err(zip_err)?;
-    out.flush().map_err(write_err)?;
-    Ok(())
+
+    fn cancelled(&self) -> bool {
+        self.opts.cancel.load(Ordering::Relaxed)
+    }
+
+    /// `false`: cancelled before the end.
+    fn add<W: Write + Seek>(
+        &mut self,
+        zip: &mut zip::ZipWriter<W>,
+        entries: &[Entry],
+    ) -> Result<bool, ArchiveError> {
+        for entry in entries {
+            if self.cancelled() {
+                return Ok(false);
+            }
+            match entry {
+                Entry::Dir { name, modified } => {
+                    let options = with_time(Self::options(), *modified, self.opts);
+                    zip.add_directory(name.as_str(), options)
+                        .map_err(|source| ArchiveError::Zip { source })?;
+                    self.dirs += 1;
+                }
+                Entry::File {
+                    path,
+                    name,
+                    size,
+                    modified,
+                } => {
+                    let Ok(file) = File::open(path) else {
+                        self.skipped.push(path.clone());
+                        continue;
+                    };
+                    let options = Self::options().large_file(*size >= u64::from(u32::MAX));
+                    let options = with_time(options, *modified, self.opts);
+                    if !self.add_file(zip, (path, file), (name, *size), options)? {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    fn options() -> zip::write::SimpleFileOptions {
+        zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated)
+    }
+
+    /// Adds one file (its path, for messages, and the file itself) under a name; its size is what
+    /// it was when it was listed. `false`: cancelled before the end.
+    fn add_file<W: Write + Seek>(
+        &mut self,
+        zip: &mut zip::ZipWriter<W>,
+        (path, mut file): (&Path, File),
+        (name, size): (&str, u64),
+        options: zip::write::SimpleFileOptions,
+    ) -> Result<bool, ArchiveError> {
+        let stored = is_precompressed(name)
+            || (size >= SAMPLE_LEN as u64 && !samples_well(&mut file, &mut self.buf));
+        let options = if stored {
+            options.compression_method(zip::CompressionMethod::Stored)
+        } else {
+            options
+        };
+        zip.start_file(name, options)
+            .map_err(|source| ArchiveError::Zip { source })?;
+        loop {
+            if self.cancelled() {
+                return Ok(false);
+            }
+            let n = file
+                .read(&mut self.buf)
+                .map_err(|source| ArchiveError::ReadSource {
+                    path: path.to_path_buf(),
+                    source,
+                })?;
+            if n == 0 {
+                break;
+            }
+            zip.write_all(&self.buf[..n])
+                .map_err(|source| ArchiveError::WriteZip { source })?;
+            self.progress.done += n as u64;
+            (self.opts.progress)(self.progress);
+        }
+        self.progress.files += 1;
+        Ok(true)
+    }
 }
 
 /// One item in an archive (for previews).
@@ -1559,6 +1621,22 @@ fn has_room(dir: &Path, more: u64) -> bool {
         .is_none_or(|free| free >= more.saturating_add(SPACE_RESERVE))
 }
 
+/// Call before writing `n` bytes more to the drive holding `dir`: fails once they would leave it
+/// without room. Asks only now and then ([`SPACE_CHECK_EVERY`]).
+fn room_for(dir: &Path, n: u64) -> io::Result<()> {
+    let since = SINCE_SPACE_CHECK.get() + n;
+    if since < SPACE_CHECK_EVERY {
+        SINCE_SPACE_CHECK.set(since);
+        return Ok(());
+    }
+    SINCE_SPACE_CHECK.set(0);
+    if has_room(dir, 0) {
+        Ok(())
+    } else {
+        Err(disk_full())
+    }
+}
+
 /// The system's "disk full" error, in the system's words.
 fn disk_full() -> io::Error {
     /// `ERROR_DISK_FULL` on Windows, `ENOSPC` elsewhere.
@@ -1664,19 +1742,8 @@ fn copy_entry(
                 ),
             });
         }
-        let since = SINCE_SPACE_CHECK.get() + n as u64;
-        if since >= SPACE_CHECK_EVERY {
-            SINCE_SPACE_CHECK.set(0);
-            if !has_room(dir, 0) {
-                return Err(ArchiveError::Write {
-                    path: path.to_path_buf(),
-                    source: disk_full(),
-                });
-            }
-        } else {
-            SINCE_SPACE_CHECK.set(since);
-        }
-        out.write_all(&buf[..n])
+        room_for(dir, n as u64)
+            .and_then(|()| out.write_all(&buf[..n]))
             .map_err(|source| ArchiveError::Write {
                 path: path.to_path_buf(),
                 source,
