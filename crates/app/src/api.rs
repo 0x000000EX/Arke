@@ -21,6 +21,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use arke_core::archive_path::in_archive;
+use arke_core::site::{Site, off_disk, site_of};
 use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
 
@@ -337,7 +339,7 @@ pub(crate) fn absolute(request: Request) -> Request {
             path,
             new_tab,
             select,
-        } if !path.is_absolute() && !arke_core::remote::is_remote(&path) => Request::Open {
+        } if !path.is_absolute() && !off_disk(&path) => Request::Open {
             path: std::path::absolute(&path).unwrap_or(path),
             new_tab,
             select,
@@ -553,7 +555,7 @@ fn respond(
             new_tab,
             mut select,
         } => {
-            if !path.is_absolute() && !arke_core::remote::is_remote(&path) {
+            if !path.is_absolute() && !off_disk(&path) {
                 return Err(bad("\"path\" is not a full path"));
             }
             let path = match env.probe(&path) {
@@ -690,7 +692,7 @@ pub(crate) fn serve(request: &[u8], target: Target, queue: &flume::Sender<Action
 /// What `path` is. Checked on a helper thread so a share that stopped answering can't hold the
 /// caller (the window procedure) longer than [`PROBE_TIMEOUT`].
 pub(crate) fn probe(path: &Path) -> Probe {
-    if arke_core::remote::is_remote(path) {
+    if off_disk(path) {
         return Probe::Unknown;
     }
     let (tx, rx) = flume::bounded(1);
@@ -727,7 +729,8 @@ pub(crate) enum Location {
     },
     Home,
     RecycleBin,
-    /// Settings, What's new and other pages
+    /// Settings, What's new and other pages; a folder in an archive, which has no path another
+    /// program could open
     Other,
 }
 
@@ -923,15 +926,23 @@ fn location_of(pane: &PaneInput<'_>) -> Location {
     }
     let explorer = pane.explorer;
     if searching(explorer) {
+        let path = search_root(explorer);
+        if path.is_some_and(in_archive) {
+            return Location::Other;
+        }
         return Location::Search {
-            path: search_root(explorer).map(Path::to_path_buf),
+            path: path.map(Path::to_path_buf),
             query: explorer.query.clone(),
         };
     }
-    match explorer.display_path() {
-        Some(path) if arke_core::remote::is_remote(path) => Location::Remote(remote_text(path)),
-        Some(path) => Location::Folder(path.to_path_buf()),
-        None => Location::Other,
+    let Some(path) = explorer.display_path() else {
+        return Location::Other;
+    };
+    match site_of(path) {
+        Site::Disk => Location::Folder(path.to_path_buf()),
+        Site::Server(url) => Location::Remote(url.to_string()),
+        // A tool would take either for a folder it can open.
+        Site::Archive(_) | Site::Unknown => Location::Other,
     }
 }
 
@@ -948,19 +959,11 @@ fn search_root(explorer: &Explorer) -> Option<&Path> {
     }
 }
 
-/// A server location as its URL.
-fn remote_text(path: &Path) -> String {
-    arke_core::remote::RemoteUrl::from_path(path).map_or_else(
-        || path.to_string_lossy().into_owned(),
-        |url| url.to_string(),
-    )
-}
-
+/// A path as replies give it: a server location as its URL.
 fn path_text(path: &Path) -> String {
-    if arke_core::remote::is_remote(path) {
-        remote_text(path)
-    } else {
-        path.to_string_lossy().into_owned()
+    match site_of(path) {
+        Site::Server(url) => url.to_string(),
+        Site::Disk | Site::Archive(_) | Site::Unknown => path.to_string_lossy().into_owned(),
     }
 }
 
@@ -991,13 +994,16 @@ fn search_key(explorer: &Explorer) -> Option<SearchKey> {
 }
 
 /// The selection as full paths: the items selected in list order, or in a search the results
-/// selected (as the menus take them).
+/// selected (as the menus take them). None in an archive, whose items have no path to give.
 fn selection_of(pane: &PaneInput<'_>) -> Vec<String> {
     if pane.page.is_some() {
         return Vec::new();
     }
     let explorer = pane.explorer;
     if searching(explorer) {
+        if search_root(explorer).is_some_and(in_archive) {
+            return Vec::new();
+        }
         return explorer
             .selected_hits()
             .iter()
@@ -1008,6 +1014,9 @@ fn selection_of(pane: &PaneInput<'_>) -> Vec<String> {
     let Some(model) = explorer.model.as_ref().filter(|_| !selection.is_empty()) else {
         return Vec::new();
     };
+    if in_archive(&model.path) {
+        return Vec::new();
+    }
     let mut names: Vec<&Arc<str>> = model
         .entries
         .iter()
