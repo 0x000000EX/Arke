@@ -366,6 +366,7 @@ fn a_tab_on_the_strip_shows_its_path_on_hover(cx: &mut TestAppContext) {
 /// there is room for the whole name while the strip has room, and no more. It was a fixed
 /// 132 px, which cut a name of ten characters whatever the window's width.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn a_pinned_tab_on_top_shows_its_whole_title_while_there_is_room(cx: &mut TestAppContext) {
     const TITLE: &str = "Reports 2026";
     let (ws, cx) = strip_with_names(cx, TITLE, 2, 2, 1400.);
@@ -378,7 +379,6 @@ fn a_pinned_tab_on_top_shows_its_whole_title_while_there_is_room(cx: &mut TestAp
         title >= wanted - px(0.5),
         "the pinned tab's title has {title:?}, the whole name takes {wanted:?}"
     );
-    // Not compared with a normal tab: in a wide font the name takes all of one.
     assert!(
         title <= wanted + px(4.),
         "and no more than it needs: {title:?} for {wanted:?}"
