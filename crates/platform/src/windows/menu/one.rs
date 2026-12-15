@@ -9,7 +9,8 @@
 //! - a packaged command (or a registry one with an `ExplorerCommandHandler`) through
 //!   `IExplorerCommand`: created by its class id alone, it gives its title, icon and state, and
 //!   `Invoke` runs it. One with commands of its own (NanaZip's "Extract here", ...) becomes its
-//!   submenu, each command in it run the same way, so a pinned one shows as quickly (#283).
+//!   submenu, each command in it run the same way, so a pinned one shows as quickly (#283). Their
+//!   own submenus follow, as deep and as long as the classic menu is read (#1691).
 //!
 //! Measured: a registry command 9 to 20 ms, a packaged one 2 to 140 ms, against 0.25 to 1.8 s
 //! for the whole Windows menu, which waits for its slowest extension.
@@ -209,9 +210,18 @@ fn command(
     Ok((menu, entries))
 }
 
+/// How much of a command's submenus is read: the classic menu's limits, so a command listing
+/// more, or deeper, than any menu shows is cut as that menu is (#1691).
+struct Reach {
+    /// The level being read: 0 for the top command's row.
+    depth: usize,
+    /// Rows still allowed, over the whole command.
+    left: usize,
+}
+
 /// `command`'s row, its action added to `actions` (the row's id is its place there plus one);
 /// `None` when it is hidden for these items or has no title. One with commands of its own is
-/// their submenu (one level: deeper ones are left to the whole menu).
+/// their submenu, and theirs in turn, as far as the classic menu reads ([`Reach`]).
 fn shown(
     command: &IExplorerCommand,
     items: &IShellItemArray,
@@ -219,6 +229,23 @@ fn shown(
     actions: &mut Vec<Action>,
     flags: u32,
     state: u32,
+) -> Option<ShellMenuEntry> {
+    let mut reach = Reach {
+        depth: 0,
+        left: super::MAX_ITEMS,
+    };
+    shown_in(command, items, verb, actions, flags, state, &mut reach)
+}
+
+/// [`shown`] for a command `reach` levels down.
+fn shown_in(
+    command: &IExplorerCommand,
+    items: &IShellItemArray,
+    verb: &str,
+    actions: &mut Vec<Action>,
+    flags: u32,
+    state: u32,
+    reach: &mut Reach,
 ) -> Option<ShellMenuEntry> {
     let has = |bits: u32, flag: i32| bits & flag.cast_unsigned() != 0;
     if has(state, ECS_HIDDEN.0) {
@@ -236,11 +263,11 @@ fn shown(
         .and_then(|spec| icon_of(&spec));
     let enabled = !has(state, ECS_DISABLED.0);
     if has(flags, ECF_HASSUBCOMMANDS.0) {
-        // Only the top command opens a submenu here.
-        if !actions.is_empty() {
+        // Past the classic menu's depth: left out, as it leaves out its submenus there.
+        if reach.depth + 1 >= super::MAX_DEPTH {
             return None;
         }
-        let children = sub_commands(command, items, actions);
+        let children = sub_commands(command, items, actions, reach);
         let (label, access) = read_label(&title);
         return (!children.is_empty()).then_some(ShellMenuEntry::Submenu {
             label,
@@ -269,14 +296,28 @@ fn shown(
 /// Most rows read from one command's own commands.
 const MAX_SUB_COMMANDS: usize = 200;
 
-/// The rows of a command's own commands (`EnumSubCommands`), separators included.
+/// The rows of a command's own commands (`EnumSubCommands`), separators included, one level
+/// down in `reach`.
 fn sub_commands(
     command: &IExplorerCommand,
     items: &IShellItemArray,
     actions: &mut Vec<Action>,
+    reach: &mut Reach,
 ) -> Vec<ShellMenuEntry> {
     // Holds the submenu's place, so the rows below are never taken for the top command.
     actions.push(Action::None);
+    reach.depth += 1;
+    let rows = read_sub_commands(command, items, actions, reach);
+    reach.depth -= 1;
+    crate::types::tidy_separators(rows)
+}
+
+fn read_sub_commands(
+    command: &IExplorerCommand,
+    items: &IShellItemArray,
+    actions: &mut Vec<Action>,
+    reach: &mut Reach,
+) -> Vec<ShellMenuEntry> {
     let mut rows = Vec::new();
     // SAFETY: plain COM call on this STA thread.
     let Ok(list) = (unsafe { command.EnumSubCommands() }) else {
@@ -284,6 +325,9 @@ fn sub_commands(
     };
     // A command listing more than this is misbehaving; the whole menu still shows it.
     for _ in 0..MAX_SUB_COMMANDS {
+        if reach.left == 0 {
+            break;
+        }
         let mut next = [None];
         let mut fetched = 0u32;
         // SAFETY: one slot to fill and a count, both ours.
@@ -300,17 +344,14 @@ fn sub_commands(
             rows.push(ShellMenuEntry::Separator);
             continue;
         }
-        // Deeper submenus are left to the whole menu: skip them before reading anything.
-        if flags & ECF_HASSUBCOMMANDS.0.cast_unsigned() != 0 {
-            continue;
-        }
         // SAFETY: as above; the canonical name is a GUID, the row's verb.
         let verb = unsafe { sub.GetCanonicalName() }.map_or_default(|g| format!("{{{g:?}}}"));
-        if let Some(row) = shown(&sub, items, &verb, actions, flags, state) {
+        if let Some(row) = shown_in(&sub, items, &verb, actions, flags, state, reach) {
+            reach.left = reach.left.saturating_sub(1);
             rows.push(row);
         }
     }
-    crate::types::tidy_separators(rows)
+    rows
 }
 
 fn item(
