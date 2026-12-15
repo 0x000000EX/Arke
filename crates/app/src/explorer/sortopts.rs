@@ -64,7 +64,7 @@ const fn folder_order_key(order: FolderOrder) -> &'static str {
 
 /// The columns offered, in the order of the Files app's menu and then the extra ones. Link target
 /// has nothing to sort by (see `Col::sort_column`).
-pub(super) const SORT_COLUMNS: [SortColumn; 8] = [
+pub(super) const SORT_COLUMNS: [SortColumn; 9] = [
     SortColumn::Name,
     SortColumn::Modified,
     SortColumn::Type,
@@ -73,6 +73,7 @@ pub(super) const SORT_COLUMNS: [SortColumn; 8] = [
     SortColumn::Extension,
     SortColumn::Attributes,
     SortColumn::Dimensions,
+    SortColumn::Length,
 ];
 
 /// The column's name, as its Details header shows it.
@@ -86,6 +87,8 @@ pub(super) fn column_label(column: SortColumn) -> Cow<'static, str> {
         SortColumn::Extension => t!("col.extension"),
         SortColumn::Attributes => crate::prefs::attributes_title(),
         SortColumn::Dimensions => t!("col.dimensions"),
+        // The preview's "Length" row names it already.
+        SortColumn::Length => t!("preview.duration"),
     }
 }
 
@@ -100,6 +103,7 @@ const fn column_key(column: SortColumn) -> &'static str {
         SortColumn::Extension => "extension",
         SortColumn::Attributes => "attributes",
         SortColumn::Dimensions => "dimensions",
+        SortColumn::Length => "length",
     }
 }
 
@@ -142,8 +146,8 @@ impl SortOptions {
 
 impl Explorer {
     /// The columns this folder can be sorted and grouped by, in the order of [`SORT_COLUMNS`].
-    /// A server lists no created time and no picture sizes (reading those would download every
-    /// picture), so there they are left out of the flyout, the menus and the headers.
+    /// A server lists no created time, no picture sizes and no lengths (reading those would
+    /// download every file), so there they are left out of the flyout, the menus and the headers.
     pub(crate) fn sort_columns(&self) -> Vec<SortColumn> {
         SORT_COLUMNS
             .into_iter()
@@ -153,7 +157,11 @@ impl Explorer {
 
     /// Whether the folder can be sorted by `column` (see [`Self::sort_columns`]).
     pub(super) fn sort_offered(&self, column: SortColumn) -> bool {
-        !(self.on_remote() && matches!(column, SortColumn::Created | SortColumn::Dimensions))
+        !(self.on_remote()
+            && matches!(
+                column,
+                SortColumn::Created | SortColumn::Dimensions | SortColumn::Length
+            ))
     }
 
     /// Opens or closes the flyout from the keyboard or a screen reader: open, it takes the focus

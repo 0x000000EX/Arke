@@ -717,6 +717,7 @@ impl Explorer {
                 _ => px(0.),
             },
             Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
+            Col::Length => text_w(&self.length_text(entry), theme::fs_12()),
             // Only search results have it.
             Col::Location => px(0.),
         }
@@ -806,6 +807,7 @@ impl Explorer {
                     Col::Attributes => text_cell(col, width, entry.attributes_shown()),
                     Col::LinkTarget => self.link_target_cell(entry, width),
                     Col::Dimensions => text_cell(col, width, self.dimensions_text(entry)),
+                    Col::Length => text_cell(col, width, self.length_text(entry)),
                     // Never listed after Name (Location only exists in search results).
                     Col::Name | Col::Location => div().into_any_element(),
                 }

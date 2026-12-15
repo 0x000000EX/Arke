@@ -796,7 +796,11 @@ fn created_and_dimensions_are_not_offered_for_sorting_on_a_server(cx: &mut TestA
     ] {
         assert!(columns.contains(&kept), "{kept:?} stays: {columns:?}");
     }
-    for gone in [SortColumn::Created, SortColumn::Dimensions] {
+    for gone in [
+        SortColumn::Created,
+        SortColumn::Dimensions,
+        SortColumn::Length,
+    ] {
         assert!(!columns.contains(&gone), "{gone:?} is not offered");
     }
 }

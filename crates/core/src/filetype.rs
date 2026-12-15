@@ -549,6 +549,16 @@ pub fn can_read_photo_header(entry: &Entry) -> bool {
             || crate::raw::is_raw_extension(entry.extension()))
 }
 
+/// Whether `entry` is a video or audio file whose length is worth asking the system for (the
+/// Length column): a file here, not a cloud placeholder (reading it would download it) and not
+/// empty.
+pub fn can_read_media_length(entry: &Entry) -> bool {
+    entry.kind == EntryKind::File
+        && !entry.is_cloud_placeholder()
+        && entry.size > 0
+        && matches!(file_kind(entry), FileKind::Video | FileKind::Audio)
+}
+
 /// An SVG is text; one bigger than this is mostly an embedded picture or a hostile file, so it
 /// gets the type icon.
 pub const MAX_SVG_SOURCE: u64 = 8 * 1024 * 1024;
