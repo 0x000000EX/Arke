@@ -14,22 +14,95 @@ pub enum Change {
     Remove(String),
 }
 
+/// Variables that don't follow the system's while Arke runs: Arke's own settings (`ARKE_*`), and
+/// the folders its temporary files are in, which it would look for in two places if they moved.
+fn left_alone(name: &str) -> bool {
+    name.as_bytes()
+        .get(..5)
+        .is_some_and(|start| start.eq_ignore_ascii_case(b"ARKE_"))
+        || name.eq_ignore_ascii_case("TEMP")
+        || name.eq_ignore_ascii_case("TMP")
+}
+
+/// The value of `name` in `list`; names compare without case, as on Windows.
+fn find<'a>(list: &'a [Var], name: &str) -> Option<&'a str> {
+    list.iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
+}
+
+/// Whether `entry` is one of the folders of the PATH `list`.
+fn listed(entry: &str, list: &str) -> bool {
+    list.split(';').any(|e| e.eq_ignore_ascii_case(entry))
+}
+
+/// The process's PATH once the system's went from `old` to `new`: the system's new one, then
+/// what the process has that the system never had (a folder the program that started Arke added).
+fn merge_path(old: &str, new: &str, process: &str) -> String {
+    let mut merged: Vec<&str> = new.split(';').filter(|e| !e.is_empty()).collect();
+    merged.extend(
+        process
+            .split(';')
+            .filter(|e| !e.is_empty() && !listed(e, old) && !listed(e, new)),
+    );
+    merged.join(";")
+}
+
 /// What to change in the process's environment now that the system's variables went from `before`
 /// to `after`. `process` reads a variable of the process as it is now.
+///
+/// A variable that changed or is new is set, unless the process has that value already. One the
+/// system took away is removed, but only while the process still has the value the system gave it:
+/// a variable the program that started Arke gave it, or one it changed itself, stays.
 #[must_use]
 pub fn plan(
-    _before: &[Var],
-    _after: &[Var],
-    _process: &dyn Fn(&str) -> Option<String>,
+    before: &[Var],
+    after: &[Var],
+    process: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<Change> {
-    Vec::new()
+    let mut changes = Vec::new();
+    for (name, value) in after {
+        let old = find(before, name);
+        if left_alone(name) || old == Some(value.as_str()) {
+            continue;
+        }
+        let current = process(name);
+        let wanted = if name.eq_ignore_ascii_case("PATH") {
+            merge_path(old.unwrap_or_default(), value, current.as_deref().unwrap_or_default())
+        } else {
+            value.clone()
+        };
+        if current.as_deref() != Some(wanted.as_str()) {
+            changes.push(Change::Set(name.clone(), wanted));
+        }
+    }
+    for (name, value) in before {
+        // The path is never taken away: a system without one is not one to run on.
+        if left_alone(name) || name.eq_ignore_ascii_case("PATH") || find(after, name).is_some() {
+            continue;
+        }
+        if process(name).as_deref() == Some(value.as_str()) {
+            changes.push(Change::Remove(name.clone()));
+        }
+    }
+    changes
 }
 
 /// The variables of an environment block (`NAME=value` entries, each ended by a NUL, the last by
 /// a second one). The entries that belong to drives (`=C:=C:\x`) are left out.
 #[must_use]
-pub fn parse_block(_block: &[u16]) -> Vec<Var> {
-    Vec::new()
+pub fn parse_block(block: &[u16]) -> Vec<Var> {
+    block
+        .split(|&c| c == 0)
+        .filter_map(|entry| {
+            let text = String::from_utf16_lossy(entry);
+            if text.starts_with('=') {
+                return None;
+            }
+            let (name, value) = text.split_once('=')?;
+            Some((name.to_owned(), value.to_owned()))
+        })
+        .collect()
 }
 
 #[cfg(test)]
