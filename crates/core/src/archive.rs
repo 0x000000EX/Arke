@@ -32,6 +32,7 @@ mod dates;
 mod libarchive;
 #[cfg(windows)]
 mod rar_sums;
+mod records;
 mod sevenz;
 mod split;
 mod system;
