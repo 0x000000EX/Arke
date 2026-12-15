@@ -93,6 +93,9 @@ pub enum CloudSync {
     /// A plain file the sync client hasn't converted to a placeholder: not synced yet, or held
     /// back by an error (name not allowed, too large, ...).
     NotSynced,
+    /// A folder holding something online-only. Once opened it is a folder like any other by its
+    /// attributes, whatever is in it.
+    OnlineOnly,
 }
 
 /// Cloud state of one item, as shown after its name.
@@ -349,6 +352,7 @@ impl Entry {
         Some(match sync {
             Some(CloudSync::Syncing) => CloudStatus::Syncing,
             Some(CloudSync::NotSynced) => CloudStatus::NotSynced,
+            Some(CloudSync::OnlineOnly) => CloudStatus::OnlineOnly,
             None if self.is_cloud_pinned() => CloudStatus::Pinned,
             None => CloudStatus::Local,
         })

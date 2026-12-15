@@ -1962,11 +1962,15 @@ pub(crate) trait Shell: Send + Sync + 'static {
         (plain, Vec::new())
     }
     /// Of `items` in `dir` (inside a sync root; the flag is whether the item is a folder), the
-    /// ones the shell shows with sync arrows because they are uploading or hold something
-    /// uploading: a folder's own Cloud Files state says in sync meanwhile, and a file the sync
-    /// client hasn't taken over has none (#619). One property read per item; one that can't be
-    /// read is left out. Background thread.
-    fn cloud_pending_items(&self, dir: &Path, items: &[(Arc<str>, bool)]) -> Vec<Arc<str>> {
+    /// ones whose state their attributes don't tell: uploading or holding something uploading (a
+    /// folder's own Cloud Files state says in sync meanwhile, and a file the sync client hasn't
+    /// taken over has none, #619), and folders holding something online-only. One property read
+    /// per item; one that can't be read is left out. Background thread.
+    fn cloud_item_states(
+        &self,
+        dir: &Path,
+        items: &[(Arc<str>, bool)],
+    ) -> Vec<(Arc<str>, arke_core::entry::CloudSync)> {
         let _ = (dir, items);
         Vec::new()
     }

@@ -2053,11 +2053,15 @@ impl Shell for RemoteShell {
         }
         self.inner.cloud_verify(dir, plain)
     }
-    fn cloud_pending_items(&self, dir: &Path, items: &[(Arc<str>, bool)]) -> Vec<Arc<str>> {
+    fn cloud_item_states(
+        &self,
+        dir: &Path,
+        items: &[(Arc<str>, bool)],
+    ) -> Vec<(Arc<str>, arke_core::entry::CloudSync)> {
         if remote(dir).is_some() {
             return Vec::new();
         }
-        self.inner.cloud_pending_items(dir, items)
+        self.inner.cloud_item_states(dir, items)
     }
     fn folder_visit(&self, slot: u64, visit: Option<crate::shell::FolderVisit>) {
         if visit.as_ref().is_some_and(|v| remote(&v.dir).is_some()) {

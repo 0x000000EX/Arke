@@ -144,8 +144,8 @@ impl Explorer {
             AppEvent::CloudItems {
                 dir,
                 checked,
-                pending,
-            } => self.handle_cloud_items(&dir, &checked, &pending, cx),
+                found,
+            } => self.handle_cloud_items(&dir, &checked, &found, cx),
             AppEvent::CloudRechecked {
                 dir,
                 generation,

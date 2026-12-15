@@ -587,12 +587,12 @@ pub(crate) enum AppEvent {
     },
     /// The shell hints that the items of this folder changed (`explorer/cloud.rs`).
     CloudFolderHint(PathBuf),
-    /// Which of the items `checked` of `dir` (the flag: a folder) are still uploading, or hold
-    /// something uploading (#619, `explorer/cloud.rs`).
+    /// What the sync client says of the items `checked` of `dir` (the flag: a folder) beyond their
+    /// attributes: still uploading, or holding something online-only (#619, `explorer/cloud.rs`).
     CloudItems {
         dir: PathBuf,
         checked: Vec<(Arc<str>, bool)>,
-        pending: Vec<Arc<str>>,
+        found: Vec<(Arc<str>, arke_core::entry::CloudSync)>,
     },
     /// Listing the folder shown as `generation` (at `version`) again finished; `changed`: items
     /// came or went.
