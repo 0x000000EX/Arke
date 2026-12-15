@@ -503,6 +503,42 @@ mod tests {
         assert_eq!(got, ["xxxxxxxx…", "last"]);
     }
 
+    /// A cut never falls inside a surrogate pair: the emoji stays out whole, or is kept whole
+    /// (#1573). A lone surrogate in the file still shows as a replacement character.
+    #[test]
+    fn a_utf16_cut_keeps_surrogate_pairs_whole() {
+        let cut = |bytes: Vec<u8>, encoding, max: usize| {
+            let index = indexed(&bytes, 0, encoding);
+            let mut reader = Cursor::new(bytes);
+            read_lines(&mut reader, &index, 0..1, max, &no_legacy).unwrap()
+        };
+        for (encoding, encode) in [
+            (TextEncoding::Utf16Le, utf16le as fn(&str) -> Vec<u8>),
+            (TextEncoding::Utf16Be, utf16be),
+        ] {
+            let bytes = || encode("a\u{1F600}b");
+            assert_eq!(cut(bytes(), encoding, 4), ["a…"], "{encoding:?}");
+            assert_eq!(cut(bytes(), encoding, 5), ["a…"], "{encoding:?}");
+            assert_eq!(cut(bytes(), encoding, 6), ["a\u{1F600}…"], "{encoding:?}");
+            assert_eq!(cut(bytes(), encoding, 8), ["a\u{1F600}b"], "{encoding:?}");
+
+            // A line too long to read in one go is cut the same way.
+            let wide = SPAN_READ_MAX as usize / 2 + 1;
+            let line = format!("{}\u{1F600}x\nend", "a".repeat(wide));
+            let got = cut(encode(&line), encoding, wide * 2 + 2);
+            assert_eq!(got, [format!("{}…", "a".repeat(wide))], "{encoding:?}");
+        }
+        // A high surrogate with no low one after it is the file's own damage.
+        let mut damaged = utf16le("a");
+        damaged.extend(0xD83D_u16.to_le_bytes());
+        damaged.extend(utf16le("xy"));
+        assert_eq!(
+            cut(damaged, TextEncoding::Utf16Le, 4),
+            ["a\u{FFFD}…"],
+            "malformed text keeps its replacement character"
+        );
+    }
+
     #[test]
     fn a_middle_range_reads_only_its_lines() {
         let text = (0..1000).fold(String::new(), |mut text, n| {

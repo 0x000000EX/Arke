@@ -196,6 +196,25 @@ mod tests {
         assert_eq!(decode_route(b"abc", TextEncoding::Utf8), "valid UTF-8");
     }
 
+    /// A head that ends inside an emoji drops it, as UTF-8 drops a cut character (#1573).
+    #[test]
+    fn a_utf16_head_cut_inside_a_pair_drops_the_half() {
+        let mut head = vec![0xFF, 0xFE];
+        head.extend(le("a\u{1F600}"));
+        head.truncate(4);
+        assert_eq!(
+            decode_text(&head, &fake_big5),
+            Some(("a".to_owned(), TextEncoding::Utf16Le))
+        );
+        let mut head = vec![0xFE, 0xFF];
+        head.extend("a\u{1F600}".encode_utf16().flat_map(u16::to_be_bytes));
+        head.truncate(4);
+        assert_eq!(
+            decode_text(&head, &fake_big5),
+            Some(("a".to_owned(), TextEncoding::Utf16Be))
+        );
+    }
+
     #[test]
     fn detects_encodings() {
         assert_eq!(
