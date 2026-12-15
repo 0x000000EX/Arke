@@ -1749,8 +1749,7 @@ impl Explorer {
                     window.focus(&this.list_focus, cx);
                     // Double click on empty space goes up (setting, off by default); presses on
                     // items are handled by the row.
-                    let up = is_double_click(e.click_count)
-                        && !this.press.row
+                    let up = this.press.twice_on_empty(is_double_click(e.click_count))
                         && crate::settings::SettingsStore::global(cx)
                             .read(cx)
                             .settings

@@ -845,7 +845,7 @@ fn a_refused_folder_page_keeps_retry(cx: &mut TestAppContext) {
 fn a_quick_second_press_on_retry_does_not_go_up(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
     let (fs, shell) = refused_folder(crate::shell::FolderAccess::Grantable, None);
-    let (view, cx) = setup(cx, fs, shell, r"C:\home\locked");
+    let (view, cx) = setup(cx, Arc::clone(&fs), shell, r"C:\home\locked");
     wait_until(cx, &view, "access offered", |v| {
         v.failed.is_some() && offers_access(v, false)
     });
@@ -859,6 +859,7 @@ fn a_quick_second_press_on_retry_does_not_go_up(cx: &mut TestAppContext) {
         .debug_bounds("failed-reload")
         .expect("Retry drawn")
         .center();
+    fs.hang(r"C:\home\locked");
     for click_count in [1, 2] {
         cx.simulate_event(MouseDownEvent {
             button: MouseButton::Left,
@@ -873,15 +874,22 @@ fn a_quick_second_press_on_retry_does_not_go_up(cx: &mut TestAppContext) {
             modifiers: Modifiers::none(),
             click_count,
         });
+        // While the folder is read again the page and its button are gone, so the second press lands
+        // on empty space.
+        if click_count == 1 {
+            wait_until(cx, &view, "reads it again", |v| v.failed.is_none());
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            assert_eq!(
+                cx.debug_bounds("failed-reload"),
+                None,
+                "no button meanwhile"
+            );
+        }
     }
-    // Retry reads the folder again, so its page is gone for a moment. Going up would list the
-    // parent, and the page wouldn't come back.
-    let until = Instant::now() + Duration::from_millis(500);
-    while Instant::now() < until {
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    wait_until(cx, &view, "the page of the refused folder stays", |v| {
+    fs.release_all();
+    // Going up would list the parent, and the page wouldn't come back.
+    wait_until(cx, &view, "refused as before", |v| {
         v.failed.is_some() && offers_access(v, false)
     });
 }

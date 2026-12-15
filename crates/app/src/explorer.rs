@@ -1247,6 +1247,8 @@ impl DisplayPrefs {
 struct Press {
     /// The left press landed on an item, so the list's own handler doesn't start a marquee.
     row: bool,
+    /// When the last left press landed on the list's empty space, if it did.
+    empty_at: Option<Instant>,
     /// The last press landed on this item's name (set by the name, read by the item's handler,
     /// which runs after it).
     name: Option<usize>,
@@ -1271,6 +1273,23 @@ struct Press {
     /// Single-click mode, point to select: the item the pointer rests on (row, name) and the
     /// timer that selects it when the system hover time has passed (#46).
     hover_pick: Option<(usize, Arc<str>, Task<()>)>,
+}
+
+impl Press {
+    /// A left press reached the list (`double`: the system counts it as a double click's second):
+    /// whether it is a double click on empty space, with both presses there. The first one may
+    /// have been on something that went away with it: Retry, which reads the folder again
+    /// (#1675), a notice's Close, or a folder opened with one click.
+    fn twice_on_empty(&mut self, double: bool) -> bool {
+        /// Longer than any double click: only tells the press just before from an older one.
+        const JUST_NOW: Duration = Duration::from_secs(1);
+        let before = self.empty_at.take();
+        if self.row {
+            return false;
+        }
+        self.empty_at = Some(Instant::now());
+        double && before.is_some_and(|at| at.elapsed() < JUST_NOW)
+    }
 }
 
 /// Path for messages: only the last two components (`…\Projects\Reports`), since a full path crowds
