@@ -960,6 +960,38 @@ mod tests {
         assert!(copied.contains("exception 1999 ") && !copied.contains("exception 0 "));
     }
 
+    /// What the address holds is what helps: the warnings and errors, a crash, the lines around
+    /// the latest error, then the newest lines; in time order, with a mark where lines are left
+    /// out. Start-up chatter of a long log doesn't push them out.
+    #[test]
+    fn the_url_keeps_errors_and_what_surrounds_the_latest_one() {
+        let mut lines: Vec<String> = (0..3000)
+            .map(|i| format!("[2026-12-15T00:00:00.000+08:00 INFO  arke] line number {i} 中"))
+            .collect();
+        lines[10] = "[2026-12-15T00:00:00.000+08:00 WARN  arke] early warning".into();
+        lines[40] = "[crash] exception 0xC0000005 at 0x1 in module x.dll+0x1 (thread main)".into();
+        lines[1500] = "[2026-12-15T00:00:00.000+08:00 ERROR arke] the latest error".into();
+        let report = report_of(&lines);
+        let url = issue_url("me/arke", &report);
+        assert!(url.len() <= MAX_URL, "{}", url.len());
+        let at = |text: &str| url.find(&encode(text));
+        let (warn, crash, error) = (
+            at("early warning").expect("the warning"),
+            at("in module x.dll").expect("the crash"),
+            at("the latest error").expect("the error"),
+        );
+        assert!(warn < crash && crash < error, "time order");
+        assert!(at("line number 1498 ").is_some(), "before the error");
+        assert!(at("line number 1503 ").is_some(), "after the error");
+        let newest = at("line number 2999 ").expect("the newest line");
+        assert!(error < newest, "time order");
+        assert!(url.contains(&encode("…\n")), "a mark where lines are left out");
+        assert!(at("line number 700 ").is_none(), "no chatter far from anything");
+        // Whole characters, whole escapes: it decodes back to the text it was made from.
+        let log = url.split("&log=").nth(1).unwrap();
+        assert!(percent_encoding::percent_decode_str(log).decode_utf8().is_ok());
+    }
+
     /// A long log is cut from the oldest lines: the report's sections and the newest lines stay.
     #[test]
     fn a_long_log_keeps_its_newest_lines() {
