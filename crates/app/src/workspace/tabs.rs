@@ -741,7 +741,8 @@ impl Workspace {
     }
 
     /// Ctrl+N: opens another window on this tab's folder. On a page (Home, Settings...) there is
-    /// no folder to show, so the new window starts where any new window does.
+    /// no folder to show, and none on a server (the menu offers no new window for one there), so
+    /// the new window starts where any new window does.
     pub(super) fn new_window(&mut self, _: &NewWindow, _: &mut Window, cx: &mut Context<Self>) {
         crate::instance::open_new_window(self.new_window_folder(cx));
     }
@@ -753,6 +754,7 @@ impl Workspace {
         self.active_view()
             .read(cx)
             .display_path()
+            .filter(|path| !arke_core::remote::is_remote(path))
             .map(Path::to_path_buf)
     }
 

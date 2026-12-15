@@ -1706,14 +1706,15 @@ impl Explorer {
         })
     }
 
-    /// Whether `dir` is a network location left unread because "Thumbnails on network locations"
-    /// is off: its pictures will never get a thumbnail, so a view that leaves a blank tile for a
-    /// picture still to load shows the type's icon and the name instead. Not for a drive that
-    /// isn't probed yet (a local disk is one for a moment: its pictures are loading).
+    /// Whether `dir` is left unread: a server (never read, whatever the setting: it would download
+    /// every picture), or a network location while "Thumbnails on network locations" is off. Its
+    /// pictures will never get a thumbnail, so a view that leaves a blank tile for a picture
+    /// still to load shows the type's icon and the name instead. Not for a drive that isn't
+    /// probed yet (a local disk is one for a moment: its pictures are loading).
     pub(super) fn network_unread(&self, dir: &Path, cx: &mut Context<Self>) -> bool {
-        !self.display.network_thumbnails
-            && !arke_core::remote::is_remote(dir)
-            && self.media.update(cx, |m, _| m.known_remote(dir))
+        arke_core::remote::is_remote(dir)
+            || (!self.display.network_thumbnails
+                && self.media.update(cx, |m, _| m.known_remote(dir)))
     }
 }
 

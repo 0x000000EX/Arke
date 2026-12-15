@@ -3688,8 +3688,11 @@ impl Explorer {
         let here = follow.dest.is_none() || follow.dest.as_deref() == self.current_path();
         // Servers and WSL folders send no change notifications (#804): relist to show what the
         // operation changed.
-        if self.current_path().is_some_and(sends_no_changes) {
+        let current = self.current_path().map(Path::to_path_buf);
+        if let Some(folder) = current.filter(|p| sends_no_changes(p)) {
             self.reload(cx);
+            // Nor does the other pane on this folder hear of it: the window has it relist.
+            cx.emit(super::ExplorerEvent::RemoteChanged(folder));
         } else if follow.dest.is_some() && here && matches!(result, Ok(OpOutcome::Done)) {
             self.expect_change_notice(cx);
         }
