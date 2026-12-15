@@ -16,7 +16,10 @@ use std::fmt::Write as _;
 use arke_core::format::format_size_base;
 use arke_core::scrub;
 
-use crate::platform::types::{DriveKind, DriveReport, ProductState, SecurityReport};
+use crate::platform::types::{
+    DisplayReport, DriveKind, DriveReport, LoadedModule, ProductState, SecurityReport,
+    WindowsEdition,
+};
 use crate::update::PackageManager;
 
 /// The kind of folder the running exe is in.
@@ -184,12 +187,52 @@ pub(super) fn memory_line(memory: Option<(u64, u64, u64, u64)>) -> String {
     )
 }
 
-/// Install and memory lines for the Environment section. Background thread.
+/// A window as GPUI draws it, read on the UI thread when the report is prepared (the report's own
+/// thread can't ask GPUI).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct ShownWindow {
+    /// The size GPUI lays the window out in (logical pixels).
+    pub(super) viewport: (f32, f32),
+    /// The scale it multiplies that by to draw.
+    pub(super) scale: f32,
+}
+
+/// The Windows version line of the Environment section.
+pub(super) fn edition_line(_edition: Option<&WindowsEdition>) -> String {
+    String::new()
+}
+
+/// The line about the libraries other companies made that Arke has loaded.
+pub(super) fn modules_line(_modules: &[LoadedModule]) -> String {
+    String::new()
+}
+
+/// The line about the latest crash in `log`: the module it was in.
+pub(super) fn crash_line(_log: &str) -> String {
+    String::new()
+}
+
+/// The line about the context menu extensions `log` says held a menu up or ended the host.
+pub(super) fn menu_trouble_line(_log: &str) -> String {
+    String::new()
+}
+
+/// The monitors, scaling and the window's sizes.
+pub(super) fn display_lines(_display: &DisplayReport, _shown: Option<ShownWindow>) -> String {
+    String::new()
+}
+
+/// Install, memory and the other lines of the Environment section. Background thread.
 pub(super) fn environment_lines() -> String {
     format!(
-        "{}{}",
+        "{}{}{}{}{}{}{}",
         install_line(),
-        memory_line(crate::platform::sys::memory_use())
+        memory_line(crate::platform::sys::memory_use()),
+        edition_line(None),
+        modules_line(&[]),
+        crash_line(""),
+        menu_trouble_line(""),
+        display_lines(&DisplayReport::default(), None)
     )
 }
 
@@ -298,7 +341,7 @@ pub(super) fn disks_section(mask_names: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::types::{FilterDriver, SecurityProduct};
+    use crate::platform::types::{FilterDriver, MonitorReport, SecurityProduct, WindowDisplay};
 
     fn roots() -> Vec<(ExePlace, &'static str, Option<String>)> {
         vec![
@@ -460,6 +503,147 @@ mod tests {
             filters: Vec::new(),
         };
         assert!(security_lines(&none).starts_with("- Antivirus: none\n"));
+    }
+
+    /// Windows is named in full: the product, the release, the build and its revision.
+    #[test]
+    fn the_windows_version_is_told_in_full() {
+        let edition = WindowsEdition {
+            product: "Windows 11 Pro".into(),
+            release: Some("26H2".into()),
+            build: 26300,
+            revision: Some(7019),
+        };
+        assert_eq!(
+            edition_line(Some(&edition)),
+            "- Windows version: Windows 11 Pro 26H2, build 26300.7019\n"
+        );
+        let older = WindowsEdition {
+            product: "Windows 10 Home".into(),
+            release: None,
+            build: 19045,
+            revision: None,
+        };
+        assert_eq!(
+            edition_line(Some(&older)),
+            "- Windows version: Windows 10 Home, build 19045\n"
+        );
+        assert_eq!(edition_line(None), "");
+    }
+
+    /// Libraries from other companies are listed by file name with who made them.
+    #[test]
+    fn other_companies_libraries_are_listed_with_their_publisher() {
+        let modules = [
+            LoadedModule {
+                name: "nvwgf2umx.dll".into(),
+                publisher: Some("NVIDIA Corporation".into()),
+            },
+            LoadedModule {
+                name: "hook.dll".into(),
+                publisher: None,
+            },
+        ];
+        assert_eq!(
+            modules_line(&modules),
+            "- Libraries from other companies in Arke: nvwgf2umx.dll (NVIDIA Corporation), \
+             hook.dll (publisher unknown)\n"
+        );
+        assert_eq!(
+            modules_line(&[]),
+            "- Libraries from other companies in Arke: none\n"
+        );
+    }
+
+    /// The latest crash's module, by file name alone: no folder of the user's is named.
+    #[test]
+    fn the_last_crash_names_its_module_without_folders() {
+        let log = "[t INFO  arke] a\n\
+            [crash] exception 0xC0000005 at 0x1 in module C:\\Users\\bob\\arke.exe+0x10 (thread main)\n\
+            [crash] called from arke.exe+0x2\n\
+            [t INFO  arke] b\n\
+            [crash] exception 0xC0000409 at 0x2 in module C:\\Program Files\\Foo\\hook.dll+0x1A2 \
+            (thread ui), read of 0x0\n";
+        assert_eq!(
+            crash_line(log),
+            "- Last crash: hook.dll+0x1A2 (exception 0xC0000409, thread ui)\n"
+        );
+        assert_eq!(
+            crash_line("[t INFO  arke] nothing\n"),
+            "- Last crash: none in the log\n"
+        );
+    }
+
+    /// Menu reads that were held up, hosts stopped for it and hosts that ended during a command.
+    #[test]
+    fn context_menu_trouble_is_counted_from_the_log() {
+        let log = "[t INFO  arke] menu host: a menu still not read after 5 s, at filling \"Open with\"; \
+            on its stack: a.dll, b.dll\n\
+            [t INFO  arke] menu host: a menu still not read after 6 s, at the extensions adding \
+            their items; on its stack: a.dll\n\
+            [t WARN  arke] menu host: no menu 5 s after it got to it; stopped\n\
+            [t WARN  arke] menu host: ended during a command, exit code: 0xc0000005\n\
+            [t INFO  arke] menu host: 120 ms for the menu\n";
+        assert_eq!(
+            menu_trouble_line(log),
+            "- Context menu extensions: 2 stuck reads (on the stack: a.dll 2x, b.dll 1x), \
+             1 host stopped after a timeout, 1 host ended during a command\n"
+        );
+        assert_eq!(
+            menu_trouble_line("[t INFO  arke] x\n"),
+            "- Context menu extensions: no stuck or crashed reads in the log\n"
+        );
+    }
+
+    /// #994: the size Windows gives the window and the size it is drawn at are both said, so a
+    /// picture drawn small and stretched shows.
+    #[test]
+    fn the_display_says_what_the_window_is_drawn_at() {
+        let display = DisplayReport {
+            monitors: vec![
+                MonitorReport {
+                    size: (3840, 2160),
+                    scale: 200,
+                    primary: true,
+                },
+                MonitorReport {
+                    size: (1920, 1080),
+                    scale: 100,
+                    primary: false,
+                },
+            ],
+            awareness: Some("per-monitor v2"),
+            window: Some(WindowDisplay {
+                size: (3200, 1800),
+                scale: 200,
+                awareness: "unaware",
+            }),
+        };
+        let drawn = ShownWindow {
+            viewport: (1600., 900.),
+            scale: 1.,
+        };
+        assert_eq!(
+            display_lines(&display, Some(drawn)),
+            "- Monitors: 3840x2160 at 200% (main), 1920x1080 at 100%\n\
+             - Scaling: process per-monitor v2, window unaware\n\
+             - Window: 3200x1800 px at 200%, drawn at 1600x900 px (1600x900 at scale 1); the \
+             sizes differ, so Windows stretches the picture\n"
+        );
+        let sharp = ShownWindow {
+            viewport: (1600., 900.),
+            scale: 2.,
+        };
+        assert!(
+            display_lines(&display, Some(sharp))
+                .ends_with("drawn at 3200x1800 px (1600x900 at scale 2)\n")
+        );
+        // Without what Windows says (Linux): the window alone.
+        assert_eq!(
+            display_lines(&DisplayReport::default(), Some(sharp)),
+            "- Window: drawn at 3200x1800 px (1600x900 at scale 2)\n"
+        );
+        assert_eq!(display_lines(&DisplayReport::default(), None), "");
     }
 
     fn disk(letter: char, kind: DriveKind) -> DriveReport {
