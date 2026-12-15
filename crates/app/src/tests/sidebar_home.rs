@@ -170,3 +170,88 @@ fn a_drive_plugged_in_shows_in_the_sidebar(cx: &mut TestAppContext) {
     cx.cx.update(crate::workspace::reload_places_everywhere);
     wait_until(cx, &view, "the drive gone", |v| !has_usb(v));
 }
+
+fn change_settings(
+    cx: &mut VisualTestContext,
+    f: impl FnOnce(&mut crate::settings::Settings) + 'static,
+) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));
+    });
+    cx.run_until_parked();
+}
+
+/// What the sidebar's tree lists under `dir` now, once it was listed.
+fn tree_children(
+    ws: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    dir: &Path,
+) -> Option<Vec<PathBuf>> {
+    ws.update(cx, |ws, cx| {
+        let tree = ws.sidebar().read(cx).tree();
+        tree.children(dir).cloned().flatten().map(|l| l.to_vec())
+    })
+}
+
+/// Waits until the sidebar's tree lists exactly `want` under `dir`.
+fn wait_tree(
+    ws: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    dir: &Path,
+    want: &[PathBuf],
+    what: &str,
+) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        cx.run_until_parked();
+        let have = tree_children(ws, cx, dir);
+        if have.as_deref() == Some(want) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{what}: the tree lists {have:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Clicks the chevron of the pinned folder `path`, once its row is drawn.
+fn expand_pinned(cx: &mut VisualTestContext, path: &Path) {
+    let chevron: &'static str = format!("fchev-0-{}", path.display()).leak();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while cx.debug_bounds(chevron).is_none() {
+        assert!(Instant::now() < deadline, "{chevron} never drawn");
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    click_drawn(cx, chevron);
+}
+
+/// #1570: the sidebar's tree lists what the file list does: a hidden folder shows once "Show
+/// hidden items" is on, while the tree is open, and goes again when it is turned off.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_sidebar_tree_follows_show_hidden_items(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![dir("b")]);
+    fs.insert_dir(
+        r"C:\p\b",
+        vec![
+            dir("x"),
+            arke_core::Entry::new("h", arke_core::EntryKind::Dir, 0, None, 0x2),
+        ],
+    );
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    wait_until(cx, &view, "sidebar", |v| !v.places.is_empty());
+    let b = PathBuf::from(r"C:\p\b");
+    let pin = b.clone();
+    change_settings(cx, move |st| st.pinned = vec![pin]);
+    expand_pinned(cx, &b);
+    wait_tree(&ws, cx, &b, &[b.join("x")], "hidden folders stay out");
+
+    change_settings(cx, |st| st.show_hidden = true);
+    wait_tree(&ws, cx, &b, &[b.join("h"), b.join("x")], "shown");
+
+    change_settings(cx, |st| st.show_hidden = false);
+    wait_tree(&ws, cx, &b, &[b.join("x")], "hidden again");
+}
