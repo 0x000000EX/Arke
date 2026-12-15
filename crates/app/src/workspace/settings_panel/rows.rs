@@ -679,15 +679,20 @@ fn choice_core<T: Copy + PartialEq + 'static>(
                 ))
                 .into_any_element()
         } else {
+            // The switches after the alternatives are set apart by a line.
+            let line = div().my(theme::s_4()).h(px(1.)).bg(theme::line());
             div()
                 .flex()
                 .flex_col()
-                .children((0..count).map(|ix| row(ix)))
+                .children((0..steps).map(|ix| row(ix)))
+                .when(steps < count, |d| d.child(line))
+                .children((steps..count).map(|ix| row(ix)))
                 .into_any_element()
         };
         crate::components::Dropdown::new((id, usize::MAX - 1), count)
             .scrolls(!long)
-            .max_h(dropdown_max_h())
+            // A short list is whole: one row out of sight looks like it isn't there.
+            .when(long, |d| d.max_h(dropdown_max_h()))
             .min_w(min_w)
             .child(list)
             .into_any_element()

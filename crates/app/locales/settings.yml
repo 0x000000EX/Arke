@@ -2226,17 +2226,17 @@ settings.folder_views:
   ko: "폴더별로 보기 기억"
   th: "จำมุมมองของแต่ละโฟลเดอร์"
 settings.folder_views_desc:
-  en: "Folders reopen with the view, sort, grouping and columns you last picked there, and folders inside them follow"
-  zh-TW: "資料夾會以上次選擇的檢視、排序、分組與欄位開啟，裡面的資料夾也跟著"
-  zh-CN: "文件夹会以上次选择的视图、排序、分组和列打开，里面的文件夹也跟着"
-  de: Ordner öffnen sich mit der zuletzt dort gewählten Ansicht, Sortierung, Gruppierung und den Spalten, Unterordner folgen ihnen
-  es: Las carpetas se reabren con la vista, el orden, la agrupación y las columnas que eligió por última vez, y las carpetas que contienen las siguen
-  pt-BR: As pastas reabrem com a exibição, a ordenação, o agrupamento e as colunas que você escolheu por último, e as pastas dentro delas seguem
-  ja: フォルダーを開くと、前回選んだ表示、並べ替え、グループ化、列が適用され、中のフォルダーも同じになります
-  ru: "Папки открываются с видом, сортировкой, группировкой и столбцами, выбранными там в последний раз; вложенные папки следуют им"
-  fr: "Les dossiers se rouvrent avec l'affichage, le tri, le regroupement et les colonnes choisis la dernière fois, et leurs sous-dossiers suivent"
-  ko: "폴더를 다시 열면 마지막으로 선택한 보기, 정렬, 그룹화와 열이 적용되고 안의 폴더도 따라갑니다"
-  th: "โฟลเดอร์จะเปิดใหม่ด้วยมุมมอง การเรียงลำดับ การจัดกลุ่ม และคอลัมน์ที่คุณเลือกไว้ล่าสุด และโฟลเดอร์ภายในจะทำตาม"
+  en: "Folders reopen with the view, sort, grouping and columns you last picked there, and folders inside them follow, except for the grouping"
+  zh-TW: "資料夾會以上次選擇的檢視、排序、分組與欄位開啟，裡面的資料夾也跟著（分組除外）"
+  zh-CN: "文件夹会以上次选择的视图、排序、分组和列打开，里面的文件夹也跟着（分组除外）"
+  de: Ordner öffnen sich mit der zuletzt dort gewählten Ansicht, Sortierung, Gruppierung und den Spalten, Unterordner folgen ihnen, außer bei der Gruppierung
+  es: Las carpetas se reabren con la vista, el orden, la agrupación y las columnas que eligió por última vez, y las carpetas que contienen las siguen, salvo en la agrupación
+  pt-BR: As pastas reabrem com a exibição, a ordenação, o agrupamento e as colunas que você escolheu por último, e as pastas dentro delas seguem, exceto no agrupamento
+  ja: フォルダーを開くと、前回選んだ表示、並べ替え、グループ化、列が適用され、中のフォルダーも同じになります（グループ化を除く）
+  ru: "Папки открываются с видом, сортировкой, группировкой и столбцами, выбранными там в последний раз; вложенные папки следуют им, кроме группировки"
+  fr: "Les dossiers se rouvrent avec l'affichage, le tri, le regroupement et les colonnes choisis la dernière fois, et leurs sous-dossiers suivent, sauf pour le regroupement"
+  ko: "폴더를 다시 열면 마지막으로 선택한 보기, 정렬, 그룹화와 열이 적용되고 안의 폴더도 따라갑니다(그룹화 제외)"
+  th: "โฟลเดอร์จะเปิดใหม่ด้วยมุมมอง การเรียงลำดับ การจัดกลุ่ม และคอลัมน์ที่คุณเลือกไว้ล่าสุด และโฟลเดอร์ภายในจะทำตาม ยกเว้นการจัดกลุ่ม"
 settings.folder_views_reset:
   en: "Reset folder views"
   zh-TW: "重設資料夾檢視"
