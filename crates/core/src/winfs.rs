@@ -916,7 +916,9 @@ pub(crate) fn read_dir(dir: &Path) -> Option<io::Result<crate::fs::DirIter>> {
     match find {
         Ok(find) => Some(Ok(Box::new(FindEntries {
             find: Some(Find(find)),
-            first: Some(data),
+            data,
+            first: true,
+            text: Vec::new(),
         }))),
         Err(err) => match find_failure(win32_code(&err)) {
             // Nothing matched, as for the root of an empty drive (which has no `.`): std lists
@@ -1007,8 +1009,12 @@ pub(crate) fn is_network(path: &Path) -> bool {
 struct FindEntries {
     /// `None` once the listing has ended (or failed).
     find: Option<Find>,
-    /// What `FindFirstFileExW` returned, not handed out yet.
-    first: Option<WIN32_FIND_DATAW>,
+    /// The record read last. It stays here, half a kilobyte, instead of moving for every item.
+    data: WIN32_FIND_DATAW,
+    /// `data` is what `FindFirstFileExW` returned, not handed out yet.
+    first: bool,
+    /// Where names are converted ([`text_of`]).
+    text: Vec<u8>,
 }
 
 // SAFETY: a find handle may be used from any thread, one at a time (the iterator is not Sync).
@@ -1020,19 +1026,14 @@ impl Iterator for FindEntries {
     fn next(&mut self) -> Option<Self::Item> {
         loop {
             let find = self.find.as_ref()?;
-            let data = if let Some(first) = self.first.take() {
-                first
-            } else {
-                let mut data = WIN32_FIND_DATAW::default();
-                // SAFETY: valid find handle and output buffer.
-                if let Err(err) = unsafe { FindNextFileW(find.0, &raw mut data) } {
-                    self.find = None;
-                    return (err.code() != ERROR_NO_MORE_FILES.to_hresult())
-                        .then(|| Err(err.into()));
-                }
-                data
-            };
-            if let Some(entry) = entry_of(&data) {
+            // SAFETY: valid find handle and output buffer.
+            if !std::mem::take(&mut self.first)
+                && let Err(err) = unsafe { FindNextFileW(find.0, &raw mut self.data) }
+            {
+                self.find = None;
+                return (err.code() != ERROR_NO_MORE_FILES.to_hresult()).then(|| Err(err.into()));
+            }
+            if let Some(entry) = entry_of(&self.data, &mut self.text) {
                 return Some(Ok(entry));
             }
         }
@@ -1040,47 +1041,90 @@ impl Iterator for FindEntries {
 }
 
 /// The entry `std::fs::DirEntry` would give for this find record; `None` for `.` and `..`.
-fn entry_of(data: &WIN32_FIND_DATAW) -> Option<Entry> {
-    let len = data
-        .cFileName
-        .iter()
-        .position(|&c| c == 0)
-        .unwrap_or(data.cFileName.len());
-    let name = &data.cFileName[..len];
-    if name == [u16::from(b'.')] || name == [u16::from(b'.'), u16::from(b'.')] {
-        return None;
+fn entry_of(data: &WIN32_FIND_DATAW, text: &mut Vec<u8>) -> Option<Entry> {
+    let ticks = |t: windows::Win32::Foundation::FILETIME| {
+        (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)
+    };
+    Listed {
+        name: &data.cFileName,
+        attributes: data.dwFileAttributes,
+        reparse_tag: data.dwReserved0,
+        size: (u64::from(data.nFileSizeHigh) << 32) | u64::from(data.nFileSizeLow),
+        modified: ticks(data.ftLastWriteTime),
+        created: ticks(data.ftCreationTime),
     }
-    let attributes = data.dwFileAttributes;
-    let is_dir = attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
-    // dwReserved0 holds the reparse tag when the entry is a reparse point; std counts name
-    // surrogates (symlinks, junctions) as links.
-    let kind = if attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
-        && data.dwReserved0 & NAME_SURROGATE != 0
-    {
-        EntryKind::Link { is_dir }
-    } else if is_dir {
-        EntryKind::Dir
-    } else {
-        EntryKind::File
-    };
-    let size = if kind == EntryKind::File {
-        (u64::from(data.nFileSizeHigh) << 32) | u64::from(data.nFileSizeLow)
-    } else {
-        0
-    };
-    let time =
-        |t: windows::Win32::Foundation::FILETIME| filetime(t.dwLowDateTime, t.dwHighDateTime);
-    let name = OsString::from_wide(name);
-    Some(
-        Entry::new(
-            name.to_string_lossy(),
-            kind,
-            size,
-            time(data.ftLastWriteTime),
-            attributes,
+    .entry(text)
+}
+
+/// What a directory read says of one item.
+struct Listed<'a> {
+    /// The name, up to the first NUL if there is one.
+    name: &'a [u16],
+    attributes: u32,
+    /// The reparse tag when `attributes` has the reparse point bit (else anything).
+    reparse_tag: u32,
+    size: u64,
+    /// FILETIMEs.
+    modified: u64,
+    created: u64,
+}
+
+impl Listed<'_> {
+    /// The entry `std::fs::DirEntry` would give for the item; `None` for `.` and `..`. `text` is
+    /// room to convert the name in, for the caller to keep from item to item: with it an item
+    /// costs no allocation but its own names.
+    fn entry(&self, text: &mut Vec<u8>) -> Option<Entry> {
+        /// `.`
+        const DOT: u16 = 0x2E;
+        let len = self.name.iter().position(|&c| c == 0);
+        let name = &self.name[..len.unwrap_or(self.name.len())];
+        if matches!(name, [DOT] | [DOT, DOT]) {
+            return None;
+        }
+        let is_dir = self.attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0;
+        // std counts name surrogates (symlinks, junctions) as links.
+        let kind = if self.attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
+            && self.reparse_tag & NAME_SURROGATE != 0
+        {
+            EntryKind::Link { is_dir }
+        } else if is_dir {
+            EntryKind::Dir
+        } else {
+            EntryKind::File
+        };
+        let size = if kind == EntryKind::File {
+            self.size
+        } else {
+            0
+        };
+        let time = crate::time::system_time_from_filetime;
+        Some(
+            Entry::new(
+                text_of(name, text),
+                kind,
+                size,
+                time(self.modified),
+                self.attributes,
+            )
+            .with_created(time(self.created)),
         )
-        .with_created(time(data.ftCreationTime)),
-    )
+    }
+}
+
+/// `name` as `OsString::from_wide(name).to_string_lossy()` has it (U+FFFD for each unpaired
+/// surrogate), converted in `text`, which is overwritten.
+fn text_of<'a>(name: &[u16], text: &'a mut Vec<u8>) -> &'a str {
+    text.clear();
+    if name.iter().fold(0u16, |seen, &unit| seen | unit) < 0x80 {
+        text.extend(name.iter().map(|&unit| unit as u8));
+    } else {
+        for c in char::decode_utf16(name.iter().copied()) {
+            let c = c.unwrap_or(char::REPLACEMENT_CHARACTER);
+            text.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+    }
+    // Always valid: ASCII, or whole `char`s.
+    std::str::from_utf8(text).unwrap_or_default()
 }
 
 /// The name the item at `path` is listed under in its folder (see
@@ -1370,6 +1414,26 @@ mod tests {
         );
         assert!(rows(&dir.join("Sub")).is_empty());
         let _ = std::fs::remove_dir(dir.join("junction"));
+    }
+
+    /// Names are converted as std converts them, whatever was converted before.
+    #[test]
+    fn names_are_converted_as_std_converts_them() {
+        let names: [Vec<u16>; 8] = [
+            "\u{1F389} a long name with an emoji".encode_utf16().collect(),
+            "a.txt".encode_utf16().collect(),
+            Vec::new(),
+            "報告 é".encode_utf16().collect(),
+            vec![0x7F, 0x80],
+            vec![0xD83D],
+            vec![0xD83D, 0xD83D, 0xDE00, 0xDE00],
+            vec![0xDC00, 0x61, 0xD800],
+        ];
+        let mut text = Vec::new();
+        for name in names {
+            let expected = OsString::from_wide(&name);
+            assert_eq!(text_of(&name, &mut text), expected.to_string_lossy());
+        }
     }
 
     /// A folder that takes many reads is listed whole and in order, and nothing of it stays open:
