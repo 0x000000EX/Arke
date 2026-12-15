@@ -193,8 +193,7 @@ mod tests {
     /// What of `name` is marked for `text`, the parts with `|` between them.
     fn marked(text: &str, name: &str) -> String {
         let parts: Vec<&str> = NameWords::of(text)
-            .map(|words| words.find(name))
-            .unwrap_or_default()
+            .map_or_else(Vec::new, |words| words.find(name))
             .into_iter()
             .map(|range| &name[range])
             .collect();
@@ -259,7 +258,16 @@ mod tests {
             .map(|n| Entry::new(*n, EntryKind::File, 0, None, 0))
             .collect();
         for text in [
-            "rep", "unicode", "arger", "x.png", "bg", "ete", "2026", "تقرير", "ｒｅｐ", "z",
+            "rep",
+            "unicode",
+            "arger",
+            "x.png",
+            "bg",
+            "ete",
+            "2026",
+            "تقرير",
+            "ｒｅｐ",
+            "z",
         ] {
             let query = Query::parse(text, Clock::default());
             let hits = filter_by_query(&list, &query, false).unwrap();
@@ -281,8 +289,14 @@ mod tests {
     )]
     fn name_words_speed() {
         for (text, name) in [
-            ("report", "Quarterly report for the board, final version 3.docx"),
-            ("résumé", "Quarterly report for the board, final version 3.docx"),
+            (
+                "report",
+                "Quarterly report for the board, final version 3.docx",
+            ),
+            (
+                "résumé",
+                "Quarterly report for the board, final version 3.docx",
+            ),
             ("报告", "2026年第三季度财务报告（最终版）.docx"),
             ("baogao", "2026年第三季度财务报告（最终版）.docx"),
         ] {

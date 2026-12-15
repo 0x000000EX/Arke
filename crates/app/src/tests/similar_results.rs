@@ -528,7 +528,9 @@ fn every_view_of_this_folder_draws_the_similar_row(cx: &mut TestAppContext) {
                 assert!(similar.top() >= row.bottom(), "{what}: under the row");
             }
             click_drawn(cx, "similar-row");
-            view.update(cx, |v, _| assert_eq!(view_names(v), ["notes.txt"], "{what}"));
+            view.update(cx, |v, _| {
+                assert_eq!(view_names(v), ["notes.txt"], "{what}");
+            });
         }
     }
 }
@@ -565,7 +567,10 @@ fn the_similar_results_row_is_a_keyboard_stop_in_this_folder(cx: &mut TestAppCon
         press(cx, on);
         assert_eq!(at(cx), (None, true), "{mode:?}: on the row");
         view.update(cx, |v, _| {
-            assert!(v.selection.is_empty(), "{mode:?}: nothing is selected on it");
+            assert!(
+                v.selection.is_empty(),
+                "{mode:?}: nothing is selected on it"
+            );
         });
         press(cx, on);
         assert_eq!(at(cx), (None, true), "{mode:?}: the last stop");

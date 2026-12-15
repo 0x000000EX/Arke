@@ -989,6 +989,9 @@ fn length_column_reads_only_what_is_on_screen_and_never_a_cloud_file(cx: &mut Te
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), dir);
     wait_until(cx, &view, "load", loaded(dir));
+    // A folder of videos opens in Icons.
+    cx.dispatch_action(crate::explorer::ViewDetails);
+    cx.run_until_parked();
     change_settings(cx, |st| st.show_length = true);
     wait_until(cx, &view, "the first rows are read", |v| {
         v.length_reads_for_test() > 0

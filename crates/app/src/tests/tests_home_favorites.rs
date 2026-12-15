@@ -303,6 +303,8 @@ fn home_parts_hide_on_their_own(cx: &mut TestAppContext) {
         screen::Screen::read(cx)
             .with_role("Heading")
             .map(|n| n.label().to_owned())
+            // The sidebar's.
+            .filter(|label| *label != t!("sidebar.tabs"))
             .collect()
     };
     assert_eq!(headings(cx), [t!("sidebar.favorites").into_owned()]);

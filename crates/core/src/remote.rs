@@ -420,7 +420,10 @@ mod tests {
         assert_eq!(u.user.as_deref(), Some("bob"));
         assert_eq!(u.port, 2121);
         assert_eq!(u.path, "/pub/My Files");
-        assert_eq!(u.to_string(), "ftp://bob@files.example.com:2121/pub/My Files");
+        assert_eq!(
+            u.to_string(),
+            "ftp://bob@files.example.com:2121/pub/My Files"
+        );
         let bare = url("FTP://NAS");
         assert_eq!((bare.scheme, bare.port), (Scheme::Ftp, 21));
         assert_eq!(bare.user, None);

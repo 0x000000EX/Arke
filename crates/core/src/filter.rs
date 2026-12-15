@@ -384,8 +384,21 @@ mod tests {
             "",
         ];
         let texts = [
-            "rep", "rpt", "report", "resume", "résumé", "bg26", "baogao", "报告", "x.png", "ete",
-            "ｒｅｐ", "^rep", "txt$", "rep !fin", "fin rep",
+            "rep",
+            "rpt",
+            "report",
+            "resume",
+            "résumé",
+            "bg26",
+            "baogao",
+            "报告",
+            "x.png",
+            "ete",
+            "ｒｅｐ",
+            "^rep",
+            "txt$",
+            "rep !fin",
+            "fin rep",
         ];
         for text in texts {
             let pattern = Pattern::parse(
@@ -598,16 +611,7 @@ mod tests {
             .collect();
         // Many names as typed, few, only similar ones (`rprt`), none, and two words.
         for text in [
-            "report",
-            "img_04",
-            "jpg",
-            "rprt",
-            "ntsmd",
-            "zzz",
-            "rp",
-            "baogao",
-            "報告",
-            "final 12",
+            "report", "img_04", "jpg", "rprt", "ntsmd", "zzz", "rp", "baogao", "報告", "final 12",
         ] {
             let query = Query::parse(text, crate::index_query::Clock::default());
             let mut found = 0;

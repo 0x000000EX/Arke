@@ -374,12 +374,17 @@ impl Remotes {
             self.discard_ftp_file(url, &temp);
             return Err(err);
         }
-        let moved = self.ftp_run(url, true, &|| false, |s| s.replace(&temp, target, &|| false));
+        let moved = self.ftp_run(url, true, &|| false, |s| {
+            s.replace(&temp, target, &|| false)
+        });
         if let Err(err) = moved {
             self.discard_ftp_file(url, &temp);
             if matches!(err, RemoteError::Denied | RemoteError::Server(_)) {
                 // Not a server that renames: the next uploads go to the name itself.
-                log::info!("{}: no rename after upload ({err}); uploading in place", url.host);
+                log::info!(
+                    "{}: no rename after upload ({err}); uploading in place",
+                    url.host
+                );
                 server.upload_direct();
             }
             return Err(err);

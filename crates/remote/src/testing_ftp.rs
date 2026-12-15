@@ -193,7 +193,10 @@ impl Conn<'_> {
     /// What the client sent as a name, as text.
     fn decode(&self, bytes: &[u8]) -> String {
         if self.options.gbk {
-            encoding_rs::GBK.decode_without_bom_handling(bytes).0.into_owned()
+            encoding_rs::GBK
+                .decode_without_bom_handling(bytes)
+                .0
+                .into_owned()
         } else {
             String::from_utf8_lossy(bytes).into_owned()
         }
@@ -237,8 +240,12 @@ impl Conn<'_> {
             (ListFormat::Mlsd, _) => {
                 format!("type=file;size={size};modify=20240115154500; ").into_bytes()
             }
-            (ListFormat::Unix, 'd') => b"drwxr-xr-x   2 ftp ftp         4096 Jan 15  2024 ".to_vec(),
-            (ListFormat::Unix, 'l') => b"lrwxrwxrwx   1 ftp ftp            4 Jan 15  2024 ".to_vec(),
+            (ListFormat::Unix, 'd') => {
+                b"drwxr-xr-x   2 ftp ftp         4096 Jan 15  2024 ".to_vec()
+            }
+            (ListFormat::Unix, 'l') => {
+                b"lrwxrwxrwx   1 ftp ftp            4 Jan 15  2024 ".to_vec()
+            }
             (ListFormat::Unix, _) => {
                 format!("-rw-r--r--   1 ftp ftp {size:>12} Jan 15  2024 ").into_bytes()
             }
@@ -280,7 +287,14 @@ impl Conn<'_> {
         }
         match self.options.hostile {
             Some(Hostile::EvilNames) => {
-                for name in ["../../evil.txt", "sub/inner.txt", "..", ".", "ev\ril.txt", "ok.txt"] {
+                for name in [
+                    "../../evil.txt",
+                    "sub/inner.txt",
+                    "..",
+                    ".",
+                    "ev\ril.txt",
+                    "ok.txt",
+                ] {
                     out.extend(self.line(name, 'f', 1));
                 }
             }
@@ -357,7 +371,11 @@ impl Conn<'_> {
                     _ => false,
                 };
                 self.signed_in = ok;
-                self.say(if ok { "230 Logged in" } else { "530 Login incorrect." })?;
+                self.say(if ok {
+                    "230 Logged in"
+                } else {
+                    "530 Login incorrect."
+                })?;
             }
             "QUIT" => {
                 self.say("221 Bye")?;
@@ -398,7 +416,9 @@ impl Conn<'_> {
                 let port = self.listen();
                 let host = match self.options.hostile {
                     Some(Hostile::BadPasv) => "1,2,3,4,0,0".to_owned(),
-                    Some(Hostile::PasvElsewhere) => format!("192,0,2,1,{},{}", port / 256, port % 256),
+                    Some(Hostile::PasvElsewhere) => {
+                        format!("192,0,2,1,{},{}", port / 256, port % 256)
+                    }
                     _ => format!("127,0,0,1,{},{}", port / 256, port % 256),
                 };
                 self.say(&format!("227 Entering Passive Mode ({host})"))?;
@@ -451,7 +471,7 @@ impl Conn<'_> {
             }
             // As most servers do, replaces what is there.
             "RNTO" => match self.rename_from.take() {
-                Some(from) if std::fs::rename(from, &path).is_ok() => {
+                Some(ref from) if std::fs::rename(from, &path).is_ok() => {
                     self.say("250 Rename successful.")?;
                 }
                 _ => self.say("550 Rename failed.")?,

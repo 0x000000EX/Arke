@@ -13,8 +13,8 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, LayoutId,
-    Pixels, SharedString, TextAlign, TextLayout, Window, WrapBoundary, fill, point, size,
+    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels,
+    SharedString, TextAlign, TextLayout, Window, WrapBoundary, fill, point, size,
 };
 
 use crate::theme;
@@ -87,14 +87,6 @@ impl NameText {
             // Past the line and the line break after it.
             line_start = line_end + 1;
         }
-    }
-}
-
-impl IntoElement for NameText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 

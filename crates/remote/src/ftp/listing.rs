@@ -207,7 +207,9 @@ fn clock(word: &[u8]) -> Option<(u32, u32)> {
 /// What follows the date: the single space after it, and the name.
 fn name_after(line: &[u8], end: usize) -> Option<&[u8]> {
     let rest = line.get(end..)?;
-    let rest = rest.strip_prefix(b" ").or_else(|| rest.strip_prefix(b"\t"))?;
+    let rest = rest
+        .strip_prefix(b" ")
+        .or_else(|| rest.strip_prefix(b"\t"))?;
     (!rest.is_empty()).then_some(rest)
 }
 
@@ -224,7 +226,7 @@ fn unix_time(month: u32, day: u32, third: &[u8], now: SystemTime) -> Option<Syst
     let (hour, minute) = clock(third)?;
     let since = now.duration_since(SystemTime::UNIX_EPOCH).ok()?;
     let this_year = year_of(i64::try_from(since.as_secs() / 86_400).ok()?);
-    let limit = now + Duration::from_secs(86_400);
+    let limit = now + Duration::from_hours(24);
     match at(this_year, month, day, (hour, minute, 0)) {
         Some(time) if time <= limit => Some(time),
         _ => at(this_year - 1, month, day, (hour, minute, 0)),
@@ -295,6 +297,10 @@ fn parse_unix(line: &[u8], now: SystemTime) -> Option<Item> {
 
 /// `2024-01-15` and `12:30` (the second word), as `Some(time)` when they are one; the time is
 /// `None` inside when it can't exist.
+#[expect(
+    clippy::option_option,
+    reason = "not a date, and a date that can't exist, are two answers"
+)]
 fn iso_date(date: &[u8], time: Option<&[u8]>) -> Option<Option<SystemTime>> {
     let mut parts = date.split(|b| *b == b'-');
     let (year, month, day) = (parts.next()?, parts.next()?, parts.next()?);
@@ -356,7 +362,10 @@ fn parse_dos(line: &[u8]) -> Option<Item> {
     };
     // The name follows the size after the padding: a name that starts with spaces loses them.
     let rest = &line[spans.get(2)?.1..];
-    let name = &rest[rest.iter().take_while(|b| matches!(b, b' ' | b'\t')).count()..];
+    let name = &rest[rest
+        .iter()
+        .take_while(|b| matches!(b, b' ' | b'\t'))
+        .count()..];
     if name.is_empty() {
         return None;
     }
@@ -390,7 +399,11 @@ mod tests {
         assert_eq!(secs(at(1994, 11, 6, (8, 49, 37))), 784_111_777);
         assert_eq!(secs(at(2024, 2, 29, (0, 0, 0))), 1_709_164_800);
         assert_eq!(at(2025, 2, 29, (0, 0, 0)), None, "no such day");
-        assert_eq!(at(1969, 12, 31, (23, 59, 59)), None, "before the epoch is unknown");
+        assert_eq!(
+            at(1969, 12, 31, (23, 59, 59)),
+            None,
+            "before the epoch is unknown"
+        );
         assert_eq!(at(2024, 13, 1, (0, 0, 0)), None);
         assert_eq!(year_of(0), 1970);
         assert_eq!(year_of(19_722), 2023, "2023-12-31");
@@ -410,7 +423,10 @@ mod tests {
         let link = parse_mlsd(b"type=OS.unix=slink:/srv/x;size=3; shortcut").unwrap();
         assert_eq!(link.kind, Kind::Link);
         // Spaces at either end of a name are part of it.
-        assert_eq!(parse_mlsd(b"type=file;  padded ").unwrap().name, b" padded ");
+        assert_eq!(
+            parse_mlsd(b"type=file;  padded ").unwrap().name,
+            b" padded "
+        );
         assert_eq!(parse_mlsd(b"type=cdir; .").map(|i| i.name), None);
         assert_eq!(parse_mlsd(b"type=pdir; ..").map(|i| i.name), None);
         assert_eq!(parse_mlsd(b"size=5; no type"), None);
@@ -422,19 +438,33 @@ mod tests {
     fn unix_lines_with_years_times_links_and_odd_names() {
         let list = |line: &str| parse_list(line.as_bytes(), now());
         let dir = list("drwxr-xr-x   2 ftp  ftp      4096 Jan 15  2024 Photos 2024").unwrap();
-        assert_eq!((dir.name.as_slice(), dir.kind, dir.size), (&b"Photos 2024"[..], Kind::Dir, 0));
+        assert_eq!(
+            (dir.name.as_slice(), dir.kind, dir.size),
+            (&b"Photos 2024"[..], Kind::Dir, 0)
+        );
         assert_eq!(secs(dir.modified), secs(at(2024, 1, 15, (0, 0, 0))));
         let file = list("-rw-r--r--   1 ftp  ftp   1048576 Nov 10 08:30 report final.pdf").unwrap();
-        assert_eq!((file.name.as_slice(), file.size), (&b"report final.pdf"[..], 1_048_576));
-        assert_eq!(secs(file.modified), secs(at(2026, 11, 10, (8, 30, 0))), "this year");
+        assert_eq!(
+            (file.name.as_slice(), file.size),
+            (&b"report final.pdf"[..], 1_048_576)
+        );
+        assert_eq!(
+            secs(file.modified),
+            secs(at(2026, 11, 10, (8, 30, 0))),
+            "this year"
+        );
         // A time in the future of the year is last year's.
-        let last = list("-rw-r--r--   1 ftp  ftp         5 Dec 20 08:30 old.txt").unwrap();
-        assert_eq!(secs(last.modified), secs(at(2025, 12, 20, (8, 30, 0))));
+        let old = list("-rw-r--r--   1 ftp  ftp         5 Dec 20 08:30 old.txt").unwrap();
+        assert_eq!(secs(old.modified), secs(at(2025, 12, 20, (8, 30, 0))));
         // A day ahead is still this year (clock differences).
         let tomorrow = list("-rw-r--r--   1 ftp  ftp         5 Dec 17 08:30 now.txt").unwrap();
         assert_eq!(secs(tomorrow.modified), secs(at(2026, 12, 17, (8, 30, 0))));
-        let link = list("lrwxrwxrwx   1 ftp  ftp         4 Jan  1  2024 latest -> releases/2024").unwrap();
-        assert_eq!((link.name.as_slice(), link.kind, link.size), (&b"latest"[..], Kind::Link, 0));
+        let link =
+            list("lrwxrwxrwx   1 ftp  ftp         4 Jan  1  2024 latest -> releases/2024").unwrap();
+        assert_eq!(
+            (link.name.as_slice(), link.kind, link.size),
+            (&b"latest"[..], Kind::Link, 0)
+        );
         // No group column; spaces at either end of the name; tabs.
         let no_group = list("-rw-r--r--   1 ftp 77 Jan  1  2024  lead and trail  ").unwrap();
         assert_eq!(no_group.name, b" lead and trail  ");
@@ -446,7 +476,8 @@ mod tests {
         assert_eq!(iso.name, b"iso name");
         assert_eq!(secs(iso.modified), secs(at(2024, 1, 15, (10, 30, 0))));
         // A name that looks like a date does not confuse it.
-        let tricky = list("-rw-r--r--   1 ftp  ftp         5 Jan  1  2024 Feb 3 2020 12:00 x").unwrap();
+        let tricky =
+            list("-rw-r--r--   1 ftp  ftp         5 Jan  1  2024 Feb 3 2020 12:00 x").unwrap();
         assert_eq!(tricky.name, b"Feb 3 2020 12:00 x");
         assert_eq!(tricky.size, 5);
         // Feb 29 on a leap year's time of day, read in a year that has none.
@@ -462,11 +493,21 @@ mod tests {
     fn dos_lines() {
         let list = |line: &str| parse_list(line.as_bytes(), now());
         let dir = list("01-15-24  03:45PM       <DIR>          My Folder").unwrap();
-        assert_eq!((dir.name.as_slice(), dir.kind), (&b"My Folder"[..], Kind::Dir));
+        assert_eq!(
+            (dir.name.as_slice(), dir.kind),
+            (&b"My Folder"[..], Kind::Dir)
+        );
         assert_eq!(secs(dir.modified), secs(at(2024, 1, 15, (15, 45, 0))));
         let file = list("01-15-2024  12:05AM              1,234 notes  v2.txt ").unwrap();
-        assert_eq!((file.name.as_slice(), file.size), (&b"notes  v2.txt "[..], 1234));
-        assert_eq!(secs(file.modified), secs(at(2024, 1, 15, (0, 5, 0))), "12 AM is midnight");
+        assert_eq!(
+            (file.name.as_slice(), file.size),
+            (&b"notes  v2.txt "[..], 1234)
+        );
+        assert_eq!(
+            secs(file.modified),
+            secs(at(2024, 1, 15, (0, 5, 0))),
+            "12 AM is midnight"
+        );
         let noon = list("12-31-99  12:00PM  5 y2k.txt").unwrap();
         assert_eq!(secs(noon.modified), secs(at(1999, 12, 31, (12, 0, 0))));
         let h24 = list("03-04-25  17:20  5 plain.txt").unwrap();

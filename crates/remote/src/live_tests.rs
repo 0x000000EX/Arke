@@ -434,7 +434,10 @@ fn browses_and_changes_an_ftp_server_in_every_listing_layout() {
         let url = ftp_url(server.port, Some(USER));
 
         // No password yet; a wrong one; then the right one.
-        assert!(matches!(hub.list(&url), Err(RemoteError::NeedsLogin)), "{format:?}");
+        assert!(
+            matches!(hub.list(&url), Err(RemoteError::NeedsLogin)),
+            "{format:?}"
+        );
         assert!(matches!(
             hub.sign_in(&url, Some("wrong".into()), false),
             Err(RemoteError::LoginFailed)
@@ -496,7 +499,10 @@ fn browses_and_changes_an_ftp_server_in_every_listing_layout() {
             &NoProgress,
         )
         .unwrap();
-        assert_eq!(std::fs::read(root.join("docs").join("up.bin")).unwrap(), b"second");
+        assert_eq!(
+            std::fs::read(root.join("docs").join("up.bin")).unwrap(),
+            b"second"
+        );
         assert!(no_upload_leftovers(&root.join("docs")));
         hub.create_empty(&url.join("docs/empty")).unwrap();
         assert!(matches!(
@@ -672,7 +678,7 @@ fn hostile_names_in_an_ftp_listing_never_reach_a_command() {
     std::fs::create_dir(root.join("docs")).unwrap();
     std::fs::write(root.join("docs").join("real.txt"), b"x").unwrap();
     let server = serve_ftp(
-        root.clone(),
+        root,
         FtpOptions {
             hostile: Some(Hostile::EvilNames),
             ..FtpOptions::default()
@@ -709,7 +715,8 @@ fn hostile_names_in_an_ftp_listing_never_reach_a_command() {
 fn works_against_a_real_ftp_server() {
     let (cache, _cache) = temp_dir("ftp-live");
     let hub = remotes(&cache);
-    let base = RemoteUrl::from_path(Path::new(&std::env::var_os("ARKE_TEST_FTP").unwrap())).unwrap();
+    let base =
+        RemoteUrl::from_path(Path::new(&std::env::var_os("ARKE_TEST_FTP").unwrap())).unwrap();
     assert_eq!(base.scheme, Scheme::Ftp);
     let password = std::env::var("ARKE_TEST_FTP_PASSWORD").ok();
     // A server that is not this computer is allowed first, as the dialog's button does.

@@ -323,7 +323,10 @@ pub(crate) fn temp_path(path: &str) -> String {
 }
 
 fn is_timeout(err: &io::Error) -> bool {
-    matches!(err.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
+    matches!(
+        err.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+    )
 }
 
 fn lost(err: &io::Error) -> RemoteError {
@@ -496,7 +499,11 @@ impl Session {
             hello = self.read_reply(cancel)?;
         }
         if hello.code != 220 {
-            return Err(RemoteError::Server(format!("{} {}", hello.code, hello.text())));
+            return Err(RemoteError::Server(format!(
+                "{} {}",
+                hello.code,
+                hello.text()
+            )));
         }
         let user = login.user.as_deref().unwrap_or("anonymous");
         let mut reply = self.command(cancel, "USER", user.as_bytes())?;
@@ -552,7 +559,9 @@ impl Session {
         let first = self.read_line(cancel, limit)?;
         let Some((code, multi)) = status_of(&first) else {
             self.state = State::Broken;
-            return Err(RemoteError::Server("unexpected reply from the server".into()));
+            return Err(RemoteError::Server(
+                "unexpected reply from the server".into(),
+            ));
         };
         let mut lines = vec![lossy(first.get(4..).unwrap_or_default())];
         if multi {
@@ -617,16 +626,15 @@ impl Session {
                 return Err(failure(&reply, Unknown::Server));
             }
         }
-        let port = match port {
-            Some(port) => port,
-            None => {
-                if !self.peer.is_ipv4() {
-                    return Err(RemoteError::Server("the server has no EPSV".into()));
-                }
-                let reply = self.command(cancel, "PASV", b"")?;
-                let reply = check(reply, &[227], Unknown::Server)?;
-                parse_pasv(&reply.text()).ok_or_else(bad_passive)?
+        let port = if let Some(port) = port {
+            port
+        } else {
+            if !self.peer.is_ipv4() {
+                return Err(RemoteError::Server("the server has no EPSV".into()));
             }
+            let reply = self.command(cancel, "PASV", b"")?;
+            let reply = check(reply, &[227], Unknown::Server)?;
+            parse_pasv(&reply.text()).ok_or_else(bad_passive)?
         };
         let addr = SocketAddr::new(self.peer, port);
         let stream = TcpStream::connect_timeout(&addr, self.tuning.connect).map_err(|e| {
@@ -835,7 +843,11 @@ impl Session {
                 is_dir: self.link_is_dir(path, cancel)?,
             },
         };
-        let size = if kind == EntryKind::File { item.size } else { 0 };
+        let size = if kind == EntryKind::File {
+            item.size
+        } else {
+            0
+        };
         Ok(Entry::new(name, kind, size, item.modified, 0))
     }
 
@@ -979,12 +991,7 @@ impl Session {
     }
 
     /// Renames or moves; never replaces an item (a server may, so it is asked first).
-    pub(crate) fn rename(
-        &mut self,
-        from: &str,
-        to: &str,
-        cancel: Cancel<'_>,
-    ) -> RemoteResult<()> {
+    pub(crate) fn rename(&mut self, from: &str, to: &str, cancel: Cancel<'_>) -> RemoteResult<()> {
         if self.probe(to, cancel)?.is_some() {
             return Err(RemoteError::Exists);
         }
@@ -1001,12 +1008,7 @@ impl Session {
 
     /// Puts `temp`, a finished upload, in the place of `to`: the file that was there goes first,
     /// if the server won't rename over it.
-    pub(crate) fn replace(
-        &mut self,
-        temp: &str,
-        to: &str,
-        cancel: Cancel<'_>,
-    ) -> RemoteResult<()> {
+    pub(crate) fn replace(&mut self, temp: &str, to: &str, cancel: Cancel<'_>) -> RemoteResult<()> {
         match self.move_to(temp, to, cancel) {
             Err(err @ (RemoteError::Server(_) | RemoteError::Denied | RemoteError::Exists)) => {
                 if self.probe(to, cancel)?.is_none() {
@@ -1361,7 +1363,10 @@ mod tests {
             other => panic!("{other:?}"),
         }
         for code in [421, 426, 530] {
-            assert!(matches!(of(code, "bye", Unknown::Server), RemoteError::Lost));
+            assert!(matches!(
+                of(code, "bye", Unknown::Server),
+                RemoteError::Lost
+            ));
         }
         // What the server says is shown cleaned and cut.
         let long = format!("\x1b[31mred\u{7} {}", "x".repeat(500));
@@ -1388,9 +1393,21 @@ mod tests {
             login("10.0.0.5", Some("u"), Some("pw"), false).check(),
             Err(RemoteError::Insecure)
         ));
-        assert!(login("10.0.0.5", Some("u"), Some("pw"), true).check().is_ok());
-        assert!(login("127.0.0.1", Some("u"), Some("pw"), false).check().is_ok());
-        assert!(login("localhost", Some("u"), Some("pw"), false).check().is_ok());
+        assert!(
+            login("10.0.0.5", Some("u"), Some("pw"), true)
+                .check()
+                .is_ok()
+        );
+        assert!(
+            login("127.0.0.1", Some("u"), Some("pw"), false)
+                .check()
+                .is_ok()
+        );
+        assert!(
+            login("localhost", Some("u"), Some("pw"), false)
+                .check()
+                .is_ok()
+        );
         // Allowed, but no password yet: asked for.
         assert!(matches!(
             login("10.0.0.5", Some("u"), None, true).check(),
@@ -1475,7 +1492,10 @@ mod tests {
             std::fs::create_dir(fx.root.join("docs")).unwrap();
             std::fs::write(fx.root.join("a b.txt"), b"12345").unwrap();
             let file = fx.run(|s| s.stat("/a b.txt", &never)).unwrap();
-            assert_eq!((&*file.name, file.kind, file.size), ("a b.txt", EntryKind::File, 5));
+            assert_eq!(
+                (&*file.name, file.kind, file.size),
+                ("a b.txt", EntryKind::File, 5)
+            );
             let dir = fx.run(|s| s.stat("/docs", &never)).unwrap();
             assert_eq!(dir.kind, EntryKind::Dir);
             let root = fx.run(|s| s.stat("/", &never)).unwrap();
@@ -1507,7 +1527,8 @@ mod tests {
         })
         .unwrap();
         assert_eq!(out, b"hello");
-        fx.run(|s| s.rename("/报告.txt", "/新建.txt", &never)).unwrap();
+        fx.run(|s| s.rename("/报告.txt", "/新建.txt", &never))
+            .unwrap();
         assert!(fx.root.join("新建.txt").is_file());
         fx.run(|s| s.mkdir("/文件夹", &never)).unwrap();
         assert!(fx.root.join("文件夹").is_dir());
@@ -1525,7 +1546,9 @@ mod tests {
     #[test]
     fn downloads_uploads_and_the_head_of_a_file() {
         let fx = fixture(options(ListFormat::Mlsd), quick());
-        let big: Vec<u8> = (0..300_000u32).map(|n| u8::try_from(n % 251).unwrap()).collect();
+        let big: Vec<u8> = (0..300_000u32)
+            .map(|n| u8::try_from(n % 251).unwrap())
+            .collect();
         std::fs::write(fx.root.join("big.bin"), &big).unwrap();
         let mut got = Vec::new();
         let mut counted = 0;
@@ -1547,10 +1570,16 @@ mod tests {
         ));
         // The head left the connection in step: the same one lists next.
         assert_eq!(fx.names("/"), ["big.bin"]);
-        let users = fx.handle.commands().iter().filter(|c| c.starts_with("USER")).count();
+        let users = fx
+            .handle
+            .commands()
+            .iter()
+            .filter(|c| c.starts_with("USER"))
+            .count();
         assert_eq!(users, 1, "one connection did all of it");
         let mut data: &[u8] = &big;
-        fx.run(|s| s.store("/copy.bin", &mut data, &never, &mut |_| {})).unwrap();
+        fx.run(|s| s.store("/copy.bin", &mut data, &never, &mut |_| {}))
+            .unwrap();
         assert_eq!(std::fs::read(fx.root.join("copy.bin")).unwrap(), big);
     }
 
@@ -1614,7 +1643,10 @@ mod tests {
             assert!(!fx.root.join("part").exists());
         }
         let temp = temp_path("/dir/a.txt");
-        assert!(temp.starts_with("/dir/.arke-") && temp.ends_with(".part"), "{temp}");
+        assert!(
+            temp.starts_with("/dir/.arke-") && temp.strip_suffix(".part").is_some(),
+            "{temp}"
+        );
         assert_ne!(temp, temp_path("/dir/a.txt"));
         assert!(temp_path("/a.txt").starts_with("/.arke-"));
     }
@@ -1654,7 +1686,10 @@ mod tests {
             ..clone_login(&open.login)
         };
         assert_eq!(
-            server.run(&guest, &never, true, |s| s.list("/", &never)).unwrap().len(),
+            server
+                .run(&guest, &never, true, |s| s.list("/", &never))
+                .unwrap()
+                .len(),
             1
         );
     }
@@ -1729,7 +1764,10 @@ mod tests {
         assert!(matches!(fx.list("/"), Err(RemoteError::Timeout)));
         let mut out = Vec::new();
         let download = fx.run(|s| s.download("/a.txt", &mut out, &never, &mut |_| {}));
-        assert!(matches!(download, Err(RemoteError::Timeout)), "{download:?}");
+        assert!(
+            matches!(download, Err(RemoteError::Timeout)),
+            "{download:?}"
+        );
         let mut data: &[u8] = b"x";
         let upload = fx.run(|s| s.store("/new.txt", &mut data, &never, &mut |_| {}));
         assert!(matches!(upload, Err(RemoteError::Timeout)), "{upload:?}");
@@ -1759,11 +1797,20 @@ mod tests {
             })
         });
         assert!(matches!(result, Err(RemoteError::Cancelled)), "{result:?}");
-        assert!(started.elapsed() < Duration::from_millis(1500), "{:?}", started.elapsed());
+        assert!(
+            started.elapsed() < Duration::from_millis(1500),
+            "{:?}",
+            started.elapsed()
+        );
         assert!(!out.is_empty() && out.len() < 400_000);
-        assert!(fx.server.idle.lock().is_empty(), "a cut off connection is not kept");
+        assert!(
+            fx.server.idle.lock().is_empty(),
+            "a cut off connection is not kept"
+        );
         // Cancelled before it began: nothing is even connected.
-        let result = fx.server.run(&fx.login, &|| true, false, |s| s.list("/", &never));
+        let result = fx
+            .server
+            .run(&fx.login, &|| true, false, |s| s.list("/", &never));
         assert!(matches!(result, Err(RemoteError::Cancelled)));
     }
 
@@ -1832,7 +1879,10 @@ mod tests {
                 },
                 quick(),
             );
-            assert!(matches!(fx.list("/"), Err(RemoteError::Server(_))), "{no_epsv}");
+            assert!(
+                matches!(fx.list("/"), Err(RemoteError::Server(_))),
+                "{no_epsv}"
+            );
         }
     }
 
