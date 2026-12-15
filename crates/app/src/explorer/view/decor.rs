@@ -212,7 +212,7 @@ impl Explorer {
         }
         hits.iter()
             .map(|hit| {
-                let name = Arc::from(arke_core::tree::leaf(&hit.name));
+                let name: Arc<str> = Arc::from(arke_core::tree::leaf(&hit.name));
                 root.join(&*hit.name)
                     .parent()
                     .is_some_and(|dir| self.cut_flags_in(dir, &[name], cx) == [true])
