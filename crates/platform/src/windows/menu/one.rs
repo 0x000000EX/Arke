@@ -194,20 +194,27 @@ fn command(
             }
         }
     }
-    // SAFETY: plain COM call on this STA thread.
-    let flags = unsafe { command.GetFlags() }.unwrap_or(0);
-    // SAFETY: as above.
-    let state = unsafe { command.GetState(&items, true) }.unwrap_or(0);
     let verb = match handler.kind {
         HandlerKind::Command => &handler.clsid,
         _ => &handler.name,
     };
     let mut actions = Vec::new();
-    let entries = shown(&command, &items, verb, &mut actions, flags, state)
+    let entries = shown(&command, &items, verb, &mut actions)
         .into_iter()
         .collect();
     let menu: IContextMenu = Single(actions, sited).into();
     Ok((menu, entries))
+}
+
+/// A command's flags (whether it has commands of its own, or is a separator) and its state for
+/// `items`. The state is asked first: a command may only read what it holds then, and say of
+/// itself that it holds nothing before, so its submenu came out as one plain row (#1691).
+fn flags_and_state(command: &IExplorerCommand, items: &IShellItemArray) -> (u32, u32) {
+    // SAFETY: plain COM call on this STA thread.
+    let state = unsafe { command.GetState(items, true) }.unwrap_or(0);
+    // SAFETY: as above.
+    let flags = unsafe { command.GetFlags() }.unwrap_or(0);
+    (flags, state)
 }
 
 /// How much of a command's submenus is read: the classic menu's limits, so a command listing
@@ -227,9 +234,8 @@ fn shown(
     items: &IShellItemArray,
     verb: &str,
     actions: &mut Vec<Action>,
-    flags: u32,
-    state: u32,
 ) -> Option<ShellMenuEntry> {
+    let (flags, state) = flags_and_state(command, items);
     let mut reach = Reach {
         depth: 0,
         left: super::MAX_ITEMS,
@@ -336,10 +342,7 @@ fn read_sub_commands(
             break;
         }
         let Some(sub) = next[0].take() else { break };
-        // SAFETY: plain COM call on this STA thread.
-        let flags = unsafe { sub.GetFlags() }.unwrap_or(0);
-        // SAFETY: as above.
-        let state = unsafe { sub.GetState(items, true) }.unwrap_or(0);
+        let (flags, state) = flags_and_state(&sub, items);
         if flags & ECF_ISSEPARATOR.0.cast_unsigned() != 0 {
             rows.push(ShellMenuEntry::Separator);
             continue;
@@ -1087,9 +1090,11 @@ mod tests {
         use windows::core::{BOOL, GUID, HRESULT, PCWSTR, PWSTR, Ref};
 
         /// A command with a title, flags and commands of its own; running it notes its title in
-        /// `ran`.
+        /// `ran`. Like some real ones it reads what it holds when asked for its state, so it only
+        /// knows its flags from then on (#1691).
         #[windows::core::implement(IExplorerCommand)]
         pub(super) struct Command {
+            pub(super) read: Cell<bool>,
             pub(super) title: &'static str,
             pub(super) flags: u32,
             pub(super) children: Vec<IExplorerCommand>,
@@ -1116,6 +1121,7 @@ mod tests {
             }
 
             fn GetState(&self, _: Ref<IShellItemArray>, _: BOOL) -> windows::core::Result<u32> {
+                self.read.set(true);
                 Ok(0)
             }
 
@@ -1129,7 +1135,7 @@ mod tests {
             }
 
             fn GetFlags(&self) -> windows::core::Result<u32> {
-                Ok(self.flags)
+                Ok(if self.read.get() { self.flags } else { 0 })
             }
 
             fn EnumSubCommands(&self) -> windows::core::Result<IEnumExplorerCommand> {
@@ -1219,6 +1225,7 @@ mod tests {
                     children: Vec<IExplorerCommand>|
          -> IExplorerCommand {
             fake::Command {
+                read: std::cell::Cell::new(false),
                 title,
                 flags,
                 children,
@@ -1238,7 +1245,7 @@ mod tests {
             vec![make("A", 0, vec![]), make("", separator, vec![]), more],
         );
         let mut actions = Vec::new();
-        let row = shown(&top, &items, "{tools}", &mut actions, sub, 0).expect("a submenu");
+        let row = shown(&top, &items, "{tools}", &mut actions).expect("a submenu");
         assert_eq!(
             shape(&[row]),
             "Tools[A | - | More[B | Deeper[C]]]",
