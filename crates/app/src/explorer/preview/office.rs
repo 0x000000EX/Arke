@@ -1586,6 +1586,7 @@ mod tests {
     }
 
     const RED: u32 = 0xFF_0000;
+    const DARK_RED: u32 = 0xC0_0000;
     const YELLOW: u32 = 0xFF_FF00;
     const NAVY: u32 = 0x00_0080;
     const GRAY: u32 = 0x80_8080;
@@ -1627,13 +1628,13 @@ mod tests {
         // Red reads on it and stays.
         assert_eq!(dark.text_color(Some(RED), None), gpui::rgb(RED));
         // Dark red doesn't: it stays red, lighter, and reads.
-        let dark_red = dark.text_color(Some(0xC0_0000), None);
+        let dark_red = dark.text_color(Some(DARK_RED), None);
         assert!(
             dark_red.r > dark_red.g && dark_red.r > dark_red.b,
             "{dark_red:?}"
         );
         assert!(contrast(luminance(dark_red), dark.paper) >= TEXT_CONTRAST);
-        assert_ne!(dark_red, gpui::rgb(0xC0_0000));
+        assert_ne!(dark_red, gpui::rgb(DARK_RED));
         // On a light fill automatic text is black, and white text turns black.
         assert_eq!(dark.text_color(None, Some(YELLOW)), gpui::rgb(BLACK));
         assert_eq!(dark.text_color(Some(WHITE), Some(YELLOW)), gpui::rgb(BLACK));
