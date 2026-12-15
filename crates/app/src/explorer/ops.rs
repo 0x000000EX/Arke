@@ -23,7 +23,8 @@ use super::{AppEvent, Explorer, spawn_thread};
 use crate::finish_first::deliver;
 use crate::shell::WindowRef;
 use crate::shell::{
-    ClipboardFiles, FileOp, Landing, OpOutcome, OpProgress, Placed, SettledOp, ShellError, Undo,
+    ClipboardFiles, FileOp, ItemFailure, Landing, OpOutcome, OpProgress, Placed, SettledOp,
+    ShellError, Undo,
 };
 use crate::text_input::{InputEvent, TextInput};
 
@@ -297,8 +298,8 @@ pub(crate) struct OpFollowUp {
     /// Start renaming once this item appears (new folder); `true`: a file from "New file…", whose
     /// whole name is selected.
     rename: Option<(Arc<str>, bool)>,
-    /// After delete: deleted names and the old cursor index. Once they leave the list, select the
-    /// item at that index.
+    /// After delete: deleted names and where the item after them is without them. Once they leave
+    /// the list, select the item at that index.
     deleted: Option<(Vec<Arc<str>>, usize)>,
     /// How to undo this operation (whatever completed, including before a cancel).
     undo: Option<Undo>,
@@ -435,7 +436,7 @@ pub(super) struct Awaited {
     rename_after_compress: Option<Arc<str>>,
     /// "New folder…" / "New file…" on a folder item, waiting for that folder's listing.
     create: Option<PendingCreate>,
-    /// After delete, wait for the items to disappear, then select the item at the old position.
+    /// After delete, wait for the items to disappear, then select the item at this index.
     reselect: Option<(Vec<Arc<str>>, usize)>,
 }
 
@@ -698,7 +699,7 @@ impl JobEnv {
                 ),
             }
         }
-        let _turn = if op.listed() {
+        let turn = if op.listed() {
             match self.op_turn(op, progress) {
                 Ok(turn) => Some(turn),
                 Err(outcome) => return (Ok(outcome), None, false, None, None),
@@ -707,7 +708,7 @@ impl JobEnv {
             None
         };
         if !matches!(op, FileOp::Copy { .. } | FileOp::Move { .. }) {
-            let (result, undo) = self.shell.file_op_tracked(op, self.owner, progress);
+            let (result, undo) = self.run_in_place(op, progress);
             return (result, undo, false, None, None);
         }
         // Once its turn has come, so what it reads is what the destination holds when it runs.
@@ -719,6 +720,9 @@ impl JobEnv {
             }
             Err(outcome) => return (Ok(outcome), None, false, None, None),
         };
+        if let Some(turn) = &turn {
+            turn.makes(&settled);
+        }
         let (result, undo) = self.shell.file_op_settled(&settled, self.owner, progress);
         let result = self.verified(&settled, remote, result, undo.as_ref(), progress);
         // Looked into only when items failed: nothing more to do otherwise.
@@ -732,6 +736,54 @@ impl JobEnv {
         };
         let names = landed(&settled, created);
         (result, undo, false, Some(names), lossy)
+    }
+
+    /// Runs an operation that is neither a copy nor a move. Of a rename, the folders a running
+    /// copy or move is still putting items into are left out and reported as still in use
+    /// ([`crate::op_queue::is_being_filled`]). Background thread.
+    fn run_in_place(
+        &self,
+        op: &FileOp,
+        progress: &Arc<OpProgress>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        let renamed: Vec<&PathBuf> = match op {
+            FileOp::Rename { path, .. } => vec![path],
+            FileOp::RenameMany { items } => items.iter().map(|(path, _)| path).collect(),
+            _ => Vec::new(),
+        };
+        let busy: Vec<PathBuf> = renamed
+            .into_iter()
+            .filter(|path| crate::op_queue::is_being_filled(&*self.fs, path))
+            .cloned()
+            .collect();
+        if busy.is_empty() {
+            return self.shell.file_op_tracked(op, self.owner, progress);
+        }
+        log::info!("not renamed, still being copied into: {busy:?}");
+        let rest: Vec<(PathBuf, String)> = match op {
+            FileOp::RenameMany { items } => items
+                .iter()
+                .filter(|(path, _)| !busy.contains(path))
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        };
+        let (result, undo) = if rest.is_empty() {
+            (Ok(OpOutcome::Done), None)
+        } else {
+            let rest = FileOp::RenameMany { items: rest };
+            self.shell.file_op_tracked(&rest, self.owner, progress)
+        };
+        let mut failed: Vec<ItemFailure> = busy.into_iter().map(still_busy).collect();
+        let result = match result {
+            Ok(OpOutcome::Done) => Err(ShellError::Items { failed }),
+            Err(ShellError::Items { failed: others }) => {
+                failed.extend(others);
+                Err(ShellError::Items { failed })
+            }
+            other => other,
+        };
+        (result, undo)
     }
 
     /// `result` of a settled copy, with the copies read back and compared with their sources
@@ -764,10 +816,11 @@ impl JobEnv {
         progress: &Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _turn = match self.op_turn(&settled.op, progress) {
+            let turn = match self.op_turn(&settled.op, progress) {
                 Ok(turn) => turn,
                 Err(outcome) => return (Ok(outcome), None),
             };
+            turn.makes(settled);
             let remote = op_paths(&settled.op)
                 .iter()
                 .any(|p| arke_core::remote::is_remote(p));
@@ -789,7 +842,7 @@ impl JobEnv {
         earlier: &[(super::conflicts::Conflict, super::conflicts::Choice)],
     ) -> (Result<OpOutcome, ShellError>, Option<Vec<Arc<str>>>) {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _turn = match self.op_turn(op, progress) {
+            let turn = match self.op_turn(op, progress) {
                 Ok(turn) => turn,
                 Err(outcome) => return (Ok(outcome), None),
             };
@@ -801,6 +854,7 @@ impl JobEnv {
             } else {
                 SettledOp::plain(op.clone())
             };
+            turn.makes(&settled);
             let result = self.shell.file_op_elevated(&settled, self.owner, progress);
             (result, Some(landed(&settled, &[])))
         }))
@@ -922,6 +976,15 @@ fn move_virtual_drop(
         (Ok(OpOutcome::Done), Some(failed)) => Err(failed.into()),
         (result, _) => result,
     }
+}
+
+/// The failure of an item something is still at work on: it can be tried again in a moment.
+pub(crate) fn still_busy(path: PathBuf) -> ItemFailure {
+    ItemFailure::new(
+        path,
+        arke_core::failure::FailReason::StillBusy,
+        String::new(),
+    )
 }
 
 /// The error a job reports when its thread panicked (logged by the panic hook).
@@ -1783,7 +1846,23 @@ impl Explorer {
         let (job, progress) = self.track_op(op.verb(), op.subject(), true, cx);
         spawn_thread("transfer", move || {
             let verb = op.verb();
-            let (result, undo, handed_off, landed, lossy) = env.run(&op, &progress);
+            // Dropped files the program they come from is still writing are waited for first.
+            let sources: &[PathBuf] = match &op {
+                FileOp::Copy { sources, .. } | FileOp::Move { sources, .. } => sources,
+                _ => &[],
+            };
+            let dropped = super::dnd::settle(sources, &progress);
+            let (result, undo, handed_off, landed, lossy) = if dropped.is_some() {
+                env.run(&op, &progress)
+            } else {
+                (Ok(OpOutcome::Cancelled), None, false, None, None)
+            };
+            let result = match (dropped, &landed, &arrive) {
+                (Some(dropped), Some(names), Some((dest, _))) if !handed_off => {
+                    dropped.checked(result, sources, dest, names)
+                }
+                _ => result,
+            };
             if !writable.is_empty()
                 && matches!(result, Ok(OpOutcome::Done))
                 && let (Some(names), Some((dest, _))) = (&landed, &arrive)
@@ -1881,10 +1960,32 @@ impl Explorer {
         if targets.is_empty() {
             return;
         }
-        let cursor = self.current_cursor().unwrap_or(0);
         let (paths, names): (Vec<_>, Vec<_>) = targets.into_iter().unzip();
-        let reselect = (!self.search.mode).then_some((names, cursor));
+        let reselect = (!self.search.mode).then(|| {
+            let ix = self.place_once_gone(&names);
+            (names, ix)
+        });
         self.delete_paths(paths, recycle, reselect, window, cx);
+    }
+
+    /// Where the item to select is once the items `names` have left the list: the one after the
+    /// cursor (or the cursor's own, if it stays), counted without the ones that go, which the
+    /// cursor may be in the middle or at the end of (#1587). A folder expanded in place takes the
+    /// rows under it along. Without a cursor, the one after the last item that goes.
+    fn place_once_gone(&self, names: &[Arc<str>]) -> usize {
+        let Some(view) = self.view() else {
+            return 0;
+        };
+        let gone: HashSet<&str> = names.iter().map(|n| &**n).collect();
+        let goes = |name: &str| {
+            std::iter::successors(Some(name), |n| arke_core::tree::parent(n))
+                .any(|n| gone.contains(n))
+        };
+        let cursor = self
+            .cursor
+            .or_else(|| view.iter().rposition(|e| gone.contains(&*e.name)))
+            .unwrap_or(0);
+        view.iter().take(cursor).filter(|e| !goes(&e.name)).count()
     }
 
     /// Files let go on the Recycle Bin (`dnd.rs`): recycled, or deleted permanently, asking first
@@ -1902,8 +2003,8 @@ impl Explorer {
         self.delete_paths(paths, recycle, None, window, cx);
     }
 
-    /// Recycles or deletes `paths`; `reselect` is the selection's names and the cursor, for the
-    /// list to select what takes their place.
+    /// Recycles or deletes `paths`; `reselect` is the selection's names and where the item after
+    /// them is without them ([`Self::place_once_gone`]), for the list to select it.
     fn delete_paths(
         &mut self,
         paths: Vec<PathBuf>,
@@ -1954,8 +2055,9 @@ impl Explorer {
         }
     }
 
-    /// Deleted items have left the list: select the item at the old position so Delete can be
-    /// pressed again.
+    /// Deleted items have left the list: select the item after them, or the last one left, so
+    /// Delete can be pressed again. One in a collapsed section can't be seen, so the nearest one
+    /// on screen is taken instead (none when every section is collapsed).
     pub(super) fn try_reselect_after_delete(&mut self) {
         let Some((names, ix)) = &self.awaited.reselect else {
             return;
@@ -1966,8 +2068,10 @@ impl Explorer {
         }
         let ix = *ix;
         self.awaited.reselect = None;
-        if !view.is_empty() {
-            let ix = ix.min(view.len() - 1);
+        let on_screen = self
+            .skip_collapsed(ix, true)
+            .or_else(|| self.skip_collapsed(ix, false));
+        if let Some(ix) = on_screen {
             self.selection.select_only(&view, ix);
             self.cursor = Some(ix);
             if self.photos_active() {

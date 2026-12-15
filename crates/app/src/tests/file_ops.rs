@@ -340,6 +340,100 @@ fn delete_recycles_and_selects_next(cx: &mut TestAppContext) {
     ));
 }
 
+/// `C:\several` with eight files, `a.txt` to `h.txt`, whose deletes reach the list.
+fn eight_files(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestContext) {
+    let fs = FakeFs::new();
+    let dir_path = Path::new(r"C:\several");
+    let files = ["a", "b", "c", "d", "e", "f", "g", "h"];
+    fs.insert_dir(
+        dir_path,
+        files.iter().map(|n| file(&format!("{n}.txt"), 1)).collect(),
+    );
+    let shell = Arc::new(FakeShell::default());
+    apply_to_fake_fs(&fs, &shell);
+    let (view, cx) = setup(cx, Arc::clone(&fs), shell, r"C:\several");
+    wait_until(cx, &view, "load", loaded(r"C:\several"));
+    wait_watcher(&fs, dir_path);
+    (view, cx)
+}
+
+/// Waits for a delete that leaves the files `left`, then returns what the list selected instead.
+fn selected_after_delete(
+    cx: &mut VisualTestContext,
+    view: &Entity<Explorer>,
+    left: &[&str],
+) -> Vec<String> {
+    wait_until(cx, view, "deleted, another item selected", |v| {
+        v.running.count() == 0 && names(v) == left && selected_name(v).is_some()
+    });
+    view.update(cx, |v, _| selected_names(v))
+}
+
+/// #1587: after several items are deleted the one after them is selected, or the last one left
+/// when nothing comes after them, wherever in the selection the cursor was.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn deleting_several_selects_the_item_after_them(cx: &mut TestAppContext) {
+    let (view, cx) = eight_files(cx);
+    // b to d, the cursor on d.
+    cx.simulate_keystrokes("home down shift-down shift-down delete");
+    let left = ["a.txt", "e.txt", "f.txt", "g.txt", "h.txt"];
+    assert_eq!(
+        selected_after_delete(cx, &view, &left),
+        ["e.txt"],
+        "the item after b, c and d"
+    );
+    // The last two: nothing comes after them.
+    cx.simulate_keystrokes("end shift-up delete");
+    let left = ["a.txt", "e.txt", "f.txt"];
+    assert_eq!(selected_after_delete(cx, &view, &left), ["f.txt"]);
+}
+
+/// #1587 in the icon view, where the selection grows sideways.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn deleting_several_icons_selects_the_one_after_them(cx: &mut TestAppContext) {
+    let (view, cx) = eight_files(cx);
+    cx.dispatch_action(crate::explorer::ViewIcons);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("home right shift-right shift-right delete");
+    let left = ["a.txt", "e.txt", "f.txt", "g.txt", "h.txt"];
+    assert_eq!(
+        selected_after_delete(cx, &view, &left),
+        ["e.txt"],
+        "the item after b, c and d"
+    );
+}
+
+/// #1587 in a grouped list, with the deleted items in several groups. An item in a collapsed
+/// group is never the one selected: it can't be seen, and the next Delete would take it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn deleting_several_in_a_grouped_list_selects_the_item_after_them(cx: &mut TestAppContext) {
+    let (view, cx) = eight_files(cx);
+    right_click(&view, cx, None);
+    run_command(&view, cx, MenuCommand::GroupBy(None));
+    wait_until(cx, &view, "a group for each letter", |v| {
+        v.groups().is_some_and(|g| g.rows.len() == 16)
+    });
+    cx.simulate_keystrokes("home down shift-down shift-down delete");
+    let left = ["a.txt", "e.txt", "f.txt", "g.txt", "h.txt"];
+    assert_eq!(
+        selected_after_delete(cx, &view, &left),
+        ["e.txt"],
+        "the item after b, c and d"
+    );
+
+    // E and F go while G is collapsed: H is the next one on screen.
+    view.update(cx, |v, cx| {
+        v.toggle_group(&gpui::SharedString::from("G"), cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("shift-down delete");
+    let left = ["a.txt", "g.txt", "h.txt"];
+    assert_eq!(selected_after_delete(cx, &view, &left), ["h.txt"]);
+}
+
 /// A delete where one item is open in another program: the rest go, the toast names the file and
 /// the program, only what went can be undone, and Retry (toast and operation center) tries just
 /// the failed item again.
