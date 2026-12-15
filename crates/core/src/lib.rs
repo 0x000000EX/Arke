@@ -176,3 +176,5 @@ pub use sort::{
 pub use typeahead::TypeAhead;
 #[cfg(windows)]
 pub use wide::wide;
+#[cfg(windows)]
+pub use winfs::check as listing_check;

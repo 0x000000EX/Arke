@@ -17,10 +17,12 @@
 //!   info, large fetch) and no allocation per file.
 //! - [`read_dir`]: folder listings, the same entries as std's but fetched in large batches (one
 //!   round trip to a file server per few hundred entries instead of a few dozen), on this PC's
-//!   drives without a call per entry ([`by_handle`]).
+//!   drives without a call per entry ([`by_handle`]). `ARKE_OLD_LISTING=1` keeps to
+//!   `FindFirstFileExW` ([`crate::fs::old_listing`]), and [`check`] compares the two.
 //! - [`is_network`]: whether a path is on a file server, from the drive type Windows records.
 
 mod by_handle;
+pub mod check;
 
 use crate::wide;
 use std::collections::HashMap;
