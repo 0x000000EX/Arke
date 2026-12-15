@@ -415,10 +415,8 @@ impl Explorer {
                 // Into a folder, or a zip (#1490).
                 let drop_to = if is_dir {
                     Some(path.clone())
-                } else if is_zip(&name) {
-                    into_zip(&path)
                 } else {
-                    None
+                    is_zip(&name).then(|| into_zip(&path)).flatten()
                 };
                 div()
                     .id(("parent-col", ix))

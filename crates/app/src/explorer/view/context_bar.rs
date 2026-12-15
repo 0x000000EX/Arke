@@ -914,11 +914,7 @@ impl Explorer {
     pub(in crate::explorer) fn drop_dir(&self, ix: usize) -> Option<(PathBuf, bool)> {
         if self.search.mode {
             let (path, is_dir) = self.path_at(ix)?;
-            let dir = if is_dir {
-                Some(path)
-            } else {
-                into_zip(&path)
-            };
+            let dir = if is_dir { Some(path) } else { into_zip(&path) };
             return dir.map(|dir| (dir, true));
         }
         let model = self.model.as_ref()?;

@@ -521,7 +521,7 @@ impl<'a> Work<'a> {
         }
         self.delete_packed(&packed, &op.emptied, true)?;
         self.lost = lost || self.failed.len() > failed;
-        let on_disk =|folder: &&PathBuf| !in_archive(folder) && remote(folder).is_none();
+        let on_disk = |folder: &&PathBuf| !in_archive(folder) && remote(folder).is_none();
         for folder in op.emptied.iter().filter(on_disk) {
             // Only goes when nothing is left in it.
             let _ = std::fs::remove_dir(folder);
@@ -675,9 +675,10 @@ impl<'a> Work<'a> {
                     .filter(|path| !has_ancestor(path, &gone))
                     .collect();
                 tops.sort_unstable();
-                changes.extend(tops.into_iter().map(|path| ZipChange::Delete {
-                    path: path.clone(),
-                }));
+                changes.extend(
+                    tops.into_iter()
+                        .map(|path| ZipChange::Delete { path: path.clone() }),
+                );
                 changes.extend(empty_folders(tree, &archive, emptied, &gone));
                 Ok(changes)
             })?;
@@ -713,11 +714,9 @@ impl<'a> Work<'a> {
             dest: dest.to_path_buf(),
         };
         while let Some(place) = left.first().and_then(|item| place_of(&item.source)) {
-            let (these, others): (Vec<Placed>, Vec<Placed>) = left
-                .into_iter()
-                .partition(|i| {
-                    place_of(&i.source).is_some_and(|p| same_file(p.file(), place.file()))
-                });
+            let (these, others): (Vec<Placed>, Vec<Placed>) = left.into_iter().partition(|i| {
+                place_of(&i.source).is_some_and(|p| same_file(p.file(), place.file()))
+            });
             left = others;
             let op = SettledOp {
                 items: these,
@@ -876,7 +875,11 @@ fn empty_folders(
             continue;
         };
         let path = tree.path(id);
-        if path.is_empty() || !tree.children(id).all(|item| left.contains(&tree.path(item))) {
+        if path.is_empty()
+            || !tree
+                .children(id)
+                .all(|item| left.contains(&tree.path(item)))
+        {
             continue;
         }
         left.insert(path.clone());

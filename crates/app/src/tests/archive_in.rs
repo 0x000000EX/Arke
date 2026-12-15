@@ -449,10 +449,7 @@ fn other_archives_say_why_they_stay_as_they_are() {
                 path: item,
                 new_name: name.clone(),
             },
-            FileOp::NewFolder {
-                parent: root,
-                name,
-            },
+            FileOp::NewFolder { parent: root, name },
         ] {
             let (result, undo) = system.file_op_undoable(&op, None);
             let said = result.err().map(|error| error.to_string());

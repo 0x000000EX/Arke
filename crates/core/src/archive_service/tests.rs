@@ -447,7 +447,9 @@ fn changes_to_a_zip_wait_for_each_other() {
         }
     });
     assert_ne!(ArchiveStamp::of(&zip).unwrap(), before);
-    let there = ["README", "c.bin", "docs", "new-3", "new-4", "new-5", "new-6"];
+    let there = [
+        "README", "c.bin", "docs", "new-3", "new-4", "new-5", "new-6",
+    ];
     assert_eq!(world.names(&root), there);
 }
 
@@ -464,7 +466,9 @@ fn a_cancelled_change_leaves_the_zip_alone() {
         // The second, while this one has its turn.
         let stopped = AtomicBool::new(true);
         let waits = Job::quiet(&stopped);
-        let second = world.archives.change(&root, &mut |_| Ok(Vec::new()), &waits);
+        let second = world
+            .archives
+            .change(&root, &mut |_| Ok(Vec::new()), &waits);
         assert!(matches!(second, Err(TakeError::Cancelled)));
         cancel.store(true, Ordering::Relaxed);
         let path = "docs".to_owned();

@@ -228,11 +228,7 @@ const ENTRIES: &[EntryPoint] = &[
         "moves out of it in Arke; another program gets a copy",
         "items_move_out_of_a_zip_and_back",
     ),
-    changes(
-        "dropping in it",
-        "adds to it",
-        "what_is_dragged_in_and_out",
-    ),
+    changes("dropping in it", "adds to it", "what_is_dragged_in_and_out"),
     changes(
         "dropping on its icon",
         "adds to it",
