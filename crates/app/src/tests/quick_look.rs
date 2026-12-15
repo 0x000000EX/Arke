@@ -379,8 +379,13 @@ fn up_and_down_in_quick_look_keep_the_columns_the_pane_leaves(cx: &mut TestAppCo
     wait_until(cx, &view, "load", loaded(r"C:\many"));
     cx.simulate_resize(gpui::size(px(1400.), px(800.)));
     cx.simulate_keystrokes("ctrl-shift-3");
+    // The columns are measured as the grid is drawn: a frame first, so neither count is the one
+    // from before the change.
     let cols = |cx: &mut VisualTestContext| {
-        cx.run_until_parked();
+        for _ in 0..2 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
         view.update(cx, |v, _| v.measured.grid_cols)
     };
     let without = cols(cx);
