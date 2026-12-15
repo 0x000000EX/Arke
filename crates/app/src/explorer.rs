@@ -619,17 +619,11 @@ pub(crate) enum AppEvent {
         job: u64,
         batch: Vec<photos::Found>,
     },
-    /// Pictures' widths and heights the Dimensions column's reader found for the folder it was
-    /// started for (`token`, `explorer/dimensions.rs`).
-    Dimensions {
+    /// The sizes and lengths the Dimensions and Length columns' reader found for the folder it
+    /// was started for (`token`, `explorer/reads.rs`).
+    MediaReads {
         token: u64,
-        found: Vec<reads::Found<(u32, u32)>>,
-    },
-    /// Videos' and audio files' lengths in milliseconds the Length column's reader found for the
-    /// folder it was started for (`token`, `explorer/length.rs`).
-    Length {
-        token: u64,
-        found: Vec<reads::Found<u64>>,
+        found: Vec<reads::Found>,
     },
 }
 
@@ -1013,10 +1007,9 @@ pub(crate) struct Explorer {
     pub(crate) localized: localized_names::LocalizedNames,
     /// The Details view's divider drag and link targets (`details.rs` keeps them).
     details: details::DetailsView,
-    /// Picture sizes of the Dimensions column and of a sort by it (`dimensions.rs` keeps them).
-    dimensions: reads::Reads<(u32, u32)>,
-    /// Lengths of the Length column and of a sort by it (`length.rs` keeps them).
-    lengths: reads::Reads<u64>,
+    /// Sizes and lengths of the Dimensions and Length columns and of a sort by them
+    /// (`reads.rs` keeps them).
+    reads: reads::Reads,
     /// The column view's parent column and divider drag (`columns.rs` keeps them).
     column_view: columns::ColumnView,
     /// A drop whose menu is still open (Alt, or a right drag).
@@ -1451,8 +1444,7 @@ impl Explorer {
             display: DisplayPrefs::new(&settings.read(cx).settings),
             localized: localized_names::LocalizedNames::default(),
             details: details::DetailsView::new(),
-            dimensions: reads::Reads::default(),
-            lengths: reads::Reads::default(),
+            reads: reads::Reads::default(),
             column_view: columns::ColumnView::new(),
             pending_drop: None,
             right_press: None,

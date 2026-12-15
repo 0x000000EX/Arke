@@ -146,8 +146,7 @@ impl Explorer {
             .sort
             .uses(SortColumn::Dimensions)
             .then(|| {
-                self.dimensions
-                    .sort_revision(model.generation, model.version)
+                self.reads.sort_revision(model.generation, model.version)
             })
             .flatten();
         let have_pixels = sorted_by(self.resort.pixels);
@@ -155,7 +154,7 @@ impl Explorer {
         let want_lengths = self
             .sort
             .uses(SortColumn::Length)
-            .then(|| self.lengths.sort_revision(model.generation, model.version))
+            .then(|| self.reads.sort_revision(model.generation, model.version))
             .flatten();
         let have_lengths = sorted_by(self.resort.lengths);
         let list_sort = self.list_sort();
@@ -200,8 +199,8 @@ impl Explorer {
         let spec = list_sort;
         let extras = SortExtras {
             dir_sizes: want.map(|_| self.folder_sizes.snapshot()),
-            pixels: want_pixels.map(|_| self.dimensions.pixel_counts()),
-            lengths: want_lengths.map(|_| self.lengths.millis()),
+            pixels: want_pixels.map(|_| self.reads.pixel_counts()),
+            lengths: want_lengths.map(|_| self.reads.millis()),
         };
         let revs = (want, want_type, want_pixels, want_lengths);
         let (generation, version) = (model.generation, model.version);
@@ -256,11 +255,11 @@ impl Explorer {
         self.resort.pixels = pixels_rev.map(|rev| (model.generation, model.version, rev));
         if pixels_rev.is_some() {
             // Same pictures, a new version of the listing: their sizes are all still known.
-            self.dimensions.ordered(model.generation, model.version);
+            self.reads.ordered(model.generation, model.version);
         }
         self.resort.lengths = lengths_rev.map(|rev| (model.generation, model.version, rev));
         if lengths_rev.is_some() {
-            self.lengths.ordered(model.generation, model.version);
+            self.reads.ordered(model.generation, model.version);
         }
         self.ensure_filtered(cx);
         self.resolve_cursor();
