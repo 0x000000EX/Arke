@@ -341,6 +341,7 @@ dependencies = [
  "accesskit",
  "arke-core",
  "arke-indexd",
+ "arke-lang",
  "arke-notes",
  "arke-platform",
  "arke-remote",
@@ -439,6 +440,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "arke-lang"
+version = "0.0.0"
+
+[[package]]
 name = "arke-notes"
 version = "0.0.0"
 
@@ -447,6 +452,7 @@ name = "arke-platform"
 version = "0.0.0"
 dependencies = [
  "arke-core",
+ "arke-lang",
  "arke-remote",
  "crc32fast",
  "encoding_rs",
@@ -9590,6 +9596,7 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "arke-lang",
  "arke-notes",
  "base64 0.22.1",
  "minisign",

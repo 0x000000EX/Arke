@@ -495,10 +495,8 @@ pub fn supports_mica() -> bool {
     status.is_ok() && info.dwMajorVersion >= 10 && info.dwBuildNumber >= 22000
 }
 
-/// UI language: `ARKE_LANG` wins, otherwise Windows' display language. Traditional Chinese locales
-/// (TW, HK, MO, Hant) map to zh-TW, other Chinese ones (CN, SG, Hans, plain zh) to zh-CN,
-/// Japanese, German, Spanish and Portuguese ones to ja, de, es and pt-BR, Russian, French,
-/// Korean and Thai ones to ru, fr, ko and th, everything else to English.
+/// UI language: `ARKE_LANG` wins, otherwise Windows' display language, as one of the languages of
+/// `arke_lang` (`locale::locale_for`), English for any other.
 pub fn ui_locale() -> String {
     if let Ok(lang) = std::env::var("ARKE_LANG") {
         return lang;
