@@ -390,18 +390,21 @@ pub(super) fn pane_frame_min_h() -> gpui::Pixels {
     crate::theme::scaled_px(96.)
 }
 /// The tallest frame the layout gives: `screen_h` with the details folded away (the frame takes
-/// the column), else the height the user dragged the boundary to, else the `auto` one.
+/// the column), else the height the user dragged the boundary to, else the `auto` one. Never less
+/// than the least height: a window tool can roll the window up to its title bar, and a part of
+/// that is less (#1625).
 pub(super) fn frame_cap_h(
     auto: gpui::Pixels,
     screen_h: gpui::Pixels,
     info_hidden: bool,
     dragged: Option<gpui::Pixels>,
 ) -> gpui::Pixels {
-    if info_hidden {
+    let cap = if info_hidden {
         screen_h
     } else {
         dragged.unwrap_or(auto)
-    }
+    };
+    cap.max(pane_frame_min_h())
 }
 /// The frame height for a picture of `content` pixels (`None`: not a picture): `frame_h`, or less
 /// when the picture fitted to `frame_w` is shorter, but never below the smallest frame.
@@ -1499,16 +1502,13 @@ impl PreviewPane {
         } else {
             self.dragged_frame_h()
         };
+        let cap = frame_cap_h(auto_h, self.props.screen.0.height, info_hidden, dragged);
         // A picture with a known shape doesn't get a frame taller than it is at this width, so
-        // the boundary handle sits right under it.
+        // the boundary handle sits right under it. Like `cap`, never less than the least height.
         let frame_h = if info_hidden {
-            self.props.screen.0.height
+            cap
         } else {
-            hugged_frame_h(
-                dragged.unwrap_or(auto_h),
-                frame_w,
-                Self::content_size(&preview.body),
-            )
+            hugged_frame_h(cap, frame_w, Self::content_size(&preview.body))
         };
         // The frame takes up to `frame_h` and gives height back in a short window, so the name and
         // details below it stay on screen. PDF pages fit the height it got (measured at the last
