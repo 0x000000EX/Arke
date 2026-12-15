@@ -839,6 +839,53 @@ fn a_refused_folder_page_keeps_retry(cx: &mut TestAppContext) {
     assert!(shell.access_asked.lock().is_empty(), "nothing asked");
 }
 
+/// #1675: with "double-click empty space to go up" on, pressing Retry twice quickly is two presses
+/// on a button, not a double click on empty space: the page stays on its folder.
+#[gpui::test]
+fn a_quick_second_press_on_retry_does_not_go_up(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    let (fs, shell) = refused_folder(crate::shell::FolderAccess::Grantable, None);
+    let (view, cx) = setup(cx, fs, shell, r"C:\home\locked");
+    wait_until(cx, &view, "access offered", |v| {
+        v.failed.is_some() && offers_access(v, false)
+    });
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.double_click_up = true, cx));
+    });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    let retry = cx
+        .debug_bounds("failed-reload")
+        .expect("Retry drawn")
+        .center();
+    for click_count in [1, 2] {
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: retry,
+            modifiers: Modifiers::none(),
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: retry,
+            modifiers: Modifiers::none(),
+            click_count,
+        });
+    }
+    // The folder is still refused: going up would open its parent, long enough to be listed.
+    let until = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < until && view.update(cx, |v, _| v.failed.is_some()) {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        view.update(cx, |v, _| v.failed.is_some()),
+        "the page of the refused folder stays"
+    );
+}
+
 /// A "no" at the system's prompt changes nothing: the page stays, and so does the button, to be
 /// pressed again.
 #[gpui::test]

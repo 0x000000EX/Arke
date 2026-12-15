@@ -536,13 +536,16 @@ impl Workspace {
         self.sidebar.read(cx).tabs_glide.target(active.as_ref());
         let tabs: Vec<AnyElement> = (0..self.tabs.len())
             .map(|ix| {
-                // Pinned tabs are narrow and don't shrink, like a browser's.
+                // Pinned tabs are as wide as their title needs and don't shrink, like a
+                // browser's (#1513).
                 let pinned = self.tabs[ix].pinned;
+                let pinned_w = if pinned && !in_title {
+                    Some(self.pinned_tab_width(ix, window, cx))
+                } else {
+                    None
+                };
                 div()
-                    .when(pinned && !in_title, |d| {
-                        d.w(crate::theme::scaled_px(tabstrip::PINNED_TAB_W))
-                            .flex_none()
-                    })
+                    .when_some(pinned_w, |d, w| d.w(w).flex_none())
                     // Down to a width that keeps the titles apart (#533); past that the strip
                     // scrolls.
                     .when(!pinned && !in_title, |d| {
