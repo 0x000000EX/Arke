@@ -303,8 +303,6 @@ fn says_crash(line: &str) -> bool {
 /// log lines go, whole, but for those that tell of a crash, with a "…" where some are missing.
 /// What comes before the log stays as it is.
 fn to_paste(report: &str, max: usize) -> std::borrow::Cow<'_, str> {
-    /// Marks where lines are missing.
-    const GAP: &str = "…";
     if report.chars().count() <= max {
         return report.into();
     }
@@ -377,9 +375,9 @@ fn encode(text: &str) -> String {
 const MAX_URL: usize = 7_500;
 
 /// New-issue URL on the bug report form, filled in: version, system (the form's Windows field) and
-/// build in their fields, and in Log the report itself (already scrubbed) with as many of the
-/// latest log lines as the URL can hold. The whole report is on the clipboard as well. Reads files
-/// on Linux: background thread.
+/// build in their fields, and in Log the report itself (already scrubbed) with the log lines that
+/// help most that the URL can hold (`pick_for_url`). The whole report is on the clipboard as well.
+/// Reads files on Linux: background thread.
 pub(super) fn issue_url(repo: &str, report: &str) -> String {
     let windows = system_version();
     let arch = if cfg!(target_arch = "aarch64") {
@@ -397,37 +395,115 @@ pub(super) fn issue_url(repo: &str, report: &str) -> String {
             encode(log)
         )
     };
-    // Drop the oldest log lines (right after the log heading and its fence) until it fits; the
-    // newest stay.
+    let whole = url(report);
+    if whole.len() <= MAX_URL {
+        return whole;
+    }
+    // What is left out is some of the log's lines (between its heading with the fence and the
+    // closing fence): the ones that help stay, see `pick_for_url`.
     let lines: Vec<&str> = report.lines().collect();
-    let log_start = log_start(&lines);
-    // A long log (it can hold 128 KB) starts past the lines that can't fit even unencoded, so
-    // the loop below doesn't encode the whole report again for every five lines.
-    let mut budget = MAX_URL;
-    let mut fit = 0;
-    for line in lines.iter().skip(log_start).rev() {
-        if line.len() + 1 > budget {
+    let start = log_start(&lines);
+    let end = lines[start..]
+        .iter()
+        .rposition(|line| *line == "```")
+        .map_or(lines.len(), |at| start + at);
+    let (head, log, tail) = (&lines[..start], &lines[start..end], &lines[end..]);
+    // Escaping is per byte, so the address grows by exactly what each line encodes to and a line
+    // break (`%0A`): what is left over once the rest is in can be handed out line by line.
+    let rest: Vec<&str> = head.iter().chain(tail).copied().collect();
+    let room = MAX_URL.saturating_sub(url(&rest.join("\n")).len());
+    let kept = pick_for_url(log, room);
+    let mut text: Vec<&str> = head.to_vec();
+    let mut in_gap = false;
+    for (line, keep) in log.iter().zip(kept) {
+        if keep {
+            text.push(line);
+        } else if !in_gap {
+            text.push(GAP);
+        }
+        in_gap = !keep;
+    }
+    text.extend(tail);
+    url(&text.join("\n"))
+}
+
+/// Marks where log lines are left out.
+const GAP: &str = "…";
+
+/// The line's level (`WARN`, `ERROR`...) in `[time LEVEL origin] message`.
+fn level(line: &str) -> Option<&str> {
+    line.strip_prefix('[')?
+        .split_once(' ')?
+        .1
+        .split_whitespace()
+        .next()
+}
+
+/// A log line that tells of a fault: an error or a crash.
+fn says_error(line: &str) -> bool {
+    says_crash(line) || level(line) == Some("ERROR")
+}
+
+/// A log line at the warning level.
+fn says_warning(line: &str) -> bool {
+    level(line) == Some("WARN")
+}
+
+/// Lines kept before and after the latest error, for what led to it and what followed.
+const BEFORE_ERROR: usize = 4;
+const AFTER_ERROR: usize = 6;
+
+/// Which of the log's `lines` the new-issue address keeps (flags, in the lines' order) when `room`
+/// bytes of it are left. First what helps: the lines around the latest error, then the crashes,
+/// errors and warnings, the newest of each first; a quarter of the room is kept back for the
+/// newest lines, which show what Arke was doing last. A line is kept whole or not at all, so no
+/// character or escape is cut, and a mark is reserved for every place lines may be missing.
+fn pick_for_url(lines: &[&str], room: usize) -> Vec<bool> {
+    // What a line adds to the address: its escaped text and the escaped line break.
+    let cost = |line: &str| encode(line).len() + 3;
+    let gap = cost(GAP);
+    let mut room = room.saturating_sub(gap);
+    let newest = room / 4;
+    let mut kept = vec![false; lines.len()];
+    let mut keep = |at: usize, reserve: usize, room: &mut usize| {
+        let needs = cost(lines[at]) + reserve;
+        if !kept[at] && needs + newest <= *room {
+            kept[at] = true;
+            *room -= needs;
+        }
+    };
+    let latest = lines
+        .iter()
+        .rposition(|line| says_error(line))
+        .or_else(|| lines.iter().rposition(|line| says_warning(line)));
+    if let Some(latest) = latest {
+        // The error itself first, so the lines around it can't crowd it out.
+        keep(latest, gap, &mut room);
+        let from = latest.saturating_sub(BEFORE_ERROR);
+        let to = (latest + AFTER_ERROR).min(lines.len() - 1);
+        for at in (from..=to).filter(|at| *at != latest) {
+            keep(at, 0, &mut room);
+        }
+    }
+    let kinds: [fn(&str) -> bool; 3] = [says_crash, says_error, says_warning];
+    for kind in kinds {
+        for at in (0..lines.len()).rev().filter(|at| kind(lines[*at])) {
+            keep(at, gap, &mut room);
+        }
+    }
+    // The rest of the room: the newest lines, in a row.
+    for at in (0..lines.len()).rev() {
+        if kept[at] {
+            continue;
+        }
+        let needs = cost(lines[at]);
+        if needs > room {
             break;
         }
-        budget -= line.len() + 1;
-        fit += 1;
+        room -= needs;
+        kept[at] = true;
     }
-    let mut skip = lines.len().saturating_sub(log_start).saturating_sub(fit);
-    loop {
-        let kept = if skip == 0 {
-            report.to_owned()
-        } else {
-            let mut kept: Vec<&str> = lines[..log_start.min(lines.len())].to_vec();
-            kept.push("…");
-            kept.extend(&lines[(log_start + skip).min(lines.len())..]);
-            kept.join("\n")
-        };
-        let candidate = url(&kept);
-        if candidate.len() <= MAX_URL || log_start + skip >= lines.len() {
-            return candidate;
-        }
-        skip += 5;
-    }
+    kept
 }
 
 /// New-issue URL on the idea form: an idea needs no version, log or settings, so nothing is filled
