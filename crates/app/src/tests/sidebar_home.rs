@@ -142,6 +142,43 @@ fn home_lists_the_ten_most_recent_files(cx: &mut TestAppContext) {
     assert_eq!(listed[9], "file9.txt");
 }
 
+/// Home's recent files are named as the list names them: without their extension while extensions
+/// are hidden, and a shortcut without its own always.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn home_names_recent_files_as_the_list_does(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let now = SystemTime::now();
+    *shell.recent.lock() = ["report.final.txt", ".env", "site.url"]
+        .map(|name| crate::home::RecentFile {
+            path: Path::new(r"C:\docs").join(name),
+            used: now,
+        })
+        .to_vec();
+    let (_ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\t");
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1600.)));
+    screen::connect(cx);
+    open_home(cx, false);
+    let rows = |cx: &mut VisualTestContext| -> Vec<String> {
+        screen::Screen::read(cx)
+            .in_order()
+            .into_iter()
+            .filter(|n| n.role() == "Button" && n.element().contains("\"home-recent\""))
+            .map(|n| n.label().split(", ").next().unwrap_or_default().to_owned())
+            .collect()
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while rows(cx).is_empty() {
+        assert!(Instant::now() < deadline, "recent files never loaded");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(rows(cx), ["report.final.txt", ".env", "site"]);
+    change_settings(cx, |st| st.show_extensions = false);
+    assert_eq!(rows(cx), ["report.final", ".env", "site"]);
+}
+
 /// #330: a drive plugged in while Arke runs shows in the sidebar of every window right away,
 /// not only after a restart, and goes away when pulled out.
 #[gpui::test]
