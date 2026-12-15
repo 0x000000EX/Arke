@@ -7,13 +7,13 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, Context};
+use gpui::{AnyElement, Context, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, switch};
+use super::rows::{card, choice, sub_row, switch};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
-use crate::settings::{LastTabAction, NewTabAction, TabLayout};
+use crate::settings::{HomePart, LastTabAction, NewTabAction, TabLayout};
 
 /// Side or top.
 pub(super) fn tab_layout_options() -> [(TabLayout, Cow<'static, str>); 2] {
@@ -119,17 +119,55 @@ pub(super) fn sidebar_follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
     )
 }
 
-/// The files recently used, on Home (#710 #1021); Windows' own "show recently used files" still
-/// turns the list off for every program.
-pub(super) fn home_recent_files(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+/// What Home shows (#1551): the heading of one card, with a switch for each part under it. The
+/// recent files (#710 #1021) are one of them; Windows' own "show recently used files" still
+/// turns that list off for every program.
+pub(super) fn home_parts(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
-        Icon::History,
-        t!("settings.home_recent_files"),
+        Icon::KfHome,
+        t!("settings.home_parts"),
         None,
-        switch("home-recent-files", p.s.home_recent_files, |st| {
-            st.home_recent_files = !st.home_recent_files;
+        div().into_any_element(),
+    )
+}
+
+/// One part's switch under [`home_parts`]. Switching on a part the sidebar hides shows it there
+/// again (`Settings::set_home_shows`).
+fn home_part(
+    part: HomePart,
+    id: &'static str,
+    title: Cow<'static, str>,
+    p: &Page<'_>,
+) -> AnyElement {
+    sub_row(
+        title,
+        switch(id, p.s.home_shows(part), move |st| {
+            let shown = st.home_shows(part);
+            st.set_home_shows(part, !shown);
         }),
     )
+}
+
+pub(super) fn home_favorites(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    home_part(
+        HomePart::Favorites,
+        "home-favorites",
+        t!("sidebar.favorites"),
+        p,
+    )
+}
+
+pub(super) fn home_drives(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    home_part(HomePart::Drives, "home-drives", t!("home.drives"), p)
+}
+
+pub(super) fn home_network(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    home_part(HomePart::Network, "home-network", t!("home.network"), p)
+}
+
+/// The id is the one the row had as a card of its own: it is the same stored setting.
+pub(super) fn home_recent_files(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    home_part(HomePart::Recent, "home-recent-files", t!("home.recent"), p)
 }
 
 /// The Recycle Bin at the end of the favorites; its page's pin button and the sidebar's menus
