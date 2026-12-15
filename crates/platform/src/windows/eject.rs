@@ -324,6 +324,13 @@ fn eject_plan(drive_type: u32, virtual_disk: bool) -> EjectPlan {
     }
 }
 
+/// Whether a drive of this `GetDriveType` kind is a file mounted as a disk. `bus` reads its bus,
+/// and is asked only where it matters.
+fn is_virtual_disk(drive_type: u32, bus: impl FnOnce() -> Option<STORAGE_BUS_TYPE>) -> bool {
+    // Only a fixed drive can be a mounted VHD; the descriptor is asked for no other.
+    drive_type == DRIVE_FIXED && bus().is_some_and(is_virtual_disk_bus)
+}
+
 /// The steps of ejecting media from a volume, in the order Windows documents ("Ejecting
 /// Removable Media"). Each returns whether it worked.
 trait MediaVolume {
@@ -580,11 +587,9 @@ pub fn eject_drive(
     let path = wide(format!("{c}:\\"));
     // SAFETY: path is NUL-terminated; only queries the drive type.
     let drive_type = unsafe { GetDriveTypeW(PCWSTR(path.as_ptr())) };
-    // Only a fixed drive can be a mounted VHD; the descriptor is asked for no other.
-    let virtual_disk = drive_type == DRIVE_FIXED
-        && open(&format!(r"\\.\{c}:"))
-            .and_then(|h| bus_type(&h))
-            .is_some_and(is_virtual_disk_bus);
+    let virtual_disk = is_virtual_disk(drive_type, || {
+        open(&format!(r"\\.\{c}:")).and_then(|h| bus_type(&h))
+    });
     let plan = eject_plan(drive_type, virtual_disk);
     match decide(
         plan,
@@ -656,6 +661,21 @@ mod tests {
         assert_eq!(eject_plan(DRIVE_FIXED, true), EjectPlan::Shell);
         // Only a fixed drive can be one.
         assert_eq!(eject_plan(DRIVE_REMOVABLE, true), EjectPlan::Device);
+    }
+
+    /// #1622: ejecting the media of a mounted ISO reports success but leaves the image attached,
+    /// and the same file can't be opened again. The shell's verb detaches it. A drive with a real
+    /// disc, or an emulated one on another bus, still ejects its media.
+    #[test]
+    fn a_mounted_iso_is_ejected_by_the_shell_verb() {
+        let plan = |drive_type, bus| eject_plan(drive_type, is_virtual_disk(drive_type, || bus));
+        assert_eq!(
+            plan(DRIVE_CDROM, Some(BusTypeFileBackedVirtual)),
+            EjectPlan::Shell
+        );
+        assert_eq!(plan(DRIVE_CDROM, Some(BusTypeSata)), EjectPlan::Media);
+        assert_eq!(plan(DRIVE_CDROM, Some(BusTypeUsb)), EjectPlan::Media);
+        assert_eq!(plan(DRIVE_CDROM, None), EjectPlan::Media, "bus unknown");
     }
 
     #[test]
