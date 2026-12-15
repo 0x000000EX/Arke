@@ -287,6 +287,49 @@ fn a_character_the_keys_leave_reaches_type_ahead(cx: &mut TestAppContext) {
     );
 }
 
+/// Typing what no name starts with plays the system's default sound, as in File Explorer (#1693):
+/// once per key, not while a name matches, not for a key held down, and not for what is typed into
+/// the filter and search boxes.
+#[gpui::test]
+fn a_key_no_name_matches_beeps(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\beep", vec![file("alpha.txt", 1), file("beta.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\beep");
+    wait_until(cx, &view, "load", loaded(r"C:\beep"));
+    let beeps = || shell.beeps.load(Ordering::Relaxed);
+
+    cx.simulate_keystrokes("b");
+    assert_eq!(beeps(), 0, "beta.txt matches");
+    cx.simulate_keystrokes("x");
+    assert_eq!(beeps(), 1, "nothing starts with it");
+    cx.simulate_keystrokes("y");
+    assert_eq!(beeps(), 2, "nor with another key after it");
+    assert_eq!(
+        view.update(cx, |v, _| selected_name(v)).as_deref(),
+        Some("beta.txt"),
+        "the selection stays"
+    );
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: gpui::Keystroke {
+            modifiers: gpui::Modifiers::default(),
+            key: "y".into(),
+            key_char: Some("y".into()),
+        },
+        is_held: true,
+        prefer_character_input: false,
+    });
+    assert_eq!(beeps(), 2, "one press is one sound");
+
+    cx.dispatch_action(FocusFilter);
+    cx.simulate_input("zz");
+    cx.run_until_parked();
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("zz");
+    cx.run_until_parked();
+    assert_eq!(beeps(), 2, "the boxes take any text");
+}
+
 #[gpui::test]
 fn sorting_happens_in_background_and_keeps_selection(cx: &mut TestAppContext) {
     let fs = FakeFs::new();

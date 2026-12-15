@@ -2069,6 +2069,9 @@ impl Shell for RemoteShell {
         // Remote folders are never announced, so the pane's announcement is a local folder's.
         self.inner.folder_revisit(slot);
     }
+    fn beep(&self) {
+        self.inner.beep();
+    }
 }
 
 /// The phones connected now, as last read ([`refresh_phones`]). Reading them takes WPD a moment

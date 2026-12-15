@@ -1986,6 +1986,10 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn folder_revisit(&self, slot: u64) {
         let _ = slot;
     }
+    /// The system's default sound, for a key that did nothing: typing in the file list when no
+    /// name matches (#1693). Nothing where the system has none. Returns at once, so it may be
+    /// called on the UI thread.
+    fn beep(&self) {}
 }
 
 /// Shortcut file name such as `notes.txt - Shortcut.lnk` (localized; drive roots use the letter).
