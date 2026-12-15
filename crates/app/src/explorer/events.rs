@@ -254,7 +254,7 @@ impl Explorer {
         }
     }
 
-    fn handle_io(&mut self, event: IoEvent, cx: &mut Context<Self>) {
+    pub(super) fn handle_io(&mut self, event: IoEvent, cx: &mut Context<Self>) {
         let current = self.dir_service.current_gen();
         match event {
             IoEvent::Listing {

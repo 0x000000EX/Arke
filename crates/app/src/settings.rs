@@ -2218,7 +2218,9 @@ fn switch(bytes: &[u8], key: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn load(path: &Path) -> Option<Settings> {
+/// The settings in the file at `path`; `None` when it is missing or can't be read. Not for the UI
+/// thread.
+pub(crate) fn load(path: &Path) -> Option<Settings> {
     let bytes = std::fs::read(path).ok()?;
     parse_settings(&bytes, path)
 }

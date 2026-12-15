@@ -23,6 +23,7 @@ use gpui::{
 mod menu;
 #[cfg(test)]
 pub(crate) use menu::{ContextMenu as ContextMenuForTest, MenuEntry as MenuEntryForTest};
+pub(crate) mod ahead;
 mod asked_sizes;
 mod bar_layout;
 mod checks;
@@ -919,7 +920,7 @@ pub(crate) struct Metrics {
     /// When its first full listing was taken in, to be drawn in the next frame.
     listed: Option<Instant>,
     /// Frames drawn so far, up to the one with that listing.
-    frames: u32,
+    pub(crate) frames: u32,
 }
 
 /// How a pane's first frame and first full listing are logged. A window hands its timing to the
@@ -1407,7 +1408,8 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (events_tx, dir_service, search, event_loop) = Self::start_services(&services, cx);
+        let (events_tx, dir_service, search, event_loop) =
+            Self::start_services(&services, &start_path, cx);
 
         let path_input = cx.new(|cx| TextInput::new(t!("path.placeholder").to_string(), cx));
         let input_focus = path_input.read(cx).focus_handle(cx);
@@ -1595,19 +1597,23 @@ impl Explorer {
         this
     }
 
-    /// Starts background services and the foreground task that receives their results.
+    /// Starts background services and the foreground task that receives their results. The pane
+    /// opens on `start_path`, which may be being listed already (`ahead.rs`).
     fn start_services(
         services: &Services,
+        start_path: &Path,
         cx: &mut Context<Self>,
     ) -> (flume::Sender<AppEvent>, DirService, SearchService, Task<()>) {
         let (events_tx, events_rx) = flume::unbounded::<AppEvent>();
         let io_tx = events_tx.clone();
-        let mut dir_service = DirService::new(
-            Arc::clone(&services.fs),
-            Arc::new(move |event| {
-                let _ = io_tx.send(AppEvent::Io(event));
-            }),
-        );
+        let fs = Arc::clone(&services.fs);
+        let sink: arke_core::service::Sink = Arc::new(move |event| {
+            let _ = io_tx.send(AppEvent::Io(event));
+        });
+        let mut dir_service = match ahead::take(start_path, cx) {
+            Some(ahead) => ahead.hand_over(fs, sink),
+            None => DirService::new(fs, sink),
+        };
         if let Some(probe) = services.shell.net_probe() {
             dir_service = dir_service.with_probe(probe);
         }
@@ -1624,6 +1630,8 @@ impl Explorer {
         // Background results are handled in order on this foreground task; awaiting doesn't block
         // the UI thread.
         let event_loop = cx.spawn(async move |this, cx| {
+            // First what came before there was a pane, unless its first frame has it already.
+            let _ = this.update(cx, Self::take_ahead);
             while let Ok(event) = events_rx.recv_async().await {
                 if this
                     .update(cx, |this, cx| this.handle_event(event, cx))

@@ -50,7 +50,7 @@ pub(crate) fn open_session_windows(
                     bounds,
                     display: restored.and_then(|r| r.display),
                     focus: false,
-                    on_folder: false,
+                    asked: AskedFolder::None,
                 };
                 open_workspace_window(cx, &services, start, None, Instant::now(), None)
             });
@@ -264,7 +264,11 @@ pub(crate) fn open_explorer_window(
             bounds: restored.map(|r| r.bounds),
             display: restored.and_then(|r| r.display),
             focus: true,
-            on_folder: matches!(asked.target, Target::Folder(_)),
+            asked: match asked.target {
+                Target::Folder(_) if asked.select.is_empty() => AskedFolder::Plain,
+                Target::Folder(_) => AskedFolder::Selecting,
+                Target::Home | Target::RecycleBin => AskedFolder::None,
+            },
         };
         let wait_for_session = first_window && !loaded && bench.is_none();
         let handle = open_workspace_window(cx, services, start, bench, started_at, received)?;
@@ -301,7 +305,7 @@ pub(crate) fn open_explorer_window(
         bounds: restored.map(|r| r.bounds),
         display: restored.and_then(|r| r.display),
         focus: true,
-        on_folder: false,
+        asked: AskedFolder::None,
     };
     let handle = open_workspace_window(cx, services, start, bench, started_at, received)?;
     // The pinned tabs in front of the last folder (#1107); a start on Home gets them as it
@@ -343,7 +347,7 @@ pub(crate) fn open_moved_tab_window(
         bounds: Some(WindowBounds::Windowed(bounds)),
         display,
         focus: true,
-        on_folder: false,
+        asked: AskedFolder::None,
     };
     let handle = open_workspace_window(cx, services, start, None, Instant::now(), None)?;
     handle
@@ -365,8 +369,20 @@ struct WindowStart {
     display: Option<gpui::DisplayId>,
     /// Takes the foreground; the other windows of a restored session open behind.
     focus: bool,
-    /// Opened on a folder asked for (`Workspace::mark_opened_on_folder`).
-    on_folder: bool,
+    /// Whether `path` is a folder asked for.
+    asked: AskedFolder,
+}
+
+/// Whether a new window opens on a folder asked for (`Workspace::mark_opened_on_folder`), which
+/// is listed while the window is made (`explorer/ahead.rs`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AskedFolder {
+    /// It isn't: where "New windows open to" says, a tab of the last session, Home.
+    None,
+    Plain,
+    /// With items to select in it. The list only knows where to scroll for them once it was laid
+    /// out, so it comes after the first frame.
+    Selecting,
 }
 
 /// What Arke's windows go by for the desktop (Wayland's `app_id`, X11's `WM_CLASS`): the id of its
@@ -396,6 +412,10 @@ fn open_workspace_window(
 ) -> Option<gpui::WindowHandle<Workspace>> {
     // Opened from the tray or a hotkey, nothing has brought normal priority back yet.
     crate::resident::leave();
+    // A benchmark measures the pane's own listing.
+    if start.asked != AskedFolder::None && bench.is_none() {
+        explorer::ahead::begin(&start.path, services, cx);
+    }
     let services = services.clone();
     let window_bounds = start.bounds.unwrap_or_else(|| {
         WindowBounds::Windowed(Bounds::centered(None, default_window_size(cx), cx))
@@ -443,8 +463,11 @@ fn open_workspace_window(
                 if let Some(received) = received {
                     workspace.time_from_request(received);
                 }
-                if start.on_folder {
+                if start.asked != AskedFolder::None {
                     workspace.mark_opened_on_folder();
+                }
+                if start.asked == AskedFolder::Plain {
+                    workspace.list_in_first_frame(cx);
                 }
                 workspace
             })
@@ -454,6 +477,7 @@ fn open_workspace_window(
         Ok(handle) => Some(handle),
         Err(err) => {
             log::error!("cannot open window: {err:#}");
+            explorer::ahead::end(cx);
             None
         }
     }
