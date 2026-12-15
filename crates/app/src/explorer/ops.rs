@@ -1468,6 +1468,31 @@ fn renamed_back(
     }
 }
 
+/// The lines the log gets for an operation that failed. `ran` is what ran it, `drive_type` tells a
+/// drive letter's kind (`GetDriveTypeW`'s numbers).
+fn failure_log(
+    verb: &str,
+    error: &ShellError,
+    _op: Option<&FileOp>,
+    _ran: &[&str],
+    _drive_type: impl Fn(char) -> u32,
+) -> Vec<String> {
+    let (ShellError::Items { failed } | ShellError::Stopped { failed, .. }) = error else {
+        return Vec::new();
+    };
+    failed
+        .iter()
+        .map(|f| {
+            format!(
+                "{verb} failed: {} ({:?}): {}",
+                f.path.display(),
+                f.reason,
+                f.detail
+            )
+        })
+        .collect()
+}
+
 /// Paths an operation reads or writes, for the queue.
 fn op_paths(op: &FileOp) -> Vec<PathBuf> {
     match op {
@@ -3280,17 +3305,9 @@ impl Explorer {
     ) {
         // Nothing new to show: don't jump to the cursor later, when something else changes.
         self.scroll_to_cursor = None;
-        // The toast gives a summary in the user's words; the log keeps every item and the
-        // system's text for it.
-        if let ShellError::Items { failed } | ShellError::Stopped { failed, .. } = error {
-            for f in failed {
-                log::warn!(
-                    "{verb} failed: {} ({:?}): {}",
-                    f.path.display(),
-                    f.reason,
-                    f.detail
-                );
-            }
+        // The toast gives a summary in the user's words; the log keeps what failed.
+        for line in failure_log(verb, error, op, &[], |_| 0) {
+            log::warn!("{line}");
         }
         // The job keeps every item that failed, whatever the toast goes on to report.
         let list = crate::shell::failure_list(error);
@@ -4008,6 +4025,49 @@ fn paste_not_there(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A failed operation leaves one WARN line in the log: what it was, what kind of place the
+    /// items were in, the error code and what ran it; never a name from the user's disk.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn a_failed_operation_leaves_one_line_without_names() {
+        use arke_core::failure::FailReason;
+        let failure = |path: &str, code: u32| {
+            ItemFailure::new(PathBuf::from(path), FailReason::AccessDenied, String::new())
+                .with_code(code)
+        };
+        let error = ShellError::Items {
+            failed: vec![
+                failure(r"C:\Users\bob\taxes.docx", 5),
+                failure(r"C:\Users\bob\notes.txt", 5),
+                failure(r"C:\Users\bob\todo.md", 5),
+                failure(r"\\nas\share\photos\a.jpg", 53),
+            ],
+        };
+        let op = FileOp::Copy {
+            sources: vec![PathBuf::from(r"C:\Users\bob\taxes.docx")],
+            dest: PathBuf::from(r"\\nas\share\photos"),
+        };
+        let lines = failure_log(
+            "op.copy",
+            &error,
+            Some(&op),
+            &["fast copy", "copy engine"],
+            |_| 3,
+        );
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let line = &lines[0];
+        for name in ["taxes", "bob", "photos", "nas", "share", "docx"] {
+            assert!(!line.contains(name), "{name}: {line}");
+        }
+        assert!(line.contains("op.copy"), "{line}");
+        assert!(line.contains("3x 5 access denied on local drive"), "{line}");
+        assert!(
+            line.contains("1x 53 network path lost on UNC path"),
+            "{line}"
+        );
+        assert!(line.contains("fast copy + copy engine"), "{line}");
+    }
 
     /// #678: a bare name, or a path to nothing, is a file not there; a file that is there isn't.
     #[test]
