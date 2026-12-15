@@ -510,23 +510,33 @@ pub fn connect(request: &crate::types::NetConnect) -> Result<(), NetError> {
     Ok(())
 }
 
+/// The `TargetName` and `UserName` Credential Manager gets for the share `\\server\share` and the
+/// user the person typed: the bare server (the credential is for a server, so no backslash), and
+/// the user as the documentation of `CREDENTIALW` wants it, `domain\user` or a UPN. `None` where
+/// there is no server or no user.
+fn credential_names(share: &str, user: &str) -> Option<(String, String)> {
+    let share = share.strip_prefix(r"\\?\UNC\").unwrap_or(share);
+    let server = share
+        .trim_start_matches('\\')
+        .split('\\')
+        .next()
+        .filter(|s| !s.is_empty())?;
+    let user = user.trim();
+    (!user.is_empty()).then(|| (server.to_owned(), user.to_owned()))
+}
+
 /// Saves credentials in Windows Credential Manager, like "Remember my credentials" in
 /// Windows' own prompt. Failure only gets logged; the connection still counts as successful.
 fn remember(share: &Path, user: &str, password: &str) {
     use windows::Win32::Security::Credentials::{
         CRED_PERSIST_ENTERPRISE, CRED_TYPE_DOMAIN_PASSWORD, CREDENTIALW, CredWriteW,
     };
-    let share = share.to_string_lossy();
-    let Some(server) = share
-        .trim_start_matches('\\')
-        .split('\\')
-        .next()
-        .filter(|s| !s.is_empty())
-    else {
+    let Some((server, user)) = credential_names(&share.to_string_lossy(), user) else {
         return;
     };
+    let server = server.as_str();
     let mut target = wide(server);
-    let mut name = wide(user);
+    let mut name = wide(&user);
     let mut blob: Vec<u8> = password.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let credential = CREDENTIALW {
         Type: CRED_TYPE_DOMAIN_PASSWORD,
@@ -594,6 +604,38 @@ pub fn drive_dialog(owner: Option<WindowRef>, map: bool) -> Result<bool, NetErro
 
 #[cfg(test)]
 mod tests {
+    /// The credential is stored for the bare server (no backslash, which Credential Manager
+    /// takes as a domain), and its user name is `domain\user` or a UPN, as `CREDENTIALW`
+    /// documents (#1650).
+    #[test]
+    fn credential_names_follow_the_documentation() {
+        let names = super::credential_names;
+        let pair = |server: &str, user: &str| Some((server.to_owned(), user.to_owned()));
+        // (share, user typed, target name, user name stored)
+        let table = [
+            (r"\\server\share", "user", "server", r"server\user"),
+            (r"\\server\share\sub\dir", "user", "server", r"server\user"),
+            (r"\\10.169.1.1\data", "admin", "10.169.1.1", r"10.169.1.1\admin"),
+            (
+                r"\\fe80--1ff-fe23-4567-890a.ipv6-literal.net\s",
+                "me",
+                "fe80--1ff-fe23-4567-890a.ipv6-literal.net",
+                r"fe80--1ff-fe23-4567-890a.ipv6-literal.net\me",
+            ),
+            (r"\\nas.example.com\s", "user", "nas.example.com", r"nas.example.com\user"),
+            (r"\\server\share", r"DOMAIN\user", "server", r"DOMAIN\user"),
+            (r"\\server\share", "user@example.com", "server", "user@example.com"),
+            (r"\\?\UNC\server\share", "user", "server", r"server\user"),
+            (r"\\server", " user ", "server", r"server\user"),
+        ];
+        for (share, user, target, stored) in table {
+            assert_eq!(names(share, user), pair(target, stored), "{share} {user}");
+        }
+        assert_eq!(names(r"\\server\share", ""), None, "no user");
+        assert_eq!(names("", "user"), None, "no server");
+        assert_eq!(names(r"\\", "user"), None, "no server");
+    }
+
     /// The wide-character resolver finds this computer by name, including one that isn't
     /// ASCII the way the probe would see it (#262).
     #[test]
