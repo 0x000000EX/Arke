@@ -16,8 +16,11 @@
 //! - [`scan_sizes`]: one directory read for the folder size walk, with `FindFirstFileExW` (basic
 //!   info, large fetch) and no allocation per file.
 //! - [`read_dir`]: folder listings, the same entries as std's but fetched in large batches (one
-//!   round trip to a file server per few hundred entries instead of a few dozen).
+//!   round trip to a file server per few hundred entries instead of a few dozen), on this PC's
+//!   drives without a call per entry ([`by_handle`]).
 //! - [`is_network`]: whether a path is on a file server, from the drive type Windows records.
+
+mod by_handle;
 
 use crate::wide;
 use std::collections::HashMap;
@@ -881,10 +884,9 @@ impl Drop for Find {
 /// need the `\\?\` form, which std builds (see [`read_dir`]).
 const FIND_PATTERN_MAX: usize = 247;
 
-/// Lists `dir` with `FindFirstFileExW` asking for large fetches, the same entries as
-/// `std::fs::read_dir` (which asks for small ones). On a network share each fetch is a round
-/// trip to the server, so a folder of a few hundred files comes back in one instead of a dozen.
-/// `None` for paths too long for a plain pattern: std lists those.
+/// Lists `dir`, the same entries as `std::fs::read_dir`: by its handle where that works
+/// ([`by_handle`]), else with [`find_dir`]. `None` for paths too long for a plain pattern: std
+/// lists those.
 pub(crate) fn read_dir(dir: &Path) -> Option<io::Result<crate::fs::DirIter>> {
     // std refuses a path with a NUL in it; passed on, Windows would read it only up to the NUL.
     if dir.as_os_str().encode_wide().any(|c| c == 0) {
@@ -901,6 +903,17 @@ pub(crate) fn read_dir(dir: &Path) -> Option<io::Result<crate::fs::DirIter>> {
     if no_large_fetch().lock().contains(&volume) {
         return None;
     }
+    if let Some(listed) = by_handle::open(dir, &pattern) {
+        return Some(listed.map(|entries| Box::new(entries) as crate::fs::DirIter));
+    }
+    find_dir(&pattern, volume)
+}
+
+/// Lists what `pattern` (`dir\*`, NUL-terminated) names with `FindFirstFileExW`, asking for large
+/// fetches (std asks for small ones). On a network share each fetch is a round trip to the
+/// server, so a folder of a few hundred files comes back in one instead of a dozen. `None` where
+/// `volume` doesn't take them: std lists it, from then on.
+fn find_dir(pattern: &[u16], volume: String) -> Option<io::Result<crate::fs::DirIter>> {
     let mut data = WIN32_FIND_DATAW::default();
     // SAFETY: `pattern` is NUL-terminated; `data` is a WIN32_FIND_DATAW as FindExInfoBasic wants.
     let find = unsafe {
@@ -937,7 +950,7 @@ pub(crate) fn read_dir(dir: &Path) -> Option<io::Result<crate::fs::DirIter>> {
     }
 }
 
-/// What a failed `FindFirstFileExW` means for [`read_dir`].
+/// What a failed `FindFirstFileExW` means for [`find_dir`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum FindFailure {
     /// Nothing matched: an empty listing.
@@ -1340,6 +1353,15 @@ mod tests {
             .collect()
     }
 
+    /// [`rows`] as [`find_dir`] lists `dir`, which is what file servers are listed with.
+    fn found_rows(dir: &Path) -> Vec<Row> {
+        find_dir(&wide(dir.join("*")), volume_of(dir))
+            .unwrap()
+            .unwrap()
+            .map(|e| row(&e.unwrap()))
+            .collect()
+    }
+
     /// Makes `count` folders in `dir`, with names long enough that a few hundred of them fill the
     /// buffer of a directory read. Folders, because an antivirus doesn't scan them.
     fn fill(dir: &Path, count: usize) {
@@ -1403,6 +1425,7 @@ mod tests {
 
         let listed = rows(dir);
         assert_eq!(listed, std_rows(dir));
+        assert_eq!(listed, found_rows(dir), "both ways to list a folder");
         assert!(listed.len() >= names.len() + 2);
         let named = |name: &str| listed.iter().find(|row| row.0 == name);
         assert!(named("\u{FFFD}a").is_some(), "one mark for one surrogate");
@@ -1450,6 +1473,7 @@ mod tests {
         let listed: Vec<Row> = listing.by_ref().map(|e| row(&e.unwrap())).collect();
         assert_eq!(listed.len(), ITEMS);
         assert_eq!(listed, std_rows(&outer.join("many")));
+        assert_eq!(listed, found_rows(&outer.join("many")));
         assert!(listing.next().is_none(), "the end stays the end");
         std::fs::rename(&outer, &moved).expect("closed at the end");
         drop(listing);
@@ -1517,6 +1541,13 @@ mod tests {
         };
         println!("{} items", list_of(&dir).len());
         median("arke", &|| list_of(&dir));
+        median("FindFirstFileExW", &|| {
+            find_dir(&wide(dir.join("*")), volume_of(&dir))
+                .unwrap()
+                .unwrap()
+                .collect::<io::Result<_>>()
+                .unwrap()
+        });
         median("std", &|| {
             std::fs::read_dir(&dir)
                 .unwrap()

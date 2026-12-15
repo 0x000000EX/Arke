@@ -5,8 +5,9 @@
 //!   compressed tars, so RAR support comes from the copy Windows ships instead of a decoder linked
 //!   into Arke.
 //! - `winfs`, behind `RealFs`: the folder watcher (`ReadDirectoryChangesW`, see there for why not
-//!   notify), folder listings and the folder size walk (`FindFirstFileExW` with large fetches), and
-//!   telling network drives apart (`GetDriveTypeW`).
+//!   notify), folder listings (`GetFileInformationByHandleEx`) and the folder size walk
+//!   (`FindFirstFileExW` with large fetches, also for listings of file servers), and telling
+//!   network drives apart (`GetDriveTypeW`).
 
 // Tests may unwrap / panic.
 #![cfg_attr(
