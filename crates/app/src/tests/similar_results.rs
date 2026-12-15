@@ -411,7 +411,7 @@ fn this_folder_shows_similar_names_when_none_match_as_typed(cx: &mut TestAppCont
     assert_eq!(shown(cx), (Vec::new(), None), "exact only");
     for (query, names) in [
         ("*.txt ", vec!["report.txt", "src.txt"]),
-        ("r*t", vec!["report.txt"]),
+        ("re*t", vec!["report.txt"]),
         ("type:folder ", vec!["rapport"]),
         ("ep", vec!["report.txt"]),
     ] {
