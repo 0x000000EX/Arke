@@ -445,8 +445,9 @@ fn format_mapped_label(unc: &str, custom: Option<&str>) -> Option<String> {
 
 /// Connects to a share, optionally mapped to a drive letter. Without credentials the current
 /// identity is used. No `CONNECT_UPDATE_PROFILE`, so the connection lasts only for this
-/// logon session. Call from a background thread.
-pub fn connect(request: &crate::types::NetConnect) -> Result<(), NetError> {
+/// logon session. `Ok(Some(code))`: connected, but "remember" was asked for and Windows refused
+/// to save the credentials (its error code). Call from a background thread.
+pub fn connect(request: &crate::types::NetConnect) -> Result<Option<u32>, NetError> {
     use windows::Win32::NetworkManagement::WNet::{NET_CONNECT_FLAGS, WNetAddConnection2W};
     if !mpr() {
         return Err(no_mpr());
@@ -505,9 +506,9 @@ pub fn connect(request: &crate::types::NetConnect) -> Result<(), NetError> {
     if request.remember
         && let Some((user, password)) = &request.credentials
     {
-        remember(&request.share, user, password);
+        return Ok(remember(&request.share, user, password));
     }
-    Ok(())
+    Ok(None)
 }
 
 /// The `TargetName` and `UserName` Credential Manager gets for the share `\\server\share` and the
@@ -522,18 +523,26 @@ fn credential_names(share: &str, user: &str) -> Option<(String, String)> {
         .next()
         .filter(|s| !s.is_empty())?;
     let user = user.trim();
-    (!user.is_empty()).then(|| (server.to_owned(), user.to_owned()))
+    if user.is_empty() {
+        return None;
+    }
+    // A bare name is an account of that server.
+    let user = if user.contains(['\\', '@']) {
+        user.to_owned()
+    } else {
+        format!(r"{server}\{user}")
+    };
+    Some((server.to_owned(), user))
 }
 
 /// Saves credentials in Windows Credential Manager, like "Remember my credentials" in
-/// Windows' own prompt. Failure only gets logged; the connection still counts as successful.
-fn remember(share: &Path, user: &str, password: &str) {
+/// Windows' own prompt. When Windows refuses, the error code comes back (and is logged, without
+/// the user name or password); the connection itself still counts as successful.
+fn remember(share: &Path, user: &str, password: &str) -> Option<u32> {
     use windows::Win32::Security::Credentials::{
         CRED_PERSIST_ENTERPRISE, CRED_TYPE_DOMAIN_PASSWORD, CREDENTIALW, CredWriteW,
     };
-    let Some((server, user)) = credential_names(&share.to_string_lossy(), user) else {
-        return;
-    };
+    let (server, user) = credential_names(&share.to_string_lossy(), user)?;
     let server = server.as_str();
     let mut target = wide(server);
     let mut name = wide(&user);
@@ -548,10 +557,12 @@ fn remember(share: &Path, user: &str, password: &str) {
         ..Default::default()
     };
     // SAFETY: the buffers credential points to are valid for the call.
-    if let Err(err) = unsafe { CredWriteW(&raw const credential, 0) } {
-        log::warn!("Credential Manager did not save credentials for {server}: {err}");
-    }
+    let written = unsafe { CredWriteW(&raw const credential, 0) };
     blob.fill(0);
+    let err = written.err()?;
+    log::warn!("Credential Manager did not save credentials for {server}: {err}");
+    // The Win32 code inside the HRESULT.
+    Some(u32::try_from(err.code().0 & 0xFFFF).unwrap_or(0))
 }
 
 /// Disconnects a mapped drive (`Z:\`). Windows refuses while files are open; not forced.

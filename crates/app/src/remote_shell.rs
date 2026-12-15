@@ -1988,7 +1988,7 @@ impl Shell for RemoteShell {
     fn net_probe(&self) -> Option<Arc<dyn arke_core::net::NetProbe>> {
         self.inner.net_probe()
     }
-    fn net_connect(&self, request: &NetConnect) -> Result<(), ShellError> {
+    fn net_connect(&self, request: &NetConnect) -> Result<Option<u32>, ShellError> {
         self.inner.net_connect(request)
     }
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
