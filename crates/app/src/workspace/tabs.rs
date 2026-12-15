@@ -116,7 +116,8 @@ impl Workspace {
         }
     }
 
-    /// "Open file location in new tab" on search results in tab `opener` (#487, #695): each of
+    /// Several selected folders opened in tabs from tab `opener` (no names to select then), or
+    /// "Open file location in new tab" on search results there (#487, #695): each of
     /// `folders` opens in a tab after the opener (in the order given, a folder some tab already
     /// shows comes forward instead, as with any new tab), with its names selected. The first
     /// folder's tab ends up in front. The folder the results were searched in (`source` shows it
