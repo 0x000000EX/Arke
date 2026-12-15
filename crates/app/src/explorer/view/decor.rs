@@ -312,6 +312,21 @@ impl Decoration {
                 ),
         )
     }
+
+    /// [`Self::cloud_badge`] for a tile, where a picture may lie under it: on a small round
+    /// surface of its own, as the play mark is, so it reads on any photo.
+    pub(super) fn cloud_on_tile(&self, ix: usize) -> Option<Stateful<Div>> {
+        Some(
+            self.cloud_badge(ix)?
+                .size(theme::s_20())
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(theme::R_FULL)
+                .bg(theme::overlay())
+                .shadow(theme::elev_tooltip()),
+        )
+    }
 }
 
 /// A known folder's icon (#915); the plain folder's for one without an icon of its own.

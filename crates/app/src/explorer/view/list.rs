@@ -809,6 +809,25 @@ impl Explorer {
         })
     }
 
+    /// What a tile says in its top-right corner: how the item compares with the other folder's,
+    /// and its cloud state.
+    fn corner_marks(&self, ix: usize, entry: &Entry, decor: &Decoration) -> Option<Div> {
+        let compared = super::super::compare::compare_badge(self.compare_mark(&entry.name));
+        let cloud = decor.cloud_on_tile(ix);
+        (compared.is_some() || cloud.is_some()).then(|| {
+            div()
+                .debug_selector(move || format!("corner-marks-{ix}"))
+                .absolute()
+                .top(theme::s_4())
+                .right(theme::s_4())
+                .flex()
+                .items_center()
+                .gap(theme::s_4())
+                .children(compared)
+                .children(cloud)
+        })
+    }
+
     /// The play mark on a video's frame, so it isn't taken for a photo (#481).
     fn play_mark(
         &self,
@@ -888,16 +907,7 @@ impl Explorer {
                         let decor = self.decoration(k, entry, &marks);
                         let play = self.play_mark(entry, decor.picture(), tile);
                         let label = Self::tile_label(ix, entry, rename_input, decor.name(), cx);
-                        // Folder compare badge (top-right) and check box (top-left)
-                        let badge =
-                            super::super::compare::compare_badge(self.compare_mark(&entry.name))
-                                .map(|badge| {
-                                    div()
-                                        .absolute()
-                                        .top(theme::s_4())
-                                        .right(theme::s_4())
-                                        .child(badge)
-                                });
+                        let corner = self.corner_marks(ix, entry, &decor);
                         let check = self.tile_check(ix, is_selected, cx);
                         let drops = (self.drop_dir(ix), self.drop_program(ix));
                         // Where an input method's composition shows (`list_ime.rs`).
@@ -941,7 +951,7 @@ impl Explorer {
                             .child(label)
                             // Last: GPUI paints in order, so they cover the thumbnail (#746).
                             .children(check)
-                            .children(badge)
+                            .children(corner)
                             .children(ime_anchor)
                             .into_any_element()
                     })
