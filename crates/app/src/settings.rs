@@ -856,26 +856,22 @@ impl FolderOrder {
     }
 }
 
-/// UI language.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// UI language: the system's, or one of the languages of `arke_lang`. In settings.json it is
+/// `system` or the language's [`arke_lang::Lang::setting`] (`zh_tw`, `pt_br`, `ja`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Language {
     #[default]
     System,
-    ZhTw,
-    ZhCn,
-    En,
-    Ja,
-    De,
-    Es,
-    PtBr,
-    Ru,
-    Fr,
-    Ko,
-    Th,
+    Is(&'static arke_lang::Lang),
 }
 
 impl Language {
+    /// The language whose locale code is `code`.
+    #[cfg(test)]
+    pub(crate) fn of(code: &str) -> Option<Self> {
+        arke_lang::find(code).map(Self::Is)
+    }
+
     /// Locale for this option. `ARKE_LANG` always wins (tests, debugging).
     pub(crate) fn locale(self) -> String {
         if std::env::var_os("ARKE_LANG").is_some() {
@@ -883,18 +879,29 @@ impl Language {
         }
         match self {
             Self::System => crate::platform::sys::ui_locale(),
-            Self::ZhTw => "zh-TW".into(),
-            Self::ZhCn => "zh-CN".into(),
-            Self::En => "en".into(),
-            Self::Ja => "ja".into(),
-            Self::De => "de".into(),
-            Self::Es => "es".into(),
-            Self::PtBr => "pt-BR".into(),
-            Self::Ru => "ru".into(),
-            Self::Fr => "fr".into(),
-            Self::Ko => "ko".into(),
-            Self::Th => "th".into(),
+            Self::Is(lang) => lang.code.into(),
         }
+    }
+}
+
+impl Serialize for Language {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::System => serializer.serialize_str("system"),
+            Self::Is(lang) => serializer.serialize_str(&lang.setting()),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Language {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        if name == "system" {
+            return Ok(Self::System);
+        }
+        arke_lang::from_setting(&name)
+            .map(Self::Is)
+            .ok_or_else(|| serde::de::Error::custom(format!("unknown language `{name}`")))
     }
 }
 
@@ -2750,6 +2757,38 @@ mod tests {
         material: Material010,
     }
 
+    /// The language setting is written as it was when the languages were enum variants, for
+    /// every language of the list, and each name reads back as the same language; a name the
+    /// version doesn't know is an error, which the lenient read turns into the default.
+    #[test]
+    fn the_language_setting_keeps_its_names() {
+        let json = |language: Language| serde_json::to_value(language).unwrap();
+        assert_eq!(json(Language::System), "system");
+        for (code, name) in [
+            ("zh-TW", "zh_tw"),
+            ("zh-CN", "zh_cn"),
+            ("en", "en"),
+            ("ja", "ja"),
+            ("de", "de"),
+            ("es", "es"),
+            ("pt-BR", "pt_br"),
+            ("ru", "ru"),
+            ("fr", "fr"),
+            ("ko", "ko"),
+            ("th", "th"),
+        ] {
+            let language = Language::of(code).unwrap();
+            assert_eq!(json(language), name, "{code}");
+            assert_eq!(serde_json::from_value::<Language>(json(language)).unwrap(), language);
+        }
+        for lang in arke_lang::LANGS {
+            let language = Language::Is(lang);
+            let back = serde_json::from_value::<Language>(json(language)).unwrap();
+            assert_eq!(back, language, "{}", lang.code);
+        }
+        assert!(serde_json::from_value::<Language>(serde_json::json!("klingon")).is_err());
+    }
+
     /// Global search network locations: user-added plus, when auto is on, network drives and recent shares,
     /// minus exclusions, without duplicates.
     #[test]
@@ -4365,7 +4404,7 @@ mod tests {
             folders: FolderOrder::AlwaysFirst,
             default_view: ViewMode::Columns,
             nav_scope: NavScope::WithinTab,
-            language: Language::Ja,
+            language: Language::of("ja").unwrap(),
             update_channel_choice: Some(crate::build_info::Channel::Rc),
             pinned: vec![p(r"D:\projects")],
             favorites: Some(vec![p(r"C:\Users\u\Desktop")]),
