@@ -358,6 +358,7 @@ fn app_main(mut args: Args) {
     {
         args.path = Some(abs);
     }
+    args.path = args.path.take().map(open_request::into_archive);
 
     // `arke --quit` (the installer before it replaces the exe): returns once the resident Arke is
     // gone, so its files are free.

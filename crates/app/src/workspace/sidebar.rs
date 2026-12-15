@@ -187,6 +187,8 @@ pub(super) enum SidebarAction {
     /// A file (a recent file on Home): open it, go to it in its folder, copy its path, show its
     /// properties.
     OpenFile(PathBuf),
+    /// A file that is an archive: goes to this place, the top of it.
+    OpenAsFolder(PathBuf),
     RevealFile(PathBuf),
     /// Takes a recent file off Windows' recent list and off Home at once (#696).
     RemoveRecent(PathBuf),

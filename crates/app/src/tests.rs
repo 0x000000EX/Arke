@@ -693,7 +693,7 @@ impl Shell for FakeShell {
             "opens_as_folder called on the UI thread"
         );
         let ext = path.extension().map(|ext| ext.to_string_lossy());
-        ext.is_some_and(|ext| self.folder_types.lock().iter().any(|t| *t == *ext))
+        ext.is_some_and(|ext| self.folder_types.lock().iter().any(|t| *t == ext))
     }
 
     fn expand_env(&self, input: &str) -> String {

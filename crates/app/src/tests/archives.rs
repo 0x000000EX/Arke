@@ -68,11 +68,30 @@ const fn changes(what: &'static str, does: &'static str, test: &'static str) -> 
 }
 
 const ENTRIES: &[EntryPoint] = &[
-    partly(
+    works(
         "opening a folder",
         "lists it",
-        "opening the archive file itself goes to its program",
         "folders_open_and_lead_back_out",
+    ),
+    works(
+        "opening the archive: a double click, Enter, Open, its path typed",
+        "goes into it, or to the program chosen for its type",
+        "an_archive_opens_as_its_type_does",
+    ),
+    works(
+        "opening the archive in a new tab or the other pane",
+        "the same, and nothing when a program has the type",
+        "archives_open_in_tabs_and_the_other_pane",
+    ),
+    works(
+        "\"Open as a folder\" in the menus",
+        "goes into it whatever the program is",
+        "open_as_a_folder_goes_in_either_way",
+    ),
+    works(
+        "a path through it from another program",
+        "leads into it",
+        "a_path_through_an_archive_leads_into_it",
     ),
     partly(
         "opening a file",
@@ -200,8 +219,8 @@ const ENTRIES: &[EntryPoint] = &[
     ),
     works(
         "the taskbar's jump list",
-        "leaves it out",
-        "the_jump_list_leaves_archives_out",
+        "names it as its file",
+        "the_jump_list_names_archives_as_their_files",
     ),
     partly(
         "the preview and Quick Look",
@@ -243,17 +262,20 @@ const ENTRIES: &[EntryPoint] = &[
         "bring it back",
         "the_last_session_brings_it_back",
     ),
-    partly(
+    works(
         "the JSON interface",
-        "tells a tool where the pane is",
-        "says the pane is nowhere a tool can go",
-        "a_tool_is_told_of_no_folder",
+        "tells a tool the archive and the place in it, and opens both",
+        "a_tool_is_told_the_archive",
     ),
-    partly(
-        "`arke <path>` and File Explorer's folders",
-        "opens it",
-        "an archive file opens its program",
-        "routes_what_the_shell_passes_as_the_folder_handler",
+    works(
+        "`arke <path>`, \"Open with\" and a type that opens with Arke",
+        "goes into it",
+        "an_archive_on_the_command_line_is_gone_into",
+    ),
+    works(
+        "an archive a program opens as a folder in File Explorer",
+        "opens here with \"Open folders in Arke\" on",
+        "takes_over_archives_shown_as_folders",
     ),
     works(
         "messages",
@@ -450,6 +472,137 @@ fn folders_open_and_lead_back_out(cx: &mut TestAppContext) {
         });
         cx.simulate_keystrokes("alt-left");
         wait_until(cx, &view, "back into it", loaded(root));
+    }
+    world.assert_kept_in(cx);
+}
+
+/// Waits until a tab behind or in front shows `place`.
+fn wait_tab(ws: &Entity<Workspace>, cx: &mut VisualTestContext, what: &str, place: &str) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let place = Some(PathBuf::from(place));
+    loop {
+        cx.run_until_parked();
+        if ws.update(cx, |ws, cx| tab_paths(ws, cx)).contains(&place) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Enter, Open and a path typed go into an archive the system shows as a folder itself, and hand
+/// it to its program when there is one.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_archive_opens_as_its_type_does(cx: &mut TestAppContext) {
+    let world = World::new();
+    world.shell.folder_types.lock().push("zip");
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    let opened = || world.shell.opened.lock().clone();
+
+    click_drawn(cx, "name:pack.zip");
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "into the zip", loaded(ROOTS[0]));
+    cx.simulate_keystrokes("alt-left");
+    wait_until(cx, &view, "back out of it", loaded(r"C:\t"));
+    right_click(&view, cx, Some(2));
+    run_command(&view, cx, MenuCommand::Open);
+    wait_until(cx, &view, "Open does the same", loaded(ROOTS[0]));
+    type_path(cx, r"C:\t\docs");
+    wait_until(cx, &view, "elsewhere", loaded(r"C:\t\docs"));
+    type_path(cx, r"C:\t\pack.zip");
+    wait_until(cx, &view, "typed", loaded(ROOTS[0]));
+    assert_eq!(opened(), Vec::<PathBuf>::new());
+
+    // Back is the folder before it: its own path was no step of its own.
+    cx.simulate_keystrokes("alt-left");
+    wait_until(cx, &view, "one step back", loaded(r"C:\t\docs"));
+
+    let other = PathBuf::from(r"C:\t\pack.7z");
+    go(&view, cx, r"C:\t");
+    click_drawn(cx, "name:pack.7z");
+    cx.simulate_keystrokes("enter");
+    wait_shell_in(cx, "its program has it", || opened() == [other.clone()]);
+    view.update(cx, |v, _| assert!(loaded(r"C:\t")(v)));
+    go(&view, cx, r"C:\t\docs");
+    type_path(cx, r"C:\t\pack.7z");
+    wait_shell_in(cx, "typed, too", || opened().len() == 2);
+    wait_until(cx, &view, "beside it", |v| {
+        loaded(r"C:\t")(v) && selected_names(v) == ["pack.7z"]
+    });
+    world.assert_kept_in(cx);
+}
+
+/// A tab for an archive Arke goes into, by the ways a folder gets one; none for the others.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn archives_open_in_tabs_and_the_other_pane(cx: &mut TestAppContext) {
+    let world = World::new();
+    world.shell.folder_types.lock().push("zip");
+    let (ws, view, cx) = world.window(cx, r"C:\t");
+    middle_click_drawn(cx, "name:pack.zip");
+    wait_tab(&ws, cx, "a middle click", ROOTS[0]);
+    assert!(view.update(cx, |v, _| loaded(r"C:\t")(v)));
+
+    middle_click_drawn(cx, "name:pack.7z");
+    world.assert_kept_in(cx);
+    assert_eq!(ws.update(cx, |ws, cx| tab_paths(ws, cx)).len(), 2);
+    assert!(world.shell.opened.lock().is_empty());
+
+    click_drawn(cx, "name:pack.zip");
+    cx.dispatch_action(crate::explorer::OpenInSplit);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while ws.update(cx, |ws, _| ws.pane_views().len()) < 2 {
+        assert!(Instant::now() < deadline, "no second pane");
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let panes = ws.update(cx, |ws, _| ws.pane_views());
+    let pane = panes.iter().find(|pane| **pane != view).unwrap();
+    wait_until(cx, pane, "in the other pane", loaded(ROOTS[0]));
+}
+
+/// "Open as a folder" goes in whatever the program for the type is; with several, each gets a tab.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn open_as_a_folder_goes_in_either_way(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (ws, view, cx) = world.window(cx, r"C:\t");
+    let label = t!("menu.open_as_folder").into_owned();
+    right_click(&view, cx, Some(0));
+    let labels = menu_labels(&view, cx).unwrap();
+    assert!(!labels.contains(&label), "a folder is one: {labels:?}");
+    cx.simulate_keystrokes("escape");
+    right_click(&view, cx, Some(1));
+    let labels = menu_labels(&view, cx).unwrap();
+    assert!(labels.contains(&label), "{labels:?}");
+    run_command(&view, cx, MenuCommand::OpenAsFolder);
+    wait_until(cx, &view, "into it", loaded(ROOTS[1]));
+
+    go(&view, cx, r"C:\t");
+    click_drawn(cx, "name:pack.7z");
+    cx.simulate_keystrokes("shift-down");
+    right_click(&view, cx, Some(1));
+    run_command(&view, cx, MenuCommand::OpenAsFolder);
+    for root in ROOTS {
+        wait_tab(&ws, cx, "a tab for each", root);
+    }
+    assert!(world.shell.opened.lock().is_empty());
+    world.assert_kept_in(cx);
+}
+
+/// A path through an archive from another program leads into it, and is one step to go back.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_path_through_an_archive_leads_into_it(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t\docs");
+    for root in ROOTS {
+        let photos = format!("{root}/photos");
+        type_path(cx, &shown(&photos));
+        wait_until(cx, &view, "into it", loaded(&photos));
+        cx.simulate_keystrokes("alt-left");
+        wait_until(cx, &view, "back", loaded(r"C:\t\docs"));
     }
     world.assert_kept_in(cx);
 }
@@ -906,19 +1059,28 @@ fn the_last_session_brings_it_back(cx: &mut TestAppContext) {
     world.assert_kept_in(cx);
 }
 
-/// A launcher or a script takes a path it is told for one it can open.
+/// A launcher or a script is told the archive file and the place in it, not a folder: it would
+/// take that for one it can open.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
-fn a_tool_is_told_of_no_folder(cx: &mut TestAppContext) {
+fn a_tool_is_told_the_archive(cx: &mut TestAppContext) {
     let world = World::new();
     let (ws, view, cx) = world.window(cx, r"C:\t");
     for root in ROOTS {
-        go(&view, cx, root);
-        view.update(cx, |v, cx| v.select_index(1, cx));
-        let state = ws.update(cx, |ws, cx| ws.api_state_for_test(cx));
-        let pane = &state.tabs[0].panes[0];
-        assert_eq!(pane.location, crate::api::Location::Other, "{root}");
-        assert_eq!(pane.selection, Vec::<String>::new(), "{root}");
+        let file = PathBuf::from(shown(root));
+        let photos = format!("{root}/photos");
+        for (place, inside) in [(root, ""), (photos.as_str(), "photos")] {
+            go(&view, cx, place);
+            view.update(cx, |v, cx| v.select_index(0, cx));
+            let state = ws.update(cx, |ws, cx| ws.api_state_for_test(cx));
+            let pane = &state.tabs[0].panes[0];
+            let location = crate::api::Location::Archive {
+                file: file.clone(),
+                inside: inside.to_owned(),
+            };
+            assert_eq!(pane.location, location);
+            assert_eq!(pane.selection, Vec::<String>::new(), "{root}");
+        }
     }
 }
 

@@ -102,6 +102,10 @@ impl Explorer {
                 }
             }
             C::Open => self.open_targets(&targets, cx),
+            C::OpenAsFolder => {
+                let archives: Vec<PathBuf> = targets.into_iter().map(|(path, _)| path).collect();
+                self.open_as_folder(&archives, cx);
+            }
             C::OpenInNewTab => {
                 if !Self::open_folders_in_tabs(&targets, cx)
                     && let Some((path, true)) = targets.first().cloned()

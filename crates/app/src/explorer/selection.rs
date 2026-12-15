@@ -8,6 +8,7 @@ use std::time::Instant;
 use arke_core::{Entry, NavKind, SearchHit, Selection};
 use gpui::{App, Context, KeyDownEvent, MouseDownEvent, Pixels, ScrollStrategy, Window};
 
+use super::enter::{EnterIn, as_folder, opens_here};
 use super::{
     AppEvent, CursorFirst, CursorLast, CursorLeft, CursorNext, CursorPrev, CursorRight, Escape,
     Explorer, ExplorerEvent, ExtendFirst, ExtendLast, ExtendLeft, ExtendNext, ExtendPageDown,
@@ -667,7 +668,8 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if Self::open_folders_in_tabs(&self.menu_targets(), cx) {
+        let targets = self.menu_targets();
+        if Self::open_folders_in_tabs(&targets, cx) {
             return;
         }
         if let Some(ix) = self.current_cursor()
@@ -677,7 +679,10 @@ impl Explorer {
                 path,
                 activate: true,
             });
+            return;
         }
+        let files: Vec<PathBuf> = targets.into_iter().map(|(path, _)| path).collect();
+        self.open_archives_in(&files, EnterIn::Tab { activate: true });
     }
 
     /// Opens the folders among `targets`, each in a tab of its own with the first in front. Does
@@ -706,10 +711,10 @@ impl Explorer {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(ix) = self.current_cursor()
-            && let Some((path, true)) = self.path_at(ix)
-        {
-            cx.emit(ExplorerEvent::OpenInSplit { path });
+        match self.current_cursor().and_then(|ix| self.path_at(ix)) {
+            Some((path, true)) => cx.emit(ExplorerEvent::OpenInSplit { path }),
+            Some((path, false)) => self.open_archives_in(&[path], EnterIn::Split),
+            None => {}
         }
     }
 
@@ -779,7 +784,8 @@ impl Explorer {
 
     /// Opens with the default app, in this view's sort order (Photos steps through the folder in
     /// it). ShellExecuteExW loads third-party shell extensions, so it runs on a dedicated STA
-    /// thread. Shortcuts (`.lnk`) to folders open in Arke instead of Explorer. A file whose type
+    /// thread. Shortcuts (`.lnk`) to folders open in Arke instead of Explorer, and so do archives
+    /// the system has no program of its own for (`explorer/enter.rs`). Any other file whose type
     /// Windows opens with Arke itself isn't handed over: that would only start Arke with it again,
     /// over and over (#913); the tab says so instead.
     pub(super) fn open_file(&self, path: PathBuf, cx: &mut App) {
@@ -800,7 +806,14 @@ impl Explorer {
         let shortcut = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
+        let archive = as_folder(&path);
         spawn_thread("shell-open", move || {
+            if let Some(folder) = archive
+                && opens_here(&*shell, &path)
+            {
+                let _ = tx.send(AppEvent::OpenFolder(folder));
+                return;
+            }
             if shortcut && let Some((target, true)) = shell.shortcut_target(&path) {
                 let _ = tx.send(AppEvent::OpenFolder(target));
                 return;
@@ -872,6 +885,15 @@ impl Explorer {
         let tx = self.events_tx.clone();
         let sort = self.sort;
         spawn_thread("shell-open", move || {
+            // Archives Arke goes into, each in a tab.
+            let (folders, files): (Vec<PathBuf>, Vec<PathBuf>) = files
+                .into_iter()
+                .partition(|p| as_folder(p).is_some() && opens_here(&*shell, p));
+            if !folders.is_empty() {
+                let folders = folders.iter().filter_map(|p| as_folder(p)).collect();
+                let how = EnterIn::Tab { activate: true };
+                let _ = tx.send(AppEvent::EnterArchives { folders, how });
+            }
             // As in `open_file`: what opens with Arke itself isn't handed over (#913).
             let (ours, files): (Vec<_>, Vec<_>) =
                 files.into_iter().partition(|p| shell.opens_with_arke(p));
@@ -964,14 +986,8 @@ impl Explorer {
         }
         // Ctrl+double-click on a folder: a new tab, in the background; with Shift too, in front, as
         // Ctrl+click on a link in a browser (#291). Ctrl+click alone selects, as in File Explorer.
-        if is_double_click(event.click_count)
-            && m.control
-            && let Some((path, true)) = self.path_at(ix)
-        {
-            cx.emit(ExplorerEvent::OpenInNewTab {
-                path,
-                activate: m.shift,
-            });
+        if is_double_click(event.click_count) && m.control {
+            self.open_row_in_tab(ix, m.shift, cx);
         }
         if let Some(base) = marquee_base {
             self.start_row_marquee(ix, event.position, base);
@@ -1225,8 +1241,15 @@ impl Explorer {
 
     /// Middle click on a folder: a new tab in the background, in front with Ctrl (#591).
     pub(super) fn on_row_middle_down(&mut self, ix: usize, activate: bool, cx: &mut Context<Self>) {
-        if let Some((path, true)) = self.path_at(ix) {
-            cx.emit(ExplorerEvent::OpenInNewTab { path, activate });
+        self.open_row_in_tab(ix, activate, cx);
+    }
+
+    /// Opens item `ix` in a new tab when it is a folder, or an archive Arke goes into.
+    fn open_row_in_tab(&self, ix: usize, activate: bool, cx: &mut Context<Self>) {
+        match self.path_at(ix) {
+            Some((path, true)) => cx.emit(ExplorerEvent::OpenInNewTab { path, activate }),
+            Some((path, false)) => self.open_archives_in(&[path], EnterIn::Tab { activate }),
+            None => {}
         }
     }
 

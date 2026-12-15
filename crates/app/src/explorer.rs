@@ -39,6 +39,7 @@ mod dnd;
 // The shared drop policy: every place that takes drops asks it (through `dnd.rs`).
 pub(crate) mod drop_policy;
 pub(crate) mod elevate;
+pub(crate) mod enter;
 mod events;
 mod extract_undo;
 mod favorite_ops;
@@ -473,6 +474,19 @@ pub(crate) enum AppEvent {
     },
     /// Open this folder in Arke (e.g. a shortcut to a folder).
     OpenFolder(PathBuf),
+    /// Archives opened in a new tab or the other pane that Arke goes into, as folders
+    /// (`explorer/enter.rs`).
+    EnterArchives {
+        folders: Vec<PathBuf>,
+        how: enter::EnterIn,
+    },
+    /// The location being opened as `generation` is the archive `path`: `folder` is where it is
+    /// gone into, `None` when a program opens it.
+    ArchiveOpens {
+        generation: Gen,
+        path: PathBuf,
+        folder: Option<PathBuf>,
+    },
     /// Where the folder shortcut just opened leads; `token` is the pane's `retry_token` when it was
     /// looked up.
     ShortcutTarget {
