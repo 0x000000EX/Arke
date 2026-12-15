@@ -165,14 +165,16 @@ keyboard starts on its first button, which a screen reader announces.
 
 "Edit layout" in the command palette (a key can be given to it in Settings › Keyboard shortcuts),
 the pen beside Back and Forward, or "Edit layout…" in a toolbar button's menu opens it. It is one
-stop; a screen reader announces the item the keyboard is on, and what moved.
+stop; a screen reader announces these keys as it opens, the item the keyboard is on, and what
+moved. Once it closes the keyboard goes back to where it was.
 
 | Keys | Action |
 | --- | --- |
-| Tab, Shift+Tab | Next or previous item, then the hidden items, Cancel and Done |
-| Shift+Alt+Left, Right, Up, Down · Shift+Alt+Home, End | Move the item one place · to the first or last place; the navigation buttons go between the sidebar and the toolbar, the tabs on top between their row and the title bar |
-| Delete | Hide the item (it goes to the hidden items) |
-| Enter | Show the hidden item again; press Cancel or Done |
+| Tab, Shift+Tab, or Right, Down, Left, Up | Next or previous item, hidden ones too, then the preview's choices, the tabs' places, Reset all, Cancel and Done |
+| Home, End | First item, or Done |
+| Shift+Alt+Left, Right, Up, Down · Shift+Alt+Home, End | Move the item one place · to the first or last place; the navigation buttons go between the sidebar and the toolbar |
+| Delete | Hide the item (it stays where it is, faded) |
+| Enter or Space | Show the hidden item again; pick the choice; press the button |
 | Esc | Close the editor and put everything back as it was |
 
 ## Error messages

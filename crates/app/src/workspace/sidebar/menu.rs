@@ -915,9 +915,10 @@ impl Workspace {
         }
     }
 
-    /// What has the keyboard, for the menu of a place to give it back to once it closes: what one
-    /// of the window's small menus would have, while that is still open or just closed.
-    pub(super) fn keys_before_menu(
+    /// What has the keyboard, for the menu of a place or the layout editor to give it back to once
+    /// it closes: what one of the window's small menus would have, while that is still open or
+    /// just closed.
+    pub(in crate::workspace) fn keys_before_menu(
         &mut self,
         window: &Window,
         cx: &App,
