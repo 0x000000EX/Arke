@@ -26,7 +26,20 @@ pub(super) struct NavState {
     /// Back or forward is switching panes itself: not a new step.
     replaying: bool,
     swipe: Swipe,
+    /// Sideways scrolling as it comes, for the log: what a touchpad sends for a swipe differs
+    /// between drivers (#1635), so the first messages of each burst are written down.
+    heard: Heard,
 }
+
+/// The burst of sideways scroll messages going on, as far as the log is concerned.
+#[derive(Default)]
+struct Heard {
+    last: Option<Instant>,
+    logged: u8,
+}
+
+/// Messages of a burst written to the log.
+const HEARD_LOGGED: u8 = 4;
 
 /// A two-finger swipe across the touchpad, as Windows reports it: horizontal wheel messages in
 /// fractions of a notch, with no start or end. Messages closer than [`SWIPE_GAP`] are one swipe,
@@ -152,6 +165,13 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        match event.delta {
+            ScrollDelta::Lines(d) if d.x != 0. => self.note_sideways(d.x, d.y, "lines", event),
+            ScrollDelta::Pixels(d) if f32::from(d.x) != 0. => {
+                self.note_sideways(f32::from(d.x), f32::from(d.y), "px", event);
+            }
+            _ => {}
+        }
         let ScrollDelta::Lines(delta) = event.delta else {
             return;
         };
@@ -188,7 +208,43 @@ impl Workspace {
             return;
         }
         swipe.done = true;
+        log::info!(
+            "swipe: {} after {:+.2} lines",
+            if back { "back" } else { "forward" },
+            swipe.lines
+        );
         self.go_in_history(back, window, cx);
+    }
+
+    /// Writes the first messages of a burst of sideways scrolling to the log ([`Heard`]):
+    /// how far each went (`x`, and `y` if it went down too), in `unit`, a whole notch or not,
+    /// with Shift or not. Logged whether or not it becomes a swipe.
+    fn note_sideways(&mut self, x: f32, y: f32, unit: &str, event: &ScrollEvent) {
+        let now = Instant::now();
+        let heard = &mut self.nav.heard;
+        if heard
+            .last
+            .is_none_or(|last| now.duration_since(last) >= SWIPE_GAP)
+        {
+            heard.logged = 0;
+        }
+        heard.last = Some(now);
+        if heard.logged >= HEARD_LOGGED {
+            return;
+        }
+        heard.logged += 1;
+        let whole = if unit == "lines" && x.fract() == 0. {
+            ", whole notches"
+        } else {
+            ""
+        };
+        let down = if y == 0. {
+            String::new()
+        } else {
+            format!(", down {y:+.2}")
+        };
+        let shift = if event.modifiers.shift { ", Shift" } else { "" };
+        log::info!("swipe: sideways {x:+.2} {unit}{whole}{down}{shift}");
     }
 
     /// Back or forward from outside a pane (mouse buttons, swipes): follows the timeline or moves
