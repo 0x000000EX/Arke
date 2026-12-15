@@ -50,9 +50,13 @@ pub(in crate::workspace) struct SubMenu {
     back: Rc<Cell<bool>>,
 }
 
-/// The window's menu rows `rows` as the file list's menu draws them; `lines`: with the lines
-/// that part their groups.
-fn side_rows(rows: &[SidebarRow], lines: bool) -> Vec<SideRow> {
+/// The window's menu rows `rows` as the file list's menu draws them, with the key or click
+/// `shortcut` gives each on its right; `lines`: with the lines that part their groups.
+fn side_rows(
+    rows: &[SidebarRow],
+    lines: bool,
+    shortcut: impl Fn(&SidebarAction) -> Option<gpui::SharedString>,
+) -> Vec<SideRow> {
     let access = menu_access(rows);
     rows.iter()
         .zip(access)
@@ -63,6 +67,7 @@ fn side_rows(rows: &[SidebarRow], lines: bool) -> Vec<SideRow> {
             icon: menu_glyph(action),
             checked: menu_checked(action),
             line_before: lines && line_before(rows, ix),
+            shortcut: shortcut(action),
         })
         .collect()
 }
@@ -181,7 +186,7 @@ impl Workspace {
             SidebarAction::Layout(layout) if layout.opens_list() => {
                 let rows = self.listed_rows(layout, cx);
                 (
-                    SideRows::Own(side_rows(&rows, false)),
+                    SideRows::Own(side_rows(&rows, false, |_| None)),
                     rows.into_iter().map(|(_, action)| action).collect(),
                 )
             }
@@ -280,7 +285,7 @@ impl Workspace {
             .into_iter()
             .filter(|(_, action)| !matches!(action, SidebarAction::MoreOptions(_)))
             .collect();
-        let shown = side_rows(&rows, true);
+        let shown = side_rows(&rows, true, |action| self.menu_shortcut(action, cx));
         self.close_sub_menu(window, cx);
         self.menu = None;
         let view = self.active_view().clone();

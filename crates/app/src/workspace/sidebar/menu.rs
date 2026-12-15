@@ -993,7 +993,7 @@ impl Workspace {
     /// The key or click shown on the right of a menu row, as the file list's menu shows its
     /// keys: Ctrl+click for "Open in new tab" (nothing else tells it), and the tab and window
     /// keys as they are set in Settings.
-    fn menu_shortcut(&self, action: &SidebarAction, cx: &App) -> Option<SharedString> {
+    pub(super) fn menu_shortcut(&self, action: &SidebarAction, cx: &App) -> Option<SharedString> {
         use SidebarAction as A;
         let store = SettingsStore::try_global(cx);
         let key = |id: &str| {

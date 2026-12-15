@@ -47,6 +47,21 @@ pub(crate) struct SideRow {
     pub(crate) checked: bool,
     /// A line goes above it: it starts another group than the row above.
     pub(crate) line_before: bool,
+    /// The key or click shown on its right ("Ctrl+click" for "Open in new tab").
+    pub(crate) shortcut: Option<SharedString>,
+}
+
+/// `text` for as long as Arke runs: a row's shortcut, which the menu holds as `&'static str`.
+/// Each distinct text is kept once (a few, one per language at most), not once per menu.
+fn kept(text: &str) -> &'static str {
+    static KEPT: parking_lot::Mutex<Vec<&'static str>> = parking_lot::Mutex::new(Vec::new());
+    let mut kept = KEPT.lock();
+    if let Some(&have) = kept.iter().find(|&&k| k == text) {
+        return have;
+    }
+    let new: &'static str = Box::leak(text.to_owned().into_boxed_str());
+    kept.push(new);
+    new
 }
 
 /// What a submenu holds.
@@ -107,6 +122,7 @@ impl Explorer {
                     entry.access = row.access;
                     entry.glyph = row.icon;
                     entry.checked = row.checked;
+                    entry.shortcut = row.shortcut.as_deref().map(kept);
                     MenuEntry::Item(entry)
                 });
                 (Vec::new(), Vec::new(), children.collect())
@@ -165,20 +181,31 @@ impl Explorer {
         self.cancel_early_menu();
         self.release_shell_menu();
         let mut entries: Vec<MenuEntry> = Vec::with_capacity(rows.len() * 2 + 2);
+        let mut icons = Vec::with_capacity(rows.len());
         for (ix, row) in rows.into_iter().enumerate() {
             if row.line_before {
                 entries.push(MenuEntry::Separator);
             }
-            let mut entry = text_row(row.label, None, MenuCommand::Side(ix), true);
+            let shortcut = row.shortcut.as_deref().map(kept);
+            let mut entry = text_row(row.label, shortcut, MenuCommand::Side(ix), true);
             entry.access = row.access;
-            entry.glyph = row.icon;
             entry.checked = row.checked;
+            icons.push(row.icon);
             entries.push(MenuEntry::Item(entry));
         }
         entries.push(MenuEntry::Separator);
         let slot = entries.len();
         entries.push(super::build::more_options());
         let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), vec![(path, true)]);
+        // The window's own icons for its rows, which `ContextMenu::new` gives by command (a
+        // `Side` row has none), as the window's own menu draws them.
+        for entry in &mut menu.entries {
+            if let MenuEntry::Item(item) = entry
+                && let MenuCommand::Side(ix) = item.command
+            {
+                item.glyph = icons.get(ix).copied().flatten();
+            }
+        }
         menu.covers = LEFT_OUT.to_vec();
         menu.by_window = true;
         menu.extended = extended;

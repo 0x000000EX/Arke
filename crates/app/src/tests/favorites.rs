@@ -1339,11 +1339,13 @@ fn a_home_favorites_menu_has_the_windows_items_in_it(cx: &mut TestAppContext) {
     assert_eq!(at(&t!("menu.more_options")), None, "{rows:?}");
     let props = at(&t!("menu.properties")).expect("its own rows");
     assert!(props < at(zip).unwrap_or_default(), "{rows:?}");
-    let first = t!("sidebar.open_in_new_tab").to_string();
-    assert!(
-        rows.first().is_some_and(|r| r.starts_with(&first)),
-        "{rows:?}"
+    // With its click on the right, as in the window's own menu.
+    let first = format!(
+        "{} [{}]",
+        t!("sidebar.open_in_new_tab"),
+        t!("menu.ctrl_click")
     );
+    assert_eq!(rows.first(), Some(&first), "{rows:?}");
 }
 
 /// The tab menu shows its keys on the right, as the file list's menu does, instead of in the
