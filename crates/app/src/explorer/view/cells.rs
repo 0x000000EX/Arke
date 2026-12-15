@@ -171,7 +171,7 @@ pub(super) enum RenamePlace {
 pub(super) fn name_cell(
     entry: &Entry,
     rename: Option<(Entity<TextInput>, Option<NameError>)>,
-    shown: SharedString,
+    shown: impl IntoElement,
     place: RenamePlace,
     on_press: Option<NamePress>,
     box_h: Pixels,

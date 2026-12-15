@@ -1,19 +1,23 @@
 //! How an item looks, the same whatever view draws it.
 //!
 //! [`Explorer::decoration`] works one [`Decoration`] out from the item, the display settings and
-//! what the view looked up for the items on screen ([`Marks`], once a frame): the name as shown,
-//! the icon, the shortcut arrow and the default app's badge, the cloud state, whether the item is
-//! dimmed as hidden or faded as cut, and the tooltip of a name cut off. A view places these parts
-//! and decides none of them, so a mark can't be in one view and missing in another.
+//! what the view looked up for the items on screen ([`Marks`], once a frame): the name as shown
+//! and the words a search found in it, the icon, the shortcut arrow and the default app's badge,
+//! the cloud state, whether the item is dimmed as hidden or faded as cut, and the tooltip of a
+//! name cut off. A view places these parts and decides none of them, so a mark can't be in one
+//! view and missing in another.
 //!
 //! One is made for every item drawn, in every frame: it only puts together what is known, and
 //! reads and asks nothing.
 
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
 use arke_core::Entry;
 use arke_core::entry::CloudStatus;
+use arke_core::index_query::{Clock, Query};
+use arke_core::name_words::NameWords;
 use gpui::{
     AnyElement, App, Context, Div, Pixels, RenderImage, SharedString, Stateful, div, prelude::*,
     svg,
@@ -28,6 +32,7 @@ use super::cells::{
     entry_icon, folder_with_pictures, known_folder_icon, known_glyph, lists_shares, own_visual,
     with_app_badge,
 };
+use super::name_text::NameText;
 use crate::assets::Icon;
 use crate::media::MediaKey;
 use crate::shell::KnownFolder;
@@ -55,6 +60,8 @@ pub(in crate::explorer) struct Marks {
     /// tile shows two lines of the name.
     pub(in crate::explorer) cut_off: Vec<bool>,
     pub(in crate::explorer) cloud: CloudMarks,
+    /// The words searched for, to mark in their names; `None` without a search.
+    pub(in crate::explorer) words: Option<NameWords>,
 }
 
 /// Where the items' cloud states come from.
@@ -109,6 +116,8 @@ pub(in crate::explorer) struct Decoration {
     #[cfg(test)]
     item: Arc<str>,
     name: SharedString,
+    /// The bytes of `name` that have the words searched for.
+    found: Vec<Range<usize>>,
     icon: ItemIcon,
     /// A symlink or junction, which gets Explorer's shortcut arrow.
     link: bool,
@@ -144,7 +153,18 @@ impl Explorer {
                 here.is_some_and(|p| self.in_cloud(p)),
                 self.cloud.snapshot(),
             ),
+            words: self.searched_words(),
         }
+    }
+
+    /// The words typed in the search box, as they are looked for in names: in the folder's own
+    /// filtered list and in search results alike.
+    fn searched_words(&self) -> Option<NameWords> {
+        if !self.search.mode && !self.is_filtering() {
+            return None;
+        }
+        // The clock only shifts date ranges, which aren't in the names.
+        NameWords::of(&Query::parse(&self.query, Clock::default()).text)
     }
 
     /// What the search hits `hits`, named by their path below `root`, are decorated by.
@@ -162,6 +182,7 @@ impl Explorer {
             known: self.known_folders(Some(root), hits, 0..hits.len(), cx),
             cut: self.hits_cut(root, hits, cx),
             cloud: CloudMarks::Found(here && self.in_cloud(root), self.cloud.snapshot()),
+            words: self.searched_words(),
             // The icons are too small for an app's badge, as in the other rows.
             ..Marks::default()
         }
@@ -240,10 +261,16 @@ impl Explorer {
             (None, _) => ItemIcon::Type,
         };
         let cut_off = marks.cut_off.get(k).copied().unwrap_or(false);
+        let name = self.shown_name_of(entry);
+        let found = marks
+            .words
+            .as_ref()
+            .map_or_default(|words| found_in(words, entry, &name));
         Decoration {
             #[cfg(test)]
             item: Arc::clone(&entry.name),
-            name: self.shown_name_of(entry),
+            name,
+            found,
             icon,
             link: entry.is_link(),
             app: marks.apps.get(k).cloned().flatten(),
@@ -253,6 +280,21 @@ impl Explorer {
             tip: cut_off.then(|| whole_name(entry)),
         }
     }
+}
+
+/// The bytes of `shown`, `entry`'s name as shown, that have `words`. They are looked for in the
+/// whole name, as the search did: a word may run into an extension that is hidden.
+fn found_in(words: &NameWords, entry: &Entry, shown: &str) -> Vec<Range<usize>> {
+    let whole = arke_core::tree::leaf(entry.shown_name());
+    if !whole.starts_with(shown) {
+        return words.find(shown);
+    }
+    words
+        .find(whole)
+        .into_iter()
+        .filter(|found| found.start < shown.len())
+        .map(|found| found.start..found.end.min(shown.len()))
+        .collect()
 }
 
 /// The name a cut-off one's tooltip tells: the file's, extension included.
@@ -285,6 +327,25 @@ impl Decoration {
         #[cfg(test)]
         self.drew(format!("name: {}", self.name));
         self.name.clone()
+    }
+
+    /// [`Self::name`] as the views draw it, with the words searched for marked.
+    pub(in crate::explorer) fn name_text(&self) -> NameText {
+        self.marked_name(theme::found_wash())
+    }
+
+    /// [`Self::name_text`] over the shade on a picture, which is dark in every theme.
+    pub(super) fn name_on_picture(&self) -> NameText {
+        self.marked_name(theme::video_wash())
+    }
+
+    fn marked_name(&self, wash: gpui::Rgba) -> NameText {
+        #[cfg(test)]
+        if !self.found.is_empty() {
+            let words: Vec<&str> = self.found.iter().map(|at| &self.name[at.clone()]).collect();
+            self.drew(format!("found: {}", words.join("|")));
+        }
+        NameText::new(self.name(), self.found.clone(), wash)
     }
 
     /// The whole name, for the tooltip of one the view cuts off.

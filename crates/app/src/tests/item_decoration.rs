@@ -570,6 +570,7 @@ fn the_words_searched_for_are_marked_in_every_view(cx: &mut TestAppContext) {
             file("reporting.docx", 1),
         ],
     );
+    fs.insert_dir(r"C:\words\reports", Vec::new());
     let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\words");
     wait_until(cx, &view, "load", loaded(r"C:\words"));
     assert!(found(cx).is_empty(), "nothing is searched for");

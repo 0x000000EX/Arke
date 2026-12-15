@@ -444,7 +444,7 @@ impl Explorer {
                         theme::icon(),
                         self.measured.ui_scale,
                     ))
-                    .child(div().flex_1().min_w_0().truncate().child(decor.name()))
+                    .child(div().flex_1().min_w_0().truncate().child(decor.name_text()))
                     .when(is_dir, |d| d.child(chevron()))
                     // A folder here takes drops like a folder row in the list.
                     .when_some(drop_to, |d, dest| accept_drops(d, dest, Role::Column, true, &me))

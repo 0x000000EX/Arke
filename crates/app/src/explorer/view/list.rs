@@ -34,6 +34,7 @@ use super::cells::{
     video_badge,
 };
 use super::decor::{Decoration, Marks};
+use super::name_text::NameText;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::MediaKey;
@@ -498,7 +499,7 @@ impl Explorer {
             .child(name_cell(
                 entry,
                 rename_input,
-                decor.name(),
+                decor.name_text(),
                 RenamePlace::Row,
                 Some(press),
                 rename_box_h(self.row_height()),
@@ -782,7 +783,7 @@ impl Explorer {
         ix: usize,
         entry: &Entry,
         rename_input: Option<(Entity<TextInput>, Option<NameError>)>,
-        shown: SharedString,
+        shown: NameText,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match rename_input {
@@ -930,7 +931,8 @@ impl Explorer {
                             .map(|(_, rename)| rename.clone());
                         let decor = self.decoration(k, entry, &marks);
                         let play = self.play_mark(entry, decor.picture(), tile);
-                        let label = Self::tile_label(ix, entry, rename_input, decor.name(), cx);
+                        let shown = decor.name_text();
+                        let label = Self::tile_label(ix, entry, rename_input, shown, cx);
                         let corner = self.corner_marks(ix, entry, &decor);
                         let check = self.tile_check(ix, is_selected, cx);
                         let drops = (self.drop_dir(ix), self.drop_program(ix));
@@ -1523,7 +1525,7 @@ impl Explorer {
                                     })
                                     .min_w_0()
                                     .truncate()
-                                    .child(name),
+                                    .child(decor.name_text()),
                             )
                             .children(hit.snippet.clone().map(|line| {
                                 div()
