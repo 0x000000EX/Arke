@@ -153,6 +153,94 @@ fn a_solid_block_is_decoded_once() {
     assert_eq!((seen.done, seen.total), (80_000, 80_000));
 }
 
+/// Each item to a path of its own, in one pass, and told of as it is there. One asked for twice
+/// is there twice.
+#[test]
+fn items_go_each_to_its_own_path() {
+    let sb = Sandbox::new("take-to");
+    let cancel = AtomicBool::new(false);
+    let options = opts(&cancel, &|_| {});
+    for (n, archive) in every_format(&sb).iter().enumerate() {
+        let what = archive.display();
+        let dest = sb.0.join(format!("out{n}"));
+        let tree = tree_of(archive);
+        let items = [
+            ("docs", "papers"),
+            ("docs/a.txt", "deeper/b.txt"),
+            ("b.bin", "big.bin"),
+            ("empty", "none"),
+        ]
+        .map(|(item, to)| (tree.find(item).unwrap(), dest.join(to)));
+        let told = Mutex::new(Vec::new());
+        let placed = |path: &Path| {
+            assert!(path.is_file(), "{what}: {}", path.display());
+            let rel = path.strip_prefix(&dest).unwrap();
+            told.lock().push(rel.to_string_lossy().replace('\\', "/"));
+        };
+        let summary = extract_to(archive, &tree, &items, &placed, &options).unwrap();
+        assert_eq!((summary.files, summary.dirs), (4, 2), "{what}");
+        let files = [
+            "big.bin",
+            "deeper/b.txt",
+            "papers/a.txt",
+            "papers/deep/c.txt",
+        ];
+        let mut told = told.into_inner();
+        told.sort();
+        assert_eq!(told, files, "{what}");
+        let mut there = found(&dest);
+        there.retain(|path| !path.ends_with('/'));
+        assert_eq!(there, files, "{what}");
+        assert!(dest.join("none").is_dir(), "{what}");
+        assert_eq!(fs::read(dest.join("deeper/b.txt")).unwrap(), b"hello");
+
+        // Again: what is there stays, and nothing is told of.
+        let placed = |path: &Path| panic!("{what}: {}", path.display());
+        let summary = extract_to(archive, &tree, &items, &placed, &options).unwrap();
+        assert_eq!((summary.files, summary.skipped_existing), (0, 4), "{what}");
+    }
+}
+
+/// Two names that are one on Windows are two files in the archive, and both come out.
+#[test]
+fn names_that_differ_in_case_both_come_out() {
+    let sb = Sandbox::new("take-to-case");
+    let path = sb.0.join("x.zip");
+    write_zip(&path, &[(b"d/A.txt", b"upper"), (b"d/a.txt", b"lower")]);
+    let tree = tree_of(&path);
+    let dest = sb.0.join("out");
+    let items = [(tree.find("d").unwrap(), dest.clone())];
+    let cancel = AtomicBool::new(false);
+    let options = opts(&cancel, &|_| {});
+    let summary = extract_to(&path, &tree, &items, &|_| {}, &options).unwrap();
+    assert_eq!((summary.files, summary.skipped_existing), (2, 0));
+    let second = if cfg!(windows) { "a (2).txt" } else { "a.txt" };
+    assert_eq!(found(&dest), ["A.txt", second]);
+    assert_eq!(fs::read(dest.join(second)).unwrap(), b"lower");
+}
+
+#[test]
+fn a_file_is_handed_on_piece_by_piece() {
+    let sb = Sandbox::new("take-stream");
+    let cancel = AtomicBool::new(false);
+    let options = opts(&cancel, &|_| {});
+    for archive in every_format(&sb) {
+        let what = archive.display();
+        let tree = tree_of(&archive);
+        let item = tree.find("b.bin").unwrap();
+        let mut out = Vec::new();
+        assert!(copy_item(&archive, &tree, item, &mut out, &options).unwrap());
+        assert_eq!(out, [7; 3000], "{what}");
+        // Whoever takes it has had enough.
+        let mut full = &mut [0u8; 100][..];
+        let err = copy_item(&archive, &tree, item, &mut full, &options).unwrap_err();
+        assert!(matches!(err, ArchiveError::Write { .. }), "{what}: {err:?}");
+        let cancel = AtomicBool::new(true);
+        let options = opts(&cancel, &|_| {});
+        assert!(!copy_item(&archive, &tree, item, &mut out, &options).unwrap());
+    }
+}
+
 #[test]
 fn the_start_of_a_file_is_read_into_memory() {
     let sb = Sandbox::new("take-start");

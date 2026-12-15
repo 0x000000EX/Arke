@@ -417,11 +417,14 @@ impl Staging {
     /// Inside the destination, so that the result only has to be moved. A file that is only read
     /// into memory has none, and goes through the system's folder for temporary files.
     fn for_dest(dest: Dest<'_>) -> Self {
-        let name = format!(".arke-tar-{}", std::process::id());
+        // Several may be taken out at a time, each through a place of its own.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!(".arke-tar-{}-{n}", std::process::id());
         Self(match dest {
             Dest::Folder(dest) => dest.join(name),
-            // Several may be read at a time, each into a place of its own.
-            Dest::Memory(head) => std::env::temp_dir().join(format!("{name}-{head:p}")),
+            Dest::Placed(placing) => placing.beside.join(name),
+            Dest::Memory(_) | Dest::Stream(_) => std::env::temp_dir().join(name),
         })
     }
 }
@@ -663,7 +666,7 @@ fn place_staged(
         }
         let from = staging.join(&item.rel);
         let into = places.dest;
-        let Dest::Folder(dest) = into else {
+        let Some(dest) = into.folder() else {
             let file = File::open(&from).map_err(|source| ArchiveError::Read {
                 path: rel.clone(),
                 source,
@@ -692,6 +695,7 @@ fn place_staged(
             Ok(_) => summary.skipped_existing += 1,
             Err(_) => {
                 move_into_place(&from, &target)?;
+                into.placed(&target);
                 summary.files += 1;
             }
         }

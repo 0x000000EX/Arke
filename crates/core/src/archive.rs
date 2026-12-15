@@ -51,7 +51,7 @@ pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
 pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip};
-pub use take::{ItemStart, extract_items, read_item};
+pub use take::{ItemStart, copy_item, extract_items, extract_to, read_item};
 
 use contents::{Each, Found, FoundKind};
 use split::Source;
@@ -1504,21 +1504,39 @@ impl Written {
 enum Dest<'a> {
     /// Into this folder.
     Folder(&'a Path),
+    /// Each item to a path of its own: what goes to `rel` goes exactly there.
+    Placed(take::Placing<'a>),
     /// The start of one file, kept in memory.
     Memory(&'a take::Head),
+    /// One file, handed on piece by piece.
+    Stream(&'a (dyn Fn(&[u8]) -> io::Result<()> + Sync)),
 }
 
-impl Dest<'_> {
-    /// What messages call the item that goes to `rel`.
-    fn path(self, rel: &Path) -> PathBuf {
+impl<'a> Dest<'a> {
+    /// The folder the paths of the items start from; `None` when nothing goes to the disk.
+    fn folder(self) -> Option<&'a Path> {
         match self {
-            Self::Folder(dest) => dest.join(rel),
-            Self::Memory(_) => rel.to_path_buf(),
+            Self::Folder(dest) => Some(dest),
+            Self::Placed(_) => Some(Path::new("")),
+            Self::Memory(_) | Self::Stream(_) => None,
         }
     }
 
+    /// Call once a file is at `path`, complete.
+    fn placed(self, path: &Path) {
+        if let Self::Placed(placing) = self {
+            (placing.placed)(path);
+        }
+    }
+
+    /// What messages call the item that goes to `rel`.
+    fn path(self, rel: &Path) -> PathBuf {
+        self.folder()
+            .map_or_else(|| rel.to_path_buf(), |dest| dest.join(rel))
+    }
+
     fn make_folder(self, rel: &Path) -> Result<(), ArchiveError> {
-        let Self::Folder(dest) = self else {
+        let Some(dest) = self.folder() else {
             return Ok(());
         };
         let path = dest.join(rel);
@@ -1540,13 +1558,21 @@ impl Dest<'_> {
                 let path = dest.join(rel);
                 write_new_file(&path, reader, expected, modified, on_bytes, opts)
             }
+            Self::Placed(_) => {
+                let written = write_new_file(rel, reader, expected, modified, on_bytes, opts)?;
+                if written == Written::Done {
+                    self.placed(rel);
+                }
+                Ok(written)
+            }
             Self::Memory(head) => head.fill(rel, reader, expected, on_bytes, opts),
+            Self::Stream(pour) => take::pour_all(rel, reader, expected, pour, on_bytes, opts),
         }
     }
 
     /// Call once everything is taken out.
     fn set_folder_dates(self, folders: &[(PathBuf, std::time::SystemTime)]) {
-        if let Self::Folder(dest) = self {
+        if let Some(dest) = self.folder() {
             dates::set_folders(dest, folders);
         }
     }
@@ -1586,7 +1612,9 @@ impl<'a> Places<'a> {
                     .map(|item| item.file_name().to_string_lossy().to_ascii_lowercase())
                     .collect()
             }),
-            Dest::Memory(_) => std::collections::HashSet::new(),
+            Dest::Placed(_) | Dest::Memory(_) | Dest::Stream(_) => {
+                std::collections::HashSet::new()
+            }
         };
         Self {
             dest,

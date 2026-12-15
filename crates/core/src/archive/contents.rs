@@ -388,7 +388,7 @@ impl ArchiveTree {
 }
 
 /// `name` with a number, before a file's extension.
-fn numbered(name: &str, folder: bool, n: u32) -> String {
+pub(super) fn numbered(name: &str, folder: bool, n: u32) -> String {
     match name.rfind('.').filter(|dot| !folder && *dot > 0) {
         Some(dot) => format!("{} ({n}){}", &name[..dot], &name[dot..]),
         None => format!("{name} ({n})"),
