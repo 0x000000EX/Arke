@@ -60,8 +60,9 @@ pub(crate) enum NetDialogKind {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum NetDialogEvent {
-    /// Connected
-    Connected,
+    /// Connected. `not_remembered`: "Remember my credentials" was ticked and Windows refused to
+    /// save them (its error code).
+    Connected { not_remembered: Option<u32> },
     /// Connected to an SFTP or WebDAV server; `save` adds it to the sidebar.
     RemoteConnected { place: RemotePlace, save: bool },
     /// Canceled or closed
@@ -406,13 +407,9 @@ impl NetDialog {
                 this.busy = false;
                 this.clear_password(cx);
                 match result {
-                    Ok(None) => cx.emit(NetDialogEvent::Connected),
-                    // Connected, but Windows wouldn't keep the credentials: said here, where the
-                    // box was ticked, and the dialog stays so it isn't missed.
-                    Ok(Some(code)) => {
-                        let why = t!("net.not_remembered", code = code).into_owned();
-                        this.error = Some(why.into());
-                    }
+                    // Connected either way; when Windows wouldn't keep the credentials the window
+                    // that receives this says so after it has closed the dialog.
+                    Ok(not_remembered) => cx.emit(NetDialogEvent::Connected { not_remembered }),
                     Err(why) => {
                         this.error = Some(
                             if why.is_empty() {
