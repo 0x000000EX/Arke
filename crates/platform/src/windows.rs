@@ -51,6 +51,7 @@ pub mod shell_drop;
 pub mod shell_new;
 pub mod shell_notify;
 pub(crate) mod stuck_io;
+pub mod system_report;
 pub mod takeover;
 pub mod taskbar_progress;
 pub mod text;
