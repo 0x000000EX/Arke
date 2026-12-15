@@ -261,6 +261,16 @@ pub fn move_cursor_to(x: i32, y: i32) {
     let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::SetCursorPos(x, y) };
 }
 
+/// Plays Windows' default sound ("Default Beep" in the sound scheme), as lists do for a key that
+/// matches nothing. Windows queues it and returns at once, so it is fine on the UI thread; a
+/// failure (no sound device) is silence, as everywhere else.
+pub fn beep() {
+    use windows::Win32::System::Diagnostics::Debug::MessageBeep;
+    use windows::Win32::UI::WindowsAndMessaging::MB_OK;
+    // SAFETY: no pointers; the call only queues a sound.
+    let _ = unsafe { MessageBeep(MB_OK) };
+}
+
 /// The system double-click time (Settings > Bluetooth & devices > Mouse); 500 ms by default.
 pub fn double_click_time() -> std::time::Duration {
     // SAFETY: no arguments, no side effects.
