@@ -708,3 +708,29 @@ fn a_file_sent_to_another_server_asks_before_going_there(cx: &mut TestAppContext
     let remotes = view.update(cx, |v, _| Arc::clone(&v.services.remotes));
     assert_eq!(remotes.redirects_allowed(&url), [cdn]);
 }
+
+/// A folder on a server. The fake file system lists it like any other: only the path says it is
+/// remote, which is all the pane looks at.
+const SERVER: &str = "sftp://u@h/p";
+
+fn server_fs(names: &[&str]) -> Arc<FakeFs> {
+    let fs = FakeFs::new();
+    fs.insert_dir(SERVER, names.iter().map(|n| file(n, 1)).collect());
+    fs
+}
+
+/// Thumbnails are never made on a server (they would download every picture), so the photo view
+/// has nothing to wait for there: its pictures show the type's icon and the name, not a blank
+/// tile for ever.
+#[gpui::test]
+fn pictures_on_a_server_are_not_left_blank_in_the_photo_view(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        server_fs(&["a.jpg"]),
+        Arc::new(FakeShell::default()),
+        SERVER,
+    );
+    wait_until(cx, &view, "load", loaded(SERVER));
+    let unread = view.update(cx, |v, cx| v.network_unread(Path::new(SERVER), cx));
+    assert!(unread, "a picture on a server is not waited for");
+}
