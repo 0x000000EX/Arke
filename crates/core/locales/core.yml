@@ -638,6 +638,18 @@ io.too_large:
   fr: "Le fichier est trop volumineux"
   ko: "파일이 너무 큽니다"
   th: "ไฟล์ใหญ่เกินไป"
+io.not_in_archive:
+  en: Not available inside an archive
+  zh-TW: 壓縮檔裡無法使用這項功能
+  zh-CN: 压缩文件中无法使用此功能
+  de: In einem Archiv nicht verfügbar
+  es: No disponible dentro de un archivo comprimido
+  pt-BR: Indisponível dentro de um arquivo compactado
+  ja: アーカイブの中では使えません
+  ru: "Недоступно внутри архива"
+  fr: "Indisponible à l'intérieur d'une archive"
+  ko: "압축 파일 안에서는 사용할 수 없습니다"
+  th: "ใช้ไม่ได้ภายในไฟล์บีบอัด"
 # ─── Extraction (archive)
 archive.folder_fallback:
   en: Extracted
