@@ -94,13 +94,14 @@ pub const COMMAND_OWNER: &str = "command:";
 
 /// The kind `item_kind` in `windows/menu_parts.rs` gives, from what the list already
 /// knows of the first item (its path, whether it is a folder), reading nothing: for drawing
-/// pinned rows the moment the menu opens. `None` on a server, where the Windows menu isn't read.
+/// pinned rows the moment the menu opens. `None` on a server and in an archive, where the Windows
+/// menu isn't read.
 pub fn item_kind_known(first: Option<&(PathBuf, bool)>, background: bool) -> Option<String> {
     if background {
         return Some(r"Directory\Background".to_string());
     }
     let (path, folder) = first?;
-    if arke_core::remote::is_remote(path) {
+    if arke_core::site::off_disk(path) {
         return None;
     }
     Some(if path.parent().is_none() {

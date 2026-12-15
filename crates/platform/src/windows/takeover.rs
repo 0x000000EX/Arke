@@ -145,8 +145,9 @@ pub fn handed_to_explorer(path: &Path) -> bool {
 /// Arke is about to open `path` in Explorer ("Show in File Explorer"); that window is not taken
 /// over.
 pub(crate) fn note_reveal(path: &Path, select: bool) {
-    // Servers never reach Explorer (the remote shell refuses them first); keep them out anyway.
-    if arke_core::remote::is_remote(path) {
+    // Servers and archives never reach Explorer (the remote shell refuses them first); keep them
+    // out anyway.
+    if arke_core::site::off_disk(path) {
         return;
     }
     BYPASS.lock().add(path, select, Instant::now());
