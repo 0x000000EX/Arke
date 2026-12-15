@@ -2105,6 +2105,66 @@ col.dimensions:
   fr: "Dimensions"
   ko: "치수"
   th: "ขนาดภาพ"
+col.packed:
+  en: Compressed size
+  zh-TW: 壓縮後大小
+  zh-CN: 压缩后大小
+  de: Komprimierte Größe
+  es: Tamaño comprimido
+  pt-BR: Tamanho compactado
+  ja: 圧縮サイズ
+  ru: "Сжатый размер"
+  fr: "Taille compressée"
+  ko: "압축된 크기"
+  th: "ขนาดที่บีบอัด"
+col.ratio:
+  en: Ratio
+  zh-TW: 比例
+  zh-CN: 比率
+  de: Verhältnis
+  es: Relación
+  pt-BR: Taxa
+  ja: 圧縮率
+  ru: "Степень сжатия"
+  fr: "Ratio"
+  ko: "비율"
+  th: "อัตราส่วน"
+ctx.extract:
+  en: Extract
+  zh-TW: 解壓縮
+  zh-CN: 解压
+  de: Extrahieren
+  es: Extraer
+  pt-BR: Extrair
+  ja: 展開
+  ru: "Извлечь"
+  fr: "Extraire"
+  ko: "압축 풀기"
+  th: "แตกไฟล์"
+props.method:
+  en: Compression method
+  zh-TW: 壓縮方法
+  zh-CN: 压缩方法
+  de: Komprimierungsmethode
+  es: Método de compresión
+  pt-BR: Método de compactação
+  ja: 圧縮方式
+  ru: "Метод сжатия"
+  fr: "Méthode de compression"
+  ko: "압축 방법"
+  th: "วิธีการบีบอัด"
+archive.locked:
+  en: Needs the password
+  zh-TW: 需要密碼
+  zh-CN: 需要密码
+  de: Passwort erforderlich
+  es: Necesita la contraseña
+  pt-BR: Precisa da senha
+  ja: パスワードが必要
+  ru: "Нужен пароль"
+  fr: "Mot de passe requis"
+  ko: "암호 필요"
+  th: "ต้องใช้รหัสผ่าน"
 col.sort_hint:
   en: "Shift+click to also sort by this"
   zh-TW: "Shift+按一下：同時依此排序"
@@ -2297,6 +2357,30 @@ list.no_shares:
   fr: "Aucun dossier partagé"
   ko: "공유 폴더가 없습니다"
   th: "ไม่มีโฟลเดอร์ที่แชร์"
+list.empty_archive:
+  en: This archive is empty
+  zh-TW: 這個壓縮檔是空的
+  zh-CN: 这个压缩包是空的
+  de: Dieses Archiv ist leer
+  es: Este archivo comprimido está vacío
+  pt-BR: Este arquivo compactado está vazio
+  ja: このアーカイブは空です
+  ru: "Этот архив пуст"
+  fr: "Cette archive est vide"
+  ko: "이 압축 파일은 비어 있습니다"
+  th: "ไฟล์บีบอัดนี้ว่างเปล่า"
+list.archive_left_out:
+  en: It only has links, or items whose names are unsafe to extract
+  zh-TW: 裡面只有連結，或名稱解壓縮時不安全的項目
+  zh-CN: 里面只有链接，或名称解压时不安全的项目
+  de: Es enthält nur Verknüpfungen oder Elemente, deren Namen beim Extrahieren unsicher sind
+  es: Solo tiene enlaces o elementos cuyos nombres no son seguros de extraer
+  pt-BR: Só tem links ou itens cujos nomes não são seguros para extrair
+  ja: リンク、または展開すると安全でない名前の項目しかありません
+  ru: "В нём только ссылки или элементы с именами, которые небезопасно извлекать"
+  fr: "Elle ne contient que des liens ou des éléments dont le nom n'est pas sûr à extraire"
+  ko: "링크 또는 압축을 풀기에 안전하지 않은 이름의 항목만 있습니다"
+  th: "มีเพียงลิงก์ หรือรายการที่ชื่อไม่ปลอดภัยต่อการแตกไฟล์"
 list.empty_hint:
   en: Drag files here, or press Ctrl+Shift+N for a new folder
   zh-TW: 把檔案拖進來，或按 Ctrl+Shift+N 新增資料夾

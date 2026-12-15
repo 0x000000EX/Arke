@@ -2356,6 +2356,10 @@ const HANDED_ON_UNASKED: &[(&str, &str)] = &[
     ),
     ("net_disconnect", "a mapped drive the system listed"),
     (
+        "opens_as_folder",
+        "by the type in its name: the system sees no path",
+    ),
+    (
         "opens_with_arke",
         "by the type in its name: the system sees no path",
     ),

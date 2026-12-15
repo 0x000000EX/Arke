@@ -130,6 +130,30 @@ fn an_archive_is_a_file_system() {
     assert_eq!(listed.kind(), io::ErrorKind::NotADirectory);
 }
 
+/// What the columns and Properties show comes from the same tree as the listing.
+#[test]
+fn it_tells_what_the_archive_says_of_a_folder() {
+    let world = World::new();
+    let root = place(&world.zip("x.zip", &ENTRIES), "");
+    let all = world.archives.facts(&root).unwrap();
+    assert_eq!((all.kind, all.complete), (ArchiveKind::Zip, true));
+    assert_eq!((all.folder.files, all.folder.dirs), (4, 2));
+    let docs = world.archives.facts(&root.join("docs")).unwrap();
+    assert_eq!(docs.folder, all.items["docs"]);
+    assert_eq!(docs.items["a.txt"].size, 5);
+
+    let not_there = |inner: &str| {
+        let facts = world.archives.facts(&root.join(inner));
+        facts.unwrap_err().kind()
+    };
+    assert_eq!(not_there("gone"), io::ErrorKind::NotFound);
+    assert_eq!(not_there("README"), io::ErrorKind::NotADirectory);
+
+    let locked = place(&world.protected("aes.zip"), "");
+    let locked = world.archives.facts(&locked).unwrap();
+    assert!(locked.items["a.txt"].encrypted && locked.folder.encrypted);
+}
+
 /// An archive is read once, and again only when its file has changed.
 #[test]
 fn a_tree_is_kept_until_the_file_changes() {

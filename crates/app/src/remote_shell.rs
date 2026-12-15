@@ -1608,6 +1608,10 @@ impl Shell for RemoteShell {
         // By its type: a downloaded copy of it would open the same way.
         self.inner.opens_with_arke(path)
     }
+    fn opens_as_folder(&self, path: &Path) -> bool {
+        // By its type, as above.
+        self.inner.opens_as_folder(path)
+    }
     fn expand_env(&self, input: &str) -> String {
         self.inner.expand_env(input)
     }

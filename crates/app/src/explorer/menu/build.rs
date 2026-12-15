@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
+use arke_core::path::shown_name;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 use rust_i18n::t;
 
@@ -18,6 +19,7 @@ use super::{
 };
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
+use crate::explorer::enter::as_folder;
 use crate::explorer::{Explorer, PendingDrop, ViewMode};
 use crate::settings::SettingsStore;
 
@@ -667,6 +669,15 @@ impl Explorer {
             entries.extend([
                 item(lab("refresh", t!("menu.refresh")), Some("F5"), C::Refresh),
                 MenuEntry::Separator,
+            ]);
+            // In an archive: all of it, beside the archive, as File Explorer's "Extract all".
+            if let Some(archive) = self.archive_to_extract() {
+                let folder = menu_name(&folder_name_for(&shown_name(&archive)));
+                let label = t!("menu.extract_to", name = folder);
+                entries.push(item(label, None, C::ExtractAll));
+                entries.push(MenuEntry::Separator);
+            }
+            entries.extend([
                 item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
                 item(
                     lab("open_explorer", super::open_in_file_manager_label()),
@@ -709,6 +720,13 @@ impl Explorer {
         // One folder or several, without a file among them: what opens each on its own.
         let all_folders = targets.iter().all(|(_, dir)| *dir);
         let mut entries = vec![item(lab("open", t!("menu.open")), Some("Enter"), C::Open)];
+        // Open may hand them to a program; this always goes in.
+        if targets
+            .iter()
+            .all(|(path, dir)| !dir && as_folder(path).is_some())
+        {
+            entries.push(item(t!("menu.open_as_folder"), None, C::OpenAsFolder));
+        }
         if all_folders {
             entries.push(item(
                 lab("open_tab", t!("menu.open_in_new_tab")),
@@ -1225,7 +1243,7 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::OpenInNewWindow => Some("new_window"),
             C::TogglePin => Some("pin"),
             C::OpenTerminal => Some("terminal"),
-            C::Compress | C::ExtractToFolder | C::ExtractHere => Some("archive"),
+            C::Compress | C::ExtractToFolder | C::ExtractHere | C::ExtractAll => Some("archive"),
             C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Some("open_with"),
             C::CopyPath => Some("copy_path"),
             C::CopyRelativePath => Some("relative_path"),
@@ -1306,12 +1324,13 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
 }
 
 /// Commands that change what is in an archive, or read a link there. None of them is there yet:
-/// each comes back off this list with what does it. Of those that need a file on this PC, the ones
-/// that are given a copy of it are there.
+/// each comes back off this list with what does it.
 const fn not_in_archive(command: &MenuCommand) -> bool {
     use MenuCommand as C;
-    let given_a_copy = matches!(command, C::Compress | C::ChooseApp);
-    (local_only(command) && !given_a_copy)
+    // Properties shows what the archive says, without asking the system; the others are given a
+    // copy on the disk.
+    let there = matches!(command, C::Properties | C::Compress | C::ChooseApp);
+    (local_only(command) && !there)
         || matches!(
             command,
             C::Cut

@@ -30,6 +30,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::archive_path::ArchivePath;
 use crate::entry::Entry;
 use crate::fs::{Change, Fs};
 use crate::model::Delta;
@@ -92,6 +93,14 @@ pub enum IoEvent {
         generation: Gen,
         /// The file.
         path: PathBuf,
+    },
+    /// The path leads through an archive file, as places in archives are shown and typed
+    /// (`C:\docs\pack.zip\photos`). The UI goes to the place it means.
+    InArchive {
+        /// Request this answers.
+        generation: Gen,
+        /// The place, as Arke writes it ([`crate::archive_path`]).
+        place: PathBuf,
     },
     /// The folder is a Windows folder shortcut (`desktop.ini` + `target.lnk`). The UI resolves
     /// `target.lnk` and navigates to (or shells) its target instead.
@@ -388,8 +397,9 @@ impl Job {
         !self.is_stale() && self.fs.stat(path).is_ok_and(|e| !e.is_dir_like())
     }
 
-    /// Reports that the path is a file (unless the probe already failed it).
-    fn found_file(&self, path: PathBuf) {
+    /// Reports what the path is instead of a folder to list here, a file or a place in an archive
+    /// (unless the probe already failed it).
+    fn found(&self, what: IoEvent) {
         if self
             .outcome
             .compare_exchange(
@@ -400,11 +410,17 @@ impl Job {
             )
             .is_ok()
         {
-            self.send(IoEvent::IsFile {
-                generation: self.generation,
-                path,
-            });
+            self.send(what);
         }
+    }
+
+    /// The place `path` means when it leads through an archive file. Asks the disk only about
+    /// names an archive could have.
+    fn in_archive(&self, path: &Path) -> Option<PathBuf> {
+        if self.is_stale() || crate::site::off_disk(path) {
+            return None;
+        }
+        ArchivePath::find(&*self.fs, path).map(|place| place.to_path())
     }
 
     /// Network folder: sends the last contents first while probing the server, failing fast if
@@ -490,9 +506,14 @@ impl Job {
             Ok(iter) => Some((iter, server.is_some())),
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
+                let here = kind == FailKind::Other && server.is_none();
+                let generation = self.generation;
                 // A file (a path typed or pasted in full): the UI opens it instead.
-                if kind == FailKind::Other && server.is_none() && self.is_file(path) {
-                    self.found_file(path.to_path_buf());
+                if here && self.is_file(path) {
+                    let path = path.to_path_buf();
+                    self.found(IoEvent::IsFile { generation, path });
+                } else if let Some(place) = here.then(|| self.in_archive(path)).flatten() {
+                    self.found(IoEvent::InArchive { generation, place });
                 } else {
                     self.fail(path.to_path_buf(), error, kind);
                 }
@@ -1467,6 +1488,31 @@ mod tests {
             e,
             IoEvent::ListFailed { generation: g, .. } if *g == generation
         )));
+    }
+
+    /// A path through an archive file is answered with the place in the archive it means; one
+    /// through any other file, or a folder that is missing, still fails.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn paths_through_an_archive_are_reported_as_places_in_it() {
+        use crate::entry::EntryKind;
+        let file = |name| Entry::new(name, EntryKind::File, 10, None, 0);
+        let fs = FakeFs::new();
+        fs.insert_dir(r"C:\docs", vec![file("pack.zip"), file("a.txt")]);
+        let (svc, events) = service(fs);
+        let generation = svc.navigate(PathBuf::from(r"C:\docs\pack.zip\photos\x"), opts(false));
+        let place = Path::new("archive://C:/docs/pack.zip!/photos/x");
+        assert!(wait_for(&events, Duration::from_secs(2), |e| matches!(
+            e,
+            IoEvent::InArchive { generation: g, place: p } if *g == generation && p == place
+        )));
+        for missing in [r"C:\docs\a.txt\photos", r"C:\docs\other.zip\photos"] {
+            let generation = svc.navigate(PathBuf::from(missing), opts(false));
+            assert!(wait_for(&events, Duration::from_secs(2), |e| matches!(
+                e,
+                IoEvent::ListFailed { generation: g, .. } if *g == generation
+            )));
+        }
     }
 
     /// `\\server` lists the server's disk shares as folders; `$` shares count as hidden.

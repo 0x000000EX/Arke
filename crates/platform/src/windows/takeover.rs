@@ -46,7 +46,7 @@
 //! Left alone: File Explorer opened on purpose (a window at Home or This PC: the taskbar, Start or a
 //! bare `explorer.exe`), windows opened while Shift is held, windows of elevated processes, windows Arke
 //! itself asked Explorer for ("Show in File Explorer", see [`note_reveal`]), and every folder Arke
-//! cannot show (Control Panel, Network, phones, archives, search results, ...).
+//! cannot show (Control Panel, Network, phones, search results, ...).
 //!
 //! Everything runs on one dedicated STA thread with a message loop (COM and WinEvent events arrive
 //! through it). `ARKE_TAKEOVER_TEST_ROOT` restricts the takeover to folders inside that directory,
@@ -151,6 +151,14 @@ pub(crate) fn note_reveal(path: &Path, select: bool) {
         return;
     }
     BYPASS.lock().add(path, select, Instant::now());
+}
+
+/// The user opens the archive `path` with a program picked in Arke, which may be File Explorer:
+/// its window on the archive isn't taken back.
+pub fn note_archive_opened(path: &Path) {
+    if let Some(place) = arke_core::archive_path::ArchivePath::new(path, "") {
+        BYPASS.lock().add(&place.to_path(), false, Instant::now());
+    }
 }
 
 /// The running watcher; dropping it (or [`Watcher::stop`]) ends the thread.
@@ -822,13 +830,15 @@ impl Watch {
                 let located = read_location(&c.browser)
                     .map(|(parsing, attrs, _)| (parsing, attrs, Some(now)))
                     .or_else(|| {
-                        navigation_path(&c.browser).map(|path| {
-                            let attrs = ShellAttrs {
-                                filesystem: true,
-                                stream: false,
-                            };
-                            (path, attrs, None)
-                        })
+                        // Through an archive the URL can't tell a folder from a file: that waits
+                        // for the view.
+                        let path = navigation_path(&c.browser)
+                            .filter(|path| !takeover::may_be_in_archive(path))?;
+                        let attrs = ShellAttrs {
+                            filesystem: true,
+                            stream: false,
+                        };
+                        Some((path, attrs, None))
                     });
                 let Some((parsing, attrs, view_ready)) = located else {
                     let gave_up = now.duration_since(c.first_seen) > VIEW_TIMEOUT;

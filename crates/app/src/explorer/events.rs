@@ -117,6 +117,18 @@ impl Explorer {
                 cx.notify();
             }
             AppEvent::OpenFolder(path) => self.navigate(path, NavKind::New, cx),
+            AppEvent::EnterArchives { folders, how } => Self::enter_archives(folders, how, cx),
+            AppEvent::ArchiveFacts {
+                dir,
+                folder,
+                generation,
+                facts,
+            } => self.handle_archive_facts(&dir, &folder, generation, facts, cx),
+            AppEvent::ArchiveOpens {
+                generation,
+                path,
+                folder,
+            } => self.archive_opens(generation, path, folder, cx),
             AppEvent::ShortcutTarget { target, token } => {
                 // Not when another folder was opened while a slow server answered.
                 if self.retry_token == token {
@@ -318,6 +330,9 @@ impl Explorer {
             }
             IoEvent::IsFile { generation, path } if generation == current => {
                 self.arrived_at_file(path, cx);
+            }
+            IoEvent::InArchive { generation, place } if generation == current => {
+                self.go_on_to(place, cx);
             }
             IoEvent::FolderShortcut { generation, path } if generation == current => {
                 self.arrived_at_folder_shortcut(path, cx);
@@ -710,9 +725,21 @@ impl Explorer {
     }
 
     /// The location opened was a file (a full path typed or pasted in the path bar, a command line
-    /// argument...): open it with its default app and show its folder with it selected, like
-    /// Explorer.
+    /// argument...). An archive may be one to go into.
     fn arrived_at_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let refresh = self
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.kind == NavKind::Refresh);
+        match super::enter::as_folder(&path) {
+            Some(folder) if !refresh => self.arrived_at_archive(path, folder),
+            _ => self.arrived_at_plain_file(path, cx),
+        }
+    }
+
+    /// The location opened was a file to open with its default app; its folder shows with it
+    /// selected, like Explorer.
+    pub(super) fn arrived_at_plain_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let pending = self.pending.take();
         let kind = pending.as_ref().map_or(NavKind::New, |p| p.kind);
         if let Some(pending) = pending {

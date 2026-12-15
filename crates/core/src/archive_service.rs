@@ -39,7 +39,7 @@ use crate::archive::{
     self, ArchiveError, ArchiveKind, ArchiveStamp, ArchiveTree, ExtractOptions, ExtractProgress,
     ExtractSummary, NodeId, TreeOptions, archive_kind,
 };
-use crate::archive_fs::{ArchiveFs, Stale};
+use crate::archive_fs::{ArchiveFs, FolderFacts, Stale};
 use crate::archive_path::ArchivePath;
 use crate::fs::{DirIter, ReadSeek};
 use crate::net::{FailKind, LocationError};
@@ -1199,6 +1199,15 @@ impl ArchiveFs for Archives {
         let copies = self.copies_of(std::slice::from_ref(file), &Job::quiet(&cancel))?;
         let copy = copies.first().ok_or(io::ErrorKind::NotFound)?;
         Ok(Box::new(io::BufReader::new(fs::File::open(copy)?)))
+    }
+
+    fn facts(&self, folder: &ArchivePath) -> io::Result<FolderFacts> {
+        let Source { tree, .. } = self.source(folder, None)?;
+        let id = tree.find(folder.inner()).ok_or(io::ErrorKind::NotFound)?;
+        if !tree.node(id).is_dir {
+            return Err(io::ErrorKind::NotADirectory.into());
+        }
+        Ok(FolderFacts::of(&tree, id))
     }
 }
 

@@ -7,10 +7,10 @@
 //!   reads as one box apart from the buttons beside it.
 //! - A segment navigates; a click on the blank end of the bar starts editing (also Ctrl+L, Alt+D).
 //! - A › between segments lists the folders in the level to its left (current one in bold) for
-//!   jumping to siblings; the trailing › lists subfolders. The collapsed "…" lists the hidden
-//!   levels. The › before the first segment lists Home, Documents, every drive with its free space
-//!   and the network shares opened before (#354). The menu opens under the bar, or above it when
-//!   there is no room below.
+//!   jumping to siblings, and the archive the path goes through; the trailing › lists subfolders.
+//!   The collapsed "…" lists the hidden levels. The › before the first segment lists Home,
+//!   Documents, every drive with its free space and the network shares opened before (#354). The
+//!   menu opens under the bar, or above it when there is no room below.
 //! - While typing, matching folders show below: Up/Down to pick, Tab to complete, Enter to go.
 //! - A ⌄ button ends the bar (Alt+Down or F4 in the box): the folders visited or typed lately,
 //!   newest first, each once, up to 20, from the settings' `recent`; its last row clears them.
@@ -29,6 +29,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use arke_core::NavKind;
+use arke_core::archive_path::ArchivePath;
 use arke_core::entry::Entry;
 use arke_core::filetype::FileKind;
 use arke_core::path::{folder_of, shown_name, shown_text};
@@ -167,6 +168,15 @@ impl PopupItem {
             detail: None,
             group: false,
         }
+    }
+
+    /// The archive the path goes through, when `current` is the top of one: a file among the
+    /// folders beside it, after them as in the list.
+    fn archive(current: &Path) -> Option<Self> {
+        let place = ArchivePath::from_path(current).filter(ArchivePath::is_root)?;
+        let mut item = Self::folder(place.name(), current.to_path_buf());
+        item.icon = Some(Icon::Zip);
+        Some(item)
     }
 
     fn path(&self) -> Option<&Path> {
@@ -395,7 +405,12 @@ impl Explorer {
         let probe = self.services.shell.net_probe();
         let tx = self.events_tx.clone();
         spawn_thread("path-folders", move || {
-            let mut folders: Vec<Entry> = list_blocking(&*fs, probe.as_deref(), &dir)
+            let listed = list_blocking(&*fs, probe.as_deref(), &dir).or_else(|e| {
+                // Typed through an archive, as another program or the bar itself writes it.
+                let place = ArchivePath::find(&*fs, &dir).ok_or(e)?;
+                list_blocking(&*fs, None, &place.to_path())
+            });
+            let mut folders: Vec<Entry> = listed
                 .unwrap_or_default()
                 .into_iter()
                 .filter(Entry::is_dir_like)
@@ -642,6 +657,7 @@ impl Explorer {
                     let path = dir.join(&name);
                     PopupItem::folder(name, path)
                 })
+                .chain(popup.current.as_deref().and_then(PopupItem::archive))
                 .collect();
             popup.highlighted = current_row(&items, popup.current.as_deref());
             popup.items = Some(items);

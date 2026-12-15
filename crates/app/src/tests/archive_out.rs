@@ -315,6 +315,33 @@ fn files_open_as_copies(cx: &mut TestAppContext) {
     });
 }
 
+/// An archive in an archive opens as any archive does, and its items come out of it too.
+#[gpui::test]
+fn an_archive_in_an_archive_opens_as_a_folder(cx: &mut TestAppContext) {
+    let world = World::new();
+    world.shell.folder_types.lock().push("zip");
+    let outer = world.path("box.zip");
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(&outer).unwrap());
+    zip.start_file("inner.zip", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(&std::fs::read(world.path(PLAIN[0])).unwrap())
+        .unwrap();
+    zip.finish().unwrap();
+    let root = ArchivePath::new(&outer, "inner.zip").unwrap();
+    let inner = root.enter().unwrap().to_path();
+
+    let (_ws, view, cx) = world.window(cx, &world.root("box.zip"));
+    click_drawn(cx, "name:inner.zip");
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "into it", loaded(&text(&inner)));
+    let out = world.folder("out");
+    let sources = ["docs", "note.txt"].map(|name| inner.join(name)).to_vec();
+    view.update(cx, |v, cx| v.transfer_paths(sources, out.clone(), false, cx));
+    wait_until_app(cx, &view, "copied", |_, cx| done(cx) == 1);
+    assert_unpacked(&out);
+    assert!(world.opened().is_empty());
+}
+
 /// Items in an archive are zipped into the folder the archive is in, under a name that is free
 /// there, and named as the archive is.
 #[gpui::test]
