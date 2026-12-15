@@ -773,3 +773,40 @@ fn ctrl_n_on_a_server_folder_opens_a_window_without_it(cx: &mut TestAppContext) 
     cx.run_until_parked();
     assert_eq!(crate::instance::take_new_windows(), [None]);
 }
+
+/// Two panes on one server folder: a server sends no change notifications, so the pane that
+/// made a change relists itself and has to tell the other.
+#[gpui::test]
+fn a_change_in_one_pane_reaches_the_other_pane_on_the_same_server_folder(cx: &mut TestAppContext) {
+    let fs = server_fs(&["a.txt", "b.txt"]);
+    let shell = Arc::new(FakeShell::default());
+    {
+        // The delete lands on the "server" without any change notification.
+        let fs = Arc::clone(&fs);
+        *shell.on_op.lock() = Some(Box::new(move |op| {
+            if let FileOp::Delete { paths, .. } = op {
+                for path in paths {
+                    let name = path.file_name().unwrap().to_str().unwrap();
+                    fs.remove(path.parent().unwrap(), name);
+                }
+            }
+        }));
+    }
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, SERVER);
+    let left = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &left, "load", loaded(SERVER));
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+    cx.run_until_parked();
+    let right = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
+    wait_until(cx, &right, "the other pane lists it too", loaded(SERVER));
+
+    left.update(cx, |v, cx| v.select_index(0, cx));
+    assert_eq!(left.update(cx, |v, _| selected_names(v)), ["a.txt"]);
+    cx.dispatch_action(DeleteFiles);
+    cx.run_until_parked();
+    assert!(left.update(cx, |v, _| v.confirm_title()).is_some());
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &left, "gone where it was deleted", |v| names(v) == ["b.txt"]);
+    // Waits for the relist the fix sends; without it the pane keeps both for ever.
+    wait_until(cx, &right, "gone in the other pane", |v| names(v) == ["b.txt"]);
+}
