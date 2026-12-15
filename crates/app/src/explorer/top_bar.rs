@@ -601,7 +601,7 @@ impl Explorer {
         // The bar is the pane's own again, not Home's.
         self.path_bar.home = None;
         // From a drive's root Up goes to Home (#878).
-        let can_up = self.can_go_up();
+        let can_up = self.can_go_up(cx);
         // How the row fits (#388, #474, #528), from the pane's width alone: the path bar keeps
         // its share whatever folder it shows, and collapses levels to fit its box.
         let selecting = !self.search.mode && !self.selection.is_empty();

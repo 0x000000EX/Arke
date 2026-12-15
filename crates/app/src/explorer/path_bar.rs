@@ -518,9 +518,10 @@ impl Explorer {
             .map(|(_, path)| path)
     }
 
-    /// The › before the first segment clicked (with the keys: `keys`): Home, Documents, every
-    /// drive with its free space, and the network shares opened before, the drive the path is on
-    /// in bold. All of it is already loaded (the sidebar's places), so nothing is read here.
+    /// The › before the first segment clicked (with the keys: `keys`): Home unless it is off,
+    /// Documents, every drive with its free space, and the network shares opened before, the drive
+    /// the path is on in bold. All of it is already loaded (the sidebar's places), so nothing is
+    /// read here.
     pub(crate) fn show_roots(
         &mut self,
         at: Pixels,
@@ -535,13 +536,16 @@ impl Explorer {
 
     fn root_items(&self, cx: &mut App) -> Vec<PopupItem> {
         use crate::shell::{KnownFolder, PlaceKind};
-        let mut items = vec![PopupItem {
-            name: t!("home.title").into_owned(),
-            go: Go::Home,
-            icon: Some(Icon::KfHome),
-            detail: None,
-            group: false,
-        }];
+        let mut items = Vec::new();
+        if crate::workspace::home_on(cx) {
+            items.push(PopupItem {
+                name: t!("home.title").into_owned(),
+                go: Go::Home,
+                icon: Some(Icon::KfHome),
+                detail: None,
+                group: false,
+            });
+        }
         if let Some(docs) = self
             .places
             .iter()

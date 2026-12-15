@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use arke_core::{History, ListOptions, Location, NavKind, NavPage, Selection};
-use gpui::{Context, ScrollStrategy, SharedString, Window};
+use gpui::{App, Context, ScrollStrategy, SharedString, Window};
 
 use super::{
     AppEvent, ErrorAction, Explorer, ExplorerEvent, GoBack, GoForward, GoUp, HISTORY_MENU_MAX,
@@ -751,6 +751,16 @@ impl Explorer {
         self.page = page;
     }
 
+    /// `page` can't be shown any more: a pane on it is on the folder under it, and no step of the
+    /// history leads to it.
+    pub(crate) fn forget_page(&mut self, page: NavPage) {
+        if self.page == Some(page) {
+            self.page = None;
+        }
+        let here = self.current_path().map(Path::to_path_buf);
+        self.history.forget(page, here.as_deref());
+    }
+
     /// The page the pane is on, as far as the history goes.
     pub(crate) const fn page(&self) -> Option<NavPage> {
         self.page
@@ -833,10 +843,13 @@ impl Explorer {
         }
     }
 
-    /// Whether Up has somewhere to go: a parent folder, or Home from a drive's root.
-    pub(super) fn can_go_up(&self) -> bool {
-        self.display_path()
-            .is_some_and(|p| arke_core::path::parent(p).is_some() || is_drive_root(p))
+    /// Whether Up has somewhere to go: a parent folder, or Home from a drive's root, unless Home
+    /// is off.
+    pub(super) fn can_go_up(&self, cx: &App) -> bool {
+        self.display_path().is_some_and(|p| {
+            arke_core::path::parent(p).is_some()
+                || (is_drive_root(p) && crate::workspace::home_on(cx))
+        })
     }
 
     /// Whether the folder shown (or opening) is a drive's root, which Up leaves for Home.

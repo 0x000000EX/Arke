@@ -53,8 +53,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   list.
 - A Home page with your favorites, recent files, drives and network locations, each with its own
   right-click menu (drives get eject, Format, Disk Cleanup and Properties). Settings › Sidebar and
-  Home › "Shown on Home" hides any of those parts on its own; a hidden part isn't built or read,
-  and with all of them hidden the page offers the setting.
+  Home › Home hides any of those parts on its own (a hidden part isn't built or read), or turns the
+  page off: so does hiding the last part, or Home in the sidebar. While it is off nothing opens
+  it, and what would (a new window or tab, Win+E) opens the user folder.
 - Spring-loaded folders, and a shelf for collecting files from different folders.
 - One window by default: folders from other apps, Win+E and starting Arke again add a tab to the
   window you used last. Turn off "Single window" in Settings for a window each.

@@ -93,7 +93,6 @@ pub(crate) enum HomePart {
 }
 
 impl HomePart {
-    #[cfg(test)]
     const ALL: [Self; 4] = [Self::Favorites, Self::Drives, Self::Network, Self::Recent];
 
     /// Its name in `Settings::home_hidden`. The recent files are never stored there: their
@@ -2500,7 +2499,17 @@ impl Settings {
         if section == SidebarSection::RecycleBin {
             return !self.recycle_pinned;
         }
+        if section == SidebarSection::Home {
+            return !self.home_on();
+        }
         self.hidden_sections.contains(&section)
+    }
+
+    /// Whether there is a Home at all. Hidden in the sidebar, or with every part taken off it,
+    /// nothing opens it any more: what would opens the user folder instead.
+    pub(crate) fn home_on(&self) -> bool {
+        !self.hidden_sections.contains(&SidebarSection::Home)
+            && HomePart::ALL.iter().any(|&part| self.home_shows(part))
     }
 
     /// Whether the user took `part` off Home themselves: its own choice, not the sidebar's.
@@ -2579,6 +2588,12 @@ impl Settings {
                 self.hidden_sections.remove(ix);
             }
             _ => {}
+        }
+        // Home turned on with no part left on it: all of them come back, or it would stay off.
+        if section == SidebarSection::Home && !hidden && !self.home_on() {
+            for part in HomePart::ALL {
+                self.set_home_own_hidden(part, false);
+            }
         }
     }
 
@@ -3150,6 +3165,36 @@ mod tests {
         s.set_home_shows(HomePart::Network, true);
         assert!(s.home_shows(HomePart::Network));
         assert!(!s.is_hidden(SidebarSection::Network));
+    }
+
+    /// Home is off while the sidebar hides it, and once no part is left on it. Turned off, it keeps
+    /// its parts as they were; turned on with none left, it has all of them.
+    #[test]
+    fn home_is_off_when_hidden_or_empty() {
+        let mut s = Settings::default();
+        assert!(s.home_on() && !s.is_hidden(SidebarSection::Home));
+        s.set_home_shows(HomePart::Drives, false);
+        s.set_hidden(SidebarSection::Home, true);
+        assert!(!s.home_on() && s.is_hidden(SidebarSection::Home));
+        s.set_hidden(SidebarSection::Home, false);
+        assert!(s.home_on());
+        assert_eq!(s.home_hidden, ["drives"], "the parts are as they were");
+
+        for part in HomePart::ALL {
+            assert!(s.home_on(), "before {part:?}");
+            s.set_home_shows(part, false);
+        }
+        assert!(!s.home_on() && s.is_hidden(SidebarSection::Home));
+        s.set_hidden(SidebarSection::Home, false);
+        assert!(HomePart::ALL.iter().all(|&part| s.home_shows(part)));
+
+        // What the sidebar hides stays hidden there.
+        s.set_hidden(SidebarSection::Network, true);
+        for part in HomePart::ALL {
+            s.set_home_shows(part, false);
+        }
+        s.set_hidden(SidebarSection::Home, false);
+        assert!(s.home_on() && s.is_hidden(SidebarSection::Network));
     }
 
     /// A file with both the old switch and single window mode (an older Arke ran after 0.7 and

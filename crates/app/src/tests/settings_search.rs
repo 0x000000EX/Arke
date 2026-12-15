@@ -283,7 +283,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.sidebar_peek",
                 "settings.sidebar_follow",
                 "settings.recycle_pinned",
-                "settings.home_parts",
+                "home.title",
                 "home.drives",
                 "home.recent",
             ],

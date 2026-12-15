@@ -7,13 +7,13 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, Context, div, prelude::*};
+use gpui::{AnyElement, Context};
 use rust_i18n::t;
 
-use super::rows::{card, choice, sub_row, switch};
+use super::rows::{card, choice, needs, sub_row, switch};
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
-use crate::settings::{HomePart, LastTabAction, NewTabAction, TabLayout};
+use crate::settings::{HomePart, LastTabAction, NewTabAction, SidebarSection, TabLayout};
 
 /// Side or top.
 pub(super) fn tab_layout_options() -> [(TabLayout, Cow<'static, str>); 2] {
@@ -49,11 +49,23 @@ pub(super) fn one_tab_per_folder(p: &Page<'_>, _: &mut Context<SettingsPanel>) -
     )
 }
 
-/// What Ctrl+T does (#90).
-pub(super) fn new_tab_options() -> [(NewTabAction, Cow<'static, str>); 3] {
+/// `name` for a choice that opens Home, or what opens instead while Home is off (`home`).
+fn opens_home(home: bool, name: Cow<'static, str>) -> Cow<'static, str> {
+    if home {
+        name
+    } else {
+        t!("settings.start_home")
+    }
+}
+
+/// What Ctrl+T does (#90). `home`: there is a Home.
+pub(super) fn new_tab_options(home: bool) -> [(NewTabAction, Cow<'static, str>); 3] {
     [
         (NewTabAction::GoToFolder, t!("settings.new_tab_box")),
-        (NewTabAction::Home, t!("settings.new_tab_home")),
+        (
+            NewTabAction::Home,
+            opens_home(home, t!("settings.new_tab_home")),
+        ),
         (NewTabAction::CurrentFolder, t!("settings.new_tab_here")),
     ]
 }
@@ -65,7 +77,7 @@ pub(super) fn new_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElemen
         None,
         choice(
             "new-tab",
-            &new_tab_options(),
+            &new_tab_options(p.s.home_on()),
             p.s.new_tab,
             |st, v| st.new_tab = v,
             p.ui,
@@ -73,11 +85,14 @@ pub(super) fn new_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElemen
     )
 }
 
-/// What closing the last tab does (#253, #255).
-pub(super) fn last_tab_options() -> [(LastTabAction, Cow<'static, str>); 2] {
+/// What closing the last tab does (#253, #255). `home`: there is a Home.
+pub(super) fn last_tab_options(home: bool) -> [(LastTabAction, Cow<'static, str>); 2] {
     [
         (LastTabAction::CloseWindow, t!("settings.last_tab_close")),
-        (LastTabAction::Home, t!("settings.last_tab_home")),
+        (
+            LastTabAction::Home,
+            opens_home(home, t!("settings.last_tab_home")),
+        ),
     ]
 }
 
@@ -88,7 +103,7 @@ pub(super) fn last_tab(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
         None,
         choice(
             "last-tab",
-            &last_tab_options(),
+            &last_tab_options(p.s.home_on()),
             p.s.last_tab,
             |st, v| st.last_tab = v,
             p.ui,
@@ -119,33 +134,38 @@ pub(super) fn sidebar_follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> An
     )
 }
 
-/// What Home shows (#1551): the heading of one card, with a switch for each part under it. The
-/// recent files (#710 #1021) are one of them; Windows' own "show recently used files" still
-/// turns that list off for every program.
-pub(super) fn home_parts(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+/// Home itself, on or off: the same as hiding it from the sidebar's menu. Under it on the card, a
+/// switch for each part it shows (#1551). The recent files (#710 #1021) are one of them; Windows'
+/// own "show recently used files" still turns that list off for every program.
+pub(super) fn home_shown(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::KfHome,
-        t!("settings.home_parts"),
+        t!("home.title"),
         None,
-        div().into_any_element(),
+        switch("home-shown", p.s.home_on(), |st| {
+            let on = st.home_on();
+            st.set_hidden(SidebarSection::Home, on);
+        }),
     )
 }
 
-/// One part's switch under [`home_parts`]. Switching on a part the sidebar hides shows it there
-/// again (`Settings::set_home_shows`).
+/// One part's switch under [`home_shown`]: dimmed while Home is off, which switching the last part
+/// off does too. Switching on a part the sidebar hides shows it there again
+/// (`Settings::set_home_shows`).
 fn home_part(
     part: HomePart,
     id: &'static str,
     title: Cow<'static, str>,
     p: &Page<'_>,
 ) -> AnyElement {
-    sub_row(
+    let row = sub_row(
         title,
         switch(id, p.s.home_shows(part), move |st| {
             let shown = st.home_shows(part);
             st.set_home_shows(part, !shown);
         }),
-    )
+    );
+    needs(p.s.home_on(), row)
 }
 
 pub(super) fn home_favorites(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {

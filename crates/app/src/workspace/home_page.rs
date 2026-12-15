@@ -24,6 +24,11 @@ pub(super) struct HomeView {
     _events: Subscription,
 }
 
+/// Whether there is a Home (`Settings::home_on`).
+pub(crate) fn home_on(cx: &App) -> bool {
+    SettingsStore::try_global(cx).is_none_or(|s| s.read(cx).settings.home_on())
+}
+
 /// The favorites as the sidebar's tiles show them (or would, shown as a list): same list and order,
 /// a name of its own first (#259), otherwise the place's (mapped drives keep their custom name) or
 /// the folder's; same icons.
@@ -230,6 +235,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !home_on(cx) {
+            return;
+        }
         self.open_home(false, window, cx);
         if let Some(page) = self.home_here() {
             page.view.update(cx, |home, cx| home.pick_drive(drive, cx));
@@ -251,6 +259,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !home_on(cx) {
+            self.open_user_folder(new_tab, window, cx);
+            return;
+        }
         let existing = self
             .home_here()
             .or_else(|| self.pages.homes.first())
@@ -261,7 +273,29 @@ impl Workspace {
         self.open_home_fresh(new_tab, start, window, cx);
     }
 
-    /// Shows Home in a new tab or the active one, whether or not another tab shows it.
+    /// What opens instead of Home while it is off (`Settings::home_on`): the user folder, in a new
+    /// tab or the active one.
+    fn open_user_folder(&mut self, new_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let folder = crate::app_windows::home_folder();
+        if new_tab {
+            self.open_tab(folder, self.tabs.len(), true, window, cx);
+            return;
+        }
+        self.clear_pages_here();
+        let view = self.active_view().clone();
+        view.update(cx, |e, cx| {
+            let there = e.display_path();
+            if !there.is_some_and(|p| crate::explorer::same_folder(p, &folder)) {
+                e.navigate(folder, arke_core::NavKind::New, cx);
+            }
+        });
+        self.focus_active(window, cx);
+        cx.notify();
+    }
+
+    /// Shows Home in a new tab or the active one, whether or not another tab shows it. While Home
+    /// is off, a tab that starts on it starts in the user folder, and one that had it over its
+    /// folder (a tab that comes back) shows the folder.
     pub(super) fn open_home_fresh(
         &mut self,
         new_tab: bool,
@@ -269,6 +303,12 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !home_on(cx) {
+            if new_tab || start {
+                self.open_user_folder(new_tab, window, cx);
+            }
+            return;
+        }
         if new_tab {
             self.open_page_tab(window, cx);
         } else {
@@ -488,9 +528,23 @@ impl Workspace {
         true
     }
 
+    /// Home was turned off: the tabs that show it show the folder under it, and Back and Forward
+    /// don't lead to it any more.
+    fn drop_home(&mut self, cx: &mut App) {
+        self.pages.homes.clear();
+        for pane in self.tabs.iter().flat_map(|t| &t.panes) {
+            pane.view
+                .update(cx, |e, _| e.forget_page(arke_core::NavPage::Home));
+        }
+    }
+
     /// Called before paint: closes each Home once its tab is gone or has navigated elsewhere.
     /// Also follows drive changes of the one shown (the others catch up when their tab shows).
     pub(super) fn home_follow_navigation(&mut self, cx: &mut App) {
+        let off = !home_on(cx);
+        if off != std::mem::replace(&mut self.pages.home_off, off) && off {
+            self.drop_home(cx);
+        }
         if self.pages.homes.is_empty() {
             return;
         }

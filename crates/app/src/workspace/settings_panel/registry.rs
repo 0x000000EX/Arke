@@ -980,7 +980,7 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&["ctrl+t"])
     .holds(plain!(new_tab, |s| label_of(
-        &tabs_sidebar::new_tab_options(),
+        &tabs_sidebar::new_tab_options(s.home_on()),
         &s.new_tab
     ))),
     Row::new(
@@ -990,7 +990,7 @@ pub(super) static ROWS: &[Row] = &[
         tabs_sidebar::last_tab,
     )
     .holds(plain!(last_tab, |s| label_of(
-        &tabs_sidebar::last_tab_options(),
+        &tabs_sidebar::last_tab_options(s.home_on()),
         &s.last_tab
     ))),
     Row::new(
@@ -1001,8 +1001,8 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&["startup", "session", "settings.start_words"])
     .holds(plain!(start_location, |s| label_of(
-        &startup::start_options(),
-        &s.start_location
+        &startup::start_options(s.home_on()),
+        &startup::start_shown(s)
     ))),
     Row::new(
         (P::TabsWindows, G::Windows, 20),
@@ -1037,13 +1037,14 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&["recycle bin", "favorites"])
     .holds(on_off!(recycle_pinned)),
-    // What Home shows (#1551): one card, the heading and a switch for each part. The recent files'
-    // is the switch it always had, with the same stored value.
+    // Home and what it shows (#1551): one card, the switch for all of it and one for each part. The
+    // first is the sidebar's own hiding, so "Reset all" keeps it like the other sections'. The
+    // recent files' is the switch it always had, with the same stored value.
     Row::new(
         (P::SidebarHome, G::Sidebar, 42),
-        "home-parts",
-        "settings.home_parts",
-        tabs_sidebar::home_parts,
+        "home-shown",
+        "home.title",
+        tabs_sidebar::home_shown,
     )
     .words(&["home", "hide", "sections"]),
     Row::new(
@@ -1665,7 +1666,7 @@ mod tests {
         assert!(s.home_shows(HomePart::Drives));
         assert!(!s.home_recent_files, "the recent files stay off");
         assert_eq!(keys(&s), ["home-recent-files"]);
-        let heading = find("home-parts").expect("a row");
+        let heading = find("home-shown").expect("a row");
         assert!(!heading.sub && find("home-favorites").is_some_and(|r| r.sub));
     }
 
