@@ -41,13 +41,17 @@ struct Heard {
 /// Messages of a burst written to the log.
 const HEARD_LOGGED: u8 = 4;
 
-/// A two-finger swipe across the touchpad, as Windows reports it: horizontal wheel messages in
-/// fractions of a notch, with no start or end. Messages closer than [`SWIPE_GAP`] are one swipe,
-/// inertia included, and one swipe moves one step.
+/// A two-finger swipe across the touchpad, as Windows reports it: through Direct Manipulation, as
+/// a precision touchpad does, pixels with a start and an end (#1635); else horizontal wheel
+/// messages in fractions of a notch, with no start or end, where messages closer than
+/// [`SWIPE_GAP`] are one swipe. Inertia included, one swipe moves one step.
 #[derive(Default)]
 struct Swipe {
     /// Lines moved sideways so far, positive toward back.
     lines: f32,
+    /// Lines moved up or down meanwhile (pixels only): a scroll mostly down the list that drifts
+    /// sideways is no swipe.
+    down: f32,
     last: Option<Instant>,
     done: bool,
 }
@@ -60,6 +64,8 @@ pub(crate) struct MenuRow(pub(in crate::workspace) super::sidebar::SidebarAction
 const SWIPE_GAP: Duration = Duration::from_millis(250);
 /// How far a swipe goes before it counts, in wheel lines (a notch is three by default).
 const SWIPE_LINES: f32 = 6.;
+/// Pixels a touchpad's swipe counts as one wheel line: [`SWIPE_LINES`] is then 120 px.
+const SWIPE_LINE_PX: f32 = 20.;
 
 impl Workspace {
     /// Whether back and forward follow the timeline across tabs (the default).
@@ -172,28 +178,50 @@ impl Workspace {
             }
             _ => {}
         }
-        let ScrollDelta::Lines(delta) = event.delta else {
-            return;
+        // Sideways and down, in lines; `pixels`: a precision touchpad's, which says where its
+        // gesture starts.
+        let (x, y, pixels) = match event.delta {
+            ScrollDelta::Lines(d) => (d.x, d.y, false),
+            ScrollDelta::Pixels(d) => (
+                f32::from(d.x) / SWIPE_LINE_PX,
+                f32::from(d.y) / SWIPE_LINE_PX,
+                true,
+            ),
         };
-        if delta.y != 0. || delta.x == 0. || !SettingsStore::global(cx).read(cx).settings.swipe_nav
-        {
+        if !SettingsStore::global(cx).read(cx).settings.swipe_nav {
+            return;
+        }
+        // A touchpad's gesture moving only down still counts against it being a swipe.
+        if pixels && x == 0. {
+            if event.touch_phase == gpui::TouchPhase::Started {
+                self.nav.swipe = Swipe::default();
+            }
+            self.nav.swipe.down += y.abs();
+            return;
+        }
+        if x == 0. || (!pixels && y != 0.) {
             return;
         }
         let now = Instant::now();
-        let ongoing = self
-            .nav
-            .swipe
-            .last
-            .is_some_and(|last| now.duration_since(last) < SWIPE_GAP);
+        let ongoing = if pixels {
+            event.touch_phase != gpui::TouchPhase::Started
+        } else {
+            self.nav
+                .swipe
+                .last
+                .is_some_and(|last| now.duration_since(last) < SWIPE_GAP)
+        };
         if !ongoing {
-            if delta.x.fract() == 0. {
+            // A mouse wheel tilted sideways sends whole notches.
+            if !pixels && x.fract() == 0. {
                 return;
             }
             self.nav.swipe = Swipe::default();
         }
         let swipe = &mut self.nav.swipe;
         swipe.last = Some(now);
-        let back = delta.x > 0.;
+        swipe.down += y.abs();
+        let back = x > 0.;
         let list_scrolls =
             self.page_focus(cx).is_none() && self.active_view().read(cx).can_scroll_sideways(back);
         let swipe = &mut self.nav.swipe;
@@ -203,8 +231,10 @@ impl Workspace {
         if list_scrolls {
             return;
         }
-        swipe.lines += delta.x;
-        if swipe.done || swipe.lines.abs() < SWIPE_LINES {
+        swipe.lines += x;
+        // Mostly sideways: a scroll down the list that drifts is none.
+        let sideways = swipe.lines.abs() > 2. * swipe.down;
+        if swipe.done || swipe.lines.abs() < SWIPE_LINES || !sideways {
             return;
         }
         swipe.done = true;
