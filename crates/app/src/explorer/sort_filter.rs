@@ -145,9 +145,7 @@ impl Explorer {
         let want_pixels = self
             .sort
             .uses(SortColumn::Dimensions)
-            .then(|| {
-                self.reads.sort_revision(model.generation, model.version)
-            })
+            .then(|| self.reads.sort_revision(model.generation, model.version))
             .flatten();
         let have_pixels = sorted_by(self.resort.pixels);
         // The same for the lengths of the Length column (`explorer/length.rs`).

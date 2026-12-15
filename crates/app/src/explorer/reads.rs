@@ -63,11 +63,13 @@ impl Wants {
     /// Whether `entry` is a file one of the wanted columns has something to read from.
     fn reads(self, entry: &Entry) -> bool {
         // A song has no size, so Dimensions alone doesn't ask for it.
-        (self.dimensions
-            && (can_read_photo_header(entry)
-                || (can_read_media_length(entry) && file_kind(entry) == FileKind::Video)))
+        (self.dimensions && (can_read_photo_header(entry) || is_readable_video(entry)))
             || (self.length && can_read_media_length(entry))
     }
+}
+
+fn is_readable_video(entry: &Entry) -> bool {
+    can_read_media_length(entry) && file_kind(entry) == FileKind::Video
 }
 
 /// A value as read, with the file as it was listed then.
@@ -325,7 +327,11 @@ fn read_one(fs: &dyn Fs, shell: &dyn Shell, dir: &Path, entry: &Entry) -> Seen {
         };
     }
     super::preview::media_details_of(shell, &path, entry).map_or_default(|details| Seen {
-        size: details.resolution().unwrap_or_default(),
+        // A song with a cover picture can come with that picture's size.
+        size: details
+            .resolution()
+            .filter(|_| is_readable_video(entry))
+            .unwrap_or_default(),
         millis: details.duration_ms.unwrap_or_default(),
     })
 }

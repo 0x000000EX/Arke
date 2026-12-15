@@ -549,6 +549,10 @@ fn the_path_bar_reads_as_a_path_through_the_archive(cx: &mut TestAppContext) {
         type_path(cx, &format!(r"{shown}\photos"));
         wait_until(cx, &view, "the path as shown", loaded(&photos));
 
+        cx.update(|window, cx| {
+            let at = gpui::point(gpui::px(300.), gpui::px(20.));
+            view.update(cx, |v, cx| v.open_path_menu(at, window, cx));
+        });
         run_command(&view, cx, MenuCommand::CopyAddress);
         wait_shell_in(cx, "the address is copied", || {
             copied() == Some(format!(r"{shown}\photos"))
