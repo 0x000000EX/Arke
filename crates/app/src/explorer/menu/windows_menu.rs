@@ -459,13 +459,7 @@ impl Explorer {
             }));
             // The menu is on its way to the window: what comes now never holds it up.
             if let Some(brought) = brought {
-                read_left_out(
-                    &shell,
-                    &tx,
-                    (&paths, background, extended),
-                    &reads,
-                    brought,
-                );
+                read_left_out(&shell, &tx, (&paths, background, extended), &reads, brought);
             }
         });
     }

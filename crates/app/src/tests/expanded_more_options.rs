@@ -673,7 +673,7 @@ fn more_options_opens_with_the_items_it_had(cx: &mut TestAppContext) {
         "—".to_owned(),
         "Send to ›".to_owned(),
     ];
-    assert_eq!(inside(cx), Some(items.clone()));
+    assert_eq!(inside(cx), Some(items));
     // Its first row has the keyboard, and runs once it is read.
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();

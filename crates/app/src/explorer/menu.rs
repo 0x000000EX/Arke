@@ -888,9 +888,7 @@ impl EarlyMenu {
         match event {
             ShellMenuEvent::Whole { request, .. }
             | ShellMenuEvent::Packaged { request, .. }
-            | ShellMenuEvent::PackagedDone { request } => {
-                self.menu.shell_request == Some(*request)
-            }
+            | ShellMenuEvent::PackagedDone { request } => self.menu.shell_request == Some(*request),
             ShellMenuEvent::Coming { request, .. } | ShellMenuEvent::Part { request, .. } => {
                 self.menu.parts_request == Some(*request)
             }

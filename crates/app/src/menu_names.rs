@@ -188,7 +188,10 @@ mod tests {
     fn a_shortened_name_goes_with_what_follows_it() {
         let long = names(&["quarterly figures 2026.xlsx", "quarterly figures 2026"]);
         assert_eq!(cut("Add to quarterly fig...2026.7z", &long), "Add to …");
-        assert_eq!(cut("Add to quarterly figures 2026.7z", &long), "Add to ….7z");
+        assert_eq!(
+            cut("Add to quarterly figures 2026.7z", &long),
+            "Add to ….7z"
+        );
     }
 
     /// An ellipsis as a file's name doesn't hang the search.

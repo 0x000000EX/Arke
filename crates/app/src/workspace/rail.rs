@@ -70,7 +70,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Role, Target as DropTarget};
 use crate::explorer::enter::into_zip;
-use crate::explorer::{DropPlace, Explorer, TakesDrops as _, path_icon};
+use crate::explorer::{DropPlace, Explorer, TakesDrops, path_icon};
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::PlaceKind;
 use crate::theme;
@@ -1065,7 +1065,7 @@ impl Sidebar {
                         &label,
                         false,
                     )
-                    .when_some(zip, |d, place| d.drop_target(place))
+                    .when_some(zip, TakesDrops::drop_target)
                     .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                         this.open_clicked(path.clone(), e.modifiers(), window, cx);
                     }))

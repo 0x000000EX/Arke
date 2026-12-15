@@ -82,8 +82,8 @@ pub(crate) fn same(a: &Arc<RenderImage>, b: &Arc<RenderImage>) -> bool {
 /// than `most`.
 pub(crate) fn pixels(icon: &RenderImage, most: u16) -> Option<(u16, u16, &[u8])> {
     let size = icon.size(0);
-    let side = |len: i32| u16::try_from(len).ok().filter(|&len| len <= most);
-    let (w, h) = (side(size.width.0)?, side(size.height.0)?);
+    let within = |len: i32| u16::try_from(len).ok().filter(|&len| len <= most);
+    let (w, h) = (within(size.width.0)?, within(size.height.0)?);
     let bytes = icon.as_bytes(0)?;
     (bytes.len() == usize::from(w) * usize::from(h) * 4).then_some((w, h, bytes))
 }
