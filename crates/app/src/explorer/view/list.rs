@@ -811,7 +811,12 @@ impl Explorer {
 
     /// What a tile says in its top-right corner: how the item compares with the other folder's,
     /// and its cloud state.
-    fn corner_marks(&self, ix: usize, entry: &Entry, decor: &Decoration) -> Option<Div> {
+    pub(super) fn corner_marks(
+        &self,
+        ix: usize,
+        entry: &Entry,
+        decor: &Decoration,
+    ) -> Option<Div> {
         let compared = super::super::compare::compare_badge(self.compare_mark(&entry.name));
         let cloud = decor.cloud_on_tile(ix);
         (compared.is_some() || cloud.is_some()).then(|| {

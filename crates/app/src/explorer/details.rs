@@ -1130,6 +1130,16 @@ impl Explorer {
 /// Explorer's shortcut arrow for symlinks and junctions: a small framed arrow over the icon's
 /// bottom-left corner, `icon` being the icon's size, as big as the arrow on a `.lnk` beside it.
 pub(crate) fn with_link_badge(visual: AnyElement, icon: Pixels) -> AnyElement {
+    div()
+        .relative()
+        .flex_none()
+        .child(visual)
+        .child(link_arrow(icon))
+        .into_any_element()
+}
+
+/// [`with_link_badge`]'s arrow, in the bottom-left corner of what it is put in.
+pub(super) fn link_arrow(icon: Pixels) -> gpui::Div {
     let overlay = arke_core::thumbs::link_overlay_side(f32::from(icon));
     // Two fifths, as Windows' arrow has of its overlay, and the blank edge of these drawings.
     let size = px(overlay * 0.41 * 16. / 14.).max(crate::theme::scaled_px(9.));
@@ -1143,20 +1153,13 @@ pub(crate) fn with_link_badge(visual: AnyElement, icon: Pixels) -> AnyElement {
             .text_color(color)
     };
     div()
-        .relative()
-        .flex_none()
-        .child(visual)
-        .child(
-            div()
-                .absolute()
-                .left(px(-1.))
-                .bottom(px(-1.))
-                .size(size)
-                .child(layer(Icon::LinkBadgeFill, theme::surface()))
-                .child(layer(Icon::LinkBadgeFrame, theme::line_strong()))
-                .child(layer(Icon::LinkBadgeArrow, theme::signal())),
-        )
-        .into_any_element()
+        .absolute()
+        .left(px(-1.))
+        .bottom(px(-1.))
+        .size(size)
+        .child(layer(Icon::LinkBadgeFill, theme::surface()))
+        .child(layer(Icon::LinkBadgeFrame, theme::line_strong()))
+        .child(layer(Icon::LinkBadgeArrow, theme::signal()))
 }
 
 /// Sideways scrolling of the Details header, in two parts that share the list's `ScrollHandle`.

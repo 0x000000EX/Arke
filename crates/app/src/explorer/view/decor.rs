@@ -20,7 +20,7 @@ use rust_i18n::t;
 
 use super::super::Explorer;
 use super::super::cloud::States;
-use super::super::details::with_link_badge;
+use super::super::details::{link_arrow, with_link_badge};
 use super::cells::{
     entry_icon, folder_with_pictures, known_folder_icon, known_glyph, lists_shares, own_visual,
     with_app_badge,
@@ -30,7 +30,7 @@ use crate::media::MediaKey;
 use crate::shell::KnownFolder;
 use crate::theme;
 
-/// How much of an item cut and not pasted yet shows, like Explorer's.
+/// How much shows of an item cut and not pasted yet, and of a hidden picture, like Explorer's.
 const FADED: f32 = 0.5;
 
 /// What a view looked up for the items it draws, once a frame, in the order it draws them.
@@ -229,6 +229,32 @@ impl Decoration {
             theme::text()
         });
         if self.cut { el.opacity(FADED) } else { el }
+    }
+
+    /// `picture`, which fills the item's tile on the photo wall, faded for a hidden item: the name
+    /// only shows under the pointer there, so its color says nothing. One that is cut too is faded
+    /// with its whole tile already.
+    pub(super) fn fade_hidden<E: Styled>(&self, picture: E) -> E {
+        if !self.hidden || self.cut {
+            return picture;
+        }
+        #[cfg(test)]
+        self.drew("faded picture");
+        picture.opacity(FADED)
+    }
+
+    /// A link's shortcut arrow over a picture that fills its tile, as big as on an icon `icon`
+    /// wide.
+    pub(super) fn arrow_on_picture(&self, icon: Pixels) -> Option<Div> {
+        self.link.then(|| {
+            #[cfg(test)]
+            self.drew("link arrow");
+            div()
+                .absolute()
+                .left(theme::s_6())
+                .bottom(theme::s_6())
+                .child(link_arrow(icon))
+        })
     }
 
     /// The item's own picture, if that is what it shows ([`ItemIcon::Own`]).

@@ -344,13 +344,7 @@ fn a_photo_on_the_wall_shows_its_cloud_state_and_that_it_is_hidden(cx: &mut Test
     let fs = FakeFs::new();
     let bytes = png_bytes(400, 300);
     let photo = |name: &str, attributes| {
-        Entry::new(
-            name,
-            EntryKind::File,
-            bytes.len() as u64,
-            None,
-            attributes,
-        )
+        Entry::new(name, EntryKind::File, bytes.len() as u64, None, attributes)
     };
     fs.insert_dir(
         WALL,
