@@ -42,9 +42,21 @@ pub fn drag_out(
             | effect(offers.moves, DROPEFFECT_MOVE).0
             | effect(offers.links, DROPEFFECT_LINK).0,
     );
-    let data = drag_data_object(paths)?;
-    add_hdrop(&data, paths)?;
-    drag_object_out(&data, image, after_lost_press, effects)
+    let data = DragData::new(paths)?;
+    drag_object_out(&data.object, image, after_lost_press, effects)
+}
+
+/// What a drag of local files offers the program they are dropped on, for as long as it runs.
+struct DragData {
+    object: windows::Win32::System::Com::IDataObject,
+}
+
+impl DragData {
+    fn new(paths: &[PathBuf]) -> Result<Self, PlatformError> {
+        let object = drag_data_object(paths)?;
+        add_hdrop(&object, paths)?;
+        Ok(Self { object })
+    }
 }
 
 /// Reads the shell's own IDs of Recycle Bin `items`, so they can be dragged out to other programs
@@ -1124,6 +1136,26 @@ mod drag_tests {
             id_count(&network, ids).unwrap_or(0),
             0,
             "network paths stay plain"
+        );
+    }
+
+    /// #1583: File Explorer copies within the drop, with both programs waiting, unless the dragged
+    /// object says the copy can go on in the background.
+    #[test]
+    fn a_drop_can_go_on_in_the_background() {
+        use windows::Win32::UI::Shell::IDataObjectAsyncCapability;
+        use windows::core::Interface as _;
+        let tmp_dir = crate::windows::long_tempdir("arke-drag-async-");
+        let file = tmp_dir.path().join("a.txt");
+        std::fs::write(&file, "a").unwrap();
+        let _com = Com::init().unwrap();
+        let data = DragData::new(&[file]).unwrap();
+        let capability = data.object.cast::<IDataObjectAsyncCapability>().unwrap();
+        // SAFETY: a plain call on a valid object.
+        let background = unsafe { capability.GetAsyncMode() }.unwrap();
+        assert!(
+            background.as_bool(),
+            "the drop would hold up both programs until the files are copied"
         );
     }
 
