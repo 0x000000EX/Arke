@@ -722,7 +722,12 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
     ),
     ("explorer/view.rs", 0, 1, "the list's background"),
     ("explorer/view/list.rs", 0, 2, "a row and a tile"),
-    ("explorer/view/photos.rs", 0, 1, "a folder on the photo wall"),
+    (
+        "explorer/view/photos.rs",
+        0,
+        1,
+        "a folder on the photo wall",
+    ),
     (
         "home.rs",
         1,
@@ -763,8 +768,18 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         3,
         "a favorite's folder, the gaps between favorites, the Recycle Bin; favorites reordered",
     ),
-    ("workspace/sidebar/layout.rs", 2, 0, "a tab after the last one"),
-    ("workspace/sidebar/tabs.rs", 1, 0, "a tab after the last one"),
+    (
+        "workspace/sidebar/layout.rs",
+        2,
+        0,
+        "a tab after the last one",
+    ),
+    (
+        "workspace/sidebar/tabs.rs",
+        1,
+        0,
+        "a tab after the last one",
+    ),
     ("workspace/sidebar/tiles.rs", 2, 0, "favorites reordered"),
     ("workspace/sidebar/tree.rs", 0, 1, "a folder in the tree"),
     (
@@ -821,7 +836,9 @@ fn every_place_that_takes_a_drop_is_listed() {
     }
     for (file, ..) in DROPS {
         if !seen.contains(*file) {
-            problems.push(format!("{file}: listed in DROPS, but there is no such file"));
+            problems.push(format!(
+                "{file}: listed in DROPS, but there is no such file"
+            ));
         }
     }
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));

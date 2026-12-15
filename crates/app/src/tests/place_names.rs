@@ -502,7 +502,7 @@ fn a_drives_more_options_opens_the_windows_menu(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_millis(500));
     assert_eq!(
         side_menus::labels(cx),
-        Some(drive.clone()),
+        Some(drive),
         "back to the menu"
     );
     let on = screen::Screen::read(cx)

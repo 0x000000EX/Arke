@@ -149,26 +149,32 @@ impl Workspace {
                 self.active_view().read(cx).open_terminal(&[(path, true)]);
             }
             SidebarAction::OpenInExplorer(path) => {
-                self.active_view().read(cx).ask_shell("reveal", move |shell| {
-                    shell
-                        .reveal_in_explorer(&path, false)
-                        .map_err(|e| t!("error.reveal_failed", error = e).into_owned())
-                });
+                self.active_view()
+                    .read(cx)
+                    .ask_shell("reveal", move |shell| {
+                        shell
+                            .reveal_in_explorer(&path, false)
+                            .map_err(|e| t!("error.reveal_failed", error = e).into_owned())
+                    });
             }
             SidebarAction::FormatDrive(path) => {
                 let owner = Explorer::owner_from(window);
                 // Its reasons are whole sentences.
-                self.active_view().read(cx).ask_shell("format", move |shell| {
-                    shell.format_drive(&path, owner).map_err(|e| e.to_string())
-                });
+                self.active_view()
+                    .read(cx)
+                    .ask_shell("format", move |shell| {
+                        shell.format_drive(&path, owner).map_err(|e| e.to_string())
+                    });
             }
             SidebarAction::DiskCleanup(path) => {
-                self.active_view().read(cx).ask_shell("cleanup", move |shell| {
-                    shell.disk_cleanup(&path).map_err(|e| {
-                        let name = t!("menu.disk_cleanup");
-                        t!("error.open_failed", name = name, error = e).into_owned()
-                    })
-                });
+                self.active_view()
+                    .read(cx)
+                    .ask_shell("cleanup", move |shell| {
+                        shell.disk_cleanup(&path).map_err(|e| {
+                            let name = t!("menu.disk_cleanup");
+                            t!("error.open_failed", name = name, error = e).into_owned()
+                        })
+                    });
             }
             SidebarAction::OpenInNewTab(path) => {
                 let at = self.tabs.len();

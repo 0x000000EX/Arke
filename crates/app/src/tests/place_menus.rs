@@ -516,9 +516,8 @@ fn only_a_folder_of_the_tree_is_cut_renamed_and_deleted(cx: &mut TestAppContext)
     wait_shell_in(cx, "a file on the clipboard", || {
         shell.clipboard().is_some()
     });
-    let words = |keys: &[&str]| -> Vec<String> {
-        keys.iter().map(|key| t!(*key).into_owned()).collect()
-    };
+    let words =
+        |keys: &[&str]| -> Vec<String> { keys.iter().map(|key| t!(*key).into_owned()).collect() };
     let all = words(&["menu.cut", "menu.paste", "menu.rename", "menu.delete"]);
     // A favorite and a network place have a "Rename" of their own, for the name Arke shows.
     let rest = words(&["menu.cut", "menu.delete"]);

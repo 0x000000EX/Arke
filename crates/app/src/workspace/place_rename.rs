@@ -159,7 +159,8 @@ impl Workspace {
             self.focus_active(window, cx);
         } else {
             window.focus(&rename.input.read(cx).focus_handle(cx), cx);
-            self.sidebar.update(cx, |s, _| s.place_rename = Some(rename));
+            self.sidebar
+                .update(cx, |s, _| s.place_rename = Some(rename));
         }
         cx.notify();
     }

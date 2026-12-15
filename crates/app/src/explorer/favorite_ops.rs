@@ -14,11 +14,7 @@ use crate::settings::{PinPlace, SettingsStore};
 impl Explorer {
     /// "Add to favorites" or "Remove from favorites" in the menu of `targets`, or of the folder
     /// shown. A single file is a favorite of its own (#348); several items are their first folder.
-    pub(super) fn toggle_favorite(
-        &mut self,
-        targets: &[(PathBuf, bool)],
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn toggle_favorite(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
         let (path, is_file) = match targets {
             [] => match self.current_path() {
                 Some(folder) => (folder.to_path_buf(), false),

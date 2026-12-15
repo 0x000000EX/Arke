@@ -150,10 +150,7 @@ fn change_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings)) {
 /// states read and one item cut.
 fn open(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestContext) {
     let fs = FakeFs::new();
-    fs.insert_dir(
-        DIR,
-        table().into_iter().map(|(entry, ..)| entry).collect(),
-    );
+    fs.insert_dir(DIR, table().into_iter().map(|(entry, ..)| entry).collect());
     for (entry, ..) in table() {
         if entry.is_dir_like() {
             fs.insert_dir(Path::new(DIR).join(&*entry.name), vec![file("in.txt", 1)]);

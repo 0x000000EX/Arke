@@ -1690,9 +1690,8 @@ mod tests {
             },
         };
         let places = [drive(r"C:\"), drive(r"E:\")];
-        let takes = |path: &str| {
-            takes_files(Path::new(path), &places, |root| root == Path::new(r"E:\"))
-        };
+        let takes =
+            |path: &str| takes_files(Path::new(path), &places, |root| root == Path::new(r"E:\"));
         for path in [
             r"C:\",
             r"C:\Users\me",

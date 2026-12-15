@@ -17,7 +17,11 @@ fn open<'a>(
     cx: &'a mut TestAppContext,
     shell: &Arc<FakeShell>,
     names: &[&str],
-) -> (tempfile::TempDir, Entity<Explorer>, &'a mut VisualTestContext) {
+) -> (
+    tempfile::TempDir,
+    Entity<Explorer>,
+    &'a mut VisualTestContext,
+) {
     let dir = tempfile::Builder::new()
         .prefix("arke-made-undo-")
         .tempdir()
