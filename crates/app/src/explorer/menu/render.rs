@@ -85,8 +85,9 @@ fn key_badge(key: char, enabled: bool, command: MenuCommand) -> AnyElement {
 impl Explorer {
     /// While a menu is open, what stays in its own window: its keys and focus, and closing on a
     /// press anywhere in the window. Its levels are drawn in windows of their own
-    /// (`render_menu_popup`), opened from here as levels open. A submenu of the sidebar's or
-    /// Home's menu is drawn by the window instead (`render_side_menu`).
+    /// (`render_menu_popup`), opened from here as levels open. The menu of a place outside the
+    /// list, and a submenu of one of the window's own menus, are drawn by the window instead
+    /// (`render_window_menu`, `render_side_menu`).
     pub(in crate::explorer) fn render_context_menu(
         &mut self,
         cx: &mut Context<Self>,
@@ -96,8 +97,8 @@ impl Explorer {
         (!side).then(|| self.render_menu_keys(cx)).flatten()
     }
 
-    /// What an open menu of the window's that this pane draws whole (`open_whole_side_menu`)
-    /// keeps in the window, drawn by the window: this pane may be under a page.
+    /// What the open menu of a place outside the list (`open_place_menu`) keeps in the window,
+    /// drawn by the window: this pane may be under a page.
     pub(crate) fn render_window_menu(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.context_menu
             .open
@@ -106,7 +107,7 @@ impl Explorer {
         self.render_menu_keys(cx)
     }
 
-    /// Whether a menu of the window's that this pane draws whole is open.
+    /// Whether the menu of a place outside the list is open here.
     pub(crate) fn window_menu_open(&self) -> bool {
         (self.context_menu.open.as_ref()).is_some_and(|menu| menu.by_window)
     }
@@ -378,6 +379,7 @@ impl Explorer {
         // buttons above or below them stay in view. One that fits lays out as a plain stack.
         div()
             .id(("context-menu", level))
+            .debug_selector(move || format!("context-menu-{level}"))
             .role(gpui::Role::Menu)
             .when(level == 0, |d| d.aria_label(t!("a11y.context_menu")))
             .occlude()
@@ -670,6 +672,9 @@ impl Explorer {
         }) = RowParts::of(entry)
         else {
             return div()
+                // A screen reader tells the groups apart by the line, as the eye does.
+                .id(("menu-line", level * LEVEL_STRIDE + ix))
+                .role(gpui::Role::Splitter)
                 .h(px(1.))
                 .my(theme::s_4())
                 .mx(theme::s_8())

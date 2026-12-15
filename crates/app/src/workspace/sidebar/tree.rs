@@ -1293,6 +1293,18 @@ impl Workspace {
         }
     }
 
+    /// The folder `from` is named `to` now: its row in the tree follows at once, if the tree lists
+    /// it (it lists folders only, so a file's rename changes nothing).
+    pub(crate) fn tree_folder_renamed(&mut self, from: &Path, to: &Path, cx: &mut Context<Self>) {
+        let listed = from.parent().is_some_and(|dir| {
+            let tree = &self.sidebar.read(cx).tree;
+            matches!(tree.children(dir), Some(Some(list)) if list.iter().any(|p| p == from))
+        });
+        if listed {
+            self.tree_folders_changed(&[from.to_path_buf()], &[to.to_path_buf()], cx);
+        }
+    }
+
     /// A pane's watcher reported that the entries `gone` left `dir` and the folders `new` arrived
     /// or changed in it (#914). Only what the tree draws is looked at: nothing happens for a
     /// folder it doesn't list, and a big batch of removals is matched against the listed

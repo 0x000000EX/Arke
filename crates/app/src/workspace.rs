@@ -409,13 +409,13 @@ pub(crate) struct Workspace {
     closed: Vec<tabs::ClosedTab>,
     /// The sidebar's own state: trees, menu, scrolling, keyboard, peek (`sidebar.rs` keeps it).
     sidebar: Entity<sidebar::Sidebar>,
-    /// The window's small menu while open: a place's or heading's in the sidebar, a tab's, or the
+    /// The window's small menu while open: a heading's or a bar's, a tab's, or the
     /// back or forward history. Drawn in a window of its own, which finds it here (`popup.rs`).
     menu: Option<sidebar::SidebarMenu>,
     /// The submenu open beside one of its rows.
     sub_menu: Option<sidebar::SubMenu>,
-    /// A folder's menu that a pane's menu draws whole, with the Windows menu's items in it.
-    whole_menu: Option<sidebar::WholeMenu>,
+    /// The open menu of a folder, a drive or a file outside the file list, which a pane draws.
+    place_menu: Option<sidebar::OpenPlaceMenu>,
     /// Where the keyboard was when that menu took it, given back once it closes (#795), and the
     /// menu's own focus, which the keyboard may still be on then.
     menu_return: Option<(gpui::FocusHandle, gpui::FocusHandle)>,
@@ -674,7 +674,7 @@ impl Workspace {
             sidebar,
             menu: None,
             sub_menu: None,
-            whole_menu: None,
+            place_menu: None,
             menu_return: None,
             split_cue: (None, crate::motion::Cue::default()),
             dropdown_window: Rc::default(),

@@ -22,9 +22,7 @@ use gpui::{
 
 mod menu;
 #[cfg(test)]
-pub(crate) use menu::{
-    ContextMenu as ContextMenuForTest, MenuCommand, MenuEntry as MenuEntryForTest,
-};
+pub(crate) use menu::{ContextMenu as ContextMenuForTest, MenuEntry as MenuEntryForTest};
 mod asked_sizes;
 mod bar_layout;
 mod checks;
@@ -108,8 +106,9 @@ pub(crate) use menu::{
 };
 // The access keys of those menus, drawn and told as the file list's menu does.
 pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
-// Their submenus, which are the file list's menu's.
-pub(crate) use menu::{SideMenu, SideRow, SideRows, submenu_chevron};
+// The menus of folders and files outside the file list, and the submenus of the window's own
+// menus, which are the file list's menu's.
+pub(crate) use menu::{MenuCommand, PlaceMenu, SideMenu, SideRow, glyph_for, submenu_chevron};
 #[cfg(test)]
 pub(crate) use preview::VideoShown;
 #[cfg(test)]
@@ -742,6 +741,8 @@ pub(crate) enum ExplorerEvent {
     /// An operation here took these paths away (deleted, or moved elsewhere): the sidebar's tree
     /// drops them (#914).
     PathsGone(Vec<PathBuf>),
+    /// An operation here renamed an item: the sidebar's tree follows, if it lists it.
+    Renamed { from: PathBuf, to: PathBuf },
     /// The watcher of the folder shown lost changes and the list reads it again: the sidebar's
     /// tree reads it again too (#914).
     FolderRescanned(PathBuf),
@@ -780,8 +781,9 @@ pub(crate) enum ExplorerEvent {
         back: bool,
         position: gpui::Point<Pixels>,
     },
-    /// This row of a submenu of the window's own menu was picked (`menu/side.rs`).
-    SideMenu(usize),
+    /// This row of a menu of a place, or of a submenu of one of the window's own menus, was picked
+    /// (`menu/side.rs`).
+    SideMenu(MenuCommand),
 }
 
 /// Where this `Explorer` sits in its tab. Set by `Workspace` before every render.

@@ -126,6 +126,21 @@ impl Workspace {
                 self.active_view()
                     .update(cx, |e, cx| e.put_paths_on_clipboard(vec![path], cx));
             }
+            SidebarAction::CutItem(path) => {
+                self.active_view()
+                    .update(cx, |e, cx| e.cut_folder(path, cx));
+            }
+            SidebarAction::PasteInto(path) => {
+                self.active_view()
+                    .update(cx, |e, cx| e.paste_into(path, cx));
+            }
+            SidebarAction::RenameFolder(path) => self.start_folder_rename(&path, window, cx),
+            // Asked about, recycled and undone as the list's Delete is.
+            SidebarAction::DeleteFolder { path, forever } => {
+                self.active_view().update(cx, |e, cx| {
+                    e.delete_dropped(vec![path], !forever, window, cx);
+                });
+            }
             SidebarAction::Properties(path, folder) => {
                 self.active_view()
                     .update(cx, |e, cx| e.open_properties(vec![(path, folder)], cx));
@@ -190,6 +205,23 @@ impl Workspace {
                         e.notice.text = Some(t!("sidebar.pinned_to_list").into_owned());
                         cx.notify();
                     });
+                }
+            }
+            SidebarAction::TogglePinFile(path) => {
+                let settings = &SettingsStore::global(cx).read(cx).settings;
+                if settings.is_favorite_file(&path) {
+                    // With Undo on the toast, as for a folder above.
+                    self.remove_favorite(&path, cx);
+                } else {
+                    SettingsStore::global(cx).update(cx, |s, cx| {
+                        s.update(
+                            |st| {
+                                st.pin_file(&path);
+                            },
+                            cx,
+                        );
+                    });
+                    crate::workspace::flash_pin(path);
                 }
             }
             SidebarAction::MoveToList(path) => {

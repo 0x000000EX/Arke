@@ -396,6 +396,25 @@ impl Workspace {
         None
     }
 
+    /// The questions of the pane the page shown covers (whether to delete a folder of the tree),
+    /// over the page. Once one is answered the keyboard goes to the page, not to the list, which
+    /// isn't drawn.
+    pub(super) fn render_covered_questions(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui::AnyElement> {
+        let Some(page) = self.page_focus(cx) else {
+            return Vec::new();
+        };
+        let view = self.active_view().clone();
+        let questions = view.update(cx, |e, cx| e.render_questions(window, cx));
+        if questions.is_empty() && gpui::Focusable::focus_handle(&view, cx).is_focused(window) {
+            window.focus(&page, cx);
+        }
+        questions
+    }
+
     /// Page shown in this list view, used for the tab title.
     pub(super) fn page_title(&self, view: EntityId) -> Option<(String, Icon)> {
         self.pages.title_of(view)
