@@ -1010,6 +1010,90 @@ fn length_column_reads_only_what_is_on_screen_and_never_a_cloud_file(cx: &mut Te
     );
 }
 
+/// A folder at `dir` with a video, a song, a picture of 400 × 300 and a text file; the video is
+/// 1920 × 1080 unless the shell says otherwise.
+fn media_mix_fs(dir: &str, videos: &[&str]) -> (Arc<FakeFs>, Arc<FakeShell>) {
+    let fs = FakeFs::new();
+    let picture = png_bytes(400, 300);
+    let mut entries = vec![
+        file("song.mp3", 30),
+        file("p.png", picture.len() as u64),
+        file("note.txt", 5),
+    ];
+    entries.extend(videos.iter().map(|name| file(name, 10)));
+    fs.set_content(format!(r"{dir}\p.png"), picture);
+    fs.insert_dir(dir, entries);
+    (fs, Arc::new(FakeShell::default()))
+}
+
+/// The Dimensions column shows a video's width and height as a picture's, blank for a song, and
+/// with the Length column shown too a file is asked of the system once, not once per column.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn dimensions_column_shows_video_sizes_and_shares_the_read_with_length(cx: &mut TestAppContext) {
+    let dir = r"C:\dim1497a";
+    let (fs, shell) = media_mix_fs(dir, &["a.mp4"]);
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    cx.dispatch_action(crate::explorer::ViewDetails);
+    cx.run_until_parked();
+    change_settings(cx, |st| {
+        st.show_dimensions = true;
+        st.show_length = true;
+    });
+    let row_read = |cx: &mut VisualTestContext, name: &str| -> Option<String> {
+        screen::connect(cx);
+        let start = format!("{name}, ");
+        screen::Screen::read(cx)
+            .with_role("ListBoxOption")
+            .map(|n| n.label().to_owned())
+            .find(|label| label == name || label.starts_with(&start))
+    };
+    let has = |row: Option<String>, text: &str| {
+        row.is_some_and(|row| row.contains(&format!(", {text}, ")))
+    };
+    wait_screen(cx, "sizes and lengths read", |cx| {
+        has(row_read(cx, "a.mp4"), "1920 \u{d7} 1080")
+            && has(row_read(cx, "a.mp4"), "3:07")
+            && has(row_read(cx, "p.png"), "400 \u{d7} 300")
+            && has(row_read(cx, "song.mp3"), "3:07")
+    });
+    let song = row_read(cx, "song.mp3").expect("the song's row is listed");
+    assert!(!song.contains('\u{d7}'), "a song has no size: {song}");
+    let reads = shell.detail_reads.lock().clone();
+    for name in ["a.mp4", "song.mp3"] {
+        let times = reads.iter().filter(|p| p.ends_with(name)).count();
+        assert_eq!(times, 1, "{name} was asked of the system {times} times");
+    }
+    assert!(
+        reads.iter().all(|p| !p.ends_with("p.png")),
+        "a picture is read by its header, not through the media details"
+    );
+}
+
+/// Sorting by Dimensions puts videos and pictures in one order by their pixels, largest first.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn dimensions_sort_puts_videos_among_pictures(cx: &mut TestAppContext) {
+    let dir = r"C:\dim1497b";
+    let (fs, shell) = media_mix_fs(dir, &["big.mp4", "tiny.mp4"]);
+    {
+        let mut sizes = shell.media_sizes.lock();
+        sizes.insert("big.mp4".to_owned(), (1920, 1080));
+        sizes.insert("tiny.mp4".to_owned(), (100, 100));
+    }
+    let (view, cx) = setup(cx, fs, shell, dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    cx.dispatch_action(crate::explorer::ViewDetails);
+    cx.run_until_parked();
+    change_settings(cx, |st| st.show_dimensions = true);
+    click_header(&view, cx, Col::Dimensions, Modifiers::none());
+    // 2 073 600, 120 000 and 10 000 pixels; the song and the text file have none.
+    wait_until(cx, &view, "sorted by pixels", |v| {
+        names(v) == ["big.mp4", "p.png", "tiny.mp4", "song.mp3", "note.txt"]
+    });
+}
+
 /// #454: widening a column past the pane keeps every column reachable. The list gets a sideways
 /// scroll range (and its scrollbar), the header and the rows move together, and scrolling to the
 /// end brings the last column into view. Narrowing the column again leaves nothing to scroll.
