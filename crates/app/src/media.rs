@@ -1218,10 +1218,11 @@ fn video_loader(
         let thumb_key = key.thumb_key();
         let thumb = if failed.lock().contains(&thumb_key) {
             None
-        } else if is_ts_path(&key.path)
+        } else if (is_ts_path(&key.path) || is_mod_path(&key.path))
             && !is_ts_stream(fs.as_ref(), &key.path, key.modified, key.size)
         {
-            // TypeScript, not a recording: Windows isn't asked.
+            // TypeScript, not a recording, or a `.mod` that isn't a video (a Go module file, any
+            // text): Windows isn't asked.
             failed.lock().insert(thumb_key);
             None
         } else {
@@ -2022,8 +2023,15 @@ fn is_ts_path(path: &Path) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case("ts"))
 }
 
-/// Whether the `.ts` file at `path` (as listed: `modified`, `size`) is a recording, read and
-/// remembered by [`sniffed_kind`] so the preview and Quick Look know it too. Background thread.
+/// Whether `path` ends in `.mod` (any case): a video only if its content says so (#1607).
+fn is_mod_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mod"))
+}
+
+/// Whether the `.ts` or `.mod` file at `path` (as listed: `modified`, `size`) is a recording, read
+/// and remembered by [`sniffed_kind`] so the preview and Quick Look know it too. Background
+/// thread.
 fn is_ts_stream(
     fs: &dyn arke_core::Fs,
     path: &Path,
