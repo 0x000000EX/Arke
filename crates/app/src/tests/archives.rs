@@ -565,6 +565,17 @@ fn an_archive_opens_as_its_type_does(cx: &mut TestAppContext) {
     wait_until(cx, &view, "beside it", |v| {
         loaded(r"C:\t")(v) && selected_names(v) == ["pack.7z"]
     });
+
+    // With a separator at its end the path asks for a folder, whatever opens the file.
+    type_path(cx, r"C:\t\pack.7z\");
+    wait_until(cx, &view, "typed as a folder", loaded(ROOTS[1]));
+    // Set to open with Arke (#1063): into it, not back to Windows, which would start Arke again.
+    world.shell.arke_types.lock().push("7z".to_owned());
+    type_path(cx, r"C:\t\docs");
+    wait_until(cx, &view, "elsewhere again", loaded(r"C:\t\docs"));
+    type_path(cx, r"C:\t\pack.7z");
+    wait_until(cx, &view, "Arke's own type", loaded(ROOTS[1]));
+    assert_eq!(opened().len(), 2);
     world.assert_kept_in(cx);
 }
 
@@ -1109,6 +1120,12 @@ fn an_archive_tells_more_of_its_items(cx: &mut TestAppContext) {
     }
     let (_ws, view, cx) = world.window(cx, r"C:\t");
     cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(800.)));
+    // On unless turned off.
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|s| s.folder_sizes = false, cx);
+        });
+    });
     let columns = |cx: &mut VisualTestContext| -> Vec<Col> {
         let header = view.update(cx, |v, _| v.header_columns_for_test());
         header.into_iter().map(|(col, ..)| col).collect()
@@ -1137,8 +1154,9 @@ fn an_archive_tells_more_of_its_items(cx: &mut TestAppContext) {
         assert_eq!(shown.ends_with(&Col::OF_ZIP), zip, "{shown:?}");
         assert_eq!(row_text(cx, "a.txt").ends_with("75%"), zip);
 
-        // A folder's, with folder sizes on: without a walk, and the sort goes by it.
-        assert!(!row_text(cx, "photos").contains("300"));
+        // A folder has one with "Calculate folder sizes" on, without a walk.
+        let photos = row_text(cx, "photos");
+        assert!(!photos.contains("300"), "{photos}");
         cx.update(|_, cx| {
             SettingsStore::global(cx).update(cx, |store, cx| {
                 store.update(|s| s.folder_sizes = true, cx);

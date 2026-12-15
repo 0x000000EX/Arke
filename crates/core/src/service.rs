@@ -397,6 +397,27 @@ impl Job {
         !self.is_stale() && self.fs.stat(path).is_ok_and(|e| !e.is_dir_like())
     }
 
+    /// What `path`, which couldn't be listed, is instead: a file (a path typed or pasted in full),
+    /// which the UI opens, or a place in an archive. An archive file written with a separator at
+    /// its end is the second.
+    fn instead_of_folder(&self, path: &Path) -> Option<IoEvent> {
+        let generation = self.generation;
+        let place = || {
+            let place = self.in_archive(path)?;
+            Some(IoEvent::InArchive { generation, place })
+        };
+        if crate::path::ends_with_separator(path)
+            && let Some(place) = place()
+        {
+            return Some(place);
+        }
+        if self.is_file(path) {
+            let path = path.to_path_buf();
+            return Some(IoEvent::IsFile { generation, path });
+        }
+        place()
+    }
+
     /// Reports what the path is instead of a folder to list here, a file or a place in an archive
     /// (unless the probe already failed it).
     fn found(&self, what: IoEvent) {
@@ -506,15 +527,9 @@ impl Job {
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
                 let here = kind == FailKind::Other && server.is_none();
-                let generation = self.generation;
-                // A file (a path typed or pasted in full): the UI opens it instead.
-                if here && self.is_file(path) {
-                    let path = path.to_path_buf();
-                    self.found(IoEvent::IsFile { generation, path });
-                } else if let Some(place) = here.then(|| self.in_archive(path)).flatten() {
-                    self.found(IoEvent::InArchive { generation, place });
-                } else {
-                    self.fail(path.to_path_buf(), error, kind);
+                match here.then(|| self.instead_of_folder(path)).flatten() {
+                    Some(what) => self.found(what),
+                    None => self.fail(path.to_path_buf(), error, kind),
                 }
                 None
             }
@@ -1499,12 +1514,16 @@ mod tests {
         let fs = FakeFs::new();
         fs.insert_dir(r"C:\docs", vec![file("pack.zip"), file("a.txt")]);
         let (svc, events) = service(fs);
-        let generation = svc.navigate(PathBuf::from(r"C:\docs\pack.zip\photos\x"), opts(false));
-        let place = Path::new("archive://C:/docs/pack.zip!/photos/x");
-        assert!(wait_for(&events, Duration::from_secs(2), |e| matches!(
-            e,
-            IoEvent::InArchive { generation: g, place: p } if *g == generation && p == place
-        )));
+        // With a separator at its end the archive is asked for as a folder, too.
+        for (asked, inner) in [(r"photos\x", "/photos/x"), (r"photos\", "/photos"), ("", "")] {
+            let asked = format!(r"C:\docs\pack.zip\{asked}");
+            let generation = svc.navigate(PathBuf::from(asked), opts(false));
+            let place = PathBuf::from(format!("archive://C:/docs/pack.zip!{inner}"));
+            assert!(wait_for(&events, Duration::from_secs(2), |e| matches!(
+                e,
+                IoEvent::InArchive { generation: g, place: p } if *g == generation && *p == place
+            )));
+        }
         for missing in [r"C:\docs\a.txt\photos", r"C:\docs\other.zip\photos"] {
             let generation = svc.navigate(PathBuf::from(missing), opts(false));
             assert!(wait_for(&events, Duration::from_secs(2), |e| matches!(

@@ -709,10 +709,7 @@ pub(crate) fn probe(path: &Path) -> Probe {
         .name("api-probe".into())
         .spawn(move || {
             // `C:\docs\pack.zip\`: the archive as a folder, where `C:\docs\pack.zip` is the file.
-            let as_folder = matches!(
-                owned.as_os_str().as_encoded_bytes().last(),
-                Some(b'/' | b'\\')
-            );
+            let as_folder = arke_core::path::ends_with_separator(&owned);
             let place = || crate::explorer::enter::place_through(&owned).map(Probe::Archive);
             let found = match std::fs::metadata(&owned) {
                 Ok(meta) if meta.is_dir() => Probe::Folder,

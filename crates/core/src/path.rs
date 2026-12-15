@@ -142,6 +142,14 @@ pub fn leaf_name(path: &Path) -> Option<String> {
     }
 }
 
+/// Whether `path` is written with a separator at its end: `C:\docs\pack.zip\` asks for the archive
+/// as a folder, where `C:\docs\pack.zip` is the file. Comparing paths doesn't tell the two apart.
+pub fn ends_with_separator(path: &Path) -> bool {
+    let text = path.as_os_str().as_encoded_bytes();
+    text.last()
+        .is_some_and(|last| std::path::is_separator(char::from(*last)))
+}
+
 /// `path` the way people read and type it: a place in an archive as a path through the archive file
 /// (`C:\docs\pack.zip\photos`), any other as it is. For showing and copying only: given back to
 /// the system, the first kind names nothing.

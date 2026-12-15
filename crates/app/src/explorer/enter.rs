@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use arke_core::NavKind;
-use arke_core::archive_path::ArchivePath;
+use arke_core::archive_path::{ArchivePath, in_archive};
 use gpui::Context;
 
 use super::search_select::MAX_LOCATION_TABS;
@@ -32,6 +32,14 @@ pub(crate) enum EnterIn {
 pub(crate) fn as_folder(path: &Path) -> Option<PathBuf> {
     arke_core::archive::archive_kind(path.file_name()?.to_str()?)?;
     ArchivePath::new(path, "").map(|place| place.to_path())
+}
+
+/// Whether `typed`, which means `target`, is the path of an archive on the disk with a separator
+/// behind it. By the name alone: a folder may be called like one.
+pub(super) fn typed_as_folder(typed: &str, target: &Path) -> bool {
+    arke_core::path::unquote(typed).ends_with(std::path::is_separator)
+        && !in_archive(target)
+        && as_folder(target).is_some()
 }
 
 /// The place in an archive that the path `path` from outside Arke means: an archive file on the

@@ -676,6 +676,8 @@ mod tests {
             into_archive(at("pack.zip").join("in").join("b")),
             place("in/b")
         );
+        // `arke.exe "C:\docs\pack.zip\"`: Windows finds no file by that.
+        assert_eq!(into_archive(at("pack.zip").join("")), place(""));
         for same in [at("a.txt"), at("folder.zip"), at("gone.zip"), place("in")] {
             assert_eq!(into_archive(same.clone()), same);
         }
