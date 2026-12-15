@@ -2588,6 +2588,10 @@ impl Shell for WinShell {
         crate::platform::windows::folder_visit::revisit(slot);
     }
 
+    fn beep(&self) {
+        arke_platform::windows::beep();
+    }
+
     fn decode_ansi(&self, bytes: &[u8]) -> String {
         use windows::Win32::Globalization::{
             CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar,

@@ -1262,15 +1262,16 @@ impl Explorer {
         }
         // Taken here, the key is stopped, so Windows doesn't also make it a character for the
         // list's input method handler (`list_ime.rs`): a letter counts once.
-        if self.type_ahead(text, cx) {
+        if self.type_ahead(text, event.is_held, cx) {
             cx.stop_propagation();
         }
     }
 
-    /// Type-to-select with `text`, typed or committed by an input method (`list_ime.rs`). False
-    /// when the list takes no type-ahead now: Space outside a name being typed, searching or
-    /// filtering (the keys go to the search box), nothing listed.
-    pub(super) fn type_ahead(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
+    /// Type-to-select with `text`, typed or committed by an input method (`list_ime.rs`). When no
+    /// name matches, the system's default sound says so, as in File Explorer (#1693); not for the
+    /// repeats of a key `held` down. False when the list takes no type-ahead now: Space outside a
+    /// name being typed, searching or filtering (the keys go to the search box), nothing listed.
+    pub(super) fn type_ahead(&mut self, text: &str, held: bool, cx: &mut Context<Self>) -> bool {
         // Space starts no type-ahead: it is the Quick Look command's key (`space_preview_action`),
         // and with that key cleared it does nothing. Inside a name being typed it is a letter.
         if text == " " && !self.typeahead.is_typing(Instant::now()) {
@@ -1288,6 +1289,8 @@ impl Explorer {
             .input(text, Instant::now(), &list, self.cursor);
         if let Some(ix) = found {
             self.select_index(ix, cx);
+        } else if !held {
+            self.services.shell.beep();
         }
         true
     }

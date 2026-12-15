@@ -478,6 +478,8 @@ struct FakeShell {
     folder_visits: Mutex<Vec<(u64, Option<PathBuf>)>>,
     /// Panes whose announced folder was shown again (F5).
     folder_revisits: Mutex<Vec<u64>>,
+    /// Times the system's default sound was played (`beep`).
+    beeps: std::sync::atomic::AtomicUsize,
     visit_changed: Mutex<Option<Box<dyn Fn() + Send>>>,
     /// The items each read of provider states asked about (`cloud_item_states`), the ones that
     /// read as uploading, and the folders that read as holding something online-only.
@@ -2007,6 +2009,10 @@ impl Shell for FakeShell {
 
     fn folder_revisit(&self, slot: u64) {
         self.folder_revisits.lock().push(slot);
+    }
+
+    fn beep(&self) {
+        self.beeps.fetch_add(1, Ordering::Relaxed);
     }
 
     fn recent_files_enabled(&self) -> bool {
