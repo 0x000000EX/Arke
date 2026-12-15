@@ -272,7 +272,22 @@ impl Entry {
         if self.is_hidden() && self.is_system() && !show_protected {
             return true;
         }
-        !show_hidden && (self.is_hidden() || (dot_hidden && self.name.starts_with('.')))
+        !show_hidden && self.counts_as_hidden(&self.name, dot_hidden)
+    }
+
+    /// Whether this entry, named `name`, is one "Show hidden items" is about.
+    fn counts_as_hidden(&self, name: &str, dot_hidden: bool) -> bool {
+        self.is_hidden() || (dot_hidden && name.starts_with('.'))
+    }
+
+    /// Whether this entry is shown only because hidden items are (see [`Self::concealed`]), so it
+    /// is drawn dimmed. Told by its own name: a nested tree row (see [`crate::tree`]) is named by
+    /// its path.
+    pub fn dimmed(&self) -> bool {
+        self.counts_as_hidden(
+            crate::tree::leaf(&self.name),
+            DOT_HIDDEN.load(Ordering::Relaxed),
+        )
     }
 
     /// Has the System attribute.

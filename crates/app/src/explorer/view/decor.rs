@@ -163,7 +163,7 @@ impl Explorer {
             link: entry.is_link(),
             app: marks.apps.get(k).cloned().flatten(),
             cloud: marks.cloud.of(entry),
-            hidden: entry.is_hidden(),
+            hidden: entry.dimmed(),
             cut: marks.cut.get(k).copied().unwrap_or(false),
             tip: cut_off.then(|| whole_name(entry)),
         }
