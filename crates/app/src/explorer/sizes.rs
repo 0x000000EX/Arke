@@ -200,7 +200,7 @@ fn shared(cx: &mut App) -> Arc<SharedSizes> {
 }
 
 /// F5 on folders whose sizes were asked for: the next ask walks them again.
-pub(super) fn outdate(folders: impl Iterator<Item = PathBuf>, cx: &mut App) {
+pub(crate) fn outdate(folders: impl Iterator<Item = PathBuf>, cx: &mut App) {
     let shared = shared(cx);
     for folder in folders {
         shared.outdate_with_ancestors(&folder);

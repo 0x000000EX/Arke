@@ -85,7 +85,7 @@ mod toolbar;
 mod top_bar;
 mod tree;
 #[cfg(test)]
-pub(crate) use sizes::FolderSize;
+pub(crate) use sizes::{FolderSize, outdate as outdate_sizes};
 mod view;
 mod viewopts;
 
