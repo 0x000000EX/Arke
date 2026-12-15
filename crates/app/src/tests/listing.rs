@@ -1640,3 +1640,38 @@ fn a_localized_folder_sorts_jumps_and_renames_by_its_shown_name(cx: &mut TestApp
         "the shown name is edited"
     );
 }
+
+/// #1345: a name cut right after its leading dash was shown as a lone "…": the cut removes the
+/// punctuation before the ellipsis (so `foo-bar` doesn't become `foo-…`), and that took all of
+/// `-`. The dash stays when it is all that is left of the name.
+#[gpui::test]
+fn a_name_cut_after_its_dash_keeps_the_dash(cx: &mut TestAppContext) {
+    let font = crate::theme::ui_font_at(gpui::FontWeight::NORMAL);
+    let size = crate::theme::fs_14();
+    let (system, id) = cx.update(|cx| {
+        let system = cx.text_system().clone();
+        let id = system.resolve_font(&font);
+        (system, id)
+    });
+    let width = |c: char| system.layout_width(id, size, c);
+    assert!(width('A') > gpui::px(1.), "the test font has glyphs");
+    // Room for "-" and "…" and a quarter of the next letter: "-A…" doesn't fit.
+    let room = width('-') + width('…') + width('A') * 0.25;
+    let runs = [gpui::TextRun {
+        len: "-Attack".len(),
+        font: font.clone(),
+        color: gpui::Hsla::default(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    }];
+    let mut wrapper = system.line_wrapper(font, size);
+    let (shown, _) = wrapper.truncate_line(
+        "-Attack".into(),
+        room,
+        "…",
+        &runs,
+        gpui::TruncateFrom::End,
+    );
+    assert_eq!(&*shown, "-…");
+}
