@@ -2,6 +2,41 @@
 
 use super::*;
 
+/// A drive letter first seen when it was no local disk (nothing plugged in there, or still
+/// mounting) gets thumbnails once a disk comes there: drives coming or going have each letter
+/// asked again (#1380). Until then it keeps what it was.
+#[gpui::test]
+#[cfg(windows)]
+fn a_disk_plugged_in_later_gets_thumbnails(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\x", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\x");
+    wait_until(cx, &view, "load", loaded(r"C:\x"));
+    let usb = Path::new(r"E:\photos");
+    let ask = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            let store = crate::media::MediaStore::existing(cx).expect("the store");
+            store.update(cx, |store, _| {
+                (store.media_allowed(usb), store.known_remote(usb))
+            })
+        })
+    };
+    let wait_for = |cx: &mut VisualTestContext, want: (bool, bool), what: &str| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while ask(cx) != want {
+            assert!(Instant::now() < deadline, "{what}: {:?}", ask(cx));
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    wait_for(cx, (false, true), "asked before anything was plugged in");
+    shell.local_disks.lock().push(PathBuf::from(r"E:\"));
+    cx.update(|_, cx| crate::media::MediaStore::drives_changed(cx));
+    assert_eq!(ask(cx), (false, true), "as it was until the answer comes");
+    wait_for(cx, (true, false), "asked again once a disk came");
+}
+
 /// Types the theme has no icon for (a CAD drawing) get Windows' icon for the type, asked once
 /// per extension and also on a network share, where file icons and thumbnails aren't loaded.
 /// Types no program registered keep the theme icon; known ones never ask.

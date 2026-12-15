@@ -1797,6 +1797,41 @@ impl MediaStore {
         }
     }
 
+    /// Windows: drives came or went. What each drive letter seen so far is gets asked again,
+    /// since the letter may be another disk now: a USB disk plugged in where there was none, or
+    /// one still mounting when first asked, had no thumbnails until Arke restarted (#1380). Each
+    /// keeps what it had until the answer comes, so nothing shown blinks.
+    #[cfg(windows)]
+    pub(crate) fn drives_changed(cx: &mut App) {
+        if let Some(store) = Self::existing(cx) {
+            store.update(cx, |store, _| store.recheck_drives());
+        }
+    }
+
+    #[cfg(windows)]
+    fn recheck_drives(&mut self) {
+        let roots: Vec<PathBuf> = (self.local_disk.keys())
+            .filter(|root| !self.local_pending.contains(*root))
+            .cloned()
+            .collect();
+        if roots.is_empty() {
+            return;
+        }
+        self.local_pending.extend(roots.iter().cloned());
+        let shell = Arc::clone(&self.services.shell);
+        let turns = Arc::clone(&self.turns);
+        let tx = self.tx.clone();
+        crate::platform::spawn_thread("local-disk", move || {
+            for root in roots {
+                let local = shell.is_local_disk(&root);
+                if local {
+                    drop(turns.turn(&root));
+                }
+                let _ = tx.send(MediaEvent::LocalDisk(root, local));
+            }
+        });
+    }
+
     /// Whether this folder can get thumbnails and system icons. The first time a drive is seen this
     /// returns false, and a redraw follows once the background check finishes (drives are never
     /// probed on the UI thread).

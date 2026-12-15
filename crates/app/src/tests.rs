@@ -297,6 +297,8 @@ impl FakeVideoHost {
 
 #[derive(Default)]
 struct FakeShell {
+    /// Drives other than `C:` that are local disks (plugged in), by root.
+    local_disks: Mutex<Vec<PathBuf>>,
     /// What Windows' Quick Access has pinned (`None`: unreadable).
     quick_access: Mutex<Option<Vec<PathBuf>>>,
     opened: Mutex<Vec<PathBuf>>,
@@ -1277,7 +1279,7 @@ impl Shell for FakeShell {
             !arke_core::fs::is_ui_thread(),
             "is_local_disk called on the UI thread"
         );
-        path.starts_with(r"C:\")
+        path.starts_with(r"C:\") || self.local_disks.lock().iter().any(|d| path.starts_with(d))
     }
 
     fn is_fixed_disk(&self, path: &Path) -> bool {
