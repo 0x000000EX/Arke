@@ -351,39 +351,7 @@ impl Explorer {
             C::ShellPart { session, id } => {
                 self.invoke_shell_menu(session, id, others, menu.position, window);
             }
-            C::TogglePin => {
-                // A single file: a favorite of its own, in the list (#348).
-                if let [(file, false)] = targets.as_slice() {
-                    let file = file.clone();
-                    let mut went = None;
-                    SettingsStore::global(cx).update(cx, |s, cx| {
-                        s.update(|st| went = st.toggle_pin_file(&file), cx);
-                    });
-                    if went.is_some() {
-                        crate::workspace::flash_pin(file);
-                    }
-                    cx.notify();
-                    return;
-                }
-                let path = match targets.first() {
-                    Some((path, true)) => Some(path.clone()),
-                    Some(_) => None,
-                    None => self.current_path().map(PathBuf::from),
-                };
-                if let Some(path) = path {
-                    let places = Arc::clone(&self.places);
-                    let mut went = None;
-                    SettingsStore::global(cx).update(cx, |s, cx| {
-                        s.update(|st| went = st.toggle_pin(&path, &places), cx);
-                    });
-                    if went == Some(crate::settings::PinPlace::List) {
-                        self.notice.text = Some(t!("sidebar.pinned_to_list").into_owned());
-                        crate::workspace::flash_pin(path);
-                    } else if went == Some(crate::settings::PinPlace::AsList) {
-                        crate::workspace::flash_pin(path);
-                    }
-                }
-            }
+            C::TogglePin => self.toggle_favorite(&targets, cx),
         }
         cx.notify();
     }

@@ -42,6 +42,7 @@ mod dnd;
 pub(crate) mod drop_policy;
 pub(crate) mod elevate;
 mod events;
+mod favorite_ops;
 mod filters;
 mod flow;
 mod fold;
