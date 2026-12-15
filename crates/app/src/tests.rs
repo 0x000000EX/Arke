@@ -46,6 +46,7 @@ mod elevate;
 mod expanded_more_options;
 mod external_programs;
 mod extract_queue;
+mod extract_undo;
 mod favorites;
 mod finish_first;
 mod focus_back_by_size;
