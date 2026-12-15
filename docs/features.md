@@ -72,7 +72,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   or its edge dragged most of the way in; the column's edge drags it open again), which can open
   over the content when you rest the pointer at the window's left edge (off by default). Its
   sections collapse with a click on their heading, and the folder tree follows the folder you're
-  in. The Recycle Bin and the Shelf are sections of their own, and network drives show how full
+  in (also when it is a favorite, which stays the marked row). The Recycle Bin and the Shelf are sections of their own, and network drives show how full
   they are like local ones. Any drive, the user folder, a cloud folder or a WSL distribution can be
   hidden on its own from its menu. A favorite removed by mistake comes back with Undo, and the
   Favorites heading's menu adds back Desktop, Downloads and Windows' other folders, wherever they
