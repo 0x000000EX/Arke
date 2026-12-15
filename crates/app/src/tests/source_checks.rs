@@ -505,10 +505,24 @@ fn the_remote_shell_passes_everything_on() {
         ("app/src/shell.rs", "pub(crate) trait Shell:"),
         ("app/src/remote_shell.rs", "impl Shell for RemoteShell {"),
         "self.inner",
-        &[(
-            "device_thumbnail",
-            "only a phone or camera has one, and the default for any other item is none as well",
-        )],
+        &[
+            (
+                "device_thumbnail",
+                "only a phone or camera has one, and the default for any other item is none as \
+                 well",
+            ),
+            ("archive_items", "the system has no places in archives"),
+            (
+                "local_copies",
+                "unpacks what is in an archive; the rest is on the disk",
+            ),
+            ("staged_copies", "the same, with folders"),
+            (
+                "needs_password",
+                "the app's archives know, not the system's",
+            ),
+            ("unlock_archive", "the same"),
+        ],
     );
 }
 
@@ -970,6 +984,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     ("explorer/menu.rs NEXT_MENU", "id counter; never drawn"),
     ("explorer/menu.rs NEXT_REQUEST", "id counter; never drawn"),
+    (
+        "explorer/packed.rs SAID",
+        "whether a notice was shown in this run; the notice itself is the pane's",
+    ),
     ("explorer/path_bar.rs NEXT", "id counter; never drawn"),
     (
         "explorer/preview/load.rs MEDIA_DETAILS",
@@ -1318,6 +1336,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "remote_shell.rs PHONES",
         "phones last read; the sidebar reloads its places when a new list is in",
+    ),
+    (
+        "remote_shell/unpack.rs NEXT",
+        "counter for the names of files on their way; never drawn",
     ),
     (
         "resident.rs RESIDENT",
