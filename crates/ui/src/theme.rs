@@ -1685,6 +1685,12 @@ pub fn danger_line() -> Rgba {
 pub fn text_selection() -> Rgba {
     alpha(signal(), 0.28)
 }
+/// Behind the words a search found, in the names it lists: well above a selected row's wash, so
+/// they show on one too, and below [`text_selection`], which they aren't.
+pub fn found_wash() -> Rgba {
+    alpha(signal(), FOUND_WASH)
+}
+const FOUND_WASH: f32 = 0.24;
 /// Text on the signal color.
 pub fn on_signal() -> Rgba {
     accent(1).unwrap_or_else(|| p().on_signal)
@@ -2300,7 +2306,10 @@ mod tests {
                 assert!(contrast(p.signal, bg) >= 4.5, "signal dark={dark}");
             }
             // Selected rows: far above AAA (7:1) even with the dark theme's softer text.
-            assert!(contrast(p.ink, mix(p.surface, p.signal, p.a_signal_wash)) >= 9.5);
+            let selected = mix(p.surface, p.signal, p.a_signal_wash);
+            assert!(contrast(p.ink, selected) >= 9.5);
+            // A word found by a search, on a selected row.
+            assert!(contrast(p.ink, mix(selected, p.signal, FOUND_WASH)) >= 4.5);
             // The neutral selection is deliberately strong (it has to show on gray paper), which
             // costs a little contrast in the dark theme: still far above AAA's 7:1.
             assert!(

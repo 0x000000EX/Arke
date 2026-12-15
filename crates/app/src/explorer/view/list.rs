@@ -34,6 +34,7 @@ use super::cells::{
     video_badge,
 };
 use super::decor::{Decoration, Marks};
+use super::name_text::NameText;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::MediaKey;
@@ -499,7 +500,7 @@ impl Explorer {
             .child(name_cell(
                 entry,
                 rename_input,
-                decor.name(),
+                decor.name_text(),
                 RenamePlace::Row,
                 Some(press),
                 rename_box_h(self.row_height()),
@@ -783,7 +784,7 @@ impl Explorer {
         ix: usize,
         entry: &Entry,
         rename_input: Option<(Entity<TextInput>, Option<NameError>)>,
-        shown: SharedString,
+        shown: NameText,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match rename_input {
@@ -931,7 +932,8 @@ impl Explorer {
                             .map(|(_, rename)| rename.clone());
                         let decor = self.decoration(k, entry, &marks);
                         let play = self.play_mark(entry, decor.picture(), tile);
-                        let label = Self::tile_label(ix, entry, rename_input, decor.name(), cx);
+                        let shown = decor.name_text();
+                        let label = Self::tile_label(ix, entry, rename_input, shown, cx);
                         let corner = self.corner_marks(ix, entry, &decor);
                         let check = self.tile_check(ix, is_selected, cx);
                         let drops = (self.drop_dir(ix), self.drop_program(ix));
@@ -1046,7 +1048,14 @@ impl Explorer {
             items,
             cx.processor(
                 move |this, range: Range<usize>, window, cx| {
-                    if let Some(groups) = this.groups() {
+                    let groups = this.groups();
+                    if let Some(similar) = this.similar_row() {
+                        let groups = groups.as_deref();
+                        return this.render_rows_around_similar(
+                            similar, groups, range, focused, window, cx,
+                        );
+                    }
+                    if let Some(groups) = groups {
                         return this.render_grouped_rows(&groups, range, focused, cx);
                     }
                     let tips = this.column_name_tips(range.clone(), window);
@@ -1448,7 +1457,7 @@ impl Explorer {
             match hit_at_row(row, at) {
                 None => {
                     if let Some((_, kind)) = similar {
-                        rows.push(self.similar_row_element(row, kind, focused, cx));
+                        rows.push(self.similar_row_element(row, kind, None, focused, cx));
                     }
                 }
                 Some(ix) => {
@@ -1517,7 +1526,7 @@ impl Explorer {
                                     })
                                     .min_w_0()
                                     .truncate()
-                                    .child(name),
+                                    .child(decor.name_text()),
                             )
                             .children(hit.snippet.clone().map(|line| {
                                 div()
@@ -1648,12 +1657,16 @@ impl Explorer {
                     Some(t!("list.empty_hint").into_owned()),
                 ),
                 Some(_) if view_len == Some(0) => message(t!("info.loading").to_string().into()),
-                Some(_) if self.view_mode == ViewMode::Photos => self.photos_list(focused, cx),
+                Some(_) if self.view_mode == ViewMode::Photos => {
+                    let wall = self.photos_list(focused, cx);
+                    self.with_similar_below(wall, focused, cx)
+                }
                 Some(_) if self.view_mode == ViewMode::Icons => {
                     self.grid_list(view_len.unwrap_or(0), focused, cx)
                 }
                 Some(_) if self.view_mode == ViewMode::List => {
-                    self.flow_list(view_len.unwrap_or(0), focused, window, cx)
+                    let list = self.flow_list(view_len.unwrap_or(0), focused, window, cx);
+                    self.with_similar_below(list, focused, cx)
                 }
                 Some(_) => {
                     let list = self.details_list(view_len.unwrap_or(0), focused, cx);

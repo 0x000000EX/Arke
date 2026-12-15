@@ -202,12 +202,17 @@ pub(crate) enum Slot {
     },
     /// Tile row and slot within it (0 is where the row is drawn).
     Row(usize, usize),
+    /// "Similar results" (`explorer/similar.rs`).
+    Similar,
 }
 
-/// Layout of the grouped grid.
+/// What a grouped grid was laid out for: the sections, if the folder is grouped, and the columns.
+type GridKey = (Option<(SortColumn, bool, i64)>, usize);
+
+/// Layout of the grouped grid, and of one with "Similar results" between its tiles.
 pub(crate) struct GridGroups {
     list: ListOf,
-    key: (SortColumn, bool, i64, usize),
+    key: GridKey,
     pub(crate) slots: Vec<Slot>,
     /// Each tile row: item range and first slot.
     pub(crate) rows: Vec<(std::ops::Range<usize>, usize)>,
@@ -218,12 +223,15 @@ pub(crate) struct GridGroups {
 }
 
 impl GridGroups {
-    fn new(list: ListOf, key: (SortColumn, bool, i64, usize), detail: &[Row], cols: usize) -> Self {
-        let cols = cols.max(1);
-        let mut slots = Vec::new();
-        let mut rows = Vec::new();
-        let mut row_of_item = Vec::new();
-        let mut hidden = Vec::new();
+    fn new(list: ListOf, key: GridKey, detail: &[Row], cols: usize) -> Self {
+        let mut grid = Self {
+            list,
+            key,
+            slots: Vec::new(),
+            rows: Vec::new(),
+            row_of_item: Vec::new(),
+            hidden: Vec::new(),
+        };
         for row in detail {
             let Row::Header {
                 label,
@@ -237,38 +245,42 @@ impl GridGroups {
             };
             let end = start + count;
             if *collapsed {
-                hidden.push((*start..end, slots.len()));
-                row_of_item.resize(row_of_item.len() + count, u32::MAX);
+                grid.hidden.push((*start..end, grid.slots.len()));
+                grid.row_of_item
+                    .resize(grid.row_of_item.len() + count, u32::MAX);
             }
-            slots.push(Slot::Header {
+            grid.slots.push(Slot::Header {
                 label: label.clone(),
                 start: *start,
                 count: *count,
                 collapsed: *collapsed,
             });
-            if *collapsed {
-                continue;
-            }
-            let mut at = *start;
-            while at < end {
-                let stop = (at + cols).min(end);
-                let r = rows.len();
-                rows.push((at..stop, slots.len()));
-                for _ in at..stop {
-                    row_of_item.push(u32::try_from(r).unwrap_or(u32::MAX));
-                }
-                slots.extend((0..TILE_SLOTS).map(|k| Slot::Row(r, k)));
-                at = stop;
+            if !*collapsed {
+                grid.add_tiles(*start..end, cols);
             }
         }
-        Self {
-            list,
-            key,
-            slots,
-            rows,
-            row_of_item,
-            hidden,
+        grid
+    }
+
+    /// Rows of `cols` tiles for `items`, which follow the items laid out so far.
+    fn add_tiles(&mut self, items: Range<usize>, cols: usize) {
+        let cols = cols.max(1);
+        let mut at = items.start;
+        while at < items.end {
+            let stop = (at + cols).min(items.end);
+            let r = self.rows.len();
+            self.rows.push((at..stop, self.slots.len()));
+            for _ in at..stop {
+                self.row_of_item.push(u32::try_from(r).unwrap_or(u32::MAX));
+            }
+            self.slots.extend((0..TILE_SLOTS).map(|k| Slot::Row(r, k)));
+            at = stop;
         }
+    }
+
+    /// The slot "Similar results" is in.
+    pub(crate) fn similar_slot(&self) -> Option<usize> {
+        self.slots.iter().position(|slot| *slot == Slot::Similar)
     }
 
     /// Tile row containing the item; `None` for an item of a collapsed section.
@@ -525,15 +537,24 @@ impl Explorer {
             && !self.columns_active()
     }
 
-    /// Grouped grid layout, or `None` when not grouping.
+    /// Grouped grid layout, or `None` when not grouping. Not grouped but with "Similar results" to
+    /// draw, the same layout without sections.
     pub(crate) fn grid_groups(&self) -> Option<Rc<GridGroups>> {
-        if !(self.group_choice().on && self.view_mode == ViewMode::Icons && !self.search.mode) {
+        if !self.grid_active() {
             return None;
         }
+        let similar = self.similar_row().map(|(at, _)| at);
+        let basis = if self.group_choice().on {
+            Some(self.section_basis()?)
+        } else {
+            // Nothing to lay out among the tiles.
+            similar?;
+            None
+        };
         let view = self.view()?;
-        let (column, today, folders_apart) = self.section_basis()?;
         let cols = self.measured.grid_cols.max(1);
-        let key = (column, folders_apart, today.day, cols);
+        let sections = basis.map(|(column, today, apart)| (column, apart, today.day));
+        let key = (sections, cols);
         if let Some(cached) = self
             .sections
             .cache
@@ -544,15 +565,21 @@ impl Explorer {
         {
             return Some(Rc::clone(cached));
         }
-        let (rows, _) = build(
-            &view,
-            |_| 0,
-            column,
-            folders_apart,
-            today,
-            &self.sections.collapsed,
-        );
-        let grid = Rc::new(GridGroups::new(ListOf::new(&view), key, &rows, cols));
+        let exact = similar.unwrap_or(view.len());
+        let rows = basis.map_or_default(|(column, today, folders_apart)| {
+            let items = &view[..exact];
+            let collapsed = &self.sections.collapsed;
+            build(items, |_| 0, column, folders_apart, today, collapsed).0
+        });
+        let mut grid = GridGroups::new(ListOf::new(&view), key, &rows, cols);
+        if basis.is_none() {
+            grid.add_tiles(0..exact, cols);
+        }
+        if similar.is_some() {
+            grid.slots.push(Slot::Similar);
+            grid.add_tiles(exact..view.len(), cols);
+        }
+        let grid = Rc::new(grid);
         *self.sections.cache.1.borrow_mut() = Some(Rc::clone(&grid));
         Some(grid)
     }
@@ -606,6 +633,10 @@ impl Explorer {
                         cx,
                     )
                 }
+                Some(Slot::Similar) => self.similar_row().map_or_else(
+                    || div().h(slot_h).into_any_element(),
+                    |(_, kind)| self.similar_row_element(slot, kind, Some(slot_h), focused, cx),
+                ),
                 Some(Slot::Row(r, k)) if wanted.peek() == Some(&(*r, *k)) => {
                     wanted.next();
                     let row = tiles.next().unwrap_or_else(|| div().into_any_element());
@@ -657,8 +688,11 @@ impl Explorer {
                 .and_then(|rows| rows.get(ix))
                 .map_or(0, |r| r.depth)
         };
+        // Names only similar to the filter's text are in no section: they follow their own row
+        // (`explorer/similar.rs`).
+        let exact = self.similar_row().map_or(view.len(), |(at, _)| at);
         let (rows, row_of) = build(
-            &view,
+            &view[..exact],
             depth,
             column,
             folders_apart,
@@ -677,18 +711,38 @@ impl Explorer {
         Some(groups)
     }
 
-    /// Number of rows in the list, including headers when grouping.
-    pub(super) fn display_len(&self, items: usize) -> usize {
+    /// Rows the first `items` items take, headers included when grouping: all of them, or those
+    /// before "Similar results".
+    pub(super) fn lead_rows(&self, items: usize) -> usize {
         self.groups().map_or(items, |g| g.rows.len())
+    }
+
+    /// Number of rows in the list, including headers when grouping and "Similar results".
+    pub(super) fn display_len(&self, items: usize) -> usize {
+        match self.similar_row() {
+            Some((at, _)) => self.lead_rows(at) + 1 + items.saturating_sub(at),
+            None => self.lead_rows(items),
+        }
     }
 
     /// Row of an item, for scrolling.
     pub(super) fn display_row(&self, ix: usize) -> usize {
+        if let Some((at, _)) = self.similar_row()
+            && ix >= at
+        {
+            return self.lead_rows(at) + 1 + ix - at;
+        }
         self.groups().map_or(ix, |g| g.row_of(ix))
     }
 
-    /// Item at a row, for marquee selection. `None` for headers.
+    /// Item at a row, for marquee selection. `None` for headers and "Similar results".
     pub(super) fn item_at_row(&self, row: usize) -> Option<usize> {
+        if let Some((at, _)) = self.similar_row() {
+            let lead = self.lead_rows(at);
+            if row >= lead {
+                return Some(row.checked_sub(lead + 1)? + at);
+            }
+        }
         match self.groups() {
             None => Some(row),
             Some(g) => match g.rows.get(row)? {
@@ -783,7 +837,7 @@ impl Explorer {
                     Slot::Header {
                         label, collapsed, ..
                     } => Some((label.clone(), *collapsed)),
-                    Slot::Row(..) => None,
+                    Slot::Row(..) | Slot::Similar => None,
                 })
                 .collect()
         } else {
@@ -941,7 +995,8 @@ impl Explorer {
             return false;
         }
         let label = if let Some(groups) = self.groups() {
-            match groups.rows.get(groups.row_of(ix)) {
+            let row = groups.row_of.get(ix).map(|row| *row as usize);
+            match row.and_then(|row| groups.rows.get(row)) {
                 Some(Row::Header {
                     label,
                     collapsed: true,
@@ -1133,7 +1188,7 @@ mod tests {
         );
         let grid = GridGroups::new(
             ListOf(std::sync::Weak::new()),
-            (SortColumn::Name, true, 0, 3),
+            (Some((SortColumn::Name, true, 0)), 3),
             &rows,
             3,
         );
@@ -1316,7 +1371,7 @@ mod tests {
         let (rows, _) = build(&entries, |_| 0, SortColumn::Name, true, today, &collapsed);
         let grid = GridGroups::new(
             ListOf(std::sync::Weak::new()),
-            (SortColumn::Name, true, 0, 3),
+            (Some((SortColumn::Name, true, 0)), 3),
             &rows,
             3,
         );

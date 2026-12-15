@@ -32,6 +32,7 @@ mod context_bar;
 pub(super) mod decor;
 mod flow;
 pub(super) mod list;
+mod name_text;
 mod photo_scrubber;
 mod photos;
 pub(super) mod toasts;

@@ -34,6 +34,7 @@ use super::super::{DropPlace, Explorer, Look};
 use super::cells::{RenamePlace, copy_flash, name_cell};
 use super::decor::Decoration;
 use super::list::{flash_at, sideways_is_not_down};
+use super::name_text::NameText;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::MediaKey;
@@ -363,7 +364,6 @@ impl Explorer {
             None => icon_body(decor.visual(entry, icon, icon, scale)),
         };
         let arrow = picture.and_then(|_| decor.arrow_on_picture(icon));
-        let name = decor.name();
         // A picture's name shows when hovered (or always while it is renamed); anything else's
         // under its icon.
         let caption = match rename {
@@ -383,8 +383,8 @@ impl Explorer {
                     ))
                     .into_any_element(),
             ),
-            None if pictured => Some(hover_name(name, &group)),
-            None => Some(tile_name(name)),
+            None if pictured => Some(hover_name(decor.name_on_picture(), &group)),
+            None => Some(tile_name(decor.name_text())),
         };
         let play = (video && picture.is_some()).then(play_mark);
         let corner = self.corner_marks(ix, entry, decor);
@@ -751,7 +751,7 @@ fn icon_body(icon: AnyElement) -> AnyElement {
 
 /// A picture's name over its bottom while hovered, on a shade that fades in from clear above it,
 /// so it reads as part of the picture rather than a label laid on it (the video player's scrim).
-fn hover_name(name: SharedString, group: &SharedString) -> AnyElement {
+fn hover_name(name: NameText, group: &SharedString) -> AnyElement {
     div()
         .absolute()
         .left_0()
@@ -776,7 +776,7 @@ fn hover_name(name: SharedString, group: &SharedString) -> AnyElement {
 }
 
 /// A folder's or a document's name, under its icon.
-fn tile_name(name: SharedString) -> AnyElement {
+fn tile_name(name: NameText) -> AnyElement {
     div()
         .absolute()
         .left(theme::s_6())
