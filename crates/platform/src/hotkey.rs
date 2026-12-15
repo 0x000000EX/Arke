@@ -45,6 +45,15 @@ impl Chord {
             *flag = true;
             rest = tail;
         }
+        if virtual_key(rest).is_none()
+            && let Some(base) = unshifted(rest)
+        {
+            // The keyboard names Alt+Shift+. by the character Shift made (`alt->`), not by the
+            // key; the system registers the `.` key with Shift.
+            chord.shift = true;
+            base.clone_into(&mut chord.key);
+            return Some(chord);
+        }
         virtual_key(rest)?;
         chord.key = rest.to_owned();
         Some(chord)
@@ -56,6 +65,34 @@ impl Chord {
     pub const fn has_command_modifier(&self) -> bool {
         self.ctrl || self.alt || self.win
     }
+}
+
+/// The key a character is on with Shift held, on the US layout the key names above follow.
+fn unshifted(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "!" => "1",
+        "@" => "2",
+        "#" => "3",
+        "$" => "4",
+        "%" => "5",
+        "^" => "6",
+        "&" => "7",
+        "*" => "8",
+        "(" => "9",
+        ")" => "0",
+        ":" => ";",
+        "+" => "=",
+        "<" => ",",
+        "_" => "-",
+        ">" => ".",
+        "?" => "/",
+        "~" => "`",
+        "{" => "[",
+        "|" => "\\",
+        "}" => "]",
+        "\"" => "'",
+        _ => return None,
+    })
 }
 
 /// The Windows virtual-key code of a key name, `None` for a name that has none.
