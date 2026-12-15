@@ -51,6 +51,15 @@ pub(crate) fn shown_name(entry: &Entry, show_ext: bool) -> SharedString {
     }
 }
 
+/// [`shown_name`] for a file known by its path alone, as Home's recent files are.
+pub(crate) fn shown_file_name(path: &Path, show_ext: bool) -> SharedString {
+    let name = path
+        .file_name()
+        .map_or_default(|n| n.to_string_lossy().into_owned());
+    let file = Entry::new(name, arke_core::EntryKind::File, 0, None, 0);
+    shown_name(&file, show_ext)
+}
+
 /// A list row's highlight: its selection background, cursor ring, hover wash and drop target.
 /// It stays [`theme::row_wash_inset`] inside the row at the top and bottom, so neighbouring
 /// highlighted rows keep a gap, as in File Explorer (#448), while the whole row stays the pointer

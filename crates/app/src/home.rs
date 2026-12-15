@@ -34,7 +34,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Role;
 use crate::explorer::scope::Scope;
-use crate::explorer::{DropPlace, TakesDrops as _, path_icon, spawn_thread};
+use crate::explorer::{DropPlace, TakesDrops as _, path_icon, shown_file_name, spawn_thread};
 use crate::key_reorder::KeyMove;
 use crate::page_filter::{FilterPage, FilterTarget, SearchBox, SearchBoxEvent};
 use crate::press_guard::is_double_click;
@@ -915,11 +915,9 @@ impl HomePage {
         if recent.is_empty() {
             return note(t!("home.no_recent").into_owned());
         }
+        let show_ext = SettingsStore::global(cx).read(cx).settings.show_extensions;
         let rows = recent.iter().enumerate().map(|(ix, file)| {
-            let name = file
-                .path
-                .file_name()
-                .map_or_default(|n| n.to_string_lossy().into_owned());
+            let name = shown_file_name(&file.path, show_ext);
             let folder = file
                 .path
                 .parent()
