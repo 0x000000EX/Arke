@@ -527,9 +527,10 @@ impl Job {
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
                 let here = kind == FailKind::Other && server.is_none();
-                match here.then(|| self.instead_of_folder(path)).flatten() {
-                    Some(what) => self.found(what),
-                    None => self.fail(path.to_path_buf(), error, kind),
+                if let Some(what) = here.then(|| self.instead_of_folder(path)).flatten() {
+                    self.found(what);
+                } else {
+                    self.fail(path.to_path_buf(), error, kind);
                 }
                 None
             }

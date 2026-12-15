@@ -106,12 +106,12 @@ is word for word the same as theirs; `tools/xtask/i18n/from_files.tsv` lists the
 key), and `cargo xtask i18n report` counts them. The `.resw` files are read from a copy on the
 developer's disk; nothing is downloaded and none of them ships with Arke.
 
-Copyright (c) Files Community. Licensed under the MIT License:
+Licensed under the MIT License:
 
 ```text
 MIT License
 
-Copyright (c) Files Community
+Copyright (c) 2018 - present Files Community
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
