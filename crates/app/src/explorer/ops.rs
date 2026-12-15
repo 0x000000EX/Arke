@@ -1742,20 +1742,20 @@ impl Explorer {
     }
 
     /// Paste with a picture or text on the clipboard and no files (#675): makes a `.png` or a
-    /// UTF-8 `.txt` in the folder shown, named after the date and time, and selects it once it
-    /// is there. Made like any new file, so Ctrl+Z removes it. The clipboard is read and the
-    /// picture encoded on a background thread.
+    /// UTF-8 `.txt` in `dest`, named after the date and time, and selects it once it is there if
+    /// that is the folder shown. Made like any new file, so Ctrl+Z removes it. The clipboard is
+    /// read and the picture encoded on a background thread.
     fn paste_data_as_file(&mut self, dest: &Path, cx: &mut Context<Self>) {
-        let Some(listing) = self.model.as_ref() else {
-            return;
-        };
-        // Only checks listed items, as for a new text document.
-        let existing: HashSet<String> = listing
-            .entries
-            .iter()
-            .map(|e| e.name.to_lowercase())
-            .collect();
-        let parent = listing.path.clone();
+        // Only checks listed items, as for a new text document; another folder is listed on the
+        // background thread.
+        let listed: Option<HashSet<String>> = self
+            .model
+            .as_ref()
+            .filter(|listing| listing.path == dest)
+            .map(|listing| {
+                let names = listing.entries.iter().map(|e| e.name.to_lowercase());
+                names.collect()
+            });
         let word = t!("ops.pasted_name").into_owned();
         let shell = Arc::clone(&self.services.shell);
         let env = self.job_env(false, cx);
@@ -1766,6 +1766,10 @@ impl Explorer {
         let verb = "op.new_file";
         let (job, progress) = self.track_op(verb, None, false, cx);
         spawn_thread("paste-data", move || {
+            let existing = listed.unwrap_or_else(|| {
+                let entries = env.fs.read_dir(&dest).into_iter().flatten().flatten();
+                entries.map(|e| e.name.to_lowercase()).collect()
+            });
             let (name, bytes) = match super::paste_data::pasted_file(&*shell, &word, &existing) {
                 Ok(made) => made,
                 Err(error) => {
@@ -1785,15 +1789,16 @@ impl Explorer {
                 }
             };
             let op = FileOp::NewFile {
-                parent,
+                parent: dest.clone(),
                 name: name.clone(),
             };
             let (result, undo, _, _, lossy) = env.run(&op, &progress);
             // The new file is empty until its bytes are in; if they can't be written, say so
             // (the empty file stays, and Ctrl+Z still removes it).
+            let made = made_file(undo.as_ref(), dest.join(&name));
             let result = match result {
                 Ok(OpOutcome::Done) => shell
-                    .fill_new_file(&dest.join(&name), &crate::shell::NewFill::Data(bytes))
+                    .fill_new_file(&made, &crate::shell::NewFill::Data(bytes))
                     .map(|()| OpOutcome::Done),
                 other => other,
             };
@@ -3309,7 +3314,8 @@ impl Explorer {
             // A new file of a type: given its start before it shows to be renamed (#735).
             if let (Ok(OpOutcome::Done), Some(fill), FileOp::NewFile { parent, name }) =
                 (&result, &follow.fill, &op)
-                && let Err(e) = env.shell.fill_new_file(&parent.join(name), fill)
+                && let made = made_file(undo.as_ref(), parent.join(name))
+                && let Err(e) = env.shell.fill_new_file(&made, fill)
             {
                 log::warn!("new {name}: not filled: {e}");
             }
@@ -3662,6 +3668,16 @@ fn batch_names(stem: &str, exts: &[&str]) -> Vec<String> {
             format!("{stem} ({n}){ext}")
         })
         .collect()
+}
+
+/// The file a new-file operation made, to write its content to: the one it reported, since the
+/// system gives it another name where `asked` is taken by an item the list doesn't show, and that
+/// one must not be written over.
+fn made_file(undo: Option<&Undo>, asked: PathBuf) -> PathBuf {
+    match undo {
+        Some(Undo::Remove(made)) => made.first().cloned().unwrap_or(asked),
+        _ => asked,
+    }
 }
 
 /// Whether a path the clipboard lists for a paste isn't there: just a name (a virtual machine's
