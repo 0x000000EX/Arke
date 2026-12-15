@@ -74,6 +74,30 @@ const TREE_MAX_CHILDREN: usize = 500;
 /// Subfolders of a tree node; `None` while listing.
 type TreeChildren = Option<Rc<[PathBuf]>>;
 
+/// What the file list hides, read from the settings: the hidden attribute and dot names unless
+/// "Show hidden items" is on, and protected system items unless they are shown. The tree lists
+/// by the same function ([`arke_core::Entry::concealed_with`]), so it follows the setting (#1570).
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+struct Hiding {
+    show_hidden: bool,
+    dot_hidden: bool,
+    show_protected: bool,
+}
+
+impl Hiding {
+    fn of(settings: &crate::settings::Settings) -> Self {
+        Self {
+            show_hidden: settings.show_hidden,
+            dot_hidden: settings.hide_dotfiles,
+            show_protected: settings.show_protected,
+        }
+    }
+
+    fn conceals(self, entry: &arke_core::Entry) -> bool {
+        entry.concealed_with(self.show_hidden, self.dot_hidden, self.show_protected)
+    }
+}
+
 /// The sidebar's folder trees: which folders are open under the favorites list and under This
 /// PC and Network, the subfolders listed so far, and the node just toggled. Only this module
 /// reads or changes it; tests read it through its methods.
@@ -91,6 +115,8 @@ pub(crate) struct Tree {
     children: std::collections::HashMap<PathBuf, TreeChildren>,
     /// Folders a background check found to have no subfolders (no chevron in the tree).
     leaf: HashSet<PathBuf>,
+    /// The hiding rules the lists above were made under.
+    hiding: Hiding,
 }
 
 impl Tree {
@@ -171,6 +197,21 @@ impl Tree {
         }
         self.leaf.extend(leaves);
         self.children.insert(dir, Some(dirs.into()));
+    }
+
+    /// The rules the file list hides items by are `now`: what was listed and checked under the
+    /// old ones is out of date. The folders open are listed again (the old lists show meanwhile),
+    /// returned; the others are forgotten and listed when expanded. `None` when nothing changed.
+    fn rehide(&mut self, now: Hiding) -> Option<Vec<PathBuf>> {
+        if self.hiding == now {
+            return None;
+        }
+        self.hiding = now;
+        self.leaf.clear();
+        let open: Vec<PathBuf> = self.open.union(&self.fav_open).cloned().collect();
+        self.children
+            .retain(|path, _| self.open.contains(path) || self.fav_open.contains(path));
+        Some(open)
     }
 
     /// `path` is gone (deleted, or moved or renamed away): it leaves its parent's subfolders, and
@@ -919,7 +960,6 @@ impl Sidebar {
     }
 }
 
-/// Whether `dir` has at least one non-hidden subfolder. Stops at the first one.
 /// The key of a tree row for the keyboard (`sidebar_keys`): a folder at `depth`, under a favorite
 /// in the list (`favorite`) or under This PC.
 pub(super) fn tree_key(favorite: bool, depth: usize, path: &Path) -> SharedString {
@@ -937,10 +977,11 @@ fn parse_tree_key(key: &str) -> Option<(bool, usize, PathBuf)> {
     Some((favorite, depth.parse().ok()?, PathBuf::from(path)))
 }
 
-fn has_subfolder(fs: &dyn arke_core::Fs, dir: &Path) -> bool {
+/// Whether `dir` has at least one subfolder the file list would show. Stops at the first one.
+fn has_subfolder(fs: &dyn arke_core::Fs, dir: &Path, hiding: Hiding) -> bool {
     fs.read_dir(dir).is_ok_and(|iter| {
         iter.filter_map(Result::ok)
-            .any(|e| e.is_dir_like() && !e.is_hidden())
+            .any(|e| e.is_dir_like() && !hiding.conceals(&e))
     })
 }
 
@@ -962,6 +1003,7 @@ fn list_subfolders(
     probe: Option<&dyn arke_core::net::NetProbe>,
     dir: &Path,
     local: bool,
+    hiding: Hiding,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let entries: Vec<arke_core::Entry> =
         if let Some((probe, server)) = probe.zip(arke_core::net::share_server(dir)) {
@@ -974,7 +1016,7 @@ fn list_subfolders(
         };
     let mut dirs: Vec<PathBuf> = entries
         .into_iter()
-        .filter(|e| e.is_dir_like() && !e.is_hidden())
+        .filter(|e| e.is_dir_like() && !hiding.conceals(e))
         .map(|e| arke_core::remote::canonical(dir.join(&*e.name)))
         .take(TREE_MAX_CHILDREN)
         .collect();
@@ -988,7 +1030,7 @@ fn list_subfolders(
     // Subfolders without nested folders get no chevron.
     let leaves = if local {
         dirs.iter()
-            .filter(|d| !has_subfolder(fs, d))
+            .filter(|d| !has_subfolder(fs, d, hiding))
             .cloned()
             .collect()
     } else {
@@ -1239,6 +1281,7 @@ impl Workspace {
     fn list_tree_node(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
+        let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
         let (tx, rx) = flume::bounded::<(Vec<PathBuf>, Vec<PathBuf>)>(1);
         let dir = path.clone();
         let spawned = std::thread::Builder::new()
@@ -1246,30 +1289,56 @@ impl Workspace {
             .spawn(move || {
                 let local = shell.is_local_disk(&dir);
                 let probe = shell.net_probe();
-                let _ = tx.send(list_subfolders(fs.as_ref(), probe.as_deref(), &dir, local));
+                let _ = tx.send(list_subfolders(
+                    fs.as_ref(),
+                    probe.as_deref(),
+                    &dir,
+                    local,
+                    hiding,
+                ));
             });
         if spawned.is_err() {
             return;
         }
         cx.spawn(async move |this, cx| {
             if let Ok((dirs, leaves)) = rx.recv_async().await {
-                let _ = this.update(cx, |this, cx| this.tree_listed(path, dirs, leaves, cx));
+                let _ = this
+                    .update(cx, |this, cx| this.tree_listed(path, dirs, leaves, hiding, cx));
             }
         })
         .detach();
         cx.notify();
     }
 
-    /// A folder's subfolders arrived from the background.
+    /// A folder's subfolders arrived from the background, listed under the rules `hiding`. Under
+    /// rules that changed meanwhile they are dropped: the list under the new ones is on its way
+    /// (`Self::tree_rehide`).
     fn tree_listed(
         &mut self,
         dir: PathBuf,
         dirs: Vec<PathBuf>,
         leaves: Vec<PathBuf>,
+        hiding: Hiding,
         cx: &mut Context<Self>,
     ) {
-        self.sidebar
-            .update(cx, |s, _| s.tree.listed(dir, dirs, leaves));
+        if Hiding::of(&SettingsStore::global(cx).read(cx).settings) == hiding {
+            self.sidebar
+                .update(cx, |s, _| s.tree.listed(dir, dirs, leaves));
+        }
+        cx.notify();
+    }
+
+    /// Settings changed: if the rules the file list hides items by did (Show hidden items, dot
+    /// names, protected items), the folders open in the tree are listed again under them, and
+    /// folders that were checked for subfolders are checked again (#1570).
+    pub(in crate::workspace) fn tree_rehide(&mut self, cx: &mut Context<Self>) {
+        let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
+        let Some(open) = self.sidebar.update(cx, |s, _| s.tree.rehide(hiding)) else {
+            return;
+        };
+        for dir in open {
+            self.list_tree_node(dir, cx);
+        }
         cx.notify();
     }
 
@@ -1303,6 +1372,7 @@ impl Workspace {
             .update(cx, |s, _| s.follow_cancel = Some(Arc::clone(&cancel)));
         let fs = Arc::clone(&self.services.fs);
         let shell = Arc::clone(&self.services.shell);
+        let hiding = Hiding::of(&SettingsStore::global(cx).read(cx).settings);
         let (tx, rx) = flume::unbounded::<(PathBuf, Vec<PathBuf>, Vec<PathBuf>)>();
         let spawned = std::thread::Builder::new()
             .name("tree-follow".into())
@@ -1314,7 +1384,7 @@ impl Workspace {
                     }
                     let local = shell.is_local_disk(&dir);
                     let (dirs, leaves) =
-                        list_subfolders(fs.as_ref(), probe.as_deref(), &dir, local);
+                        list_subfolders(fs.as_ref(), probe.as_deref(), &dir, local, hiding);
                     if tx.send((dir, dirs, leaves)).is_err() {
                         return;
                     }
@@ -1326,7 +1396,7 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             while let Ok((dir, dirs, leaves)) = rx.recv_async().await {
                 if this
-                    .update(cx, |this, cx| this.tree_listed(dir, dirs, leaves, cx))
+                    .update(cx, |this, cx| this.tree_listed(dir, dirs, leaves, hiding, cx))
                     .is_err()
                 {
                     return;
@@ -1520,7 +1590,16 @@ mod tests {
             }
         }
         let fs = arke_core::fake::FakeFs::new();
-        let list = |dir: &str| list_subfolders(fs.as_ref(), Some(&Nas), Path::new(dir), false).0;
+        let list = |dir: &str| {
+            list_subfolders(
+                fs.as_ref(),
+                Some(&Nas),
+                Path::new(dir),
+                false,
+                Hiding::default(),
+            )
+            .0
+        };
         assert_eq!(
             list(r"\\nas"),
             [PathBuf::from(r"\\nas\docs"), PathBuf::from(r"\\nas\video")]
@@ -1543,9 +1622,25 @@ mod tests {
             r"C:\w",
             vec![folder("a", 0), folder(".git", 0), folder("h", 0x2)],
         );
-        arke_core::entry::set_hidden_rules(true, false);
-        let (dirs, _) = list_subfolders(fs.as_ref(), None, Path::new(r"C:\w"), false);
-        assert_eq!(dirs, [PathBuf::from(r"C:\w\a")]);
+        let list = |hiding: Hiding| {
+            list_subfolders(fs.as_ref(), None, Path::new(r"C:\w"), false, hiding).0
+        };
+        let dots = Hiding {
+            dot_hidden: true,
+            ..Hiding::default()
+        };
+        assert_eq!(list(dots), [PathBuf::from(r"C:\w\a")]);
+        // "Show hidden items" shows both again.
+        let shown = Hiding {
+            show_hidden: true,
+            ..dots
+        };
+        let mut every = list(shown);
+        every.sort();
+        assert_eq!(
+            every,
+            [r"C:\w\.git", r"C:\w\a", r"C:\w\h"].map(PathBuf::from)
+        );
     }
 
     #[test]
