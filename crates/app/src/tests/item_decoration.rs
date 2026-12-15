@@ -317,3 +317,52 @@ fn both_columns_draw_every_mark(cx: &mut TestAppContext) {
     };
     draws_the_table(cx, room);
 }
+
+/// The marks drawn in a fresh frame.
+fn frame(cx: &mut VisualTestContext) -> drawn::Drawn {
+    drawn::take();
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    drawn::take()
+}
+
+/// The items `frame` drew with `mark`.
+fn with_mark(frame: drawn::Drawn, mark: &str) -> Vec<String> {
+    frame
+        .into_iter()
+        .filter(|(_, marks)| marks.contains(mark))
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// While names starting with a dot count as hidden, one shown all the same ("Show hidden items")
+/// is dimmed as an item with the hidden attribute is. Told by the item's own name: a row of an
+/// expanded folder is named by its path, and what is in a dot folder isn't hidden itself.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_dot_name_is_dimmed_while_it_counts_as_hidden(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\dots",
+        vec![dir(".config"), dir("sub"), file("a.txt", 1)],
+    );
+    fs.insert_dir(r"C:\dots\.config", vec![file("inside.txt", 1)]);
+    fs.insert_dir(r"C:\dots\sub", vec![file(".env", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\dots");
+    wait_until(cx, &view, "load", loaded(r"C:\dots"));
+    change_settings(cx, |s| {
+        s.show_hidden = true;
+        s.hide_dotfiles = true;
+        s.details_tree = true;
+    });
+    wait_until(cx, &view, "the three", |v| view_names(v).len() == 3);
+    cx.simulate_keystrokes("home right");
+    wait_until(cx, &view, ".config expanded", |v| view_names(v).len() == 4);
+    cx.simulate_keystrokes("down down right");
+    wait_until(cx, &view, "sub expanded", |v| view_names(v).len() == 5);
+    assert_eq!(with_mark(frame(cx), "dimmed"), [".config", ".env"]);
+
+    change_settings(cx, |s| s.hide_dotfiles = false);
+    wait_until(cx, &view, "listed again", loaded(r"C:\dots"));
+    assert!(with_mark(frame(cx), "dimmed").is_empty());
+}
