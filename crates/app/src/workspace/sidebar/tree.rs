@@ -1361,8 +1361,9 @@ impl Workspace {
         }
         cx.spawn(async move |this, cx| {
             if let Ok((dirs, leaves)) = rx.recv_async().await {
-                let _ = this
-                    .update(cx, |this, cx| this.tree_listed(path, dirs, leaves, hiding, cx));
+                let _ = this.update(cx, |this, cx| {
+                    this.tree_listed(path, dirs, leaves, hiding, cx);
+                });
             }
         })
         .detach();
@@ -1455,7 +1456,9 @@ impl Workspace {
         cx.spawn(async move |this, cx| {
             while let Ok((dir, dirs, leaves)) = rx.recv_async().await {
                 if this
-                    .update(cx, |this, cx| this.tree_listed(dir, dirs, leaves, hiding, cx))
+                    .update(cx, |this, cx| {
+                        this.tree_listed(dir, dirs, leaves, hiding, cx);
+                    })
                     .is_err()
                 {
                     return;
@@ -1502,8 +1505,8 @@ impl Workspace {
                     .map(|dir| {
                         // Network folders aren't read ahead: they can be slow, and say so when
                         // expanded.
-                        let leaf = shell.is_local_disk(&dir)
-                            && !has_subfolder(fs.as_ref(), &dir, hiding);
+                        let leaf =
+                            shell.is_local_disk(&dir) && !has_subfolder(fs.as_ref(), &dir, hiding);
                         (dir, leaf)
                     })
                     .collect();

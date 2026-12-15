@@ -702,7 +702,11 @@ fn shift_up_and_down_select_to_the_ends_of_a_one_line_box(cx: &mut TestAppContex
     cx.simulate_keystrokes("home right right shift-down");
     assert_eq!(selection(cx), 2..11, "to the end");
     cx.simulate_keystrokes("shift-up");
-    assert_eq!(selection(cx), 0..2, "back past the start of the selection, to the start");
+    assert_eq!(
+        selection(cx),
+        0..2,
+        "back past the start of the selection, to the start"
+    );
     cx.simulate_keystrokes("shift-down");
     assert_eq!(selection(cx), 2..11, "and to the end again");
 }

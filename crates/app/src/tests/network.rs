@@ -231,7 +231,11 @@ fn a_login_windows_would_not_remember_still_connects(cx: &mut TestAppContext) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_some() {
         cx.run_until_parked();
-        assert!(Instant::now() < deadline, "dialog did not close: {:?}", alerts(cx));
+        assert!(
+            Instant::now() < deadline,
+            "dialog did not close: {:?}",
+            alerts(cx)
+        );
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(shell.net_connects.lock().last().is_some_and(|r| r.remember));

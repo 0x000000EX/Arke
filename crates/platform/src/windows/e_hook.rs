@@ -1198,8 +1198,10 @@ mod tests {
     #[test]
     fn a_whole_win_e_opens_once_whatever_the_time_stamps_say() {
         use Verdict::{Open, Pass, Swallow};
+        /// The time stamp of an event at this time.
+        type Stamp = fn(u32) -> u32;
         const START: u32 = 900_000;
-        let stamps: [(&str, fn(u32) -> u32); 3] = [
+        let stamps: [(&str, Stamp); 3] = [
             ("right", |now| now),
             ("0", |_| 0),
             ("ten minutes old", |now| now - 600_000),

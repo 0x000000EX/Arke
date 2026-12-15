@@ -136,7 +136,10 @@ pub(crate) fn utf16(bytes: &[u8], little_endian: bool) -> String {
 /// and is dropped (as [`utf8_prefix`] drops a cut character), not shown as U+FFFD.
 pub(crate) fn utf16_prefix(bytes: &[u8], little_endian: bool) -> String {
     let mut units = utf16_units(bytes, little_endian);
-    if units.last().is_some_and(|unit| (0xD800..0xDC00).contains(unit)) {
+    if units
+        .last()
+        .is_some_and(|unit| (0xD800..0xDC00).contains(unit))
+    {
         units.pop();
     }
     String::from_utf16_lossy(&units)

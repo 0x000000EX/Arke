@@ -626,16 +626,31 @@ mod tests {
         let table = [
             (r"\\server\share", "user", "server", r"server\user"),
             (r"\\server\share\sub\dir", "user", "server", r"server\user"),
-            (r"\\10.169.1.1\data", "admin", "10.169.1.1", r"10.169.1.1\admin"),
+            (
+                r"\\10.169.1.1\data",
+                "admin",
+                "10.169.1.1",
+                r"10.169.1.1\admin",
+            ),
             (
                 r"\\fe80--1ff-fe23-4567-890a.ipv6-literal.net\s",
                 "me",
                 "fe80--1ff-fe23-4567-890a.ipv6-literal.net",
                 r"fe80--1ff-fe23-4567-890a.ipv6-literal.net\me",
             ),
-            (r"\\nas.example.com\s", "user", "nas.example.com", r"nas.example.com\user"),
+            (
+                r"\\nas.example.com\s",
+                "user",
+                "nas.example.com",
+                r"nas.example.com\user",
+            ),
             (r"\\server\share", r"DOMAIN\user", "server", r"DOMAIN\user"),
-            (r"\\server\share", "user@example.com", "server", "user@example.com"),
+            (
+                r"\\server\share",
+                "user@example.com",
+                "server",
+                "user@example.com",
+            ),
             (r"\\?\UNC\server\share", "user", "server", r"server\user"),
             (r"\\server", " user ", "server", r"server\user"),
         ];

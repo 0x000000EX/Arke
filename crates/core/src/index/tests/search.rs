@@ -506,7 +506,10 @@ fn non_ascii_names_ending_with_the_text_are_exact_matches() {
         2,
     ));
     found.sort();
-    assert_eq!(found, [r"C:\4_🌷_x.png", r"C:\72_娜维娅！_x.png", r"C:\plain.png"]);
+    assert_eq!(
+        found,
+        [r"C:\4_🌷_x.png", r"C:\72_娜维娅！_x.png", r"C:\plain.png"]
+    );
 }
 
 /// #396: an exact search lists the names that have the text as typed, a similar one the

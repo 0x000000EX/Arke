@@ -39,3 +39,8 @@ default = [
 unicode-casefold = []
 unicode-normalization = []
 unicode-segmentation = ["dep:unicode-segmentation"]
+
+# Arke: upstream's code as it is, under lints newer than it.
+[lints.rust]
+mismatched_lifetime_syntaxes = "allow"
+unnecessary_transmutes = "allow"
