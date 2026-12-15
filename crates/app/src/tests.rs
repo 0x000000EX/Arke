@@ -429,6 +429,8 @@ struct FakeShell {
     ran: Mutex<Vec<(String, PathBuf)>>,
     /// Folders a terminal was opened in.
     terminals: Mutex<Vec<PathBuf>>,
+    /// A terminal and File Explorer can't be started.
+    refuse_programs: std::sync::atomic::AtomicBool,
     /// When dragging out to another app, simulate dragging back into Arke.
     drag_returns: std::sync::atomic::AtomicBool,
     /// Another program's window is on top of Arke at the cursor.
@@ -1533,6 +1535,9 @@ impl Shell for FakeShell {
             !arke_core::fs::is_ui_thread(),
             "open_terminal called on the UI thread"
         );
+        if self.refuse_programs.load(Ordering::Relaxed) {
+            return Err(ShellError::Unsupported);
+        }
         self.terminals.lock().push(dir.to_path_buf());
         Ok(())
     }
@@ -1665,6 +1670,9 @@ impl Shell for FakeShell {
 
     fn reveal_in_explorer(&self, path: &Path, select: bool) -> Result<(), ShellError> {
         assert!(!arke_core::fs::is_ui_thread());
+        if self.refuse_programs.load(Ordering::Relaxed) {
+            return Err(ShellError::Unsupported);
+        }
         self.revealed.lock().push((path.to_path_buf(), select));
         Ok(())
     }
