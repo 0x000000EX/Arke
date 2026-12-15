@@ -725,7 +725,11 @@ impl Explorer {
         let base = self
             .display_path()
             .map_or_else(|| PathBuf::from("C:\\"), Path::to_path_buf);
-        let Some((dir, prefix)) = split_input(&base, &expanded) else {
+        // A web page has no folders to offer, and its site isn't asked for any (#1627).
+        let input = (self.typed_web_page(&text, cx).is_none())
+            .then(|| split_input(&base, &expanded))
+            .flatten();
+        let Some((dir, prefix)) = input else {
             self.path_bar.suggest.items.clear();
             self.path_bar.suggest.highlighted = None;
             cx.notify();

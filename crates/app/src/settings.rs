@@ -1523,6 +1523,23 @@ impl Settings {
         self.remote_places.insert(0, place);
     }
 
+    /// The web page `typed` is the address of, as typed, for the browser to open as it does from
+    /// File Explorer's address bar (#1627). `None` for anything else, and for an address on a
+    /// WebDAV server the user has: a saved one, or the one `current` is on. A new WebDAV server is
+    /// added in the dialog for it, or typed as `davs://`.
+    pub(crate) fn web_page(&self, typed: &str, current: Option<&Path>) -> Option<String> {
+        let typed = arke_core::path::unquote(typed);
+        let page = arke_core::remote::web_address(typed)?;
+        let same_server = |place: &Path| {
+            arke_core::remote::RemoteUrl::from_path(place).is_some_and(|url| {
+                url.scheme.is_dav() && url.host == page.host && url.port == page.port
+            })
+        };
+        let known = current.is_some_and(same_server)
+            || self.remote_places.iter().any(|p| same_server(&p.url));
+        (!known).then(|| typed.to_owned())
+    }
+
     pub(crate) fn forget_remote_place(&mut self, url: &Path) {
         self.remote_places.retain(|p| p.url != url);
         self.place_names.remove(&crate::place_names::key(url));
