@@ -404,8 +404,8 @@ pub(super) fn display_lines(display: &DisplayReport, shown: Option<ShownWindow>)
 }
 
 /// The Environment section's lines about the PC and Arke's run: install, whether folders are
-/// listed the old way, memory, the Windows version, libraries from other companies, the latest crash, context menu trouble, and the
-/// display. `shown` and `native` are the window as GPUI draws it and as the system knows it, read
+/// listed the old way, memory, the Windows version, libraries from other companies, the latest
+/// crash, context menu trouble, and the display. `shown` and `native` are the window as GPUI draws it and as the system knows it, read
 /// on the UI thread; `log` is the log (the previous file's lines, then the current file's), left
 /// out with the log itself, and so the lines taken from it. Background thread.
 pub(super) fn environment_lines(
