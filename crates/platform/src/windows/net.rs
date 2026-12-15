@@ -512,9 +512,11 @@ pub fn connect(request: &crate::types::NetConnect) -> Result<Option<u32>, NetErr
 }
 
 /// The `TargetName` and `UserName` Credential Manager gets for the share `\\server\share` and the
-/// user the person typed: the bare server (the credential is for a server, so no backslash), and
-/// the user as the documentation of `CREDENTIALW` wants it, `domain\user` or a UPN. `None` where
-/// there is no server or no user.
+/// user the person typed: the bare server (with a backslash `CredWriteW` fails with 87), and the
+/// user as typed. `.\user` signs in but isn't taken there (error 2202), so it goes as the bare
+/// name, which the server looks up among its own accounts as well. A bare name stays bare: with
+/// the server as its domain, an account of the domain the server is in wouldn't be found. `None`
+/// where there is no server or no user.
 fn credential_names(share: &str, user: &str) -> Option<(String, String)> {
     let share = share.strip_prefix(r"\\?\UNC\").unwrap_or(share);
     let server = share
@@ -523,16 +525,8 @@ fn credential_names(share: &str, user: &str) -> Option<(String, String)> {
         .next()
         .filter(|s| !s.is_empty())?;
     let user = user.trim();
-    if user.is_empty() {
-        return None;
-    }
-    // A bare name is an account of that server.
-    let user = if user.contains(['\\', '@']) {
-        user.to_owned()
-    } else {
-        format!(r"{server}\{user}")
-    };
-    Some((server.to_owned(), user))
+    let user = user.strip_prefix(r".\").unwrap_or(user);
+    (!user.is_empty()).then(|| (server.to_owned(), user.to_owned()))
 }
 
 /// Saves credentials in Windows Credential Manager, like "Remember my credentials" in
@@ -559,7 +553,10 @@ fn remember(share: &Path, user: &str, password: &str) -> Option<u32> {
     // SAFETY: the buffers credential points to are valid for the call.
     let written = unsafe { CredWriteW(&raw const credential, 0) };
     blob.fill(0);
-    let err = written.err()?;
+    let Err(err) = written else {
+        log::info!("Credential Manager saved the credentials for {server}");
+        return None;
+    };
     log::warn!("Credential Manager did not save credentials for {server}: {err}");
     // The Win32 code inside the HRESULT.
     Some(u32::try_from(err.code().0 & 0xFFFF).unwrap_or(0))
@@ -615,35 +612,26 @@ pub fn drive_dialog(owner: Option<WindowRef>, map: bool) -> Result<bool, NetErro
 
 #[cfg(test)]
 mod tests {
-    /// The credential is stored for the bare server (no backslash, which Credential Manager
-    /// takes as a domain), and its user name is `domain\user` or a UPN, as `CREDENTIALW`
-    /// documents (#1650).
+    /// The credential is stored for the bare server and the user as typed, except `.\user`, which
+    /// Windows refuses there (#1650). Checked against `CredWriteW` itself: a target with a
+    /// backslash gives 87, `.\user` 2202, and all of the stored forms below are taken.
     #[test]
-    fn credential_names_follow_the_documentation() {
+    fn credential_names_are_ones_windows_takes() {
         let names = super::credential_names;
         let pair = |server: &str, user: &str| Some((server.to_owned(), user.to_owned()));
         // (share, user typed, target name, user name stored)
         let table = [
-            (r"\\server\share", "user", "server", r"server\user"),
-            (r"\\server\share\sub\dir", "user", "server", r"server\user"),
-            (
-                r"\\10.169.1.1\data",
-                "admin",
-                "10.169.1.1",
-                r"10.169.1.1\admin",
-            ),
+            (r"\\server\share", "user", "server", "user"),
+            (r"\\server\share\sub\dir", "user", "server", "user"),
+            (r"\\server\share", r".\user", "server", "user"),
+            (r"\\10.169.1.1\data", "admin", "10.169.1.1", "admin"),
             (
                 r"\\fe80--1ff-fe23-4567-890a.ipv6-literal.net\s",
                 "me",
                 "fe80--1ff-fe23-4567-890a.ipv6-literal.net",
-                r"fe80--1ff-fe23-4567-890a.ipv6-literal.net\me",
+                "me",
             ),
-            (
-                r"\\nas.example.com\s",
-                "user",
-                "nas.example.com",
-                r"nas.example.com\user",
-            ),
+            (r"\\nas.example.com\s", "user", "nas.example.com", "user"),
             (r"\\server\share", r"DOMAIN\user", "server", r"DOMAIN\user"),
             (
                 r"\\server\share",
@@ -651,13 +639,14 @@ mod tests {
                 "server",
                 "user@example.com",
             ),
-            (r"\\?\UNC\server\share", "user", "server", r"server\user"),
-            (r"\\server", " user ", "server", r"server\user"),
+            (r"\\?\UNC\server\share", "user", "server", "user"),
+            (r"\\server", " user ", "server", "user"),
         ];
         for (share, user, target, stored) in table {
             assert_eq!(names(share, user), pair(target, stored), "{share} {user}");
         }
         assert_eq!(names(r"\\server\share", ""), None, "no user");
+        assert_eq!(names(r"\\server\share", r".\"), None, "no user");
         assert_eq!(names("", "user"), None, "no server");
         assert_eq!(names(r"\\", "user"), None, "no server");
     }
