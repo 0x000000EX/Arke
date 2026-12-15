@@ -483,11 +483,11 @@ fn a_previewed_folder_hides_what_the_list_would(cx: &mut TestAppContext) {
     change(cx, false, false);
     cx.simulate_keystrokes("down");
     let listed = |v: &Explorer, cx: &App| -> Vec<String> {
-        match v.preview.read(cx).shown().map(|p| &p.body) {
-            Some(PreviewBody::Folder { entries, .. }) => {
-                entries.iter().map(|e| e.name.to_string()).collect()
-            }
-            _ => Vec::new(),
+        let body = v.preview.read(cx).shown().map(|p| &p.body);
+        if let Some(PreviewBody::Folder { entries, .. }) = body {
+            entries.iter().map(|e| e.name.to_string()).collect()
+        } else {
+            Vec::new()
         }
     };
     wait_until_app(cx, &view, "previewed", |v, cx| !listed(v, cx).is_empty());
