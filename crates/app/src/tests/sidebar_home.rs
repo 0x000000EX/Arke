@@ -255,3 +255,34 @@ fn the_sidebar_tree_follows_show_hidden_items(cx: &mut TestAppContext) {
     change_settings(cx, |st| st.show_hidden = false);
     wait_tree(&ws, cx, &b, &[b.join("x")], "hidden again");
 }
+
+/// #1585: a pinned folder without subfolders has no expand arrow from the start, not only after
+/// it was opened once in this window.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_pinned_folder_without_subfolders_has_no_arrow_from_the_start(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![dir("a"), dir("b")]);
+    fs.insert_dir(r"C:\p\a", vec![file("f.txt", 1)]);
+    fs.insert_dir(r"C:\p\b", vec![dir("x")]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    wait_until(cx, &view, "sidebar", |v| !v.places.is_empty());
+    let (a, b) = (PathBuf::from(r"C:\p\a"), PathBuf::from(r"C:\p\b"));
+    let pins = vec![a.clone(), b.clone()];
+    change_settings(cx, move |st| st.pinned = pins);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !ws.update(cx, |ws, cx| ws.sidebar().read(cx).tree().is_leaf(&a)) {
+        assert!(
+            Instant::now() < deadline,
+            "the pinned folder with only a file in it still has its arrow"
+        );
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        !ws.update(cx, |ws, cx| ws.sidebar().read(cx).tree().is_leaf(&b)),
+        "a folder with a subfolder keeps it"
+    );
+}
