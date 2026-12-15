@@ -182,6 +182,38 @@ fn a_zip_in_use_keeps_the_originals() {
     assert!(from.join("new.txt").exists());
 }
 
+/// A file that can't be read is left out of the zip, which is told, and the folder it is in stays.
+#[cfg(windows)]
+#[test]
+fn a_folder_with_a_file_in_use_stays_where_it_was() {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let world = World::new();
+    let system = world.system();
+    let from = new_files(&world);
+    std::fs::write(from.join("sub/busy.txt"), "busy").unwrap();
+    let busy = from.join("sub").join("busy.txt");
+    let other = std::fs::File::options()
+        .read(true)
+        .share_mode(0)
+        .open(&busy)
+        .unwrap();
+    for op in [
+        copied(&[from.join("sub")], &world.root(ZIP)),
+        moved(&[from.join("sub")], &world.root(ZIP).join("docs")),
+    ] {
+        let (result, _) = system.file_op_undoable(&op, None);
+        let Err(ShellError::Items { failed }) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(failed.len(), 1, "{failed:?}");
+        assert_eq!(failed[0].path.file_name(), busy.file_name());
+        assert_eq!(failed[0].reason, FailReason::InUse);
+    }
+    drop(other);
+    assert!(held(&world, ZIP).contains_key("docs/sub/x.txt"));
+    assert!(world.shell.ops().is_empty(), "nothing is deleted");
+}
+
 /// Cancelled, nothing is there and nothing is gone.
 #[test]
 fn a_cancelled_move_changes_nothing() {

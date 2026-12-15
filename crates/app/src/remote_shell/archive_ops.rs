@@ -467,13 +467,15 @@ impl<'a> Work<'a> {
         partly: &HashSet<PathBuf>,
         summary: &ChangeSummary,
     ) -> Result<OpOutcome, ShellError> {
+        let failed = self.failed.len();
+        let unread = summary.skipped.iter().filter_map(|path| unread(path));
+        self.failed.extend(unread);
         if !op.is_move() {
             self.created.extend(put.iter().map(|(_, now)| now.clone()));
             return Ok(OpOutcome::Done);
         }
         // Until the originals are gone, they and the items in the zip have no one undo.
         let mut lost = std::mem::replace(&mut self.lost, true);
-        let failed = self.failed.len();
         let mut originals = Vec::new();
         let mut packed = Vec::new();
         for (n, now) in put {
@@ -482,7 +484,9 @@ impl<'a> Work<'a> {
                 // Links, and what couldn't be read: not in the zip, so the original stays.
                 let left = summary.skipped.iter().any(|path| path.starts_with(copy));
                 if left || partly.contains(&item.source) {
-                    self.failed.push(kept_for_links(&item.source));
+                    if !self.failed.iter().any(|f| f.path.starts_with(copy)) {
+                        self.failed.push(kept_for_links(&item.source));
+                    }
                     continue;
                 }
                 if let Some(url) = remote(&item.source) {
@@ -822,6 +826,23 @@ fn part(op: &SettledOp, items: Vec<Placed>, moves: bool) -> SettledOp {
     }
 }
 
+/// Why `path` isn't in the zip it was to go into: it couldn't be read. `None` for a link, which no
+/// copy of Arke's own takes along.
+fn unread(path: &Path) -> Option<ItemFailure> {
+    let error = match std::fs::symlink_metadata(path) {
+        Ok(found) if found.is_symlink() => return None,
+        Ok(found) if found.is_dir() => std::fs::read_dir(path).err(),
+        Ok(_) => std::fs::File::open(path).err(),
+        Err(error) => Some(error),
+    };
+    // Read by now, it was in use then.
+    let reason = error
+        .as_ref()
+        .map_or(FailReason::InUse, arke_core::failure::from_io);
+    let detail = error.map_or_default(|error| error.to_string());
+    Some(ItemFailure::new(path.to_path_buf(), reason, detail))
+}
+
 fn remove_tree(path: &Path) {
     let removed = if path.is_dir() {
         std::fs::remove_dir_all(path)
@@ -946,7 +967,8 @@ impl Plan {
         let gone: HashSet<String> = moves.iter().map(|(from, ..)| from.clone()).collect();
         let mut changes = moves_inside(tree, moves);
         changes.append(&mut adds);
-        if let Some(Some(dest)) = incoming.first().map(|i| place_of(&i.item.folder)) {
+        let dest = incoming.first().and_then(|i| place_of(&i.item.folder));
+        if let Some(dest) = dest {
             changes.extend(empty_folders(tree, &dest, &op.emptied, &gone));
         }
         changes

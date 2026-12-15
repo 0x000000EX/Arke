@@ -907,7 +907,14 @@ fn collect(
             skipped.push(path.to_path_buf());
             return;
         };
-        let mut children: Vec<_> = read.filter_map(Result::ok).collect();
+        let mut children = Vec::new();
+        for child in read {
+            match child {
+                Ok(child) => children.push(child),
+                // Not all of it is known, so it isn't all there.
+                Err(_) => skipped.push(path.to_path_buf()),
+            }
+        }
         children.sort_by_key(fs::DirEntry::file_name);
         for child in children {
             let child_name = format!("{name}/{}", child.file_name().to_string_lossy());
