@@ -1079,6 +1079,14 @@ impl Learned {
     }
 }
 
+/// What the next menu is read with and the next spare warms up with.
+#[cfg(test)]
+fn learned_now() -> Learned {
+    HOST.lock()
+        .as_ref()
+        .map_or_else(Learned::default, |h| h.learned.clone())
+}
+
 /// The whole menus a host was asked for and hasn't answered yet. It reads them one at a time, in
 /// order, so a menu asked while it is still on an earlier one waits for that one first: a menu the
 /// user has already closed, while an extension takes seconds over it (#726).
