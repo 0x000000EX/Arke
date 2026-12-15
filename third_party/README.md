@@ -700,6 +700,11 @@ Zed's GPUI (Apache-2.0), unchanged except for:
   long Arabic and a long Hebrew name in a medium icon's tile fill both lines, stay inside it,
   start on the first line and end with the ellipsis at the left). Worth offering upstream.
   (#277)
+- `src/text_system/line_wrapper.rs` `trim_before_affix` (used by `truncate_line` and
+  `truncate_wrapped_line`): a text cut at its end drops the spaces and punctuation before the
+  affix (`foo-bar` is not `foo-…`), but not when that is all that is left: `-Attack` cut right
+  after its dash is `-…`, not a lone `…`. Test: `a_name_cut_after_its_dash_keeps_the_dash`
+  (arke-app). Worth offering upstream. (#1345)
 - `Cargo.toml` `image` features: only `bmp`, `gif`, `jpeg`, `png`, `rayon`, `tiff` and `webp`.
   Upstream also enables `dds`, `exr`, `ff`, `hdr`, `ico`, `pnm`, `qoi` and `tga`, which compiled
   decoders (`exr` and `qoi` with their own crates) that Arke never reaches: its thumbnails,
