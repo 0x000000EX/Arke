@@ -822,6 +822,10 @@ pub(crate) struct ContextMenu {
     type_apps_asked: bool,
     /// Differs per menu open; used as the animation id so only a new menu replays the entrance.
     serial: u64,
+    /// When it was made, and whether its first level was drawn since: for the log (debug), which
+    /// says how long each part of a menu took to come.
+    made: std::time::Instant,
+    drawn: std::cell::Cell<bool>,
     /// Last input was keyboard: when submenu items arrive late, keyboard users get the first item
     /// selected.
     keyboard: bool,
@@ -937,6 +941,8 @@ impl ContextMenu {
             type_apps: Vec::new(),
             type_apps_asked: false,
             serial: NEXT_MENU.fetch_add(1, Ordering::Relaxed),
+            made: std::time::Instant::now(),
+            drawn: std::cell::Cell::new(false),
             keyboard: false,
             cues: Cues::default(),
             geometry: Rc::default(),
@@ -948,6 +954,16 @@ impl ContextMenu {
             by_window: false,
             back: None,
         }
+    }
+
+    /// Notes in the log (debug) that the menu got to `mark`, and how long after it was made: what
+    /// to look for when a menu is slow, without naming the item it is for.
+    fn mark(&self, mark: &str) {
+        log::debug!(
+            "menu {}: {mark}, {} ms",
+            self.serial,
+            self.made.elapsed().as_millis()
+        );
     }
 
     /// The scroll handle of `level`, made on first use.

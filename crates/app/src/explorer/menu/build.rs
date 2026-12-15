@@ -414,6 +414,7 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         menu.owner = Some(window.window_handle());
+        menu.mark("shown");
         // Asked once, as the menu opens.
         if crate::platform::sys::keyboard_cues_always() {
             menu.cues.pressed();

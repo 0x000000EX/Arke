@@ -395,6 +395,7 @@ impl Explorer {
         let extended = menu.extended;
         let request = next_request();
         menu.shell_request = Some(request);
+        menu.mark("the other programs' items asked for");
         self.request_packaged(&paths, background, extended, request);
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
@@ -461,6 +462,11 @@ impl Explorer {
         };
         menu.shell_request = None;
         menu.whole_request = Some(request);
+        menu.mark(if result.is_ok() {
+            "the other programs' items are in"
+        } else {
+            "the other programs' items couldn't be read"
+        });
         // Expanded into the main menu there is no "More options" to end with it: the strip at
         // the top says it instead.
         let hint = !menu.expanded && !SettingsStore::global(cx).read(cx).settings.pin_hint_seen;

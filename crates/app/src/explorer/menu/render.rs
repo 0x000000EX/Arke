@@ -329,6 +329,9 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let entries = menu.level(level);
+        if level == 0 && !menu.drawn.replace(true) {
+            menu.mark("drawn for the first time");
+        }
         // "More options" showing its one-time line: it doesn't come back.
         if level == 1
             && menu.pin_hint

@@ -1253,6 +1253,7 @@ fn spawn_host(spare: bool, learned: Learned) -> Result<Host, SpawnError> {
     let whole = Arc::new(Mutex::new(WholeReads::default()));
     let warm = Arc::new(AtomicBool::new(false));
     let begun = Arc::new(AtomicBool::new(false));
+    let started = Instant::now();
     let spawned = std::thread::Builder::new()
         .name("shell-host-write".into())
         .spawn(move || {
@@ -1283,6 +1284,10 @@ fn spawn_host(spare: bool, learned: Learned) -> Result<Host, SpawnError> {
                         };
                         if reply.id == WARM_REPLY {
                             warm.store(true, Ordering::Release);
+                            log::debug!(
+                                "menu host: warm {} ms after it started",
+                                started.elapsed().as_millis()
+                            );
                             continue;
                         }
                         if reply.id == BEGUN_REPLY {
@@ -1350,6 +1355,23 @@ fn kind_of(path: &Path, background: bool) -> (bool, Option<OsString>) {
     } else {
         (false, path.extension().map(OsStr::to_ascii_lowercase))
     }
+}
+
+/// The kinds of `menus`, for the log: never their paths. Arke's own program where there are none,
+/// as that is what a host warms up with then.
+fn kinds_text(menus: &[(PathBuf, bool)]) -> String {
+    if menus.is_empty() {
+        return "arke.exe".to_owned();
+    }
+    let kinds: Vec<String> = menus
+        .iter()
+        .map(|(path, background)| match kind_of(path, *background) {
+            (true, _) => "empty space".to_owned(),
+            (false, Some(ext)) => format!(".{}", ext.display()),
+            (false, None) => "no extension".to_owned(),
+        })
+        .collect();
+    kinds.join(", ")
 }
 
 /// Puts the menu for `path` (`background`: the folder's empty space) first in `recent`, in place
@@ -1707,6 +1729,20 @@ fn query_host(
             remember(&mut h.learned.recent, first, background);
         }
         let defer = h.learned.slow.clone();
+        log::debug!(
+            "menu host: a menu of {} asked for; host {} with {}, {} menus read before",
+            kind.map_or_else(
+                || "an item on the network".to_owned(),
+                |first| kinds_text(&[(first.clone(), background)])
+            ),
+            if h.warm.load(Ordering::Acquire) {
+                "warm"
+            } else {
+                "not warm yet"
+            },
+            kinds_text(&h.warming),
+            h.reads
+        );
         let wait = submit_as(h, true, |id| HostRequest::Query {
             id,
             paths: paths.to_vec(),
