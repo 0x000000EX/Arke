@@ -1822,6 +1822,41 @@ impl Settings {
         PinPlace::AsList
     }
 
+    /// Arke renamed items: the favorites that are one of them, or inside one, go on to the new
+    /// path, in their place and with the names they were given. Where the new path is a favorite
+    /// already (of an item long gone), one stays.
+    pub(crate) fn follow_renames(&mut self, renames: &crate::workspace::Renames) {
+        use crate::place_names::key;
+        let mut names = Vec::new();
+        let mut moved = false;
+        let tiles = self.favorites.iter_mut().flatten();
+        for path in tiles.chain(&mut self.pinned) {
+            let Some(new) = renames.rebased(path) else {
+                continue;
+            };
+            if let Some(name) = self.favorite_names.remove(&key(path)) {
+                names.push((key(&new), name));
+            }
+            *path = new;
+            moved = true;
+        }
+        if !moved {
+            return;
+        }
+        for path in &mut self.favorite_files {
+            if let Some(new) = renames.rebased(path) {
+                *path = new;
+            }
+        }
+        // Put back once all are read: one may take the name another gave up.
+        self.favorite_names.extend(names);
+        let mut seen = std::collections::HashSet::new();
+        if let Some(tiles) = &mut self.favorites {
+            tiles.retain(|path| seen.insert(key(path)));
+        }
+        self.pinned.retain(|path| seen.insert(key(path)));
+    }
+
     /// Adds a file to the favorites or takes it out. Returns where it went, or `None` when it
     /// was taken out.
     pub(crate) fn toggle_pin_file(&mut self, path: &Path) -> Option<PinPlace> {

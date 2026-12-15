@@ -337,6 +337,8 @@ pub(crate) struct OpFollowUp {
     /// A new file of a type from a folder's "New" (#735): what it is given once it is made,
     /// before it is renamed (a template's or the registry's bytes, or the shortcut wizard).
     fill: Option<crate::shell::NewFill>,
+    /// This undoes a rename: what it renames back ([`renames_undone`]).
+    renamed_back: Vec<(PathBuf, PathBuf)>,
 }
 
 impl OpFollowUp {
@@ -1228,6 +1230,71 @@ pub(crate) fn removed_paths(op: &FileOp, result: &Result<OpOutcome, ShellError>)
             .cloned()
             .collect(),
         // Cancelled or failed as a whole: what was done shows when the search runs again.
+        _ => Vec::new(),
+    }
+}
+
+/// The items a finished rename gave another name: their old paths and the new ones. `undo` has the
+/// ones it reached, under the names they got; without it (run as administrator) a rename that is
+/// done reached them all.
+fn renamed_paths(
+    op: &FileOp,
+    undo: Option<&Undo>,
+    result: &Result<OpOutcome, ShellError>,
+) -> Vec<(PathBuf, PathBuf)> {
+    let asked = match op {
+        FileOp::Rename { path, new_name } => vec![(path.clone(), path.with_file_name(new_name))],
+        FileOp::RenameMany { items } => items
+            .iter()
+            .map(|(path, new_name)| (path.clone(), path.with_file_name(new_name)))
+            .collect(),
+        _ => return Vec::new(),
+    };
+    match undo {
+        Some(undo) => renames_undone(undo)
+            .into_iter()
+            .map(|(now, before)| (before, now))
+            .collect(),
+        None if matches!(result, Ok(OpOutcome::Done)) => asked,
+        None => Vec::new(),
+    }
+}
+
+/// What undoing a rename renames back: where each item is, and where it goes. None for the undo
+/// of anything else, whose items come back from another folder.
+fn renames_undone(undo: &Undo) -> Vec<(PathBuf, PathBuf)> {
+    let Undo::PutBack(items) = undo else {
+        return Vec::new();
+    };
+    items
+        .iter()
+        .filter_map(|item| {
+            let now = Path::new(&item.now);
+            if !super::same_folder(now.parent()?, &item.parent) {
+                return None;
+            }
+            // Its folder as the list has it: the engine may say it in another form.
+            let now = item.parent.join(now.file_name()?);
+            Some((now, item.parent.join(&item.name)))
+        })
+        .collect()
+}
+
+/// Of `renames`, what an undo that ended with `result` renamed back: all but the ones that failed.
+/// Cancelled, or failed as a whole, it doesn't say.
+fn renamed_back(
+    renames: Vec<(PathBuf, PathBuf)>,
+    result: &Result<OpOutcome, ShellError>,
+) -> Vec<(PathBuf, PathBuf)> {
+    match result {
+        Ok(OpOutcome::Done) => renames,
+        Err(ShellError::Items { failed }) => renames
+            .into_iter()
+            .filter(|(now, before)| {
+                let is = |path: &Path| failed.iter().any(|f| super::same_folder(&f.path, path));
+                !is(now) && !is(before)
+            })
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -2904,6 +2971,7 @@ impl Explorer {
             dest: entry.undo.target_dir().map(Path::to_path_buf),
             select,
             redo: entry.redo.clone().map(|op| Box::new((entry.verb, op))),
+            renamed_back: renames_undone(&entry.undo),
             ..OpFollowUp::default()
         };
         let env = self.job_env(false, cx);
@@ -3384,6 +3452,15 @@ impl Explorer {
             matches!(result, Ok(OpOutcome::Done)),
             cx,
         );
+        // Tabs on a renamed folder, in any window, and the favorites go on to its new path.
+        let renamed = match follow.op.as_deref() {
+            Some(op) => renamed_paths(op, follow.undo.as_ref(), &result),
+            None => renamed_back(follow.renamed_back, &result),
+        };
+        if !renamed.is_empty() {
+            // Later: this pane is one of those that may follow.
+            cx.defer(move |cx| crate::workspace::follow_own_renames(&renamed, cx));
+        }
         let here = follow.dest.is_none() || follow.dest.as_deref() == self.current_path();
         // Servers and WSL folders send no change notifications (#804): relist to show what the
         // operation changed.
