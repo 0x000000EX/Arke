@@ -1014,11 +1014,12 @@ pub(crate) struct Settings {
     pub(crate) net_places: Vec<PathBuf>,
     /// Shares the user took out of the Network list: opening one no longer puts it back.
     pub(crate) net_places_removed: Vec<PathBuf>,
-    /// Saved SFTP and WebDAV locations (sidebar Network section). Never holds a password: those
-    /// stay in Windows Credential Manager.
+    /// Saved SFTP, WebDAV and FTP locations (sidebar Network section). Never holds a password:
+    /// those stay in Windows Credential Manager.
     pub(crate) remote_places: Vec<RemotePlace>,
-    /// Origins (`http://user@host:port`) the user allowed to sign in over plain http, where the
-    /// password crosses the network unencrypted. Per location and per user, never per network.
+    /// Origins (`http://user@host:port`, `ftp://user@host`) the user allowed to connect to
+    /// without encryption (plain http, FTP), where the password crosses the network as it is. Per
+    /// location and per user, never per network. (Named for http, which came first.)
     pub(crate) insecure_http: Vec<String>,
     /// By location (origin, as [`Self::insecure_http`]), the other servers (`https://host:port`)
     /// the user allowed its requests to be sent on to, without the sign-in (#381, #1404).
