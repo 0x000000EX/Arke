@@ -80,7 +80,7 @@ impl Explorer {
         let text = self
             .display_path()
             .filter(|_| !self.path_bar.on_home())
-            .map_or_default(|p| p.display().to_string());
+            .map_or_default(arke_core::path::shown_text);
         self.path_bar.editing = true;
         self.path_bar.begin_edit(text, cx);
         let focus = self.path_bar.input.read(cx).focus_handle(cx);
@@ -217,13 +217,13 @@ impl Explorer {
     /// Whether `typed` (what the path bar held, variables expanded) is a relative path that starts
     /// with no name in this folder, so only the shell can tell whether it is one of its own places.
     /// Cheap: no shell or disk access. Not on Home or in a pinned tab, where a path goes through
-    /// other routes, and never for a remote location.
+    /// other routes, and never for a remote location or one in an archive.
     fn may_be_namespace_path(&self, typed: &str, target: &Path) -> bool {
         let typed = arke_core::path::unquote(typed);
         let rooted = typed.starts_with(['\\', '/', '.']) || typed.contains(':');
         if rooted
             || self.path_bar.on_home()
-            || arke_core::remote::is_remote(target)
+            || arke_core::site::off_disk(target)
             || arke_core::net::server_of(target).is_some()
             || self.locked_elsewhere(target)
         {

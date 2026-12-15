@@ -41,15 +41,12 @@ fn item_kind(item: &ShelfItem) -> FileKind {
 }
 
 fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    )
+    arke_core::path::shown_name(path)
 }
 
 /// The folder an item is in, by name (a drive root keeps its full name, `D:\`).
 fn folder_name(path: &Path) -> String {
-    path.parent().map_or_default(file_name)
+    arke_core::path::folder_of(path).map_or_default(|folder| file_name(&folder))
 }
 
 impl Workspace {
@@ -92,10 +89,9 @@ impl Workspace {
 
     /// Goes to an item's folder in the active tab and selects it.
     fn reveal_from_shelf(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        let Some((parent, name)) = arke_core::path::folder_and_name(&path) else {
             return;
         };
-        let (parent, name) = (parent.to_path_buf(), name.to_string_lossy().into_owned());
         self.active_view().update(cx, |e, cx| {
             e.navigate_selecting(parent, arke_core::NavKind::New, Some(name.into()), cx);
         });
@@ -379,9 +375,10 @@ impl Sidebar {
         let folder = folder_name(&path);
         let missing = item.missing;
         let tip = if missing {
-            t!("shelf.missing", path = path.display()).into_owned()
+            let shown = arke_core::path::shown(&path);
+            t!("shelf.missing", path = shown.display()).into_owned()
         } else {
-            path.display().to_string()
+            arke_core::path::shown_text(&path)
         };
         let group: SharedString = format!("shelf-item-{ix}").into();
         let menu = vec![
@@ -595,8 +592,7 @@ fn item_indent() -> gpui::Pixels {
 
 /// The folder an item is in, as a path (a drive root keeps its full name, `D:\`).
 fn location(path: &Path) -> String {
-    path.parent()
-        .map_or_default(|parent| parent.display().to_string())
+    arke_core::path::folder_of(path).map_or_default(|parent| arke_core::path::shown_text(&parent))
 }
 
 #[cfg(test)]

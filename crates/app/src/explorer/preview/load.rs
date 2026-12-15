@@ -9,6 +9,7 @@ use std::sync::Arc;
 use arke_core::archive::{ArchiveListing, archive_kind};
 use arke_core::filetype::{FileKind, file_kind, known_kind, sniffed_kind};
 use arke_core::format::format_size;
+use arke_core::site::off_disk;
 use arke_core::text::decode_text;
 use arke_core::{Entry, Fs};
 use gpui::{Context, Pixels, point, px};
@@ -333,9 +334,9 @@ pub(super) fn load_svg(
 
 /// A plain `.gz`: the inner name and size, and the content when it is small text. Reads the
 /// header, the last four bytes and at most `TEXT_HEAD` of content, however large the file is.
-/// Not on a server (opening would fetch the whole file).
+/// Not on a server (opening would fetch the whole file) or in an archive (it would unpack it).
 pub(super) fn load_gzip(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> PreviewData {
-    if arke_core::remote::is_remote(path) {
+    if off_disk(path) {
         return PreviewData::Nothing;
     }
     let Ok(reader) = fs.open(path) else {
@@ -402,8 +403,8 @@ const MD_IMAGE_SIDE: u32 = 1000;
 /// The pictures of a Markdown file in `dir`: each source that [`local_image_path`] accepts, read
 /// and decoded like an image preview (same size limit and decoder, shrunk to [`MD_IMAGE_SIDE`]).
 /// A picture that is missing, too big, damaged, or not really inside `dir` (a link or junction
-/// leading out of it) is left out and shows its description. On a server nothing is read.
-/// Background thread.
+/// leading out of it) is left out and shows its description. On a server and in an archive
+/// nothing is read. Background thread.
 ///
 /// [`local_image_path`]: arke_core::markdown::local_image_path
 pub(super) fn load_markdown_images(
@@ -411,7 +412,7 @@ pub(super) fn load_markdown_images(
     dir: &Path,
     sources: &[String],
 ) -> Vec<(String, MdImage)> {
-    if arke_core::remote::is_remote(dir) {
+    if off_disk(dir) {
         return Vec::new();
     }
     let inside = std::fs::canonicalize(dir).ok();
@@ -495,7 +496,8 @@ pub(super) const MEDIA_DETAILS_MAX: usize = 512;
 
 /// A video's or audio file's details (#574), from the shell (Windows: the property system, in the
 /// thumbnail host), cached like the pictures. `None` for other files, files that aren't here
-/// (cloud placeholders, servers) and files the system knows nothing about. Background thread.
+/// (cloud placeholders, servers, archives) and files the system knows nothing about. Background
+/// thread.
 pub(in crate::explorer) fn media_details_of(
     shell: &dyn Shell,
     path: &Path,
@@ -505,7 +507,7 @@ pub(in crate::explorer) fn media_details_of(
     if !matches!(known_kind(path, entry), FileKind::Video | FileKind::Audio)
         || entry.is_cloud_placeholder()
         || entry.size == 0
-        || arke_core::remote::is_remote(path)
+        || off_disk(path)
     {
         return None;
     }
@@ -534,11 +536,11 @@ fn load_archive(
     archive: arke_core::archive::ArchiveKind,
 ) -> PreviewData {
     let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
-    let remote = arke_core::remote::is_remote(path);
+    let remote = off_disk(path);
     if archive.needs_path() || entry.name.ends_with(".001") {
         // RAR and compressed tars are read by Windows' libarchive, which opens the file (and any
         // further volumes) itself rather than through `Fs`, and a split set (`x.7z.001`) is
-        // several files, so neither can be read from a server.
+        // several files, so neither can be read from a server or out of another archive.
         if remote {
             return PreviewData::Nothing;
         }
@@ -593,14 +595,14 @@ pub(super) fn load(
     // where opening the file could fetch all of it.
     if let Some(design) = arke_core::filetype::design_file(entry.extension())
         .filter(|_| arke_core::filetype::can_design_thumbnail(entry))
-        .filter(|_| !arke_core::remote::is_remote(path))
+        .filter(|_| !off_disk(path))
     {
         return arke_core::thumbs::design_thumbnail(fs, path, design, IMAGE_SIDE)
             .map_or(PreviewData::Nothing, picture_data);
     }
     // A camera raw file: the preview it carries (#333), as in the icons view, with the raw
     // file's size and capture info. Not on a server, where opening it could fetch all of it.
-    if arke_core::filetype::can_raw_thumbnail(entry) && !arke_core::remote::is_remote(path) {
+    if arke_core::filetype::can_raw_thumbnail(entry) && !off_disk(path) {
         return arke_core::thumbs::raw_photo(fs, path, IMAGE_SIDE)
             .map_or(PreviewData::Nothing, photo_data);
     }
@@ -658,7 +660,7 @@ pub(super) fn load(
             // file on a server or a network share is read only this far, as before: indexing
             // would read all of it over the network.
             let more = bytes.len() as u64 >= TEXT_HEAD
-                && !arke_core::remote::is_remote(path)
+                && !off_disk(path)
                 && !arke_core::fs::is_network_path(path);
             PreviewData::Text(TextHead {
                 lines: split_lines(&text, &marks),
@@ -868,7 +870,7 @@ impl PreviewPane {
                 // Search hits come without a creation time; a local stat is cheap, a server
                 // round trip isn't worth it for one row.
                 if target.created.is_none()
-                    && !arke_core::remote::is_remote(&path)
+                    && !off_disk(&path)
                     && let Some(created) = fs.stat(&path).ok().and_then(|e| e.created)
                 {
                     let _ = tx.send(AppEvent::PreviewCreated {

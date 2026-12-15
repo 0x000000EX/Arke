@@ -1,0 +1,1038 @@
+//! GPUI tests: a folder in an archive, and what is in it, at every way into and out of the app.
+//!
+//! Phones came to each of these places one bug report at a time. [`ENTRIES`] lists them all with
+//! what each does with a place in an archive, so what is still missing is a line to read, not
+//! something to find out; what works and what is refused is tested below, in a zip and in an
+//! archive Arke can't write. In all of them the system ([`FakeShell`], behind the same
+//! [`RemoteShell`] the app has) must never be told a place in an archive: to it that is no path.
+
+use super::*;
+use crate::explorer::drop_policy::{Role, Target};
+use crate::explorer::{MenuEntryForTest, PreviewBody};
+use crate::remote_shell::RemoteShell;
+use crate::settings::SettingsStore;
+use crate::shelf::ShelfStore;
+use arke_core::archive_fs::fake::FakeArchives;
+use arke_core::archive_fs::not_available;
+
+/// A way to get at a folder or an item.
+struct EntryPoint {
+    /// What the user does, or what asks.
+    what: &'static str,
+    /// What it does in a zip once archives are folders.
+    zip: &'static str,
+    /// The same in an archive Arke can read but not write (7z, RAR, tar).
+    read_only: &'static str,
+    /// What of that is missing: until then it isn't offered, or says it isn't available.
+    open: Option<&'static str>,
+    /// The test that holds it to what it does now, here or beside the code.
+    test: &'static str,
+}
+
+/// Where both kinds of archive do the same, and all of it is there.
+const fn works(what: &'static str, does: &'static str, test: &'static str) -> EntryPoint {
+    EntryPoint {
+        what,
+        zip: does,
+        read_only: does,
+        open: None,
+        test,
+    }
+}
+
+/// Where both kinds of archive do the same, and some of it is missing.
+const fn partly(
+    what: &'static str,
+    does: &'static str,
+    open: &'static str,
+    test: &'static str,
+) -> EntryPoint {
+    EntryPoint {
+        what,
+        zip: does,
+        read_only: does,
+        open: Some(open),
+        test,
+    }
+}
+
+/// What changes an archive: done in a zip, refused in any other.
+const fn changes(what: &'static str, does: &'static str, test: &'static str) -> EntryPoint {
+    EntryPoint {
+        what,
+        zip: does,
+        read_only: "not offered, and its key says it isn't available",
+        open: Some("changing a zip: refused as in the others"),
+        test,
+    }
+}
+
+const ENTRIES: &[EntryPoint] = &[
+    partly(
+        "opening a folder",
+        "lists it",
+        "opening the archive file itself goes to its program",
+        "folders_open_and_lead_back_out",
+    ),
+    partly(
+        "opening a file",
+        "unpacks it and opens the copy",
+        "says it isn't available",
+        "the_system_is_never_told_a_place_in_an_archive",
+    ),
+    works(
+        "Up, Back and Forward",
+        "Up from the top goes to the folder the archive is in, with it selected",
+        "folders_open_and_lead_back_out",
+    ),
+    works(
+        "the archive changed on disk",
+        "lists it again",
+        "a_changed_archive_is_listed_again",
+    ),
+    works(
+        "the archive, or a folder it is in, was renamed",
+        "tabs and favorites go along",
+        "what_is_in_a_renamed_archive_goes_along",
+    ),
+    works(
+        "tabs",
+        "open on it and are named after it",
+        "tabs_panes_and_windows",
+    ),
+    works(
+        "the split, comparing and synchronized panes",
+        "as anywhere; synchronized panes stay in the archive",
+        "tabs_panes_and_windows",
+    ),
+    works(
+        "a new window",
+        "starts where any new window does, as on a server",
+        "tabs_panes_and_windows",
+    ),
+    partly(
+        "the path bar: typing",
+        "takes names, `..` and paths through the archive",
+        "a path through an archive typed outside of it isn't found",
+        "the_path_bar_reads_as_a_path_through_the_archive",
+    ),
+    partly(
+        "the path bar: levels, their lists and suggestions",
+        "the archive is one level among the folders",
+        "the list of the archive's own folder doesn't mark it",
+        "the_path_bar_reads_as_a_path_through_the_archive",
+    ),
+    works(
+        "copying the address and paths",
+        "gives the path through the archive",
+        "the_path_bar_reads_as_a_path_through_the_archive",
+    ),
+    works(
+        "the menus of an item and of the folder",
+        "only what can be done there",
+        "the_menus_offer_only_what_works",
+    ),
+    works(
+        "the menu of a folder in the sidebar, on Home and in the path bar",
+        "only what can be done there",
+        "the_menu_of_a_place_offers_only_what_works",
+    ),
+    partly(
+        "copying to the clipboard",
+        "other programs get the files unpacked",
+        "says it isn't available",
+        "keys_for_what_is_missing_say_so",
+    ),
+    changes(
+        "cutting",
+        "moves out of it",
+        "keys_for_what_is_missing_say_so",
+    ),
+    changes("pasting", "adds to it", "keys_for_what_is_missing_say_so"),
+    changes(
+        "renaming",
+        "renames in it",
+        "keys_for_what_is_missing_say_so",
+    ),
+    changes(
+        "deleting",
+        "deletes for good, after asking",
+        "keys_for_what_is_missing_say_so",
+    ),
+    changes(
+        "a new folder or file",
+        "makes it",
+        "keys_for_what_is_missing_say_so",
+    ),
+    changes(
+        "undo and redo",
+        "puts it back",
+        "operations_on_archives_are_refused_whole",
+    ),
+    partly(
+        "Properties",
+        "shows what the archive says of the item",
+        "says it isn't available",
+        "keys_for_what_is_missing_say_so",
+    ),
+    partly(
+        "dragging out, in Arke and to another program",
+        "copies out of it",
+        "in Arke it says it isn't available, another program gets nothing",
+        "nothing_is_dragged_in_or_out",
+    ),
+    changes(
+        "dropping on it",
+        "adds to it",
+        "nothing_is_dragged_in_or_out",
+    ),
+    partly(
+        "the shelf",
+        "takes its items",
+        "copying them from there says it isn't available",
+        "favorites_the_shelf_and_home",
+    ),
+    partly(
+        "favorites, Home and the recent folders",
+        "take it and show its name",
+        "a favorite has a plain folder's icon",
+        "favorites_the_shelf_and_home",
+    ),
+    works(
+        "the taskbar's jump list",
+        "leaves it out",
+        "the_jump_list_leaves_archives_out",
+    ),
+    partly(
+        "the preview and Quick Look",
+        "show text and pictures",
+        "PDFs, videos, camera raw and archives in it have none",
+        "previews_come_out_of_the_archive",
+    ),
+    partly(
+        "thumbnails and icons",
+        "pictures have thumbnails once asked for",
+        "the icon of the file's type",
+        "previews_come_out_of_the_archive",
+    ),
+    partly(
+        "folder sizes",
+        "what the archive lists, without a walk",
+        "no size",
+        "previews_come_out_of_the_archive",
+    ),
+    partly(
+        "searching names here and below",
+        "finds them",
+        "searching contents says it isn't available",
+        "searching_sorting_and_views",
+    ),
+    works(
+        "searching the whole PC",
+        "leaves it out",
+        "only_paths_on_the_disk_are_remembered_for_search",
+    ),
+    partly(
+        "sorting, grouping, filters, views and columns",
+        "as anywhere, without created times and picture sizes",
+        "the packed size as a column",
+        "searching_sorting_and_views",
+    ),
+    works(
+        "the last session and workspaces",
+        "bring it back",
+        "the_last_session_brings_it_back",
+    ),
+    partly(
+        "the JSON interface",
+        "tells a tool where the pane is",
+        "says the pane is nowhere a tool can go",
+        "a_tool_is_told_of_no_folder",
+    ),
+    partly(
+        "`arke <path>` and File Explorer's folders",
+        "opens it",
+        "an archive file opens its program",
+        "routes_what_the_shell_passes_as_the_folder_handler",
+    ),
+    works(
+        "messages",
+        "name it as it is shown",
+        "nothing_is_dragged_in_or_out",
+    ),
+];
+
+/// The list above is only worth something while its tests are there.
+#[test]
+fn every_entry_point_has_its_test() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let sources: Vec<String> = rust_sources(&crates)
+        .into_iter()
+        .map(|(_, path)| std::fs::read_to_string(path).unwrap())
+        .collect();
+    let mut seen = std::collections::BTreeSet::new();
+    for entry in ENTRIES {
+        assert!(seen.insert(entry.what), "{} is listed twice", entry.what);
+        assert!(!entry.zip.is_empty() && !entry.read_only.is_empty());
+        assert_ne!(entry.open, Some(""), "{}", entry.what);
+        let test = format!("fn {}(", entry.test);
+        assert!(
+            sources.iter().any(|source| source.contains(&test)),
+            "{}: there is no test {}",
+            entry.what,
+            entry.test
+        );
+    }
+}
+
+/// A folder row of the list, as a place to let go on.
+const ROW: Target = Target::Folder(Role::ListRow);
+
+/// The top of a zip and of an archive Arke can't write, both in `C:\t`, with the same in them:
+/// `photos` (`c.txt` in it), `a.txt` and `b.jpg`, in the list's order.
+const ROOTS: [&str; 2] = ["archive://C:/t/pack.zip!", "archive://C:/t/pack.7z!"];
+
+/// What `root` is shown as.
+fn shown(root: &str) -> String {
+    arke_core::path::shown_text(Path::new(root))
+}
+
+struct World {
+    disk: Arc<FakeFs>,
+    archives: Arc<FakeArchives>,
+    shell: Arc<FakeShell>,
+}
+
+impl World {
+    fn new() -> Self {
+        let disk = FakeFs::new();
+        disk.insert_dir(
+            r"C:\t",
+            vec![dir("docs"), file("pack.7z", 900), file("pack.zip", 900)],
+        );
+        disk.insert_dir(r"C:\t\docs", vec![file("out.txt", 1)]);
+        let archives = FakeArchives::new();
+        for root in ROOTS {
+            let entries = vec![dir("photos"), file("a.txt", 3), file("b.jpg", 5)];
+            archives.insert(root, entries);
+            archives.insert(&format!("{root}/photos"), vec![file("c.txt", 1)]);
+            let text = Path::new(root).join("a.txt");
+            archives.files().set_content(text, b"abc".to_vec());
+        }
+        Self {
+            disk,
+            archives,
+            shell: Arc::default(),
+        }
+    }
+
+    /// What the app has: the disk, servers and archives behind one file system, and the shell
+    /// behind what keeps it from seeing the last two.
+    fn services(&self) -> Services {
+        let remotes = crate::remote_shell::test_remotes();
+        let disk: Arc<FakeFs> = Arc::clone(&self.disk);
+        let archives: Arc<FakeArchives> = Arc::clone(&self.archives);
+        let shell: Arc<FakeShell> = Arc::clone(&self.shell);
+        let fs = arke_remote::RoutingFs::new(disk, Arc::clone(&remotes)).with_archives(archives);
+        Services {
+            fs: Arc::new(fs),
+            shell: Arc::new(RemoteShell::new(shell, Arc::clone(&remotes))),
+            remotes,
+        }
+    }
+
+    /// A window on `start`.
+    fn window<'a>(
+        &self,
+        cx: &'a mut TestAppContext,
+        start: &str,
+    ) -> (
+        Entity<Workspace>,
+        Entity<Explorer>,
+        &'a mut VisualTestContext,
+    ) {
+        let (ws, cx) = setup_workspace_services(cx, self.services(), PathBuf::from(start));
+        let view = ws.update(cx, |ws, _| ws.active_view().clone());
+        wait_until(cx, &view, start, loaded(start));
+        (ws, view, cx)
+    }
+
+    /// Every call that told the system a place in an archive.
+    fn told(&self) -> Vec<String> {
+        let shell = &self.shell;
+        let settled = |ops: &Mutex<Vec<crate::shell::SettledOp>>| -> Vec<FileOp> {
+            ops.lock().iter().map(|op| op.op.clone()).collect()
+        };
+        [
+            ("open", format!("{:?}", shell.opened.lock())),
+            ("file_op", format!("{:?}", shell.ops())),
+            ("file_op_settled", format!("{:?}", settled(&shell.settled))),
+            (
+                "file_op_elevated",
+                format!("{:?}", settled(&shell.elevated)),
+            ),
+            ("clipboard", format!("{:?}", shell.clipboard())),
+            ("icons", format!("{:?}", shell.icons.lock())),
+            ("video", format!("{:?}", shell.video_thumbs.lock())),
+            ("cloud", format!("{:?}", shell.cloud_thumbs.lock())),
+            ("details", format!("{:?}", shell.detail_reads.lock())),
+            ("resources", format!("{:?}", shell.resource_icons.lock())),
+            ("menus", format!("{:?}", shell.system_menus.lock())),
+            ("folders", format!("{:?}", shell.background_menus.lock())),
+            ("drops", format!("{:?}", shell.drop_menus_read.lock())),
+            ("share", format!("{:?}", shell.shared.lock())),
+            ("reveal", format!("{:?}", shell.revealed.lock())),
+            ("drag", format!("{:?}", shell.dragged_out.lock())),
+            ("run", format!("{:?}", shell.programs_run.lock())),
+            ("preview", format!("{:?}", shell.program_runs.lock())),
+            ("command", format!("{:?}", shell.ran.lock())),
+            ("terminal", format!("{:?}", shell.terminals.lock())),
+            ("pin", format!("{:?}", shell.cloud_pins.lock())),
+            ("shortcut", format!("{:?}", shell.shortcuts_made.lock())),
+            ("pdf", format!("{:?}", shell.pdf_renders.lock())),
+            ("scan", format!("{:?}", shell.cloud_scans.lock())),
+            ("visit", format!("{:?}", shell.folder_visits.lock())),
+            ("choose", format!("{:?}", shell.chose_app.lock())),
+            ("open with", format!("{:?}", shell.opened_with.lock())),
+            ("attributes", format!("{:?}", shell.attribute_calls.lock())),
+            ("unblock", format!("{:?}", shell.unblocked.lock())),
+            ("sheet", format!("{:?}", shell.native_properties.lock())),
+        ]
+        .into_iter()
+        .filter(|(_, paths)| paths.contains("archive:"))
+        .map(|(call, paths)| format!("{call}: {paths}"))
+        .collect()
+    }
+
+    /// Nothing the pane did so far reached the system. Work it started in the background has a
+    /// moment to.
+    fn assert_kept_in(&self, cx: &mut VisualTestContext) {
+        for _ in 0..10 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(self.told(), Vec::<String>::new());
+    }
+}
+
+/// Goes to `place` in the pane.
+fn go(view: &Entity<Explorer>, cx: &mut VisualTestContext, place: &str) {
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(place), NavKind::New, cx);
+    });
+    wait_until(cx, view, place, loaded(place));
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn folders_open_and_lead_back_out(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    for (root, name) in ROOTS.into_iter().zip(["pack.zip", "pack.7z"]) {
+        let photos = format!("{root}/photos");
+        go(&view, cx, root);
+        assert_eq!(
+            view.update(cx, |v, _| view_names(v)),
+            ["photos", "a.txt", "b.jpg"]
+        );
+        click_drawn(cx, "name:photos");
+        cx.simulate_keystrokes("enter");
+        wait_until(cx, &view, "the folder opens", loaded(&photos));
+        assert_eq!(view.update(cx, |v, _| view_names(v)), ["c.txt"]);
+
+        cx.simulate_keystrokes("alt-up");
+        wait_until(cx, &view, "up in the archive", |v| {
+            loaded(root)(v) && selected_names(v) == ["photos"]
+        });
+        cx.simulate_keystrokes("alt-up");
+        wait_until(cx, &view, "up out of the archive", |v| {
+            loaded(r"C:\t")(v) && selected_names(v) == [name]
+        });
+        cx.simulate_keystrokes("alt-left");
+        wait_until(cx, &view, "back into it", loaded(root));
+    }
+    world.assert_kept_in(cx);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_changed_archive_is_listed_again(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, ROOTS[0]);
+    let folder = Path::new(r"C:\t");
+    settle_watcher(&world.disk, folder);
+    world
+        .archives
+        .files()
+        .add_file(Path::new(ROOTS[0]), "new.txt", 1);
+    world.disk.emit_changed(folder, &["pack.zip"]);
+    wait_until(cx, &view, "the new file shows", |v| {
+        names(v).contains(&"new.txt".to_owned())
+    });
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn tabs_panes_and_windows(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (ws, view, cx) = world.window(cx, r"C:\t");
+    for root in ROOTS {
+        go(&view, cx, root);
+        let photos = PathBuf::from(format!("{root}/photos"));
+        view.update(cx, |_, cx| {
+            cx.emit(ExplorerEvent::OpenInNewTab {
+                path: photos.clone(),
+                activate: false,
+            });
+        });
+        cx.run_until_parked();
+        let tabs = ws.update(cx, |ws, cx| tab_paths(ws, cx));
+        assert!(tabs.contains(&Some(photos)), "{tabs:?}");
+
+        view.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+        cx.run_until_parked();
+        let panes = ws.update(cx, |ws, _| ws.pane_views());
+        assert_eq!(panes.len(), 2);
+        for pane in &panes {
+            wait_until(cx, pane, "both panes show it", loaded(root));
+        }
+        cx.dispatch_action(crate::workspace::CompareFolders);
+        cx.dispatch_action(crate::workspace::ToggleSyncBrowsing);
+        cx.run_until_parked();
+        view.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+        cx.run_until_parked();
+
+        // Nothing left over from other tests on this thread.
+        crate::instance::take_new_windows();
+        cx.dispatch_action(crate::workspace::NewWindow);
+        cx.run_until_parked();
+        assert_eq!(crate::instance::take_new_windows(), [None]);
+    }
+    world.assert_kept_in(cx);
+}
+
+/// Types `text` in the path bar and goes there.
+fn type_path(cx: &mut VisualTestContext, text: &str) {
+    cx.dispatch_action(FocusPathBar);
+    cx.simulate_input(text);
+    cx.simulate_keystrokes("enter");
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_path_bar_reads_as_a_path_through_the_archive(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    let copied = || world.shell.clipboard_text.lock().take();
+    for root in ROOTS {
+        let shown = shown(root);
+        let photos = format!("{root}/photos");
+        go(&view, cx, root);
+        let crumbs = super::path_bar::crumbs(cx);
+        assert_eq!(
+            crumbs.last().map(String::as_str),
+            shown.rsplit('\\').next(),
+            "{crumbs:?}"
+        );
+
+        cx.dispatch_action(FocusPathBar);
+        assert_eq!(view.update(cx, |v, cx| v.path_text(cx)), shown);
+        cx.simulate_input("ph");
+        wait_until(cx, &view, "its folders are suggested", |v| {
+            v.suggestion_names() == ["photos"]
+        });
+        cx.simulate_keystrokes("escape");
+        type_path(cx, "photos");
+        wait_until(cx, &view, "a name in it", loaded(&photos));
+        type_path(cx, "..");
+        wait_until(cx, &view, "one level up", loaded(root));
+        type_path(cx, &format!(r"{shown}\photos"));
+        wait_until(cx, &view, "the path as shown", loaded(&photos));
+
+        run_command(&view, cx, MenuCommand::CopyAddress);
+        wait_shell_in(cx, "the address is copied", || {
+            copied() == Some(format!(r"{shown}\photos"))
+        });
+        go(&view, cx, root);
+        right_click(&view, cx, Some(1));
+        run_command(&view, cx, MenuCommand::CopyPath);
+        wait_shell_in(cx, "the path is copied", || {
+            copied().is_some_and(|text| text.contains(&format!(r"{shown}\a.txt")))
+        });
+        type_path(cx, r"C:\t\docs");
+        wait_until(cx, &view, "out of it", loaded(r"C:\t\docs"));
+    }
+    world.assert_kept_in(cx);
+}
+
+/// Every command in `entries`, in submenus and among the icon buttons too.
+fn commands_in(entries: &[MenuEntryForTest], found: &mut Vec<MenuCommand>) {
+    for entry in entries {
+        match entry {
+            MenuEntryForTest::Item(item) => found.push(item.command),
+            MenuEntryForTest::Actions(items) => found.extend(items.iter().map(|i| i.command)),
+            MenuEntryForTest::Submenu { children, .. } => commands_in(children, found),
+            MenuEntryForTest::Separator => {}
+        }
+    }
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_menus_offer_only_what_works(cx: &mut TestAppContext) {
+    use MenuCommand as C;
+    /// Takes a path on the disk, or changes or copies what is in the archive.
+    const NOT_THERE: &[MenuCommand] = &[
+        C::Cut,
+        C::Copy,
+        C::Paste,
+        C::Rename,
+        C::Delete,
+        C::DeleteForever,
+        C::NewFolder,
+        C::NewTextFile,
+        C::NewFolderIn,
+        C::NewFileIn,
+        C::MoveToNewFolder,
+        C::Compress,
+        C::ExtractHere,
+        C::ExtractToFolder,
+        C::OpenTerminal,
+        C::RevealInExplorer,
+        C::OpenInNewWindow,
+        C::Properties,
+        C::ChooseApp,
+        C::SetBackground,
+    ];
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    let menu = |cx: &mut VisualTestContext, row: Option<usize>| {
+        right_click(&view, cx, row);
+        let found = view.update(cx, |v, _| {
+            let mut found = Vec::new();
+            let open = v.context_menu.open.as_ref().expect("the menu opens");
+            commands_in(&open.entries, &mut found);
+            found
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        found
+    };
+    for root in ROOTS {
+        go(&view, cx, root);
+        for row in [Some(0), Some(1), None] {
+            let found = menu(cx, row);
+            let wrong: Vec<_> = found.iter().filter(|c| NOT_THERE.contains(c)).collect();
+            assert!(wrong.is_empty(), "{root} {row:?}: {wrong:?}");
+        }
+        assert!(menu(cx, Some(0)).contains(&C::OpenInNewTab), "a folder");
+        assert!(menu(cx, Some(1)).contains(&C::CopyPath), "a file");
+    }
+    world.assert_kept_in(cx);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_menu_of_a_place_offers_only_what_works(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    for root in ROOTS {
+        go(&view, cx, root);
+        for place in [root.to_owned(), format!("{root}/photos")] {
+            view.update(cx, |_, cx| {
+                cx.emit(ExplorerEvent::FolderMenu {
+                    path: PathBuf::from(&place),
+                    position: gpui::point(gpui::px(300.), gpui::px(60.)),
+                });
+            });
+            cx.run_until_parked();
+            let labels = super::side_menus::labels(cx).expect("the menu opens");
+            let has = |label: &str| labels.iter().any(|l| l == label);
+            assert!(has(&t!("menu.copy_path")), "{labels:?}");
+            for wrong in [
+                t!("menu.open_terminal"),
+                t!("menu.properties"),
+                t!("menu.copy"),
+                t!("menu.cut"),
+                t!("menu.paste"),
+                t!("menu.rename"),
+                t!("menu.delete"),
+                t!("menu.more_options"),
+                t!("menu.open_in_explorer"),
+            ] {
+                assert!(!has(&wrong), "{place}: {wrong} in {labels:?}");
+            }
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+        }
+    }
+    world.assert_kept_in(cx);
+}
+
+/// A key for something that isn't there yet says so right away: no question first, nothing
+/// half begun, and nothing on the clipboard that a paste elsewhere would fail on.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn keys_for_what_is_missing_say_so(cx: &mut TestAppContext) {
+    let world = World::new();
+    let on_clipboard = ClipboardFiles {
+        paths: vec![PathBuf::from(r"C:\t\docs\out.txt")],
+        cut: false,
+    };
+    *world.shell.clipboard.lock() = Some((on_clipboard.clone(), 0));
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    for root in ROOTS {
+        go(&view, cx, root);
+        click_drawn(cx, "name:a.txt");
+        for keys in [
+            "ctrl-c",
+            "ctrl-x",
+            "ctrl-v",
+            "delete",
+            "shift-delete",
+            "f2",
+            "ctrl-shift-n",
+            "alt-enter",
+        ] {
+            view.update(cx, |v, cx| {
+                v.error = None;
+                v.select_index(1, cx);
+            });
+            cx.simulate_keystrokes(keys);
+            for _ in 0..10 {
+                cx.run_until_parked();
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            view.update(cx, |v, _| {
+                assert_eq!(v.error, Some(not_available()), "{root}: {keys}");
+                assert!(v.confirm_title().is_none(), "{keys} asks nothing");
+                assert!(v.renaming.is_none(), "{keys} opens no name box");
+            });
+        }
+        assert_eq!(world.shell.clipboard(), Some(on_clipboard.clone()));
+        assert!(world.shell.ops().is_empty());
+    }
+    world.assert_kept_in(cx);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn nothing_is_dragged_in_or_out(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    for root in ROOTS {
+        // Into it: a file beside it, and itself.
+        go(&view, cx, r"C:\t");
+        for row in [0, 1, 2] {
+            let dragged = crate::explorer::DraggedFiles::from_list(view.downgrade(), row);
+            let takes = cx.update(|window, cx| {
+                let dest = Some(Path::new(root));
+                crate::explorer::decide_for_test(&dragged, ROW, dest, window, cx)
+                    .is_some_and(|decision| decision.accepts)
+            });
+            assert!(!takes, "{root} takes row {row}");
+        }
+
+        // Out of it: told in the pane, with nothing done.
+        go(&view, cx, root);
+        view.update(cx, |v, cx| {
+            v.error = None;
+            v.select_index(1, cx);
+        });
+        let dragged = crate::explorer::DraggedFiles::from_list(view.downgrade(), 1);
+        let dest = PathBuf::from(r"C:\t\docs");
+        cx.update(|window, cx| {
+            crate::explorer::drop_for_test(&dragged, ROW, Some(dest), window, cx);
+        });
+        wait_until(cx, &view, "the drop says so", |v| {
+            v.error
+                .as_ref()
+                .is_some_and(|text| text.contains(&not_available()))
+        });
+        assert!(world.shell.ops().is_empty());
+        assert!(world.shell.settled.lock().is_empty());
+    }
+    world.assert_kept_in(cx);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn favorites_the_shelf_and_home(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    for root in ROOTS {
+        go(&view, cx, root);
+        let item = Path::new(root).join("a.txt");
+        cx.update(|_, cx| {
+            SettingsStore::global(cx).update(cx, |store, cx| {
+                store.update(|s| s.pinned.push(PathBuf::from(root)), cx);
+            });
+            ShelfStore::global(cx).update(cx, |shelf, cx| {
+                shelf.clear(cx);
+                shelf.add([(item, false)], cx);
+            });
+        });
+        let recent = settings(cx).recent;
+        assert!(recent.iter().any(|p| p == Path::new(root)), "{recent:?}");
+
+        go(&view, cx, r"C:\t\docs");
+        view.update(cx, |v, cx| {
+            v.error = None;
+            v.shelf_to_here(false, cx);
+        });
+        wait_until(cx, &view, "the shelf says so", |v| {
+            v.error
+                .as_ref()
+                .is_some_and(|text| text.contains(&not_available()))
+        });
+        assert!(world.shell.settled.lock().is_empty());
+    }
+    open_home(cx, false);
+    world.assert_kept_in(cx);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn previews_come_out_of_the_archive(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    cx.simulate_resize(gpui::size(gpui::px(1500.), gpui::px(800.)));
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(
+                |s| {
+                    s.preview_pane = true;
+                    s.folder_sizes = true;
+                },
+                cx,
+            );
+        });
+    });
+    for root in ROOTS {
+        go(&view, cx, root);
+        view.update(cx, |v, cx| v.select_index(1, cx));
+        wait_until_app(cx, &view, "the text shows", |v, cx| {
+            v.preview.read(cx).shown().is_some_and(|preview| {
+                preview.path == Path::new(root).join("a.txt")
+                    && matches!(preview.body, PreviewBody::Text { .. })
+            })
+        });
+        // A picture and a folder: neither is asked of the system, and the photo view has no
+        // blank tile waiting for a thumbnail.
+        for row in [2, 0] {
+            view.update(cx, |v, cx| v.select_index(row, cx));
+            world.assert_kept_in(cx);
+        }
+        assert!(view.update(cx, |v, cx| v.network_unread(Path::new(root), cx)));
+    }
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn searching_sorting_and_views(cx: &mut TestAppContext) {
+    use MenuCommand as C;
+    let world = World::new();
+    let (_ws, view, cx) = world.window(cx, r"C:\t");
+    for root in ROOTS {
+        go(&view, cx, root);
+        let columns = view.update(cx, |v, _| v.sort_columns());
+        assert!(columns.contains(&SortColumn::Size));
+        for unread in [SortColumn::Created, SortColumn::Dimensions] {
+            assert!(!columns.contains(&unread), "{unread:?} is not offered");
+        }
+        for command in [
+            C::SortBy(SortColumn::Size),
+            C::GroupBy(Some(SortColumn::Type)),
+            C::ViewIcons,
+            C::ViewColumns,
+            C::ViewList,
+            C::GroupOff,
+            C::SortBy(SortColumn::Name),
+            C::ViewDetails,
+        ] {
+            run_command(&view, cx, command);
+            assert_eq!(view.update(cx, |v, _| names(v)).len(), 3, "{command:?}");
+        }
+        world.assert_kept_in(cx);
+
+        cx.dispatch_action(FocusSearch);
+        cx.simulate_input("c.txt");
+        wait_until(cx, &view, "what is below is found", |v| {
+            final_hits(v).iter().any(|hit| hit.ends_with("c.txt"))
+        });
+        assert!(
+            !view.update(cx, |v, _| v.contents_usable()),
+            "nothing is unpacked to search it"
+        );
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+    }
+    world.assert_kept_in(cx);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_last_session_brings_it_back(cx: &mut TestAppContext) {
+    let world = World::new();
+    let session = {
+        let (ws, view, cx) = world.window(cx, ROOTS[0]);
+        go(&view, cx, &format!("{}/photos", ROOTS[1]));
+        ws.update(cx, |ws, cx| ws.session_snapshot(cx))
+    };
+    let text = serde_json::to_string(&session).unwrap();
+    let saved: crate::settings::Session = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved, session);
+
+    let place = format!("{}/photos", ROOTS[1]);
+    let (services, start) = (world.services(), PathBuf::from(&place));
+    let (ws, cx) = cx.add_window_view(move |window, cx| {
+        Workspace::new(
+            services,
+            start,
+            false,
+            Some(saved),
+            None,
+            Instant::now(),
+            window,
+            cx,
+        )
+    });
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "it is back", loaded(&place));
+    world.assert_kept_in(cx);
+}
+
+/// A launcher or a script takes a path it is told for one it can open.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_tool_is_told_of_no_folder(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (ws, view, cx) = world.window(cx, r"C:\t");
+    for root in ROOTS {
+        go(&view, cx, root);
+        view.update(cx, |v, cx| v.select_index(1, cx));
+        let state = ws.update(cx, |ws, cx| ws.api_state_for_test(cx));
+        let pane = &state.tabs[0].panes[0];
+        assert_eq!(pane.location, crate::api::Location::Other, "{root}");
+        assert_eq!(pane.selection, Vec::<String>::new(), "{root}");
+    }
+}
+
+/// Whatever asks, [`RemoteShell`] is where a place in an archive stops: here each call is made
+/// with one, as code that forgot to ask would.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_system_is_never_told_a_place_in_an_archive() {
+    let world = World::new();
+    let system = world.services().shell;
+    let disk = Path::new(r"C:\t\docs");
+    let on_disk = [disk.join("out.txt")];
+    for root in ROOTS {
+        let folder = Path::new(root);
+        let items = [folder.join("a.txt")];
+        let item = items[0].as_path();
+        let refused = |call: &str, result: Result<(), ShellError>| {
+            let text = result.err().map(|e| e.to_string());
+            assert_eq!(text, Some(not_available()), "{root}: {call}");
+        };
+        let files = ClipboardFiles {
+            paths: items.to_vec(),
+            cut: false,
+        };
+        refused("open", system.open(item, None));
+        refused("clipboard", system.set_clipboard_files(&files).map(drop));
+        refused("share", system.share(items.to_vec(), "", None));
+        refused("reveal", system.reveal_in_explorer(item, true));
+        refused("terminal", system.open_terminal(folder));
+        refused("command", system.run_in("dir", folder));
+        refused("menu", system.shell_menu(&items, false, false).map(drop));
+        refused("run", system.run_with_files(&on_disk[0], &items));
+        refused("run in it", system.run_with_files(item, &on_disk));
+        refused("choose", system.choose_app(item, None));
+        refused("default", system.set_default_app(item, None));
+        refused("sheet", system.show_properties(&items, None));
+        refused("attributes", system.set_attributes(&items, 1, 0));
+        refused("unblock", system.unblock(item));
+        refused("pdf", system.render_pdf(item, 0, (9, 9)).map(drop));
+        refused("link", system.create_shortcuts(&items, disk).map(drop));
+        refused(
+            "restore",
+            system.recycle_restore_to(&[], folder, None).map(drop),
+        );
+        let failed = system.open_many(&items, None);
+        assert_eq!(failed.len(), 1, "{root}: open_many");
+
+        assert!(system.file_icon(item, 32).is_none());
+        assert!(system.shortcut_target(item).is_none());
+        assert!(system.type_apps(item, 32).is_empty());
+        assert!(!system.is_local_disk(folder) && !system.has_recycle_bin(item));
+        assert!(!system.can_elevate(&items));
+        assert!(matches!(system.video_thumbnail(item, 9), Ok(None)));
+        assert!(matches!(system.media_details(item), Ok(None)));
+    }
+    assert_eq!(world.told(), Vec::<String>::new());
+}
+
+/// An operation with one place in an archive among its items does none of it: not the half the
+/// system could.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn operations_on_archives_are_refused_whole() {
+    let world = World::new();
+    let system = world.services().shell;
+    let disk = PathBuf::from(r"C:\t\docs");
+    let on_disk = disk.join("out.txt");
+    for root in ROOTS {
+        let folder = PathBuf::from(root);
+        let item = folder.join("a.txt");
+        let both = vec![on_disk.clone(), item.clone()];
+        let name = String::from("new");
+        let (sources, dest) = (vec![on_disk.clone()], folder.clone());
+        for op in [
+            FileOp::Copy {
+                sources: both.clone(),
+                dest: disk.clone(),
+            },
+            FileOp::Move {
+                sources: both.clone(),
+                dest: disk.clone(),
+            },
+            FileOp::Copy { sources, dest },
+            FileOp::Delete {
+                paths: both.clone(),
+                recycle: true,
+            },
+            FileOp::Rename {
+                path: item,
+                new_name: name.clone(),
+            },
+            FileOp::RenameMany {
+                items: both.iter().map(|p| (p.clone(), name.clone())).collect(),
+            },
+            FileOp::NewFolder {
+                parent: folder.clone(),
+                name: name.clone(),
+            },
+            FileOp::NewFile {
+                parent: folder,
+                name,
+            },
+        ] {
+            let progress = Arc::default();
+            let settled = crate::shell::SettledOp::unchecked(op.clone());
+            let answers = [
+                system.file_op(&op, None),
+                system.file_op_undoable(&op, None).0,
+                system.file_op_tracked(&op, None, &progress).0,
+                system.file_op_settled(&settled, None, &progress).0,
+                system.file_op_elevated(&settled, None, &progress),
+            ];
+            for answer in answers {
+                let text = answer.err().map(|e| e.to_string());
+                assert_eq!(text, Some(not_available()), "{op:?}");
+            }
+        }
+    }
+    assert!(world.shell.ops().is_empty());
+    assert_eq!(world.told(), Vec::<String>::new());
+}

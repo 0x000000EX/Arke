@@ -33,7 +33,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use arke_core::archive_path::in_archive;
 use arke_core::filetype::{FileKind, MAX_THUMBNAIL_SOURCE, can_thumbnail, wants_system_icon};
+use arke_core::site::{Site, off_disk, site_of};
 use arke_core::thumbs::{THUMBNAIL_SIZE, Thumbnail, decode_thumbnail};
 use gpui::{
     AnyElement, App, Bounds, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
@@ -464,7 +466,7 @@ impl DragPreview {
         let count = paths.len();
         let first = paths.first().cloned();
         let shelf = dragged.shelf.is_some();
-        if paths.iter().any(|p| arke_core::remote::is_remote(p)) {
+        if paths.iter().any(|p| off_disk(p)) {
             if let Some(source) = dragged.source.upgrade() {
                 Self::stage_remote(paths, id, shelf, &source.read(cx).services.clone(), cx);
             }
@@ -592,7 +594,7 @@ impl DragPreview {
         cx: &mut App,
     ) {
         if !paths.iter().all(|p| arke_core::remote::is_remote(p)) {
-            // Local and remote items in one drag: only Arke takes them.
+            // Local and remote items in one drag, or some in an archive: only Arke takes them.
             return;
         }
         let (tx, rx) = flume::bounded(1);
@@ -738,10 +740,7 @@ impl DragPreview {
                 if label == Label::OpenWith {
                     return program_name(dest);
                 }
-                dest.file_name().map_or_else(
-                    || dest.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
-                )
+                arke_core::path::shown_name(dest)
             });
             t!(key, dest = name).into_owned()
         } else {
@@ -955,10 +954,14 @@ impl Render for DragPreview {
 }
 
 /// Volume or share root: the first path component, lowercased. Each server and each phone is a
-/// volume of its own (its origin). Without drive letters, the mount point the path is on.
+/// volume of its own (its origin), and so is each archive: what is dragged out of one is copied
+/// unless asked otherwise. Without drive letters, the mount point the path is on.
 pub(crate) fn volume(path: &Path) -> Option<String> {
-    if let Some(url) = arke_core::remote::RemoteUrl::from_path(path) {
-        return Some(url.origin());
+    match site_of(path) {
+        Site::Server(url) => return Some(url.origin()),
+        Site::Archive(place) => return Some(arke_core::path::key(&place.archive())),
+        Site::Unknown => return None,
+        Site::Disk => {}
     }
     match path.components().next()? {
         Component::Prefix(p) => Some(p.as_os_str().to_string_lossy().to_ascii_lowercase()),
@@ -980,12 +983,11 @@ pub(crate) fn common_volume(paths: &[PathBuf]) -> Option<String> {
 
 /// What kind of place the folder at `path` is, for the drop policy.
 pub(crate) fn dest_kind(path: &Path) -> DestKind {
-    if let Some(url) = arke_core::remote::RemoteUrl::from_path(path) {
-        return if url.scheme.is_mtp() {
-            DestKind::Phone
-        } else {
-            DestKind::Remote
-        };
+    match site_of(path) {
+        Site::Server(url) if url.scheme.is_mtp() => return DestKind::Phone,
+        Site::Server(_) => return DestKind::Remote,
+        Site::Archive(_) | Site::Unknown => return DestKind::Archive,
+        Site::Disk => {}
     }
     match path.components().next() {
         Some(Component::Prefix(p))
@@ -1009,9 +1011,13 @@ pub(crate) fn already_in(sources: &[PathBuf], dest: &Path) -> bool {
     !sources.is_empty() && sources.iter().all(|p| p.parent() == Some(dest))
 }
 
-/// Whether `dest` is one of `sources` or inside one: nothing can go there.
+/// Whether `dest` is one of `sources` or inside one (a folder in an archive is in the archive
+/// file, too): nothing can go there.
 fn into_itself(sources: &[PathBuf], dest: &Path) -> bool {
-    sources.iter().any(|p| dest.starts_with(p))
+    let inside = in_archive(dest);
+    sources
+        .iter()
+        .any(|p| dest.starts_with(p) || (inside && arke_core::path::is_within(dest, p)))
 }
 
 /// Whether an item named `name` (not a folder) opens files dropped on it, as File Explorer has
@@ -1238,9 +1244,13 @@ impl FileDrag {
         if target == Target::Program {
             // A program opens files on disk, and not itself.
             let useful = !self.paths.is_empty()
-                && !self.paths.iter().any(|p| arke_core::remote::is_remote(p))
+                && !self.paths.iter().any(|p| off_disk(p))
                 && !into_itself(&self.paths, dest);
             return (useful, false);
+        }
+        // Nothing is put into an archive yet.
+        if in_archive(dest) {
+            return (false, false);
         }
         // Virtual files and a drop for the shell aren't anywhere yet: any folder takes them.
         if matches!(self.source, Source::Virtual | Source::Shell) {
@@ -2595,6 +2605,11 @@ mod tests {
             volume(Path::new("sftp://u@h/a")),
             volume(Path::new("sftp://u@other/a"))
         );
+        // An archive is one too, apart from the drive it is on.
+        let inside = volume(Path::new("archive://C:/t/pack.zip!/a"));
+        assert_eq!(volume(Path::new("archive://c:/t/pack.zip!/b/c")), inside);
+        assert_ne!(volume(Path::new("archive://C:/t/other.zip!/a")), inside);
+        assert_ne!(volume(Path::new(r"C:\t")), inside);
     }
 
     #[test]
@@ -2636,6 +2651,10 @@ mod tests {
         assert_eq!(
             dest_kind(Path::new("mtp://phone/Internal")),
             DestKind::Phone
+        );
+        assert_eq!(
+            dest_kind(Path::new("archive://C:/t/pack.zip!/photos")),
+            DestKind::Archive
         );
     }
 

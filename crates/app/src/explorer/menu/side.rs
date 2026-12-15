@@ -19,6 +19,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use arke_core::path::NameError;
+use arke_core::site::{Site, site_of};
 use gpui::{AnyElement, Bounds, Context, FocusHandle, Pixels, Point, SharedString, Window};
 
 use super::access::Cues;
@@ -239,10 +240,11 @@ impl Explorer {
     /// `can_paste_here` says for the folder shown.
     pub(crate) fn can_paste_into(&self, dest: &Path) -> bool {
         let shell = &self.services.shell;
-        if arke_core::remote::is_remote(dest) {
-            shell.clipboard_has_files()
-        } else {
-            shell.clipboard_can_paste()
+        match site_of(dest) {
+            Site::Disk => shell.clipboard_can_paste(),
+            // It can't be filled in with a picture or text.
+            Site::Server(_) => shell.clipboard_has_files(),
+            Site::Archive(_) | Site::Unknown => false,
         }
     }
 

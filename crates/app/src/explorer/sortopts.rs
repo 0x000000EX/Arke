@@ -146,8 +146,9 @@ impl SortOptions {
 
 impl Explorer {
     /// The columns this folder can be sorted and grouped by, in the order of [`SORT_COLUMNS`].
-    /// A server lists no created time, no picture sizes and no lengths (reading those would
-    /// download every file), so there they are left out of the flyout, the menus and the headers.
+    /// A server and an archive list no created time, no picture sizes and no lengths (reading
+    /// those would download or unpack every file), so there they are left out of the flyout, the
+    /// menus and the headers.
     pub(crate) fn sort_columns(&self) -> Vec<SortColumn> {
         SORT_COLUMNS
             .into_iter()
@@ -157,7 +158,7 @@ impl Explorer {
 
     /// Whether the folder can be sorted by `column` (see [`Self::sort_columns`]).
     pub(super) fn sort_offered(&self, column: SortColumn) -> bool {
-        !(self.on_remote()
+        !(self.off_disk()
             && matches!(
                 column,
                 SortColumn::Created | SortColumn::Dimensions | SortColumn::Length

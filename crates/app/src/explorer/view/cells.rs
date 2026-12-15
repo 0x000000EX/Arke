@@ -748,8 +748,8 @@ pub(in crate::explorer) fn hit_location(base: Option<&Path>, hit: &arke_core::Se
         .parent()
         .filter(|p| !p.as_os_str().is_empty());
     match (base, parent) {
-        (Some(base), Some(parent)) => base.join(parent).display().to_string(),
-        (Some(base), None) => base.display().to_string(),
+        (Some(base), Some(parent)) => arke_core::path::shown_text(&base.join(parent)),
+        (Some(base), None) => arke_core::path::shown_text(base),
         (None, Some(parent)) => parent.display().to_string(),
         (None, None) => t!("list.here").into_owned(),
     }

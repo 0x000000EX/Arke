@@ -727,14 +727,6 @@ impl Explorer {
         {
             targets.push((path.to_path_buf(), true));
         }
-        // The menu has no Properties on a server: the window would walk its folders and read its
-        // pictures, which means downloading them.
-        if targets
-            .iter()
-            .any(|(path, _)| arke_core::remote::is_remote(path))
-        {
-            return;
-        }
         self.open_properties(targets, cx);
     }
 

@@ -13,7 +13,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -24,6 +24,7 @@ use arke_core::filter::{NameHits, filter_by_query};
 use arke_core::index_query::{
     self as iq, DatePreset, Facet, FacetState, Query, SizePreset, TypeFilter,
 };
+use arke_core::site::{Site, site_of};
 use arke_core::{Entry, Gen, SortSpec};
 use gpui::{
     AnimationExt as _, AnyElement, Bounds, ClickEvent, Context, Focusable as _, MouseButton,
@@ -43,6 +44,16 @@ const STREAM_EVERY: Duration = Duration::from_millis(80);
 /// Files of a network folder read at once by a content search: each waits on a round trip to
 /// the server, not on a disk here.
 const NET_READERS: usize = 8;
+
+/// Why the files in `dir` aren't read for their contents: on a server every one would be
+/// downloaded, in an archive every one unpacked. `None` where they are.
+fn no_contents(dir: &Path) -> Option<Cow<'static, str>> {
+    match site_of(dir) {
+        Site::Disk => None,
+        Site::Archive(_) => Some(arke_core::archive_fs::not_available().into()),
+        Site::Server(_) | Site::Unknown => Some(t!("filter.contents_remote")),
+    }
+}
 
 /// The dropdown filters, in panel order.
 pub(crate) const FACETS: [Facet; 3] = [Facet::Type, Facet::Size, Facet::Date];
@@ -419,15 +430,13 @@ impl Explorer {
         self.write_query(text, None, false, window, cx);
     }
 
-    /// Why Contents can't be used here: whole-PC search only knows names, and on SFTP or
-    /// WebDAV reading every file would download it.
+    /// Why Contents can't be used here: whole-PC search only knows names, and elsewhere see
+    /// [`no_contents`].
     fn contents_unavailable(&self) -> Option<Cow<'static, str>> {
         if self.scope() == Scope::Computer {
             Some(t!("filter.contents_unavailable"))
-        } else if self.on_remote() {
-            Some(t!("filter.contents_remote"))
         } else {
-            None
+            self.display_path().and_then(no_contents)
         }
     }
 
@@ -890,12 +899,12 @@ impl Explorer {
         ) else {
             return;
         };
-        // On a server every file would be downloaded: no matches, and say why.
-        if arke_core::remote::is_remote(&dir) {
+        // No matches, and say why.
+        if let Some(why) = no_contents(&dir) {
             self.filter.content = None;
             self.filter.inflight = None;
             self.filter.result = Some(Filtered::new(key, &query, NameHits::default()));
-            self.notice.text = Some(t!("filter.contents_remote").into_owned());
+            self.notice.text = Some(why.into_owned());
             cx.notify();
             return;
         }

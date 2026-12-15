@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use arke_core::archive_path::in_archive;
 use arke_core::filetype::FileKind;
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, KeyDownEvent, MouseDownEvent,
@@ -344,9 +345,12 @@ fn is_system_drive(path: &Path) -> bool {
 
 /// Whether files can go into `path`, for Paste in its menu: any folder, drive or share, also one
 /// that can't be deleted ([`is_plain_folder`]). Not a server, which only lists its shares, a phone,
-/// which Arke only reads, a disc (`is_optical` says of a drive's root, without asking the disk) or
-/// a drive's Recycle Bin.
+/// which Arke only reads, a disc (`is_optical` says of a drive's root, without asking the disk), a
+/// drive's Recycle Bin or a folder in an archive, which nothing is put into yet.
 fn takes_files(path: &Path, places: &[Place], is_optical: impl Fn(&Path) -> bool) -> bool {
+    if in_archive(path) {
+        return false;
+    }
     let phone = arke_core::remote::RemoteUrl::from_path(path).is_some_and(|u| u.scheme.is_mtp());
     let disc = || {
         places.iter().any(|p| {
@@ -366,7 +370,8 @@ fn in_recycle_bin(path: &Path) -> bool {
 /// Whether the folder `path` of the sidebar's tree can be cut, renamed and deleted from its menu.
 /// Not a drive, a server or a share of one, a place the sidebar or Windows keeps (the user's own
 /// folders such as Documents, a cloud folder, a saved location), anything on a phone, which Arke
-/// only reads, nor what is in a drive's Recycle Bin, which has its page.
+/// only reads, or in an archive, which can't be changed yet, nor what is in a drive's Recycle Bin,
+/// which has its page.
 fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
     use arke_core::path::key;
     // A drive's root and a share have no parent.
@@ -378,7 +383,7 @@ fn is_plain_folder(path: &Path, places: &[Place], settings: &Settings) -> bool {
     {
         return false;
     }
-    if in_recycle_bin(path) {
+    if in_archive(path) || in_recycle_bin(path) {
         return false;
     }
     let mine = key(path);
@@ -480,7 +485,7 @@ fn menu_detail(action: &SidebarAction) -> Option<SharedString> {
         SidebarAction::HistoryJump { loc, .. } | SidebarAction::TimelineStep { loc, .. } => loc
             .as_folder()
             .and_then(arke_core::path::parent)
-            .map(|p| p.display().to_string().into()),
+            .map(|p| arke_core::path::shown_text(&p).into()),
         // How many tabs a saved workspace opens, as its row in the Workspaces panel says.
         SidebarAction::OpenWorkspace { tabs, .. } => {
             Some(tn!("workspaces.tabs", *tabs).into_owned().into())
@@ -659,9 +664,10 @@ impl Workspace {
             }
         }
 
-        // What the file list's menu has for a folder. An SFTP or WebDAV location is no folder
-        // Windows can open; a bare `\\server` only lists its shares (no Terminal or Properties).
-        let remote = arke_core::remote::is_remote(path);
+        // What the file list's menu has for a folder. An SFTP or WebDAV location or one in an
+        // archive is no folder Windows can open; a bare `\\server` only lists its shares (no
+        // Terminal or Properties).
+        let remote = arke_core::site::off_disk(path);
         let server = arke_core::net::bare_server(path).is_some();
         if !remote && !server {
             items.push(row(

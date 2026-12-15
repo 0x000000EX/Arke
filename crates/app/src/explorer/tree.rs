@@ -336,8 +336,8 @@ impl Explorer {
         let Some(dir) = self.current_path() else {
             return;
         };
-        // Remote URLs in one spelling, as `navigate` does (`Path::join` adds a backslash).
-        let path = arke_core::remote::canonical(dir.join(&*entry.name));
+        // Off the disk in one spelling, as `navigate` does (`Path::join` adds a backslash).
+        let path = arke_core::site::canonical(dir.join(&*entry.name));
         let id = self.tree.next_id;
         self.tree.next_id += 1;
         let tx = self.events_tx.clone();

@@ -411,12 +411,11 @@ impl Workspace {
             | HomeEvent::OpenSettings
             | HomeEvent::Search { .. } => {}
             HomeEvent::Reveal(path) => {
-                let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+                let Some((parent, name)) = arke_core::path::folder_and_name(path) else {
                     return;
                 };
-                let (parent, name) = (parent.to_path_buf(), name.to_string_lossy().into());
                 view.update(cx, |e, cx| {
-                    e.navigate_selecting(parent, arke_core::NavKind::New, Some(name), cx);
+                    e.navigate_selecting(parent, arke_core::NavKind::New, Some(name.into()), cx);
                 });
             }
         }
@@ -450,12 +449,9 @@ impl Workspace {
     ) -> bool {
         let (folder, select) = match event {
             HomeEvent::OpenFolder(path) => (path.clone(), Vec::new()),
-            HomeEvent::Reveal(path) => match (path.parent(), path.file_name()) {
-                (Some(parent), Some(name)) => (
-                    parent.to_path_buf(),
-                    vec![std::sync::Arc::from(name.to_string_lossy().as_ref())],
-                ),
-                _ => return false,
+            HomeEvent::Reveal(path) => match arke_core::path::folder_and_name(path) {
+                Some((parent, name)) => (parent, vec![std::sync::Arc::from(name)]),
+                None => return false,
             },
             HomeEvent::OpenRecycle
             | HomeEvent::OpenInNewTab { .. }

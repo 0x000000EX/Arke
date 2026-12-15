@@ -305,11 +305,13 @@ impl Explorer {
             add_cloud_items(&mut entries, kept);
         }
         let entries = as_set(entries, extended, cx);
-        let on_server = targets.first().map_or_else(
-            || self.on_remote(),
-            |(p, _)| arke_core::remote::is_remote(p),
-        );
-        let mut entries = if on_server {
+        let place = targets
+            .first()
+            .map_or_else(|| self.display_path(), |(p, _)| Some(p.as_path()));
+        let off_disk = place.is_some_and(arke_core::site::off_disk);
+        let mut entries = if place.is_some_and(arke_core::archive_path::in_archive) {
+            archive_menu(entries)
+        } else if off_disk {
             remote_menu(entries)
         } else {
             self.without_empty_more_options(entries, &targets)
@@ -334,8 +336,8 @@ impl Explorer {
         // Shift held, as File Explorer: the Windows menu includes commands registered to show
         // only then (#272).
         menu.extended = extended;
-        // A server's "New" has Arke's own rows only, and keeps them.
-        menu.new_list = new_list.filter(|_| !on_server);
+        // A server's "New" has Arke's own rows only, and keeps them; an archive has none.
+        menu.new_list = new_list.filter(|_| !off_disk);
         self.add_windows_menu(&mut menu, cx);
         menu
     }
@@ -1156,12 +1158,10 @@ impl Explorer {
         {
             return;
         }
-        let name = drop.dest.as_deref().map_or_default(|dest| {
-            dest.file_name().map_or_else(
-                || dest.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            )
-        });
+        let name = drop
+            .dest
+            .as_deref()
+            .map_or_default(arke_core::path::shown_name);
         let entry = |choice: Choice| match choice {
             Choice::Transfer(Transfer::Move) => item(
                 lab_with("drop_move", t!("dnd.menu_move", dest = name), &name),
@@ -1302,11 +1302,47 @@ const fn local_only(command: &MenuCommand) -> bool {
 /// The menu for items on a server: without local-only commands and "Show more options" (the
 /// Windows menu needs local files). Arke's own submenus lose theirs too ("New" › "Shortcut").
 pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+    menu_without(entries, local_only)
+}
+
+/// Commands that change what is in an archive or copy out of it, or read a link there. None of
+/// them is there yet: each comes back off this list with what does it.
+const fn not_in_archive(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    local_only(command)
+        || matches!(
+            command,
+            C::Cut
+                | C::Copy
+                | C::Paste
+                | C::Rename
+                | C::Delete
+                | C::DeleteForever
+                | C::NewFolder
+                | C::NewTextFile
+                | C::NewFolderIn
+                | C::NewFileIn
+                | C::MoveToNewFolder
+                | C::CopyToPeer
+                | C::MoveToPeer
+                | C::GoToLinkTarget
+        )
+}
+
+/// The menu for items in an archive: [`remote_menu`] without what can't be done there.
+fn archive_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+    menu_without(entries, not_in_archive)
+}
+
+/// `entries` for items Windows doesn't have: without the commands `left_out` names, in submenus
+/// and among the icon buttons too, and without the system's own menu. A submenu or a row of
+/// buttons nothing is left of goes as well.
+fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> Vec<MenuEntry> {
     let kept = entries
         .into_iter()
         .filter_map(|mut entry| {
             match &mut entry {
-                MenuEntry::Item(item) if local_only(&item.command) => return None,
+                MenuEntry::Item(item) if left_out(&item.command) => return None,
                 // A file's "Open with": its apps are this PC's.
                 MenuEntry::Submenu { shell: true, .. }
                 | MenuEntry::Submenu {
@@ -1314,9 +1350,18 @@ pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
                     ..
                 } => return None,
                 MenuEntry::Submenu { children, .. } => {
-                    *children = remote_menu(std::mem::take(children));
+                    *children = menu_without(std::mem::take(children), left_out);
+                    if children.is_empty() {
+                        return None;
+                    }
                 }
-                MenuEntry::Item(_) | MenuEntry::Actions(_) | MenuEntry::Separator => {}
+                MenuEntry::Actions(items) => {
+                    items.retain(|item| !left_out(&item.command));
+                    if items.is_empty() {
+                        return None;
+                    }
+                }
+                MenuEntry::Item(_) | MenuEntry::Separator => {}
             }
             Some(entry)
         })

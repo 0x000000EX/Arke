@@ -130,6 +130,11 @@ pub fn route_argument(arg: &str) -> Route {
         return classify(&parsing, attrs)
             .map_or_else(|| Route::Explorer(parsing.to_string()), Route::Arke);
     }
+    // A place in an archive as Arke writes it (a new window of its own): nothing else knows it.
+    if crate::archive_path::in_archive(Path::new(parsing)) {
+        let place = crate::site::canonical(PathBuf::from(parsing));
+        return Route::Arke(Target::Folder(place));
+    }
     // `search-ms:...`, `ftp://...`, `ms-settings:`: a scheme, not a relative path.
     let scheme = parsing.split_once(':').is_some_and(|(s, _)| {
         s.len() > 1 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -1050,6 +1055,9 @@ mod tests {
         ] {
             assert_eq!(route_argument(bin), arke(Target::RecycleBin), "{bin}");
         }
+        // Arke's own spelling of a place in an archive, which nothing else can open.
+        let place = "archive://C:/docs/pack.zip!/photos";
+        assert_eq!(route_argument(place), arke(folder(place)));
     }
 
     #[test]
