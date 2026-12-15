@@ -353,7 +353,7 @@ impl Explorer {
                 .flex()
                 .items_center()
                 .gap(layout::col_gap())
-                .when(self.display.show_checkboxes && !self.search.mode, |d| {
+                .when(self.display.show_checkboxes, |d| {
                     d.child(self.header_checkbox(cx))
                 })
                 .child(div().w(self.name_lead_width()).flex_none())
@@ -625,7 +625,7 @@ impl Explorer {
     /// chevron at `depth`, and the icon, each with its gap.
     pub(super) fn name_lead(&self, depth: Option<u16>) -> Pixels {
         let mut w = theme::icon() + layout::col_gap();
-        if self.display.show_checkboxes && !self.search.mode {
+        if self.display.show_checkboxes {
             w += theme::icon() + layout::col_gap();
         }
         if let Some(depth) = depth {

@@ -1461,6 +1461,10 @@ impl Explorer {
         let is_selected = self.hit_selected(ix, hit);
         // As in a folder's rows: no ring when the cursor is the only selected item.
         let is_cursor = cursor == Some(ix) && !(is_selected && self.search_selected_count() <= 1);
+        let check = self
+            .display
+            .show_checkboxes
+            .then(|| self.item_checkbox(ix, is_selected, cx));
         self.row_shell(ix, is_selected, is_cursor, focused, cx)
             .a11y_item(ix, is_selected, cursor == Some(ix), || {
                 let modified = entry.modified.map(|t| self.services.shell.format_time(t));
@@ -1482,6 +1486,7 @@ impl Explorer {
             // after the name.
             .child(
                 self.name_block()
+                    .children(check)
                     .child(decor.visual(
                         entry,
                         theme::icon(),

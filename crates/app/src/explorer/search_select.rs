@@ -179,6 +179,36 @@ impl Explorer {
         }
     }
 
+    /// Whether the user selected some hit, so that every hit's check box shows; the one that only
+    /// counts as selected until then shows its own.
+    pub(super) fn search_picked_some(&self) -> bool {
+        self.search_pick.picked && !self.search_pick.selection.is_empty()
+    }
+
+    /// A click on hit `ix`'s check box: in or out of the selection, as a Ctrl+click.
+    pub(super) fn search_check(&mut self, ix: usize) {
+        let Some(keys) = self.search_keys() else {
+            return;
+        };
+        self.adopt_implicit(&keys);
+        self.search_pick.selection.toggle(&keys, ix);
+        self.search.cursor = Some(ix);
+        self.press.on_release = None;
+        self.similar.unfocus();
+    }
+
+    /// The header's check box: every hit, or none.
+    pub(super) fn search_check_all(&mut self, all: bool) {
+        if all {
+            self.search_select_all();
+        } else {
+            self.search_pick.picked = true;
+            self.search_pick.selection.clear();
+            self.search.cursor = None;
+        }
+        self.similar.unfocus();
+    }
+
     /// Selects only hit `ix` (arrow keys, a click inside a multi-selection, a right-click
     /// outside it).
     pub(super) fn search_select_only(&mut self, ix: usize) {
