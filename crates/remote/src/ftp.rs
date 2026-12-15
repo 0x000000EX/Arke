@@ -1,6 +1,6 @@
 //! FTP client: the part of RFC 959 and its usual extensions that a file manager needs, on plain
-//! sockets. No encryption (the user is told before the first connection, see
-//! [`Login::check`]).
+//! sockets. No encryption: the user is told before the first connection that the password and the
+//! contents are not (see [`Login::check`]).
 //!
 //! Passive mode only: EPSV, then PASV when the server has no EPSV. The data connection always goes
 //! to the host the control connection is on, whatever address the server announces (a server behind
@@ -82,21 +82,19 @@ pub(crate) struct Login {
     /// `None` signs in as `anonymous`.
     pub(crate) user: Option<String>,
     pub(crate) password: Option<String>,
-    /// The user allowed sending the password unencrypted to this location.
+    /// The user allowed sending everything unencrypted to this location.
     pub(crate) allow_insecure: bool,
 }
 
 impl Login {
-    /// Before any connection: a password is only sent unencrypted where the user allowed it (or to
-    /// this computer), and a user without a password is asked for one.
+    /// Before any connection: nothing goes out unencrypted, password and contents alike, except
+    /// where the user allowed it (or to this computer), and a user without a password is asked
+    /// for one.
     fn check(&self) -> RemoteResult<()> {
-        if self.user.is_none() {
-            return Ok(());
-        }
         if !self.allow_insecure && !crate::dav::is_loopback(&self.host) {
             return Err(RemoteError::Insecure);
         }
-        if self.password.is_none() {
+        if self.user.is_some() && self.password.is_none() {
             return Err(RemoteError::NeedsLogin);
         }
         Ok(())
@@ -1377,8 +1375,13 @@ mod tests {
             login("10.0.0.5", Some("u"), None, true).check(),
             Err(RemoteError::NeedsLogin)
         ));
-        // Anonymous sends no password worth hiding.
-        assert!(login("10.0.0.5", None, None, false).check().is_ok());
+        // Anonymous has no password to hide, but the contents are as open: the same asking.
+        assert!(matches!(
+            login("10.0.0.5", None, None, false).check(),
+            Err(RemoteError::Insecure)
+        ));
+        assert!(login("10.0.0.5", None, None, true).check().is_ok());
+        assert!(login("127.0.0.1", None, None, false).check().is_ok());
         // Nothing is even tried: no server is there, and it still says so at once.
         let server = Server::new(quick());
         let started = Instant::now();

@@ -412,6 +412,10 @@ fn no_upload_leftovers(dir: &Path) -> bool {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one tour of a server, read and write, for each of the listing layouts"
+)]
 fn browses_and_changes_an_ftp_server_in_every_listing_layout() {
     for format in [ListFormat::Mlsd, ListFormat::Unix, ListFormat::Dos] {
         let (root, _root) = temp_dir("ftp-root");

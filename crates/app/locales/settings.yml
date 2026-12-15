@@ -4235,17 +4235,17 @@ uninstall.step_startup:
   ko: "로그인할 때 Arke를 시작하는 바로 가기"
   th: "ทางลัดที่เริ่ม Arke เมื่อคุณลงชื่อเข้าใช้"
 uninstall.step_passwords:
-  en: "Saved SFTP and WebDAV passwords"
-  zh-TW: "記住的 SFTP 與 WebDAV 密碼"
-  zh-CN: "记住的 SFTP 和 WebDAV 密码"
-  de: Gespeicherte SFTP- und WebDAV-Kennwörter
-  es: Contraseñas SFTP y WebDAV guardadas
-  pt-BR: Senhas SFTP e WebDAV salvas
-  ja: 保存された SFTP と WebDAV のパスワード
-  ru: "Сохраненные пароли SFTP и WebDAV"
-  fr: "Mots de passe SFTP et WebDAV enregistrés"
-  ko: "저장된 SFTP 및 WebDAV 암호"
-  th: "รหัสผ่าน SFTP และ WebDAV ที่บันทึกไว้"
+  en: "Saved SFTP, WebDAV and FTP passwords"
+  zh-TW: "記住的 SFTP、WebDAV 與 FTP 密碼"
+  zh-CN: "记住的 SFTP、WebDAV 和 FTP 密码"
+  de: Gespeicherte SFTP-, WebDAV- und FTP-Kennwörter
+  es: Contraseñas SFTP, WebDAV y FTP guardadas
+  pt-BR: Senhas SFTP, WebDAV e FTP salvas
+  ja: 保存された SFTP、WebDAV、FTP のパスワード
+  ru: "Сохраненные пароли SFTP, WebDAV и FTP"
+  fr: "Mots de passe SFTP, WebDAV et FTP enregistrés"
+  ko: "저장된 SFTP, WebDAV 및 FTP 암호"
+  th: "รหัสผ่าน SFTP, WebDAV และ FTP ที่บันทึกไว้"
 uninstall.step_jump_list:
   en: "The taskbar jump list"
   zh-TW: "工作列的捷徑清單"

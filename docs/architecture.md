@@ -11,7 +11,7 @@ it that way. [CONTRIBUTING.md](../CONTRIBUTING.md) has the ground rules for the 
 | `arke-formats` | File formats Arke reads: Office Open XML, Markdown, EXIF, text encodings, highlighting, design files' thumbnails | nothing of Arke |
 | `arke-notes` | The changeset format and the changelogs (app and xtask) | nothing of Arke |
 | `arke-core` | The directory model, sorting, filtering, the index, archives, `wide()` | formats |
-| `arke-remote` | SFTP, WebDAV and phones behind the `Fs` trait | core |
+| `arke-remote` | SFTP, WebDAV, FTP and phones behind the `Fs` trait | core |
 | `arke-ui` | The design system and GPUI widgets: theme, icons, motion, text input, popups | core |
 | `arke-platform` | What the app asks of the operating system, behind neutral types | core, remote |
 | `arke-indexd` | The optional search service (Windows: the NTFS MFT and USN journal; Linux: fanotify and a journal of its own) | core |

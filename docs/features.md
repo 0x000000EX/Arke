@@ -131,9 +131,10 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 ## Places
 
 - Network shares that fail fast when a server is offline and show the last known contents;
-  `\\server` lists its shares. SFTP and WebDAV locations (experimental; plain http only after you
-  allow it for that location). Mapped drives and network places can get names of their own, kept in
-  Arke only.
+  `\\server` lists its shares. SFTP, WebDAV and FTP locations (experimental; plain http and FTP
+  only after you allow the unencrypted connection for that location; FTP is plain FTP, passive
+  mode, with names in UTF-8 or GBK, no FTPS yet). Mapped drives and network places can get names of
+  their own, kept in Arke only.
 - Files on a server or a phone can be dragged to other programs. Those that read the contents (File
   Explorer, browsers, VS Code) get them straight from there; for the others Arke downloads the files
   (up to 4 GB) as you let go, with progress and Cancel.

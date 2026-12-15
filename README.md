@@ -91,7 +91,7 @@ If Arke is useful to you, a ⭐ on GitHub helps other people find it.
 - **Files**: jobs you can pause one by one, undo and redo, batch rename, and a shelf for collecting
   files.
 - **Places**: network shares that fail fast when offline and take many small files at once, OneDrive
-  status, phones, SFTP and WebDAV (experimental), and zip, 7z, tar and RAR archives.
+  status, phones, SFTP, WebDAV and FTP (experimental), and zip, 7z, tar and RAR archives.
 - **Windows**: optionally opens folders instead of File Explorer, and scripts and launchers can talk to
   it ([integration](docs/integration.md)).
 - **Keyboard and screen readers**: everything can be reached from the keyboard, every shortcut can be

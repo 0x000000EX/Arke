@@ -8,7 +8,7 @@ Nothing unless you ask. This page lists what each choice changes and how it is u
   `%LOCALAPPDATA%\Arke`.
 - "Start when I sign in to Windows" is a shortcut in your Startup folder, and "Show Arke in the Start
   menu" one in your Start menu folder.
-- Passwords for SFTP and WebDAV locations go to Windows Credential Manager, and only when you tick
+- Passwords for SFTP, WebDAV and FTP locations go to Windows Credential Manager, and only when you tick
   "Remember".
 
 ## The installer
@@ -83,8 +83,8 @@ Add New › Application, choose Arke, and give it Meta+E.
 ## Network access
 
 Arke goes online only to check GitHub for a new version (about once an hour, can be turned off in
-Settings › About and updates), to download one, and to reach the network shares, SFTP and WebDAV
-locations you open yourself.
+Settings › About and updates), to download one, and to reach the network shares, SFTP, WebDAV and
+FTP locations you open yourself.
 
 If GitHub is slow or blocked where you are, Settings › About and updates › Download route sends update
 checks and downloads through a mirror (an `https://` address put in front of GitHub's) or an HTTP
@@ -97,7 +97,7 @@ only downloads signed with its own key, so a mirror or proxy can't slip in a cha
 
 Settings › About and updates › **Remove Arke from this PC**. It turns off "Open folders in Arke" and
 puts the previous folder handler back, removes the search service if you installed it (Windows asks
-for administrator approval for that part), the shortcuts, saved SFTP and WebDAV passwords, the jump
+for administrator approval for that part), the shortcuts, saved SFTP, WebDAV and FTP passwords, the jump
 list, `%LOCALAPPDATA%\Arke`, `%APPDATA%\Arke` (unless you tick "Keep my settings") and finally the exe
 itself, then shows what it removed.
 
