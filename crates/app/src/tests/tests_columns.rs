@@ -802,8 +802,9 @@ fn dimensions_column_shows_picture_sizes_once_read(cx: &mut TestAppContext) {
             .find(|label| label == name || label.starts_with(&start))
     };
     wait_screen(cx, "sizes read", |cx| {
-        row_read(cx, "a.png").is_some_and(|row| row.ends_with(", 400 \u{d7} 300"))
-            && row_read(cx, "b.png").is_some_and(|row| row.ends_with(", 50 \u{d7} 20"))
+        // Size comes after it.
+        row_read(cx, "a.png").is_some_and(|row| row.contains(", 400 \u{d7} 300, "))
+            && row_read(cx, "b.png").is_some_and(|row| row.contains(", 50 \u{d7} 20, "))
     });
     let note = row_read(cx, "note.txt").expect("note.txt's row is listed");
     assert!(!note.contains('\u{d7}'), "a text file has no size: {note}");

@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use arke_core::filetype::{FileKind, file_kind, maybe_transport_stream};
 use arke_core::format::format_size;
@@ -19,6 +19,7 @@ use gpui::{
     uniform_list,
 };
 
+use super::super::details::shown_extension;
 use super::super::drop_policy::Role;
 use super::super::layout;
 use super::super::search_select::rel_entry;
@@ -36,6 +37,7 @@ use super::decor::{Decoration, Marks};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::MediaKey;
+use crate::prefs::Col;
 use crate::press_guard::is_double_click;
 use crate::shell::KnownFolder;
 use crate::text_input::TextInput;
@@ -208,40 +210,60 @@ impl Explorer {
 }
 
 impl Explorer {
-    /// Screen reader name of an item: name, type, size and date modified, and where a link
-    /// points while the Link target column shows it.
+    /// Screen reader name of an item of the folder shown.
     pub(super) fn item_a11y_label(&self, entry: &Entry) -> String {
-        use super::super::sizes::FolderSize;
-        let size = if entry.is_dir_like() {
-            match self.folder_size(&entry.name) {
-                FolderSize::Known { bytes, .. } => format_size(bytes),
-                FolderSize::Computing | FolderSize::Unknown => String::new(),
-            }
-        } else {
-            format_size(entry.size)
-        };
-        let modified = entry
-            .modified
-            .map_or_default(|t| self.services.shell.format_time(t));
         // As it is shown: a folder's localized name (#370), no extension while they are hidden
         // (#880).
-        let name = self.shown_name_of(entry);
-        let target = self
-            .link_target_text(entry)
-            .map_or_default(|target| target.to_string());
-        let dimensions = self
-            .dimensions_read(entry)
-            .map_or_default(|text| text.to_string());
-        crate::a11y::item_label(
-            &name,
-            &[
-                &arke_core::format::type_label(entry),
-                &size,
-                &modified,
-                &target,
-                &dimensions,
-            ],
-        )
+        self.row_a11y_label(&self.shown_name_of(entry), entry, None)
+    }
+
+    /// What a screen reader reads of an item, in every view (#1687): its name as shown, then the
+    /// columns the view has, in their order. The views without columns show the name alone, so
+    /// that is all they read. `hit`: the item is that search result, with the location shown.
+    fn row_a11y_label(&self, name: &str, entry: &Entry, hit: Option<(&SearchHit, &str)>) -> String {
+        // The line a content search found is in the Name column, after the name.
+        let found = hit
+            .and_then(|(hit, _)| hit.snippet.as_deref())
+            .map(|line| t!("search.content_match", line = line).into_owned());
+        let cells = self
+            .shown_columns()
+            .into_iter()
+            .map(|col| self.cell_a11y_text(col, entry, hit));
+        let parts: Vec<String> = found.into_iter().chain(cells).collect();
+        crate::a11y::item_label(name, &parts)
+    }
+
+    /// What a screen reader reads of `entry`'s cell in `col`: what the column shows, with dates
+    /// and sizes in full. Nothing for an empty cell or one still being worked out.
+    fn cell_a11y_text(&self, col: Col, entry: &Entry, hit: Option<(&SearchHit, &str)>) -> String {
+        use super::super::sizes::FolderSize;
+        let date =
+            |time: Option<SystemTime>| time.map_or_default(|t| self.services.shell.format_time(t));
+        match col {
+            // Read first, as the item's name.
+            Col::Name => String::new(),
+            Col::Location => hit.map_or_default(|(_, location)| location.to_owned()),
+            Col::Modified => date(entry.modified),
+            Col::Created => date(entry.created),
+            Col::Type => arke_core::format::type_label(entry),
+            Col::Extension => shown_extension(entry).to_string(),
+            Col::Attributes => entry.attributes_shown().to_owned(),
+            Col::LinkTarget => self
+                .link_target_text(entry)
+                .map_or_default(|target| target.to_string()),
+            Col::Dimensions => self.dimensions_text(entry).to_string(),
+            Col::Size if entry.is_dir_like() => {
+                let size = match hit {
+                    Some((hit, _)) => self.hit_size(hit),
+                    None => self.folder_size(&entry.name),
+                };
+                match size {
+                    FolderSize::Known { bytes, .. } => format_size(bytes),
+                    FolderSize::Computing | FolderSize::Unknown => String::new(),
+                }
+            }
+            Col::Size => format_size(entry.size),
+        }
     }
 
     /// Screen reader name of the file list: the folder shown, or the search.
@@ -1462,19 +1484,7 @@ impl Explorer {
             .then(|| self.item_checkbox(ix, is_selected, cx));
         self.row_shell(ix, is_selected, is_cursor, focused, cx)
             .a11y_item(ix, is_selected, cursor == Some(ix), || {
-                let modified = entry.modified.map(|t| self.services.shell.format_time(t));
-                let content = hit
-                    .snippet
-                    .as_deref()
-                    .map(|line| t!("search.content_match", line = line).into_owned());
-                crate::a11y::item_label(
-                    &name,
-                    &[
-                        content.as_deref().unwrap_or_default(),
-                        location.as_str(),
-                        modified.as_deref().unwrap_or_default(),
-                    ],
-                )
+                self.row_a11y_label(&name, entry, Some((hit, location.as_str())))
             })
             .map(|row| decor.dress(row))
             // The Name column, as wide as the header's. A content match shows its line
