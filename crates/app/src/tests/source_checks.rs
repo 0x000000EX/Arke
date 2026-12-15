@@ -430,28 +430,94 @@ const WORDS: &[&str] = &[
 /// What a function that draws returns.
 const ELEMENTS: &[&str] = &["Div", "AnyElement", "IntoElement", "Stateful", "Svg"];
 
+/// The functions of a trait or an `impl` (the item that starts with `start` in `file`, relative
+/// to `crates/`), each with its body as text without whitespace.
+fn item_functions(file: &str, start: &str) -> std::collections::BTreeMap<String, String> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join(file);
+    let source = std::fs::read_to_string(&path).unwrap();
+    let body = source.split_once(start).expect(start).1;
+    let mut out = std::collections::BTreeMap::new();
+    let mut current = None;
+    // Up to the closing brace of the trait or `impl`, the first one at the margin.
+    for line in body.lines().take_while(|line| *line != "}") {
+        if let Some(rest) = line.strip_prefix("    fn ") {
+            let name = rest.split(['(', '<']).next().unwrap().to_owned();
+            out.insert(name.clone(), String::new());
+            current = Some(name);
+        }
+        if let Some(text) = current.as_ref().and_then(|name| out.get_mut(name)) {
+            text.extend(line.chars().filter(|c| !c.is_whitespace()));
+        }
+    }
+    out
+}
+
+/// A wrapper that sends what it doesn't handle itself on to the object inside (`via`, as in
+/// `self.inner`) has every function of the trait, and each one calls the inside's function of the
+/// same name, except those in `own`, with the reason they don't. One it leaves out answers with
+/// the trait's default, silently; one that doesn't call through (`self.inner.other()` by mistake)
+/// is no better. `own` names only functions that really don't call through.
+fn assert_passes_everything_on(
+    (trait_file, trait_start): (&str, &str),
+    (impl_file, impl_start): (&str, &str),
+    via: &str,
+    own: &[(&str, &str)],
+) {
+    let all = item_functions(trait_file, trait_start);
+    let wrapper = item_functions(impl_file, impl_start);
+    let missing: Vec<&String> = all.keys().filter(|f| !wrapper.contains_key(*f)).collect();
+    assert!(missing.is_empty(), "{impl_start} leaves out {missing:?}");
+    let own_names: Vec<&str> = own.iter().map(|(name, _)| *name).collect();
+    let not_through: Vec<&String> = all
+        .keys()
+        .filter(|f| !own_names.contains(&f.as_str()))
+        .filter(|f| !wrapper[*f].contains(&format!("{via}.{f}(")))
+        .collect();
+    assert!(
+        not_through.is_empty(),
+        "{impl_start} doesn't call {via}.<the same name> in {not_through:?}: call it, or list the \
+         function with the reason it doesn't"
+    );
+    let stale: Vec<&str> = own_names
+        .into_iter()
+        .filter(|f| wrapper.get(*f).is_none_or(|body| body.contains(&format!("{via}.{f}("))))
+        .collect();
+    assert!(stale.is_empty(), "listed, but they call through: {stale:?}");
+}
+
 /// Arke only ever asks the system through `RemoteShell`, which sends what isn't on a server on to
 /// the system's own `Shell`. A function it leaves out answers with the trait's default there,
 /// silently: no thumbnail was ever asked of OneDrive in 0.13.0 (#1626), while the system's own
 /// answered in every test of it. So it has every one, also those the default would do for.
 #[test]
 fn the_remote_shell_passes_everything_on() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let functions = |file: &str, start: &str| -> std::collections::BTreeSet<String> {
-        let source = std::fs::read_to_string(src.join(file)).unwrap();
-        let body = source.split_once(start).expect(start).1;
-        // Up to the closing brace of the trait or `impl`, the first one at the margin.
-        let body = body.lines().take_while(|line| *line != "}");
-        body.filter_map(|line| line.strip_prefix("    fn "))
-            .filter_map(|rest| rest.split(['(', '<']).next())
-            .map(str::to_owned)
-            .collect()
-    };
-    let all = functions("shell.rs", "pub(crate) trait Shell:");
-    let sent = functions("remote_shell.rs", "impl Shell for RemoteShell {");
-    assert!(all.len() > 100, "found only {} functions", all.len());
-    let missing: Vec<&String> = all.difference(&sent).collect();
-    assert!(missing.is_empty(), "RemoteShell leaves out {missing:?}");
+    assert!(
+        item_functions("app/src/shell.rs", "pub(crate) trait Shell:").len() > 100,
+        "found too few functions"
+    );
+    assert_passes_everything_on(
+        ("app/src/shell.rs", "pub(crate) trait Shell:"),
+        ("app/src/remote_shell.rs", "impl Shell for RemoteShell {"),
+        "self.inner",
+        &[(
+            "device_thumbnail",
+            "only a phone or camera has one, and the default for any other item is none as well",
+        )],
+    );
+}
+
+/// The same for `RoutingFs`, which `Fs` goes through: it forgot `scan_sizes`, so every folder
+/// size walk of a local folder ran the trait's slow default.
+#[test]
+fn the_routing_fs_passes_everything_on() {
+    assert_passes_everything_on(
+        ("core/src/fs.rs", "pub trait Fs:"),
+        ("remote/src/routing.rs", "impl Fs for RoutingFs {"),
+        "self.local",
+        &[],
+    );
 }
 
 /// Controls come from `arke_ui::components` (`docs/design.md`): a function in the app named like
