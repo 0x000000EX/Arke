@@ -299,7 +299,7 @@ pub(super) fn menu_trouble_line(log: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     if stuck > 0 {
         on_stack.sort_by_key(|(_, times)| std::cmp::Reverse(*times));
-        let mut part = format!("{} stuck", counted(stuck, "read"));
+        let mut part = counted(stuck, "stuck read");
         if !on_stack.is_empty() {
             let modules: Vec<String> = on_stack
                 .iter()

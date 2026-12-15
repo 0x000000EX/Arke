@@ -219,10 +219,16 @@ pub(crate) fn outdate(folders: impl Iterator<Item = PathBuf>, cx: &mut App) {
         changed |= shared.outdate_with_ancestors(&folder);
     }
     if changed {
-        // The lists that show these sizes look again at their next frame.
-        cx.refresh_windows();
+        cx.set_global(SizesOutdated);
     }
 }
+
+/// Written when a known size went out of date, so the lists that show it, in any tab or window,
+/// look again (`redraw::Stores::SIZES`). A global of its own: the cache's is "written" by every
+/// read of it ([`shared`]).
+pub(crate) struct SizesOutdated;
+
+impl Global for SizesOutdated {}
 
 /// What a place that shows one folder's total size knows of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -962,8 +968,7 @@ impl Explorer {
         if let Some(path) = self.model.as_ref().map(|m| m.path.as_path())
             && shared(cx).outdate_with_ancestors(path)
         {
-            // The other lists that show a size of it (another tab, another window) look again.
-            cx.refresh_windows();
+            cx.set_global(SizesOutdated);
         }
     }
 

@@ -76,7 +76,7 @@ mod selection;
 mod selection_totals;
 mod shelf_ops;
 pub(crate) mod similar;
-mod sizes;
+pub(crate) mod sizes;
 mod sort_filter;
 mod sortopts;
 mod status_chip;
@@ -1387,9 +1387,10 @@ impl Explorer {
         ];
         // The rest of the shared state the list draws from: the progress center (start, finish,
         // the periodic poll: the top bar's ring and overlay), Undo and Redo, the items cut to the
-        // clipboard (drawn faded) and the column widths, which a drag in any window changes.
+        // clipboard (drawn faded), the column widths, which a drag in any window changes, and
+        // folder sizes another tab found out of date.
         subscriptions.extend(crate::redraw::follow(
-            Stores::OPS | Stores::UNDO | Stores::CUT | Stores::PREFS,
+            Stores::OPS | Stores::UNDO | Stores::CUT | Stores::PREFS | Stores::SIZES,
             cx,
         ));
 

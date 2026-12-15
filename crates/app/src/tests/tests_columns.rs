@@ -679,6 +679,7 @@ fn link_target_column_and_go_to_target(cx: &mut TestAppContext) {
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn an_item_is_read_as_its_view_shows_it(cx: &mut TestAppContext) {
+    use crate::explorer::ViewMode;
     let time = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
     let note = Entry::new("notes.txt", EntryKind::File, 1536, Some(time), 0x21);
     let fs = FakeFs::new();
@@ -697,17 +698,23 @@ fn an_item_is_read_as_its_view_shows_it(cx: &mut TestAppContext) {
     let size = arke_core::format::format_size(1536);
     let kind = arke_core::format::type_label(&note);
 
-    for command in [
-        MenuCommand::ViewIcons,
-        MenuCommand::ViewList,
-        MenuCommand::ViewColumns,
-        MenuCommand::ViewPhotos,
-    ] {
-        run_command(&view, cx, command);
-        assert_eq!(read(cx), ["notes.txt"], "{command:?}");
+    let show = |cx: &mut VisualTestContext, action: &dyn gpui::Action| {
+        cx.update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
+        cx.run_until_parked();
+    };
+    let views: [(&dyn gpui::Action, ViewMode); 4] = [
+        (&crate::explorer::ViewIconsMedium, ViewMode::Icons),
+        (&crate::explorer::ViewList, ViewMode::List),
+        (&crate::explorer::ViewColumns, ViewMode::Columns),
+        (&crate::explorer::ViewPhotos, ViewMode::Photos),
+    ];
+    for (action, mode) in views {
+        show(cx, action);
+        assert_eq!(view.update(cx, |v, _| v.view_mode), mode);
+        assert_eq!(read(cx), ["notes.txt"], "{mode:?}");
     }
 
-    run_command(&view, cx, MenuCommand::ViewDetails);
+    show(cx, &crate::explorer::ViewDetails);
     assert_eq!(
         read(cx),
         [["notes.txt", date, &kind, &size].join(", ")],
