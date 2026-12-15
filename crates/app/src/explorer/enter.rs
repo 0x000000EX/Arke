@@ -75,8 +75,10 @@ impl Explorer {
         });
     }
 
-    /// Opens `folders`, the tops of archives, in tabs or the other pane.
-    pub(super) fn enter_archives(folders: Vec<PathBuf>, how: EnterIn, cx: &mut Context<Self>) {
+    /// Opens `folders`, the tops of archives, in tabs or the other pane: as many tabs at once as
+    /// "Open in new tab" opens for folders.
+    pub(super) fn enter_archives(mut folders: Vec<PathBuf>, how: EnterIn, cx: &mut Context<Self>) {
+        folders.truncate(MAX_LOCATION_TABS);
         match how {
             EnterIn::Tab { activate } if folders.len() == 1 => {
                 for path in folders {
@@ -103,7 +105,6 @@ impl Explorer {
         let mut folders: Vec<PathBuf> = archives
             .iter()
             .filter_map(|path| as_folder(path))
-            .take(MAX_LOCATION_TABS)
             .collect();
         if folders.len() > 1 {
             Self::enter_archives(folders, EnterIn::Tab { activate: true }, cx);

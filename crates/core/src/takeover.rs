@@ -1101,7 +1101,7 @@ mod tests {
         assert!(opens(None, Some(r"C:\WINDOWS\system32\OpenWith.exe")));
         assert!(!opens(Some("Zipper.zip"), Some(r"C:\Zipper\zipper.exe")));
         // A packaged app: a class, and no program file.
-        assert!(!opens(Some("AppX6a16cakne8sw1am354gskv4cqb6cygff"), None));
+        assert!(!opens(Some("AppX0000000000000000000000000000"), None));
     }
 
     /// An archive a program opened as a folder in File Explorer is one to Arke, too (#1063).

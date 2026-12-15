@@ -967,6 +967,7 @@ fn nothing_is_dragged_in_or_out(cx: &mut TestAppContext) {
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn favorites_the_shelf_and_home(cx: &mut TestAppContext) {
+    use crate::assets::Icon;
     let world = World::new();
     let (_ws, view, cx) = world.window(cx, r"C:\t");
     for root in ROOTS {
@@ -984,8 +985,8 @@ fn favorites_the_shelf_and_home(cx: &mut TestAppContext) {
         let recent = settings(cx).recent;
         assert!(recent.iter().any(|p| p == Path::new(root)), "{recent:?}");
         let glyph = |place: &str| crate::assets::folder_glyph(Path::new(place));
-        assert!(glyph(root) == crate::assets::Icon::Zip, "{root}");
-        assert!(glyph(&format!("{root}/photos")) == crate::assets::Icon::Folder);
+        assert!(glyph(root) == Icon::Zip, "{root}");
+        assert!(glyph(&format!("{root}/photos")) == Icon::Folder);
 
         go(&view, cx, r"C:\t\docs");
         view.update(cx, |v, cx| {
@@ -1115,7 +1116,7 @@ fn an_archive_tells_more_of_its_items(cx: &mut TestAppContext) {
             std::thread::sleep(Duration::from_millis(5));
         }
         let shown = columns(cx);
-        assert_eq!(shown.ends_with(&[Col::Packed, Col::Ratio]), zip, "{shown:?}");
+        assert_eq!(shown.ends_with(&Col::OF_ZIP), zip, "{shown:?}");
         assert_eq!(row_text(cx, "a.txt").ends_with("75%"), zip);
 
         // A folder's, with folder sizes on: without a walk, and the sort goes by it.
@@ -1239,10 +1240,7 @@ fn an_archive_is_extracted_from_inside(cx: &mut TestAppContext) {
     let (_ws, view, cx) = world.window(cx, &root);
     super::screen::connect(cx);
     let screen = super::screen::Screen::read(cx);
-    assert!(
-        screen.find(&t!("ctx.extract")).is_some(),
-        "on the toolbar"
-    );
+    assert!(screen.find(&t!("ctx.extract")).is_some(), "the toolbar");
     right_click(&view, cx, None);
     run_command(&view, cx, MenuCommand::ExtractAll);
     wait_until(cx, &view, "extracted", |v| v.archives.jobs.is_empty());
