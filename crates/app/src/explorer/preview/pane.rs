@@ -869,10 +869,8 @@ impl PreviewPane {
         rows.extend(super::office::details(&preview.body));
         rows.push((
             t!("col.location").to_string(),
-            preview
-                .path
-                .parent()
-                .map_or_default(|p| p.display().to_string()),
+            arke_core::path::folder_of(&preview.path)
+                .map_or_default(|folder| arke_core::path::shown_text(&folder)),
         ));
         rows
     }

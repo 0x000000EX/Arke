@@ -801,12 +801,10 @@ pub(super) enum SidebarEvent {
 
 impl gpui::EventEmitter<SidebarEvent> for Sidebar {}
 
-/// Display name: the folder name, or the full path for a drive root (C:\).
+/// Display name: the folder name (an archive's is its file's), or the full path for a drive root
+/// (C:\).
 pub(super) fn display_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    )
+    arke_core::path::shown_name(path)
 }
 
 /// Name of a history entry: its folder's name, or the page's title.
@@ -918,7 +916,7 @@ impl Workspace {
                     .view
                     .read(cx)
                     .display_path()
-                    .map(|path| path.display().to_string()),
+                    .map(arke_core::path::shown_text),
             })
             .collect();
         (!lines.is_empty()).then(|| {
