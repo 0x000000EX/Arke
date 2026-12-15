@@ -596,6 +596,53 @@ fn a_drive_menu_has_drive_things(cx: &mut TestAppContext) {
     assert!(!folder.contains(&format), "{folder:?}");
 }
 
+/// What can't be opened or started from a place's menu says so on the error toast, as from the
+/// file list's, instead of nothing happening. A file whose type opens with Arke isn't handed to
+/// the system, which would only start Arke with it again (#913).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_place_says_what_could_not_be_opened(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    shell.refuse_programs.store(true, Ordering::Relaxed);
+    shell.arke_types.lock().push("txt".into());
+    let data = Place {
+        label: "Data (E:)".into(),
+        path: PathBuf::from(r"E:\"),
+        kind: PlaceKind::Drive {
+            remote: false,
+            space: None,
+        },
+    };
+    let (ws, cx) = window_on(cx, Arc::clone(&shell), vec![data]);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    change(cx, |st| {
+        let file = PathBuf::from(r"C:\a\notes.txt");
+        st.favorites = Some(Vec::new());
+        st.pinned = vec![file.clone()];
+        st.favorite_files = vec![file];
+    });
+    refresh(cx);
+    for (place, row) in [
+        ("pin-row-0", "menu.open"),
+        ("sidebar Data (E:)", "menu.open_terminal"),
+        ("sidebar Data (E:)", "menu.open_in_explorer"),
+        ("sidebar Data (E:)", "menu.format_drive"),
+        ("sidebar Data (E:)", "menu.disk_cleanup"),
+    ] {
+        open_menu(cx, place);
+        side_menus::pick(cx, &t!(row));
+        wait_until(cx, &view, &format!("{row} says it failed"), |v| {
+            v.error.is_some()
+        });
+        view.update(cx, |v, cx| {
+            v.error = None;
+            cx.notify();
+        });
+        refresh(cx);
+    }
+    assert!(shell.opened.lock().is_empty(), "handed to the system");
+}
+
 /// A folder of the tree ends with "More options" too, as a drive does, with Windows' items for that
 /// folder, with no need to open its parent first; a row picked there runs for it, and both menus
 /// close.

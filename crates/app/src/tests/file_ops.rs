@@ -228,6 +228,44 @@ fn a_folders_menu_pastes_into_that_folder(cx: &mut TestAppContext) {
     );
 }
 
+/// A folder isn't pasted into itself or a folder inside it, cut or copied, as a drop there isn't
+/// offered: nothing is handed to the copy engine, the error says why, and what was cut is still
+/// on the clipboard for another folder.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_folder_is_not_pasted_into_itself(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\a", vec![dir("docs"), file("a.txt", 1)]);
+    fs.insert_dir(r"C:\a\docs", vec![dir("in")]);
+    fs.insert_dir(r"C:\a\docs\in", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\a");
+    wait_until(cx, &view, "load", loaded(r"C:\a"));
+    let on_clipboard = |cut| ClipboardFiles {
+        paths: [r"C:\a\a.txt", r"C:\a\docs"].map(PathBuf::from).to_vec(),
+        cut,
+    };
+    for (cut, dest) in [(true, r"C:\a\docs\in"), (false, r"C:\a\docs")] {
+        view.update(cx, |v, cx| {
+            v.navigate(PathBuf::from(dest), NavKind::New, cx);
+        });
+        wait_until(cx, &view, dest, loaded(dest));
+        *shell.clipboard.lock() = Some((on_clipboard(cut), 1));
+        cx.simulate_keystrokes("ctrl-v");
+        wait_until(cx, &view, "pasted or refused", |v| v.running.count() == 0);
+        assert!(shell.ops().is_empty(), "{:?}", shell.ops());
+        let error = view.update(cx, |v, _| v.error.take());
+        let why = t!("fail.into_itself").into_owned();
+        assert!(
+            error
+                .as_ref()
+                .is_some_and(|e| e.contains("docs") && e.contains(&why)),
+            "{error:?}"
+        );
+        assert_eq!(shell.clipboard(), Some(on_clipboard(cut)));
+    }
+}
+
 /// After Copy the copied rows flash once, quietly (no toast); after Cut the cut items stay faded
 /// in every view, the column view's parent column too, once a folder beside them is opened.
 #[gpui::test]

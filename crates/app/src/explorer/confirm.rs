@@ -853,7 +853,7 @@ impl Explorer {
         let dialog = Dialog::new("confirm", confirm.title.clone())
             .alert(true)
             .when(admin.is_none(), |d| d.message(confirm.body.clone()))
-            .children(admin.map(|dialog| admin_item(dialog, waiting)))
+            .children(admin.map(|dialog| admin_item(&dialog.op, dialog.kind, waiting)))
             .viewport(viewport)
             .leaving(leaving)
             .focus_scope(&confirm.keys.scope);
@@ -901,9 +901,13 @@ impl Explorer {
 
 /// The item the dialog asking for administrator permission is about: its icon, its name and,
 /// fainter, the folder it is in; then, while the system's prompt is up, a line saying so.
-fn admin_item(dialog: &AdminDialog, waiting: bool) -> gpui::AnyElement {
-    let name = super::elevate::first_name(&dialog.op);
-    let parent = match &dialog.op {
+pub(crate) fn admin_item(
+    op: &FileOp,
+    kind: arke_core::filetype::FileKind,
+    waiting: bool,
+) -> gpui::AnyElement {
+    let name = super::elevate::first_name(op);
+    let parent = match op {
         FileOp::Rename { path, .. } => path.parent().map(std::path::Path::to_path_buf),
         FileOp::RenameMany { items } => items.first().and_then(|(p, _)| p.parent().map(Into::into)),
         FileOp::NewFolder { parent, .. } | FileOp::NewFile { parent, .. } => Some(parent.clone()),
@@ -920,7 +924,7 @@ fn admin_item(dialog: &AdminDialog, waiting: bool) -> gpui::AnyElement {
                 .flex()
                 .items_center()
                 .gap(theme::s_12())
-                .child(super::kind_icon(dialog.kind, theme::icon_lg()))
+                .child(super::kind_icon(kind, theme::icon_lg()))
                 .child(
                     gpui::div()
                         .flex_1()

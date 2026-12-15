@@ -389,6 +389,12 @@ pub(crate) enum ShellError {
         /// The item's name (or recorded location).
         name: String,
     },
+    /// What an extraction made, to be undone, has changed since: none of it is removed.
+    #[error("{}", t!("undo.extract_changed", name = .name))]
+    ChangedSince {
+        /// The folder it made.
+        name: String,
+    },
     /// Another program holds the clipboard.
     #[error("{}", t!("clip.busy"))]
     ClipboardBusy,

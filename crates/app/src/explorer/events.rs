@@ -182,6 +182,10 @@ impl Explorer {
                 self.notice.text = Some(msg);
                 cx.notify();
             }
+            AppEvent::Made { verb, items } => {
+                let undo = crate::shell::Undo::Remove(items);
+                super::ops::UndoHistory::push(cx, verb, undo, None, true);
+            }
             AppEvent::Notice(Err(msg)) => {
                 self.error = Some(msg);
                 cx.notify();
@@ -210,8 +214,9 @@ impl Explorer {
                 job,
                 result,
                 folder,
+                undo,
             } => {
-                self.handle_extract_done(job, result, folder, cx);
+                self.handle_extract_done(job, result, folder, undo, cx);
             }
             AppEvent::ArchiveJobDropped(job) => self.handle_archive_job_dropped(job, cx),
             event @ (AppEvent::Preview { .. }

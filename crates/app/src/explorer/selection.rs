@@ -651,13 +651,26 @@ impl Explorer {
         }
     }
 
-    /// Ctrl+Enter: opens the folder under the cursor in a new tab.
+    /// Ctrl+Enter: opens the folder under the cursor in a new tab, or, with several folders
+    /// selected, each of them in one of its own, as many as "Open file location in new tab" opens
+    /// ([`MAX_LOCATION_TABS`](super::search_select::MAX_LOCATION_TABS)).
     pub(super) fn open_in_new_tab(
         &mut self,
         _: &OpenInNewTab,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let folders: Vec<(PathBuf, Vec<Arc<str>>)> = self
+            .menu_targets()
+            .into_iter()
+            .filter(|(_, is_dir)| *is_dir)
+            .map(|(path, _)| (path, Vec::new()))
+            .take(super::search_select::MAX_LOCATION_TABS)
+            .collect();
+        if folders.len() > 1 {
+            cx.emit(ExplorerEvent::OpenLocations { folders });
+            return;
+        }
         if let Some(ix) = self.current_cursor()
             && let Some((path, true)) = self.path_at(ix)
         {
@@ -752,6 +765,16 @@ impl Explorer {
     /// Windows opens with Arke itself isn't handed over: that would only start Arke with it again,
     /// over and over (#913); the tab says so instead.
     pub(super) fn open_file(&self, path: PathBuf, cx: &mut App) {
+        self.open_file_sorted(path, Some(self.sort), cx);
+    }
+
+    /// [`Self::open_file`] for a file that isn't in the folder shown, which has no view order to
+    /// step in: a recent file on Home, a favorite file in the sidebar (#348).
+    pub(crate) fn open_file_elsewhere(&self, path: PathBuf, cx: &mut App) {
+        self.open_file_sorted(path, None, cx);
+    }
+
+    fn open_file_sorted(&self, path: PathBuf, sort: Option<arke_core::SortSpec>, cx: &mut App) {
         // Opened files rank first among same-name results in "This PC" search.
         crate::search_history::SearchHistory::record(&path, false, cx);
         let shell = Arc::clone(&self.services.shell);
@@ -759,7 +782,6 @@ impl Explorer {
         let shortcut = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
-        let sort = self.sort;
         spawn_thread("shell-open", move || {
             if shortcut && let Some((target, true)) = shell.shortcut_target(&path) {
                 let _ = tx.send(AppEvent::OpenFolder(target));
@@ -779,8 +801,25 @@ impl Explorer {
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
                 return;
             }
-            if let Err(error) = shell.open(&path, Some(sort)) {
+            if let Err(error) = shell.open(&path, sort) {
                 let _ = tx.send(AppEvent::OpenFailed { path, error });
+            }
+        });
+    }
+
+    /// Runs `task`, which asks the system for something on behalf of the sidebar or Home, on the
+    /// thread `name`; what it says went wrong shows on this pane's error toast, as for the same
+    /// thing asked in the list.
+    pub(crate) fn ask_shell(
+        &self,
+        name: &str,
+        task: impl FnOnce(&dyn crate::shell::Shell) -> Result<(), String> + Send + 'static,
+    ) {
+        let shell = Arc::clone(&self.services.shell);
+        let tx = self.events_tx.clone();
+        spawn_thread(name, move || {
+            if let Err(error) = task(&*shell) {
+                let _ = tx.send(AppEvent::Notice(Err(error)));
             }
         });
     }

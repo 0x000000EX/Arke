@@ -47,6 +47,7 @@ use arke_core::{Entry, EntryKind};
 
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::explorer::restore_undo::Restoring;
 use crate::explorer::{
     ConfirmButton, ConfirmKeys, Cues, DragPreview, DraggedFiles, Explorer, MenuConfirm,
     MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp, RecycledDrag,
@@ -1488,15 +1489,20 @@ impl RecycleBin {
         cx.notify();
         let (tx, rx) = flume::bounded(1);
         spawn_thread("recycle-op", move || {
+            let restoring =
+                (job == Job::Restore).then(|| Restoring::of(&items, to.as_deref(), &*shell));
             let result = match (job, &to) {
                 (Job::Restore, Some(dest)) => shell.recycle_restore_to(&items, dest, owner),
                 (Job::Restore, None) => shell.recycle_restore(&items, owner),
                 (Job::Purge, _) => shell.recycle_purge(&items, &progress),
             };
-            let _ = tx.send(result);
+            let _ = tx.send((result, restoring.map(Restoring::over)));
         });
         cx.spawn(async move |this, cx| {
-            let result = rx.recv_async().await;
+            let (result, restored) = match rx.recv_async().await {
+                Ok((result, restored)) => (Ok(result), restored),
+                Err(gone) => (Err(gone), None),
+            };
             // Cancelled after some items failed or with one half deleted: both are said.
             let stopped = matches!(result, Ok(Err(ShellError::Stopped { .. })));
             // Some items deleted and some not: both counts are said (#899).
@@ -1522,6 +1528,9 @@ impl RecycleBin {
                 cx.set_global(Running(None));
                 if let Some(id) = center_job {
                     OpCenter::finish(cx, id, PURGE_VERB, &result);
+                }
+                if let Some(restored) = restored {
+                    restored.record(cx);
                 }
             });
             let _ = this.update(cx, |this, cx| {

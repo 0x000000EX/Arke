@@ -46,6 +46,7 @@ mod elevate;
 mod expanded_more_options;
 mod external_programs;
 mod extract_queue;
+mod extract_undo;
 mod favorites;
 mod finish_first;
 mod focus_back_by_size;
@@ -65,6 +66,7 @@ mod list_view;
 mod live_preview_save;
 #[cfg(windows)]
 mod live_recycle;
+mod made_undo;
 mod menu_content;
 mod menu_customize;
 mod menu_parts;
@@ -392,6 +394,8 @@ struct FakeShell {
     revealed: Mutex<Vec<(PathBuf, bool)>>,
     /// Undos that ran.
     undone: Mutex<Vec<crate::shell::Undo>>,
+    /// Restoring an item from the fake recycle bin into a folder puts a real, empty file there.
+    restores_files: std::sync::atomic::AtomicBool,
     /// Fake recycle bin, plus names that were permanently deleted.
     recycled: Mutex<Vec<crate::shell::RecycledItem>>,
     /// The fake bin is listed this many items at a time (0: all at once).
@@ -430,6 +434,8 @@ struct FakeShell {
     ran: Mutex<Vec<(String, PathBuf)>>,
     /// Folders a terminal was opened in.
     terminals: Mutex<Vec<PathBuf>>,
+    /// A terminal and File Explorer can't be started.
+    refuse_programs: std::sync::atomic::AtomicBool,
     /// When dragging out to another app, simulate dragging back into Arke.
     drag_returns: std::sync::atomic::AtomicBool,
     /// Another program's window is on top of Arke at the cursor.
@@ -1088,6 +1094,11 @@ impl Shell for FakeShell {
             !arke_core::fs::is_ui_thread(),
             "recycle_restore_to called on the UI thread"
         );
+        if self.restores_files.load(Ordering::Relaxed) {
+            for item in items {
+                std::fs::write(dest.join(&item.name), "").unwrap();
+            }
+        }
         self.recycled.lock().retain(|kept| !items.contains(kept));
         self.undone.lock().push(crate::shell::Undo::PutBack(
             items
@@ -1534,6 +1545,9 @@ impl Shell for FakeShell {
             !arke_core::fs::is_ui_thread(),
             "open_terminal called on the UI thread"
         );
+        if self.refuse_programs.load(Ordering::Relaxed) {
+            return Err(ShellError::Unsupported);
+        }
         self.terminals.lock().push(dir.to_path_buf());
         Ok(())
     }
@@ -1648,7 +1662,11 @@ impl Shell for FakeShell {
         self.shortcuts_made
             .lock()
             .push((sources.to_vec(), dest.to_path_buf()));
-        Ok(Vec::new())
+        let made = sources.iter().filter_map(|source| {
+            let name = source.file_name()?.to_string_lossy();
+            Some(dest.join(format!("{name} - Shortcut.lnk")))
+        });
+        Ok(made.collect())
     }
 
     fn set_cloud_pin(
@@ -1666,6 +1684,9 @@ impl Shell for FakeShell {
 
     fn reveal_in_explorer(&self, path: &Path, select: bool) -> Result<(), ShellError> {
         assert!(!arke_core::fs::is_ui_thread());
+        if self.refuse_programs.load(Ordering::Relaxed) {
+            return Err(ShellError::Unsupported);
+        }
         self.revealed.lock().push((path.to_path_buf(), select));
         Ok(())
     }

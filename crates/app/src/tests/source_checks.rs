@@ -698,6 +698,135 @@ fn every_file_drop_asks_the_drop_policy() {
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
 
+/// Every place in the app something can be let go on, by file: the drop handlers the file has of
+/// its own, the places it describes to the drop policy (`DropPlace`), and what they are. The
+/// first kind is only for drags that carry no files, which reorder something.
+const DROPS: &[(&str, usize, usize, &str)] = &[
+    (
+        "explorer/columns.rs",
+        0,
+        1,
+        "the columns view: a row, a drive, the blank space",
+    ),
+    (
+        "explorer/details.rs",
+        1,
+        0,
+        "a column's heading, moved among the headings",
+    ),
+    (
+        "explorer/path_bar.rs",
+        0,
+        2,
+        "the path bar: \"...\", and a folder in the bar or its menu",
+    ),
+    ("explorer/view.rs", 0, 1, "the list's background"),
+    ("explorer/view/list.rs", 0, 2, "a row and a tile"),
+    ("explorer/view/photos.rs", 0, 1, "a folder on the photo wall"),
+    (
+        "home.rs",
+        1,
+        1,
+        "a favorite's card: files into its folder; cards reordered",
+    ),
+    ("spring.rs", 0, 1, "the Back buttons"),
+    (
+        "workspace/edit_layout.rs",
+        3,
+        0,
+        "the layout editor's pieces",
+    ),
+    (
+        "workspace/menuprefs.rs",
+        1,
+        0,
+        "Settings' context menu rows",
+    ),
+    (
+        "workspace/panes.rs",
+        1,
+        0,
+        "a tab on the half of the window that splits",
+    ),
+    ("workspace/pindrop.rs", 1, 0, "a tab on the favorites"),
+    (
+        "workspace/rail.rs",
+        0,
+        2,
+        "the collapsed sidebar's folders and its Recycle Bin",
+    ),
+    ("workspace/render.rs", 1, 0, "a tab after the last one"),
+    ("workspace/sidebar.rs", 0, 1, "the shelf"),
+    (
+        "workspace/sidebar/favorites.rs",
+        3,
+        3,
+        "a favorite's folder, the gaps between favorites, the Recycle Bin; favorites reordered",
+    ),
+    ("workspace/sidebar/layout.rs", 2, 0, "a tab after the last one"),
+    ("workspace/sidebar/tabs.rs", 1, 0, "a tab after the last one"),
+    ("workspace/sidebar/tiles.rs", 2, 0, "favorites reordered"),
+    ("workspace/sidebar/tree.rs", 0, 1, "a folder in the tree"),
+    (
+        "workspace/tabdrag.rs",
+        2,
+        2,
+        "a tab showing a folder, or a page; tabs reordered",
+    ),
+    ("workspace/title_bar.rs", 1, 0, "a tab after the last one"),
+];
+
+/// [`every_file_drop_asks_the_drop_policy`] knows a file drop by the type its handler names, which
+/// a handler passed by name (`Self::dropped`) doesn't show. So every place that takes any drop is
+/// in [`DROPS`]: a new one fails here until it is described to the policy, or listed as one that
+/// takes no files.
+#[test]
+fn every_place_that_takes_a_drop_is_listed() {
+    const DROP_CODE: &[&str] = &["explorer/dnd.rs", "explorer/drop_policy.rs"];
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut problems = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    for (name, path) in rust_sources(&dir) {
+        if name == "tests.rs"
+            || name.starts_with("tests/")
+            || name.ends_with("/tests.rs")
+            || name.starts_with("explorer/dnd/")
+            || DROP_CODE.contains(&name.as_str())
+        {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        let count = |needles: &[&str]| {
+            non_test_lines(&source)
+                .into_iter()
+                .filter(|(_, code, _)| needles.iter().any(|needle| code.contains(needle)))
+                .count()
+        };
+        let own = count(&[".on_drop(", ".on_drop::<"]);
+        let places = count(&["DropPlace::new(", "DropPlace::folder("]);
+        let listed = DROPS
+            .iter()
+            .find(|(file, ..)| *file == name)
+            .map_or((0, 0), |(_, own, places, _)| (*own, *places));
+        if listed != (0, 0) {
+            seen.insert(name.clone());
+        }
+        if (own, places) != listed {
+            problems.push(format!(
+                "app/{name}: {own} drop handlers and {places} drop places, listed {listed:?}. A \
+                 place files can be dropped on describes itself with a DropPlace and takes them \
+                 through drop_target; then list it in DROPS"
+            ));
+        }
+    }
+    for (file, ..) in DROPS {
+        if !seen.contains(*file) {
+            problems.push(format!("{file}: listed in DROPS, but there is no such file"));
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
 /// What views draw from, besides their own state, has to tell them when it changes: with view
 /// caching a view is drawn again only when it was notified (`redraw.rs`). Statics that can change
 /// at run time are the easiest way around that, so each one is listed here with why it is safe:
