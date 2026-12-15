@@ -58,14 +58,17 @@ const PARTIAL_EVERY: Duration = Duration::from_millis(250);
 /// The largest file [`ArchiveFs::open`] keeps in memory; a larger one goes through the disk.
 const OPEN_IN_MEMORY: u64 = 8 * 1024 * 1024;
 
+/// Converts a time to local (year, month, day, hour, minute, second).
+pub type LocalTime = Box<dyn Fn(SystemTime) -> Option<[u16; 6]> + Send + Sync>;
+
 /// What the service needs of the app.
 pub struct ArchiveConfig {
     /// Where files are put that something wants on the disk.
     pub cache_dir: PathBuf,
     /// Decoder for names that aren't UTF-8.
     pub decode_legacy: Box<dyn Fn(&[u8]) -> String + Send + Sync>,
-    /// Converts to local (year, month, day, hour, minute, second).
-    pub local_time: Box<dyn Fn(SystemTime) -> Option<[u16; 6]> + Send + Sync>,
+    /// The dates in archives are local ones.
+    pub local_time: LocalTime,
     /// How long a tree is kept after it was last asked for.
     pub keep_for: Duration,
 }
@@ -256,6 +259,10 @@ impl Reading {
 
 impl Waiting {
     /// Waits until `look` finds what it wants: given the tree so far and whether that is all of it.
+    #[expect(
+        clippy::significant_drop_tightening,
+        reason = "the wait gives the lock back, and looking costs a search in memory"
+    )]
     fn until<T>(
         &self,
         stale: &dyn Fn() -> bool,
@@ -277,11 +284,6 @@ impl Waiting {
             }
             self.0.news.wait_for(&mut now, LOOK);
         }
-    }
-
-    /// Everything in the archive.
-    fn whole(&self, stale: &dyn Fn() -> bool) -> Result<Arc<ArchiveTree>, TakeError> {
-        self.until(stale, &mut |tree, whole| whole.then(|| Arc::clone(tree)))
     }
 }
 
@@ -438,14 +440,12 @@ impl Archives {
         let old = |opened: &Opened| opened.used.elapsed() >= self.config.keep_for;
         open.list.retain(|opened| wanted(opened) || !old(opened));
         let mut items = 0;
-        let mut kept = 0;
-        for at in (0..open.list.len()).rev() {
+        for (kept, at) in (0..open.list.len()).rev().enumerate() {
             items += open.list[at].reading.items();
             if kept > 0 && (kept >= KEEP_ARCHIVES || items > KEEP_ITEMS) {
                 open.list.drain(..=at);
                 break;
             }
-            kept += 1;
         }
         let oldest = open.list.iter().map(|opened| opened.used).min()?;
         Some(oldest + self.config.keep_for)
@@ -1085,7 +1085,7 @@ impl Iterator for Items {
                 // Not wanted any more: nobody reads what comes after it either.
                 return match error {
                     TakeError::Cancelled => None,
-                    error => Some(Err(error.into())),
+                    error @ TakeError::Failed(_) => Some(Err(error.into())),
                 };
             }
         }

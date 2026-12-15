@@ -155,6 +155,10 @@ impl Shared {
     }
 
     /// Waits until file `n` is there.
+    #[expect(
+        clippy::significant_drop_tightening,
+        reason = "the wait gives the lock back, and nothing here takes long"
+    )]
     fn wait(&self, n: usize, sink: &dyn TransferSink) -> Result<(), RemoteError> {
         /// How often a reader looks whether its program still wants the file.
         const LOOK: Duration = Duration::from_millis(50);

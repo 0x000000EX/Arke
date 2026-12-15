@@ -362,11 +362,14 @@ fn compressing_in_an_archive_makes_the_zip_beside_it(cx: &mut TestAppContext) {
     assert_eq!(view.update(cx, |v, _| v.error.clone()), None);
     let made = std::fs::File::open(world.path("pack (2).zip")).unwrap();
     let made = zip::ZipArchive::new(made).unwrap();
-    let names: Vec<&str> = made.file_names().collect();
-    for name in ["docs/a.txt", "docs/deep/b.txt", "note.txt"] {
-        assert!(names.contains(&name), "{name} in {names:?}");
-    }
-    assert!(!names.contains(&"page.pdf"), "it wasn't selected");
+    let mut names: Vec<String> = made
+        .file_names()
+        .map(|name| name.unwrap().into_owned())
+        .filter(|name| !name.ends_with('/'))
+        .collect();
+    names.sort_unstable();
+    // Not `page.pdf`, which wasn't selected.
+    assert_eq!(names, ["docs/a.txt", "docs/deep/b.txt", "note.txt"]);
 }
 
 /// What the system draws from a file gets one: the copy, also for the next page.

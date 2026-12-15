@@ -113,6 +113,10 @@ enum ItemIcon {
 }
 
 /// How one item looks (see the module docs).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent marks of one item, not a state machine"
+)]
 pub(in crate::explorer) struct Decoration {
     /// The item, for the marks noted in tests.
     #[cfg(test)]

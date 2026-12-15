@@ -492,15 +492,14 @@ impl Job {
     /// `None`.
     fn open_listing(&self, path: &Path, network: bool) -> Option<(crate::fs::DirIter, bool)> {
         let server = self.probe.as_ref().zip(crate::net::share_server(path));
-        let listed = match server {
-            Some((probe, server)) => probe.shares(server).map(|shares| -> crate::fs::DirIter {
+        let listed = if let Some((probe, server)) = server {
+            probe.shares(server).map(|shares| -> crate::fs::DirIter {
                 Box::new(crate::net::share_entries(&shares).into_iter().map(Ok))
-            }),
-            None => {
-                let job = self.clone();
-                self.fs
-                    .read_dir_until(path, Box::new(move || job.is_stale()))
-            }
+            })
+        } else {
+            let job = self.clone();
+            self.fs
+                .read_dir_until(path, Box::new(move || job.is_stale()))
         };
         match listed {
             Ok(iter) => Some((iter, server.is_some())),
