@@ -329,6 +329,10 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let entries = menu.level(level);
+        if level == 0 && !menu.drawn.replace(true) {
+            menu.mark("drawn for the first time");
+        }
+        menu.moved_seen(|| cx.background_executor().now());
         // "More options" showing its one-time line: it doesn't come back.
         if level == 1
             && menu.pin_hint
@@ -359,8 +363,9 @@ impl Explorer {
             .iter()
             .enumerate()
             .map(|(ix, entry)| {
-                let highlighted =
-                    (current && menu.highlighted == Some(ix)) || open_here == Some(ix);
+                let highlighted = (current && menu.highlighted == Some(ix))
+                    || open_here == Some(ix)
+                    || menu.runs_soon(entry);
                 Self::render_menu_row(menu, level, ix, entry, highlighted, marks, pinned, cx)
             })
             .collect();
@@ -436,6 +441,12 @@ impl Explorer {
         lit: Option<usize>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        // Above the rows it stays where it is when some come in.
+        let place = if menu.icon_row_on_top(level) {
+            0
+        } else {
+            usize::MAX
+        };
         div()
             .mx(theme::s_4())
             .flex()
@@ -463,6 +474,9 @@ impl Explorer {
                                 menu.owner,
                                 cx,
                                 move |this, event: &ClickEvent, window, cx| {
+                                    if this.meant_for_another(event, level, place, cx) {
+                                        return;
+                                    }
                                     this.run_menu_command(
                                         click_command(command, event.modifiers().shift),
                                         window,
@@ -507,6 +521,19 @@ impl Explorer {
                     ))
             }))
             .into_any_element()
+    }
+
+    /// Whether `event`, a click on row `ix` of `level`, was meant for what was under the pointer
+    /// until a moment ago (`recall.rs`). A key and a screen reader name the row they mean.
+    fn meant_for_another(&self, event: &ClickEvent, level: usize, ix: usize, cx: &App) -> bool {
+        let now = cx.background_executor().now();
+        let menu = self.context_menu.open.as_ref();
+        let moved = menu.is_some_and(|menu| menu.just_moved(level, ix, now));
+        if moved && !event.is_keyboard() {
+            log::info!("menu: a click on a row that just moved, ignored");
+            return true;
+        }
+        false
     }
 
     /// The strip at the top of a menu with the items expanded, the first time: what the pins do,
@@ -712,6 +739,7 @@ impl Explorer {
         });
         div()
             .id(("menu-item", key))
+            .debug_selector(move || format!("menu-row-{level}-{ix}"))
             .a11y_menu_item(label.clone(), enabled, checked, highlighted)
             .when(submenu, |d| {
                 d.a11y_open_close(
@@ -759,6 +787,7 @@ impl Explorer {
                         menu.owner,
                         cx,
                         move |this, event: &ClickEvent, window, cx| match command {
+                            _ if this.meant_for_another(event, level, ix, cx) => {}
                             Some(command) => this.run_menu_command(
                                 click_command(command, event.modifiers().shift),
                                 window,

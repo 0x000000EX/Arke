@@ -97,8 +97,10 @@ mod localized;
 mod locked_drives;
 mod media;
 mod media_budget;
+mod menu_names;
 mod menu_order;
 mod menu_pin_looks;
+mod menu_rows;
 mod net_dialog;
 mod net_space;
 mod onboarding;
@@ -175,8 +177,8 @@ use crate::cli::{Args, BenchArg, edit_label, parse_args, text_args};
 use crate::explorer::Services;
 use crate::follow_settings::{
     follow_autostart_setting, follow_drive_removals, follow_jump_list, follow_language_setting,
-    follow_pin_identity, follow_start_menu_setting, follow_takeover_setting, follow_update_route,
-    follow_win_e_hook, start_type_names,
+    follow_menu_learning, follow_pin_identity, follow_start_menu_setting, follow_takeover_setting,
+    follow_update_route, follow_win_e_hook, start_type_names,
 };
 use crate::instance::{OpenRequest, Page, Request};
 use crate::open_request::{
@@ -602,6 +604,7 @@ fn app_main(mut args: Args) {
         }
         if bench.is_none() {
             follow_jump_list(&store, cx);
+            follow_menu_learning(&store, cx);
             follow_start_menu_setting(&store, &services, cx);
             follow_pin_identity(&store, &services, cx);
         }
@@ -685,7 +688,8 @@ fn app_main(mut args: Args) {
             prewarm_shell_host();
             // What the system drive's Recycle Bin holds, for the first delete (#379).
             platform::sys::warm_up_recycle_bin();
-            // How pinned Windows commands looked, for the first menu (#278).
+            // How pinned Windows commands looked, for the first menu (#278), and what the menus
+            // had.
             let pinned = settings::SettingsStore::global(cx)
                 .read(cx)
                 .settings
@@ -693,7 +697,10 @@ fn app_main(mut args: Args) {
                 .clone();
             let _ = std::thread::Builder::new()
                 .name("menu-icons-load".into())
-                .spawn(move || menu_pin_looks::load(&pinned));
+                .spawn(move || {
+                    menu_pin_looks::load(&pinned);
+                    menu_rows::load();
+                });
         }
         if !background {
             cx.activate(true);

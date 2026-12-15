@@ -21,6 +21,7 @@
 //! - `render.rs`: drawing the levels, each in a popup window of its own;
 //! - `commands.rs`: running what was picked;
 //! - `windows_menu.rs`: the Windows menu under "Show more options" and pinned commands;
+//! - `recall.rs`: its items as they were the last time, drawn until it is read;
 //! - `new_types.rs`: the file types under a folder's "New";
 //! - `open_with.rs`: a file's "Open with" submenu and the apps it lists;
 //! - `archive.rs`: compressing and extracting;
@@ -53,6 +54,7 @@ mod lazy;
 mod new_types;
 mod open_with;
 mod parts;
+mod recall;
 mod render;
 mod side;
 mod windows_menu;
@@ -256,6 +258,9 @@ pub(crate) enum MenuCommand {
     /// A pinned Windows command known to show here, drawn before its source has answered
     /// (#278), by index in the menu's `coming` list. Clicked, it runs once the source is in.
     PinPending(usize),
+    /// An item of another program as it was the last time, in this place among them, drawn until
+    /// the real one is read (`recall.rs`). Clicked, that one runs then.
+    Recalled(usize),
     /// Cloud files: toggle "Always keep on this device".
     KeepOnDevice,
     /// Windows "Open with" dialog.
@@ -815,6 +820,10 @@ pub(crate) struct ContextMenu {
     pub(super) coming: Vec<String>,
     /// A pinned row clicked before its source answered: run when it is in.
     pending: Option<String>,
+    /// Other programs' items as the last menu for the same kind of item had them (`recall.rs`).
+    recall: Option<recall::Recall>,
+    /// The rows that came or moved last, where a click may be meant for another one.
+    moved: std::cell::Cell<Option<recall::Moved>>,
     /// A file's "Open with" submenu (#821): the apps Windows offers for its type, by place
     /// (`OpenWithType`), once read; read when the submenu first opens.
     type_apps: Vec<crate::shell::TypeApp>,
@@ -822,6 +831,10 @@ pub(crate) struct ContextMenu {
     type_apps_asked: bool,
     /// Differs per menu open; used as the animation id so only a new menu replays the entrance.
     serial: u64,
+    /// When it was made, and whether its first level was drawn since: for the log (debug), which
+    /// says how long each part of a menu took to come.
+    made: std::time::Instant,
+    drawn: std::cell::Cell<bool>,
     /// Last input was keyboard: when submenu items arrive late, keyboard users get the first item
     /// selected.
     keyboard: bool,
@@ -873,7 +886,9 @@ impl EarlyMenu {
     /// Whether `event` is for this menu's Windows menu or its sources.
     fn wants(&self, event: &ShellMenuEvent) -> bool {
         match event {
-            ShellMenuEvent::Whole { request, .. } | ShellMenuEvent::Packaged { request, .. } => {
+            ShellMenuEvent::Whole { request, .. }
+            | ShellMenuEvent::Packaged { request, .. }
+            | ShellMenuEvent::PackagedDone { request } => {
                 self.menu.shell_request == Some(*request)
             }
             ShellMenuEvent::Coming { request, .. } | ShellMenuEvent::Part { request, .. } => {
@@ -934,9 +949,13 @@ impl ContextMenu {
             packaged: Vec::new(),
             coming: Vec::new(),
             pending: None,
+            recall: None,
+            moved: std::cell::Cell::new(None),
             type_apps: Vec::new(),
             type_apps_asked: false,
             serial: NEXT_MENU.fetch_add(1, Ordering::Relaxed),
+            made: std::time::Instant::now(),
+            drawn: std::cell::Cell::new(false),
             keyboard: false,
             cues: Cues::default(),
             geometry: Rc::default(),
@@ -948,6 +967,16 @@ impl ContextMenu {
             by_window: false,
             back: None,
         }
+    }
+
+    /// Notes in the log (debug) that the menu got to `mark`, and how long after it was made: what
+    /// to look for when a menu is slow, without naming the item it is for.
+    fn mark(&self, mark: &str) {
+        log::debug!(
+            "menu {}: {mark}, {} ms",
+            self.serial,
+            self.made.elapsed().as_millis()
+        );
     }
 
     /// The scroll handle of `level`, made on first use.

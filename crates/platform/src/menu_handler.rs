@@ -98,19 +98,43 @@ pub const COMMAND_OWNER: &str = "command:";
 /// menu isn't read.
 pub fn item_kind_known(first: Option<&(PathBuf, bool)>, background: bool) -> Option<String> {
     if background {
-        return Some(r"Directory\Background".to_string());
+        return Some(BACKGROUND_KIND.to_string());
     }
     let (path, folder) = first?;
     if arke_core::site::off_disk(path) {
         return None;
     }
     Some(if path.parent().is_none() {
-        "Drive".into()
+        DRIVE_KIND.into()
     } else if *folder {
-        "Directory".into()
+        FOLDER_KIND.into()
     } else {
-        file_ext(path).unwrap_or_else(|| "*".into())
+        file_ext(path).unwrap_or_else(|| BARE_KIND.into())
     })
+}
+
+/// The kind ([`item_kind_known`]) of a folder's empty space.
+pub const BACKGROUND_KIND: &str = r"Directory\Background";
+/// The kind of a folder.
+pub const FOLDER_KIND: &str = "Directory";
+/// The kind of a drive.
+pub const DRIVE_KIND: &str = "Drive";
+/// The kind of a file without an extension.
+pub const BARE_KIND: &str = "*";
+
+/// Whether `kind` ([`item_kind_known`]) may be written to disk, as one Arke has seen: a folder, a
+/// drive, or a file type. What follows the last dot of a name isn't always one ("notes.for Anna"),
+/// and that is the user's own.
+pub fn is_plain_kind(kind: &str) -> bool {
+    /// Longer than the extensions programs register.
+    const LONGEST: usize = 16;
+    if let Some(ext) = kind.strip_prefix('.') {
+        return (1..=LONGEST).contains(&ext.len())
+            && ext
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '+'));
+    }
+    [BACKGROUND_KIND, FOLDER_KIND, DRIVE_KIND, BARE_KIND].contains(&kind)
 }
 
 /// `.txt`, lowercased.

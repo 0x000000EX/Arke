@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use gpui::{Context, Pixels, Point, Window};
+use gpui::{AnyWindowHandle, Context, Pixels, Point, Window};
 use rust_i18n::t;
 
 use super::{
@@ -154,10 +154,11 @@ impl ContextMenu {
             .count()
     }
 
-    /// What the block of the items in the main menu holds now: empty rows while they are read,
-    /// then the rows of `source` without the ones pinned to the top.
+    /// What the block of the items in the main menu holds now: empty rows while they are read and
+    /// it isn't known what they were the last time, else the rows of `source` without the ones
+    /// pinned to the top.
     fn inline_rows(&self) -> Vec<MenuEntry> {
-        if self.shell_request.is_some() {
+        if self.shell_request.is_some() && !self.recalled() {
             return (0..self.loading_rows)
                 .map(|ix| {
                     placeholder(if ix == 0 {
@@ -231,6 +232,17 @@ impl ContextMenu {
         let new_len = rows.len();
         self.entries.splice(slot..old_end, rows);
         self.inline_len = new_len;
+        // The rows it opened with stay where they are (`recall.rs`), also one whose name is
+        // another now; only a pin makes them fewer.
+        let in_place = self.recalled() && new_len >= before.len();
+        let moved = if in_place {
+            (new_len > before.len()).then_some(before.len())
+        } else {
+            (0..new_len.max(before.len())).find(|&ix| before.get(ix) != after.get(ix))
+        };
+        if let Some(from) = moved {
+            self.note_moved(0, slot + from);
+        }
         // Where a row now is; `None` for one that went away.
         let shift = |ix: usize| {
             if ix < slot {
@@ -239,7 +251,11 @@ impl ContextMenu {
                 Some(ix + new_len - (old_end - slot))
             } else {
                 let key = before.get(ix - slot).filter(|k| !k.is_empty())?;
-                after.iter().position(|k| k == key).map(|at| slot + at)
+                if after.get(ix - slot) == Some(key) {
+                    return Some(ix);
+                }
+                let by_name = after.iter().position(|k| k == key).map(|at| slot + at);
+                by_name.or_else(|| in_place.then_some(ix))
             }
         };
         if let Some(&first) = self.open.first() {
@@ -300,7 +316,7 @@ impl ContextMenu {
             // their own, and for the ones known to be coming, their row ahead of them. A pinned
             // submenu comes whole, its rows filled the same way as under "More options" (#88).
             for key in pinned {
-                if let Some(entry) = find_pinned(children, key).or_else(|| {
+                if let Some(entry) = self.find_read(key).or_else(|| {
                     self.parts
                         .iter()
                         .find_map(|(_, entries)| find_pinned(entries, key))
@@ -330,6 +346,10 @@ impl ContextMenu {
             .collect();
         let added = found.len();
         self.entries.splice(start..slot, found);
+        let first = (0..added.max(before.len())).find(|&ix| before.get(ix) != after.get(ix));
+        if let Some(first) = first {
+            self.note_moved(0, start + first);
+        }
         let new_slot = start + added;
         // Where a row now is; `None` for a pinned row that went away.
         let shift = |ix: usize| {
@@ -382,6 +402,7 @@ impl Explorer {
         let opened = menu.shell_slot.is_some() && menu.open.first() == menu.shell_slot.as_ref();
         if opened && menu.shell_request.is_none() && menu.shell_session.is_none() {
             self.request_shell_menu(&mut menu);
+            menu.highlight_first();
         }
         self.context_menu.open = Some(menu);
     }
@@ -395,7 +416,17 @@ impl Explorer {
         let extended = menu.extended;
         let request = next_request();
         menu.shell_request = Some(request);
-        self.request_packaged(&paths, background, extended, request);
+        menu.recall_items(&paths, background);
+        menu.mark(if menu.recalled() {
+            "the other programs' items asked for, the last ones shown"
+        } else {
+            "the other programs' items asked for"
+        });
+        let reads = Arc::new(PackagedReads {
+            tx: self.events_tx.clone(),
+            request,
+        });
+        self.request_packaged(&paths, background, extended, &reads);
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         spawn_thread("more-options", move || {
@@ -432,7 +463,7 @@ impl Explorer {
                     &shell,
                     &tx,
                     (&paths, background, extended),
-                    request,
+                    &reads,
                     brought,
                 );
             }
@@ -461,12 +492,19 @@ impl Explorer {
         };
         menu.shell_request = None;
         menu.whole_request = Some(request);
+        menu.mark(if result.is_ok() {
+            "the other programs' items are in"
+        } else {
+            "the other programs' items couldn't be read"
+        });
         // Expanded into the main menu there is no "More options" to end with it: the strip at
         // the top says it instead.
-        let hint = !menu.expanded && !SettingsStore::global(cx).read(cx).settings.pin_hint_seen;
+        let mut hint = !menu.expanded && !SettingsStore::global(cx).read(cx).settings.pin_hint_seen;
         let mut filling = Vec::new();
-        let children = match result {
+        let mut whole = false;
+        let items = match result {
             Ok(shell_menu) => {
+                whole = !cut_short(&shell_menu);
                 filling = shell_menu.filling.iter().map(|(ix, _)| *ix).collect();
                 menu.left_filling.clone_from(&filling);
                 menu.shell_session = Some(shell_menu.session);
@@ -478,21 +516,24 @@ impl Explorer {
                         .map(|e| MenuEntry::from_shell_in(e, &[], None))
                         .collect();
                 if entries.is_empty() {
+                    hint = false;
+                }
+                if entries.is_empty() && !menu.recalled() {
                     vec![placeholder(t!("menu.no_more_options"))]
-                } else if hint {
-                    // Once: what the pins next to the commands do.
-                    menu.pin_hint = true;
-                    let mut entries = entries;
-                    entries.extend([MenuEntry::Separator, placeholder(t!("menu.pin_hint"))]);
-                    entries
                 } else {
                     entries
                 }
             }
-            Err(e) => vec![error_line(t!("menu.load_failed", error = e))],
+            Err(e) => {
+                hint = false;
+                vec![error_line(t!("menu.load_failed", error = e))]
+            }
         };
-        if let Some(c) = menu.shell_children_mut() {
-            *c = children;
+        menu.settle_items(items, whole);
+        if hint && let Some(rows) = menu.shell_children_mut() {
+            // Once: what the pins next to the commands do.
+            rows.extend([MenuEntry::Separator, placeholder(t!("menu.pin_hint"))]);
+            menu.pin_hint = true;
         }
         menu.add_packaged();
         menu.apply_send_to();
@@ -502,7 +543,10 @@ impl Explorer {
             .menu_pinned
             .clone();
         menu.sync_pinned(&pinned);
-        let slot = menu.shell_slot;
+        menu.close_gone();
+        // Keyboard already entered "Show more options", or a submenu in it, while it held only the
+        // disabled "Loading..." row: select the first item.
+        menu.highlight_first();
         // What the items came to, for the empty rows that hold their place next time.
         let learned = menu
             .expanded
@@ -511,24 +555,12 @@ impl Explorer {
             remember_rows(kind, count, cx);
         }
         self.run_pending_pin(cx);
-        let Some(menu) = self.context_menu.open.as_mut() else {
-            return;
-        };
-        // Keyboard already entered "Show more options" while it held only the disabled "Loading..."
-        // row:
-        // select the first item.
-        if !menu.expanded
-            && menu.open.len() == 1
-            && menu.open.first() == slot.as_ref()
-            && menu.highlighted.is_none()
-            && menu.keyboard
-        {
-            menu.highlighted = menu.level(1).iter().position(MenuEntry::selectable);
-        }
+        self.run_picked(cx);
         cx.notify();
         if let Some(menu) = self.context_menu.open.as_ref() {
             self.learn_pin_owners(menu, request, cx);
         }
+        self.fill_open_submenus();
         self.fill_lazy_for_pins(cx);
         self.fill_left_filling(&filling);
     }
@@ -545,7 +577,10 @@ impl Explorer {
         let real = menu.entries.iter().find_map(|e| match e {
             MenuEntry::Item(i)
                 if i.pin.as_deref() == Some(key.as_str())
-                    && !matches!(i.command, MenuCommand::PinPending(_)) =>
+                    && !matches!(
+                        i.command,
+                        MenuCommand::PinPending(_) | MenuCommand::Recalled(_)
+                    ) =>
             {
                 Some((i.command, i.enabled))
             }
@@ -554,19 +589,36 @@ impl Explorer {
         match real {
             Some((command, enabled)) => {
                 menu.pending = None;
-                let Some(owner) = menu.owner.filter(|_| enabled) else {
-                    return;
-                };
-                let this = cx.entity();
-                cx.defer(move |cx| {
-                    let _ = owner.update(cx, |_, window, cx| {
-                        this.update(cx, |this, cx| this.run_menu_command(command, window, cx));
-                    });
-                });
+                let owner = menu.owner.filter(|_| enabled);
+                Self::run_next(command, owner, cx);
             }
             None if menu.shell_request.is_none() && !menu.whole_partial => menu.pending = None,
             None => {}
         }
+    }
+
+    /// An item of another program picked before it was read runs now that it is.
+    pub(super) fn run_picked(&mut self, cx: &mut Context<Self>) {
+        let Some(menu) = self.context_menu.open.as_mut() else {
+            return;
+        };
+        if let Some((command, enabled)) = menu.take_picked() {
+            let owner = menu.owner.filter(|_| enabled);
+            Self::run_next(command, owner, cx);
+        }
+    }
+
+    /// Runs `command` of the open menu in the window `owner` once this update is done.
+    fn run_next(command: MenuCommand, owner: Option<AnyWindowHandle>, cx: &mut Context<Self>) {
+        let Some(owner) = owner else {
+            return;
+        };
+        let this = cx.entity();
+        cx.defer(move |cx| {
+            let _ = owner.update(cx, |_, window, cx| {
+                this.update(cx, |this, cx| this.run_menu_command(command, window, cx));
+            });
+        });
     }
 
     /// Pins or unpins a Windows command (pin icon on rows in "Show more options"); an open menu
@@ -666,6 +718,20 @@ impl Explorer {
             }
         });
     }
+}
+
+/// Whether `menu` was read only up to a point, the most items that are read: it is partly read, and
+/// not because of a submenu left to fill, so any item may be missing from it.
+fn cut_short(menu: &ShellMenu) -> bool {
+    fn left_to_fill(entries: &[ShellMenuEntry]) -> bool {
+        entries.iter().any(|entry| match entry {
+            ShellMenuEntry::Submenu { children, lazy, .. } => {
+                lazy.is_some() || left_to_fill(children)
+            }
+            ShellMenuEntry::Item { .. } | ShellMenuEntry::Separator => false,
+        })
+    }
+    menu.partial && !left_to_fill(&menu.entries)
 }
 
 /// The access key of a row, lowercase.
@@ -1053,6 +1119,7 @@ impl ContextMenu {
             return;
         }
         let hint = self.pin_hint;
+        let recalled = self.recalled();
         let covered = covered_verbs(&self.ours());
         let Some(children) = shell_rows_mut(
             self.expanded,
@@ -1065,12 +1132,27 @@ impl ContextMenu {
         let mut added: Vec<MenuEntry> = Vec::new();
         for (_, rows) in self.packaged.drain(..) {
             for row in rows {
+                let verb = match &row {
+                    MenuEntry::Item(item) => item.verb.as_deref(),
+                    _ => None,
+                };
+                if verb.is_some_and(|verb| covered.iter().any(|v| v.eq_ignore_ascii_case(verb))) {
+                    continue;
+                }
+                // The last menu had it: where it was then (`recall.rs`).
+                let row = match self.recall.as_mut() {
+                    Some(recall) => recall.take_place(children, row),
+                    None => Some(row),
+                };
+                let Some(row) = row else {
+                    continue;
+                };
                 let there = match &row {
                     MenuEntry::Item(item) => {
-                        item.verb.as_deref().is_some_and(|verb| {
-                            covered.iter().any(|v| v.eq_ignore_ascii_case(verb))
-                                || has_verb_in(children, verb)
-                        }) || has_classic_row(children, &item.label)
+                        item.verb
+                            .as_deref()
+                            .is_some_and(|verb| has_verb_in(children, verb))
+                            || has_classic_row(children, &item.label)
                     }
                     MenuEntry::Submenu {
                         label,
@@ -1085,30 +1167,37 @@ impl ContextMenu {
                     MenuEntry::Actions(_) | MenuEntry::Separator => true,
                 };
                 if !there {
+                    if let Some(recall) = self.recall.as_mut() {
+                        recall.note_apart(&row);
+                    }
                     added.push(row);
                 }
             }
         }
-        if added.is_empty() {
-            return;
-        }
         // Only "No other options" there: the commands take its place.
         let nothing_else = match children.as_slice() {
             [MenuEntry::Item(only)] => {
-                !only.enabled && !only.danger && only.command == MenuCommand::MoreOptions
+                !recalled
+                    && !only.enabled
+                    && !only.danger
+                    && only.command == MenuCommand::MoreOptions
             }
             _ => false,
         };
-        if nothing_else {
+        if nothing_else && !added.is_empty() {
             *children = added;
-            return;
+        } else if !added.is_empty() {
+            let end = if hint {
+                children.len().saturating_sub(2)
+            } else {
+                children.len()
+            };
+            children.splice(end..end, std::iter::once(MenuEntry::Separator).chain(added));
+            if !self.expanded {
+                self.note_moved(1, end);
+            }
         }
-        let end = if hint {
-            children.len().saturating_sub(2)
-        } else {
-            children.len()
-        };
-        children.splice(end..end, std::iter::once(MenuEntry::Separator).chain(added));
+        self.remember_items();
     }
 }
 
@@ -1160,11 +1249,19 @@ impl Explorer {
     /// Windows menu, which leaves them out (#809); what it has anyway is dropped once it is in
     /// (`add_packaged`). Ones blocked for File Explorer are left out (#731). Background threads:
     /// the menu never waits for them.
-    fn request_packaged(&self, paths: &[PathBuf], background: bool, extended: bool, request: u64) {
+    fn request_packaged(
+        &self,
+        paths: &[PathBuf],
+        background: bool,
+        extended: bool,
+        reads: &Arc<PackagedReads>,
+    ) {
         let shell = Arc::clone(&self.services.shell);
         let tx = self.events_tx.clone();
         let paths = paths.to_vec();
+        let reads = Arc::clone(reads);
         spawn_thread("menu-packaged", move || {
+            let request = reads.request;
             let Some(kind) = shell.shell_menu_kind(&paths, background) else {
                 return;
             };
@@ -1185,6 +1282,7 @@ impl Explorer {
                     continue;
                 }
                 let (shell, tx, paths) = (Arc::clone(&shell), tx.clone(), paths.clone());
+                let reads = Arc::clone(&reads);
                 spawn_thread("menu-packaged-one", move || {
                     let handler = MenuHandler::command(&clsid);
                     let result =
@@ -1194,6 +1292,7 @@ impl Explorer {
                         clsid,
                         result,
                     }));
+                    drop(reads);
                 });
             }
         });
@@ -1245,9 +1344,10 @@ fn read_left_out(
     shell: &Arc<dyn crate::shell::Shell>,
     tx: &flume::Sender<AppEvent>,
     (paths, background, extended): (&[PathBuf], bool, bool),
-    request: u64,
+    reads: &Arc<PackagedReads>,
     (classes, names): Brought,
 ) {
+    let request = reads.request;
     let Some(kind) = shell.shell_menu_kind(paths, background) else {
         return;
     };
@@ -1268,6 +1368,7 @@ fn read_left_out(
     for clsid in commands {
         let (shell, tx, paths) = (Arc::clone(shell), tx.clone(), paths.to_vec());
         let names = Arc::clone(&names);
+        let reads = Arc::clone(reads);
         spawn_thread("menu-packaged-one", move || {
             let handler = MenuHandler::command(&clsid);
             let result = shell.shell_menu_handler(&paths, background, extended, &handler, request);
@@ -1289,7 +1390,23 @@ fn read_left_out(
                 clsid,
                 result,
             }));
+            drop(reads);
         });
+    }
+}
+
+/// Held by every thread that reads the Windows menu of `request` or a packaged command beside it:
+/// once the last one is done, none comes any more, which the menu is told.
+struct PackagedReads {
+    tx: flume::Sender<AppEvent>,
+    request: u64,
+}
+
+impl Drop for PackagedReads {
+    fn drop(&mut self) {
+        let request = self.request;
+        let done = ShellMenuEvent::PackagedDone { request };
+        let _ = self.tx.send(AppEvent::ShellMenu(done));
     }
 }
 
@@ -1298,35 +1415,7 @@ fn read_left_out(
 /// key still matches for other files.
 pub(crate) fn pin_key(path: &[&str]) -> String {
     path.iter()
-        .map(|label| {
-            let mut out = String::with_capacity(label.len());
-            let mut closing: Option<char> = None;
-            for c in label.chars() {
-                match closing {
-                    Some(end) if c == end => {
-                        out.push(c);
-                        closing = None;
-                    }
-                    Some(_) => {}
-                    None => {
-                        out.push(c);
-                        let end = match c {
-                            '"' => Some('"'),
-                            '“' => Some('”'),
-                            // CJK corner brackets, used in localized labels on zh/ja systems.
-                            '「' => Some('」'),
-                            '『' => Some('』'),
-                            _ => None,
-                        };
-                        if end.is_some() {
-                            out.push('…');
-                            closing = end;
-                        }
-                    }
-                }
-            }
-            out.trim().to_string()
-        })
+        .map(|label| crate::menu_names::without_quoted(label))
         .collect::<Vec<_>>()
         .join(" › ")
 }

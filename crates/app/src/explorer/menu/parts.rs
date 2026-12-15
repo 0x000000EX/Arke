@@ -84,6 +84,8 @@ pub(crate) enum ShellMenuEvent {
         clsid: String,
         result: PartResult,
     },
+    /// No packaged app's command comes any more for this whole menu.
+    PackagedDone { request: u64 },
     /// The file types under a folder's "New" were read (`explorer/menu/new_types.rs`, #735).
     NewTypes(Box<super::new_types::NewRead>),
     /// The apps Windows offers for a file's type were read for the "Open with" submenu of the
@@ -392,6 +394,25 @@ impl Explorer {
         menu.packaged.push((clsid, entries));
         if menu.whole_request == Some(request) {
             menu.add_packaged();
+            self.run_picked(cx);
+            cx.notify();
+        }
+    }
+
+    /// Every packaged command for the menu was read, after the whole Windows menu: an item still
+    /// waited for isn't there this time.
+    fn handle_packaged_done(&mut self, request: u64, cx: &mut Context<Self>) {
+        let Some(menu) = self
+            .context_menu
+            .open
+            .as_mut()
+            .filter(|m| m.whole_request == Some(request))
+        else {
+            return;
+        };
+        if menu.all_items_in() {
+            menu.refresh_inline();
+            menu.close_gone();
             cx.notify();
         }
     }
@@ -405,13 +426,10 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) {
         let settings = &SettingsStore::global(cx).read(cx).settings;
-        let Some(children) = menu.shell_children() else {
-            return;
-        };
         let mut unknown: Vec<(String, Option<String>)> = Vec::new();
         let mut packaged: Vec<String> = Vec::new();
         for key in &settings.menu_pinned {
-            let Some(entry) = find_pinned(children, key) else {
+            let Some(entry) = menu.find_read(key) else {
                 continue;
             };
             // A whole submenu has no verb: the extension whose menu has it is found by reading
@@ -500,6 +518,7 @@ impl Explorer {
                 clsid,
                 result,
             } => self.handle_packaged(request, clsid, result, cx),
+            ShellMenuEvent::PackagedDone { request } => self.handle_packaged_done(request, cx),
             ShellMenuEvent::NewTypes(read) => self.new_types_read(*read, cx),
             ShellMenuEvent::TypeApps { menu, apps } => self.handle_type_apps(menu, apps, cx),
             ShellMenuEvent::AddedAppIcons { menu, icons } => {
