@@ -433,6 +433,58 @@ mod tests {
         );
     }
 
+    /// What a key typed in the box costs in a folder of 100,000 items, query by query (`cargo
+    /// nextest run --release --workspace -E "test(folder_filter_speed)" --run-ignored all
+    /// --no-capture`).
+    #[test]
+    #[ignore = "benchmark; run manually"]
+    #[expect(
+        clippy::print_stdout,
+        reason = "a benchmark run by hand prints its timings"
+    )]
+    fn folder_filter_speed() {
+        let list: Vec<Entry> = (0..100_000u32)
+            .map(|i| {
+                let n = i.wrapping_mul(2_654_435_761) % 1_000_000;
+                let name = match i % 5 {
+                    0 => format!("Report {n} final.txt"),
+                    1 => format!("img_{n:06}.JPG"),
+                    2 => format!("notes-{n}.md"),
+                    3 => format!("報告 {n}.docx"),
+                    _ => format!("Data{n}"),
+                };
+                Entry::new(name, EntryKind::File, 0, None, 0)
+            })
+            .collect();
+        // Many names as typed, few, only similar ones (`rprt`), none, and two words.
+        for text in [
+            "report",
+            "img_04",
+            "jpg",
+            "rprt",
+            "ntsmd",
+            "zzz",
+            "rp",
+            "baogao",
+            "報告",
+            "final 12",
+        ] {
+            let query = Query::parse(text, crate::index_query::Clock::default());
+            let mut found = 0;
+            let mut took: Vec<std::time::Duration> = (0..15)
+                .map(|_| {
+                    let started = std::time::Instant::now();
+                    let hits = filter_by_query(&list, &query);
+                    let took = started.elapsed();
+                    found = hits.map_or(0, |hits| hits.len());
+                    took
+                })
+                .collect();
+            took.sort_unstable();
+            println!("{text}: {:.2?}, {found} names", took[took.len() / 2]);
+        }
+    }
+
     /// Text that starts with digits is found as typed like any other: whatever the case of the
     /// letters after them, and at the very end of a name (#1364). As the exact searches match it.
     #[test]
