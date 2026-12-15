@@ -653,9 +653,15 @@ The matcher of nucleo (MPL-2.0), unchanged except for:
   with a non-ASCII char stopped one place short, so a substring that ends the haystack was never
   found: `.png` didn't match `4_🌷_x.png`, and `72_娜维娅！_x.png` was listed under "similar results"
   (only the names with pinyin or ASCII readings were saved by their spellings). The last place the
-  substring can start is now searched too. Offer it upstream; drop this copy once a release has
-  it. Only `src`, `Cargo.toml`, `LICENSE` and `README.md` are kept. Not kept by
-  `cargo xtask gpui-patches`: compare the copy with the crates.io package by hand. (#1648)
+  substring can start is now searched too. (#1648)
+- `src/exact.rs` `Matcher::substring_match_ascii`: a needle with two or more chars before its first
+  letter (`1080p`) was looked for byte by byte, case and all, and not at the very end of the
+  haystack, so it missed `1080P.mkv`. Every needle that doesn't start with a letter now goes by its
+  first char, as one with a single such char did. (#1364)
+
+Offer both upstream; drop this copy once a release has them. Only `src`, `Cargo.toml`, `LICENSE` and
+`README.md` are kept. Not kept by `cargo xtask gpui-patches`: compare the copy with the crates.io
+package by hand.
 
 ## gpui-pre 0.3.14
 
