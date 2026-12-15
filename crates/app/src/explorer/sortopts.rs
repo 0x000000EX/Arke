@@ -64,7 +64,7 @@ const fn folder_order_key(order: FolderOrder) -> &'static str {
 
 /// The columns offered, in the order of the Files app's menu and then the extra ones. Link target
 /// has nothing to sort by (see `Col::sort_column`).
-pub(super) const SORT_COLUMNS: [SortColumn; 9] = [
+pub(crate) const SORT_COLUMNS: [SortColumn; 9] = [
     SortColumn::Name,
     SortColumn::Modified,
     SortColumn::Type,
@@ -107,6 +107,53 @@ const fn column_key(column: SortColumn) -> &'static str {
     }
 }
 
+/// One entry of the "Group by" list (#402, #995). The flyout, its keyboard order and Settings'
+/// default grouping (#1748, #1749) all take their entries from [`group_picks`], so they offer
+/// the same and in the same order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GroupPick {
+    /// Not grouped.
+    Off,
+    /// Grouped by the sort's own column.
+    BySort,
+    /// Grouped by this column.
+    By(SortColumn),
+    /// Folders as a group of their own: a switch, not an alternative to the others.
+    FoldersOwn,
+}
+
+impl GroupPick {
+    /// Its name, as the flyout and Settings show it.
+    pub(crate) fn label(self) -> Cow<'static, str> {
+        match self {
+            Self::Off => t!("menu.group_none"),
+            Self::BySort => t!("menu.group_same_as_sort"),
+            Self::By(column) => column_label(column),
+            Self::FoldersOwn => t!("menu.folders_own_group"),
+        }
+    }
+
+    /// The flyout's choice for it.
+    const fn choice(self) -> Choice {
+        match self {
+            Self::Off => Choice::GroupOff,
+            Self::BySort => Choice::GroupBy(None),
+            Self::By(column) => Choice::GroupBy(Some(column)),
+            Self::FoldersOwn => Choice::FoldersOwnGroup,
+        }
+    }
+}
+
+/// The "Group by" list in order, for a folder that offers `columns`: not grouped, by the sort's
+/// column, by each of `columns`, then folders as a group of their own.
+pub(crate) fn group_picks(columns: &[SortColumn]) -> Vec<GroupPick> {
+    [GroupPick::Off, GroupPick::BySort]
+        .into_iter()
+        .chain(columns.iter().copied().map(GroupPick::By))
+        .chain([GroupPick::FoldersOwn])
+        .collect()
+}
+
 /// The flyout's choices in order: the `columns`, the directions and where folders go, then the
 /// grouping.
 pub(super) fn sort_choices(columns: &[SortColumn]) -> Vec<Choice> {
@@ -116,9 +163,7 @@ pub(super) fn sort_choices(columns: &[SortColumn]) -> Vec<Choice> {
         .map(Choice::SortBy)
         .chain([Choice::SortOrder(true), Choice::SortOrder(false)])
         .chain(FOLDER_ORDERS.map(Choice::FolderOrder))
-        .chain([Choice::GroupOff, Choice::GroupBy(None)])
-        .chain(columns.iter().map(|column| Choice::GroupBy(Some(*column))))
-        .chain([Choice::FoldersOwnGroup])
+        .chain(group_picks(columns).into_iter().map(GroupPick::choice))
         .collect()
 }
 
@@ -435,54 +480,62 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let grouping = self.group_choice();
-        let mut rows: Vec<AnyElement> = vec![
-            choice_row(
-                "group-off".into(),
-                "group-off".to_owned(),
-                t!("menu.group_none"),
-                (!grouping.on, mark(Choice::GroupOff)),
-                cx.listener(|this, _: &ClickEvent, _, cx| this.pick_group_off(cx)),
-            )
-            .into_any_element(),
-            choice_row(
-                "group-by-sort".into(),
-                "group-by-sort".to_owned(),
-                t!("menu.group_same_as_sort"),
-                (
-                    grouping.on && grouping.by.is_none(),
-                    mark(Choice::GroupBy(None)),
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let mut own = None;
+        for pick in group_picks(&self.sort_columns()) {
+            let label = pick.label();
+            let row = match pick {
+                GroupPick::Off => choice_row(
+                    "group-off".into(),
+                    "group-off".to_owned(),
+                    label,
+                    (!grouping.on, mark(Choice::GroupOff)),
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.pick_group_off(cx)),
                 ),
-                cx.listener(|this, _: &ClickEvent, _, cx| this.pick_group_by(None, cx)),
-            )
-            .into_any_element(),
-            separator().into_any_element(),
-        ];
-        rows.extend(self.sort_columns().into_iter().map(|column| {
-            choice_row(
-                ("group-by", column as usize).into(),
-                format!("group-by-{}", column_key(column)),
-                column_label(column),
-                (
-                    grouping.on && grouping.by == Some(column),
-                    mark(Choice::GroupBy(Some(column))),
+                GroupPick::BySort => choice_row(
+                    "group-by-sort".into(),
+                    "group-by-sort".to_owned(),
+                    label,
+                    (
+                        grouping.on && grouping.by.is_none(),
+                        mark(Choice::GroupBy(None)),
+                    ),
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.pick_group_by(None, cx)),
                 ),
-                cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.pick_group_by(Some(column), cx);
-                }),
-            )
-            .into_any_element()
-        }));
-        // On or off, not one of a group of choices.
-        let own = flyout_row(
-            (
-                "folders-own-group".into(),
-                "folders-own-group".to_owned(),
-                gpui::Role::CheckBox,
-            ),
-            t!("menu.folders_own_group"),
-            (grouping.folders_own, mark(Choice::FoldersOwnGroup)),
-            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_folders_own_group(cx)),
-        );
+                GroupPick::By(column) => choice_row(
+                    ("group-by", column as usize).into(),
+                    format!("group-by-{}", column_key(column)),
+                    label,
+                    (
+                        grouping.on && grouping.by == Some(column),
+                        mark(Choice::GroupBy(Some(column))),
+                    ),
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.pick_group_by(Some(column), cx);
+                    }),
+                ),
+                GroupPick::FoldersOwn => {
+                    // On or off, not one of a group of choices.
+                    own = Some(flyout_row(
+                        (
+                            "folders-own-group".into(),
+                            "folders-own-group".to_owned(),
+                            gpui::Role::CheckBox,
+                        ),
+                        label,
+                        (grouping.folders_own, mark(Choice::FoldersOwnGroup)),
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.toggle_folders_own_group(cx);
+                        }),
+                    ));
+                    continue;
+                }
+            };
+            rows.push(row.into_any_element());
+            if pick == GroupPick::BySort {
+                rows.push(separator().into_any_element());
+            }
+        }
         div()
             .w(column_w())
             .flex()
@@ -491,7 +544,7 @@ impl Explorer {
             .child(super::viewopts::section_label(t!("menu.group_by")))
             .children(rows)
             .child(separator())
-            .child(own)
+            .children(own)
     }
 }
 
@@ -565,4 +618,28 @@ fn flyout_row(
                 .child(label),
         )
         .on_click(on_click)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The flyout's grouping choices, in the keyboard's order, are the "Group by" list that
+    /// Settings' default grouping offers (#1748, #1749): one list for both.
+    #[test]
+    fn the_flyout_and_settings_share_the_group_by_list() {
+        let picks = group_picks(&SORT_COLUMNS);
+        let choices = sort_choices(&SORT_COLUMNS);
+        let grouping = &choices[choices.len() - picks.len()..];
+        assert!(
+            grouping
+                .iter()
+                .zip(&picks)
+                .all(|(choice, pick)| *choice == pick.choice()),
+            "the same entries in the same order"
+        );
+        assert_eq!(picks.len(), SORT_COLUMNS.len() + 3);
+        assert!(grouping[0] == Choice::GroupOff && grouping[1] == Choice::GroupBy(None));
+        assert!(grouping[grouping.len() - 1] == Choice::FoldersOwnGroup);
+    }
 }

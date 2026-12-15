@@ -369,6 +369,143 @@ fn folder_order_is_picked_per_folder(cx: &mut TestAppContext) {
     );
 }
 
+fn change_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut crate::settings::Settings)) {
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx));
+    });
+    cx.run_until_parked();
+}
+
+fn open_folder(view: &Entity<Explorer>, cx: &mut VisualTestContext, path: &'static str) {
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(path), NavKind::New, cx);
+    });
+    wait_until(cx, view, path, loaded(path));
+}
+
+/// #1748, #1749: the default grouping in Settings (here by Type) is the grouping of a folder
+/// that has none of its own, in Details, Icons and List alike: the sections are drawn where the
+/// view has them, and the List view has none, as before.
+#[gpui::test]
+fn the_default_grouping_reaches_every_view(cx: &mut TestAppContext) {
+    use crate::explorer::groups::{Grouping, Row};
+    use crate::settings::SortBy;
+    let (view, cx) = folder_with_dirs(cx);
+    assert!(!view.update(cx, |v, _| v.group_choice().on));
+    change_settings(cx, |s| {
+        s.group_rows = true;
+        s.group_by = Some(SortBy::Type);
+    });
+    let by_type = Grouping {
+        on: true,
+        by: Some(SortColumn::Type),
+        folders_own: false,
+    };
+    let choice = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.group_choice());
+    assert_eq!(choice(cx), by_type, "Details");
+    wait_until(cx, &view, "sections", |v| v.groups().is_some());
+    let headers = view.update(cx, |v, _| {
+        v.groups().map_or_default(|g| {
+            g.rows
+                .iter()
+                .filter(|r| matches!(r, Row::Header { .. }))
+                .count()
+        })
+    });
+    assert_eq!(headers, 3, "folder, JPEG and text groups");
+
+    cx.simulate_keystrokes("ctrl-shift-2");
+    assert_eq!(view.update(cx, |v, _| v.view_mode), ViewMode::Icons);
+    assert_eq!(choice(cx), by_type, "Icons");
+    wait_until(cx, &view, "grid sections", |v| v.grid_groups().is_some());
+
+    cx.simulate_keystrokes("ctrl-shift-5");
+    assert_eq!(view.update(cx, |v, _| v.view_mode), ViewMode::List);
+    assert_eq!(choice(cx), by_type, "List");
+    assert!(
+        view.update(cx, |v, _| v.groups().is_none() && v.grid_groups().is_none()),
+        "the List view has no sections"
+    );
+    cx.simulate_keystrokes("ctrl-shift-6");
+    wait_until(cx, &view, "sections again", |v| v.groups().is_some());
+}
+
+/// #1748: folders as a group of their own is part of the default grouping too, and reaches the
+/// folders that have none of their own.
+#[gpui::test]
+fn the_default_grouping_can_keep_folders_apart(cx: &mut TestAppContext) {
+    let (view, cx) = folder_with_dirs(cx);
+    change_settings(cx, |s| {
+        s.group_rows = true;
+        s.group_folders_own = true;
+    });
+    let grouping = view.update(cx, |v, _| v.group_choice());
+    assert!(grouping.on && grouping.by.is_none() && grouping.folders_own);
+    change_settings(cx, |s| s.group_folders_own = false);
+    assert!(!view.update(cx, |v, _| v.group_choice().folders_own));
+}
+
+/// #1748, #1749, #478: a folder that picked its own grouping keeps it when the default changes,
+/// and the folders that didn't follow the default.
+#[gpui::test]
+fn a_folder_with_its_own_grouping_keeps_it(cx: &mut TestAppContext) {
+    use crate::explorer::groups::Grouping;
+    use crate::settings::SortBy;
+    let (view, cx) = folder_with_dirs(cx);
+    change_settings(cx, |s| {
+        s.group_rows = true;
+        s.group_by = Some(SortBy::Type);
+    });
+    click(cx, "sort-options");
+    click(cx, "group-off");
+    cx.simulate_keystrokes("escape");
+    assert!(!view.update(cx, |v, _| v.group_choice().on), "its own: none");
+
+    change_settings(cx, |s| s.group_by = Some(SortBy::Size));
+    assert!(
+        !view.update(cx, |v, _| v.group_choice().on),
+        "the default changed, its own stays"
+    );
+    open_folder(&view, cx, r"C:\other");
+    assert_eq!(
+        view.update(cx, |v, _| v.group_choice()),
+        Grouping {
+            on: true,
+            by: Some(SortColumn::Size),
+            folders_own: false,
+        },
+        "another folder follows the default"
+    );
+    cx.simulate_keystrokes("alt-left");
+    wait_until(cx, &view, "back", loaded(r"C:\g"));
+    assert!(!view.update(cx, |v, _| v.group_choice().on));
+}
+
+/// #1749: a folder never opened, with no folder above it remembered, takes the default sort and
+/// the default grouping (by the sort's column), not Name.
+#[gpui::test]
+fn a_new_folder_takes_the_default_sort_and_grouping(cx: &mut TestAppContext) {
+    use crate::explorer::groups::Grouping;
+    use crate::settings::SortBy;
+    let (view, cx) = folder_with_dirs(cx);
+    change_settings(cx, |s| {
+        s.sort_by = SortBy::Size;
+        s.group_rows = true;
+    });
+    open_folder(&view, cx, r"C:\other");
+    assert_eq!(
+        view.update(cx, |v, _| (v.sort.column, v.group_choice())),
+        (
+            SortColumn::Size,
+            Grouping {
+                on: true,
+                by: None,
+                folders_own: false,
+            }
+        )
+    );
+}
+
 /// `id` is drawn (the flyout is open), without clicking it.
 fn assert_drawn(cx: &mut VisualTestContext, id: &'static str) {
     cx.update(|window, _| window.refresh());

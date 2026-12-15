@@ -85,6 +85,7 @@ pub(crate) mod similar;
 pub(crate) mod sizes;
 mod sort_filter;
 mod sortopts;
+pub(crate) use sortopts::{GroupPick, SORT_COLUMNS, group_picks};
 mod status_chip;
 mod status_total;
 mod toolbar;
@@ -1266,9 +1267,9 @@ pub(crate) struct DisplayPrefs {
     pub(crate) show_checkboxes: bool,
     /// The status row at the paper's bottom, with the item count (settings, #528).
     pub(crate) status_chip: bool,
-    /// Group items (settings): the grouping of folders that never picked their own
+    /// The default grouping (settings): that of folders that never picked their own
     /// ([`Explorer::group_choice`]).
-    pub(crate) group_rows: bool,
+    pub(crate) group: groups::Grouping,
     /// Show thumbnails in the grid (settings).
     pub(crate) show_thumbnails: bool,
     /// Read images and exe icons on network locations too (settings, off by default).
@@ -1297,7 +1298,7 @@ impl DisplayPrefs {
             show_extensions: settings.show_extensions,
             show_checkboxes: settings.show_checkboxes,
             status_chip: settings.status_chip,
-            group_rows: settings.group_rows,
+            group: settings.default_grouping(),
             show_thumbnails: settings.show_thumbnails,
             network_thumbnails: settings.network_thumbnails,
             place_names: settings.place_names.clone(),
@@ -1678,8 +1679,9 @@ impl Explorer {
         self.display.show_extensions = settings.show_extensions;
         self.display.show_checkboxes = settings.show_checkboxes;
         self.display.status_chip = settings.status_chip;
-        if self.display.group_rows != settings.group_rows {
-            self.display.group_rows = settings.group_rows;
+        let group = settings.default_grouping();
+        if self.display.group != group {
+            self.display.group = group;
             self.ensure_sorted(cx);
         }
         self.display.show_thumbnails = settings.show_thumbnails;

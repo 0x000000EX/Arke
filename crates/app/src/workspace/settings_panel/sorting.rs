@@ -6,11 +6,11 @@ use std::borrow::Cow;
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, set, sub_row, switch, text_button, wrapping_card};
+use super::rows::{card, choice, choice_flagged, set, sub_row, switch, text_button, wrapping_card};
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::explorer::{IconSize, ViewMode};
+use crate::explorer::{GroupPick, IconSize, SORT_COLUMNS, ViewMode, group_picks};
 use crate::keynav::KeyStop as _;
 use crate::settings::{FolderOrder, Settings, SortBy};
 use crate::theme;
@@ -281,14 +281,58 @@ pub(super) fn kb_sizes(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEleme
     )
 }
 
+/// The default grouping's choices (#1748, #1749): those of the toolbar's "Group by" list, which
+/// both take from [`group_picks`], with every column a folder can be sorted by.
+pub(super) fn group_options() -> Vec<(GroupPick, Cow<'static, str>)> {
+    group_picks(&SORT_COLUMNS)
+        .into_iter()
+        .map(|pick| (pick, pick.label()))
+        .collect()
+}
+
+/// The alternative `s` holds as the default grouping: not grouped, by the sort's column or by
+/// another. Stored as `group_rows` (on or off, which an older version reads) and `group_by`.
+pub(in crate::workspace) fn group_pick_of(s: &Settings) -> GroupPick {
+    if s.group_rows {
+        s.group_by
+            .map_or(GroupPick::BySort, |by| GroupPick::By(by.column()))
+    } else {
+        GroupPick::Off
+    }
+}
+
+/// Stores a pick. Not grouped leaves the column as it was, so it is there again when one is
+/// picked again; folders as a group of their own flips its own setting.
+pub(in crate::workspace) const fn store_group_pick(s: &mut Settings, pick: GroupPick) {
+    match pick {
+        GroupPick::Off => s.group_rows = false,
+        GroupPick::BySort => {
+            s.group_rows = true;
+            s.group_by = None;
+        }
+        GroupPick::By(column) => {
+            s.group_rows = true;
+            s.group_by = Some(SortBy::from_column(column));
+        }
+        GroupPick::FoldersOwn => s.group_folders_own = !s.group_folders_own,
+    }
+}
+
 pub(super) fn group_rows(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::ViewList,
         t!("settings.group_rows"),
         Some(t!("settings.group_rows_desc")),
-        switch("group-rows", p.s.group_rows, |st| {
-            st.group_rows = !st.group_rows;
-        }),
+        choice_flagged(
+            "group-rows",
+            &group_options(),
+            (
+                group_pick_of(p.s),
+                &[(GroupPick::FoldersOwn, p.s.group_folders_own)],
+            ),
+            |pick, cx| set(cx, move |st| store_group_pick(st, pick)),
+            p.ui,
+        ),
     )
 }
 
@@ -449,5 +493,108 @@ mod default_view_tests {
         });
         let s: Settings = serde_json::from_value(old).expect("an older file reads");
         assert_eq!(DefaultView::of(&s), DefaultView::Icons(IconSize::LARGE));
+    }
+}
+
+#[cfg(test)]
+mod group_tests {
+    use super::super::registry;
+    use super::*;
+    use crate::explorer::groups::Grouping;
+    use arke_core::SortColumn;
+
+    /// #1748, #1749: the default grouping offers what the toolbar's "Group by" does: the same
+    /// list, with every column a folder can be sorted by, and folders as a group of their own
+    /// last.
+    #[test]
+    fn the_default_grouping_offers_the_toolbars_choices() {
+        let options = group_options();
+        let picks: Vec<GroupPick> = options.iter().map(|(p, _)| *p).collect();
+        assert_eq!(picks, group_picks(&SORT_COLUMNS));
+        assert_eq!(&picks[..2], [GroupPick::Off, GroupPick::BySort]);
+        assert_eq!(picks.last(), Some(&GroupPick::FoldersOwn));
+        for column in SORT_COLUMNS {
+            let times = picks.iter().filter(|p| **p == GroupPick::By(column)).count();
+            assert_eq!(times, 1, "{column:?} once");
+        }
+        let mut labels: Vec<String> = options.iter().map(|(_, l)| l.to_string()).collect();
+        assert!(labels.iter().all(|l| !l.is_empty()));
+        labels.sort();
+        labels.dedup();
+        assert_eq!(labels.len(), options.len(), "different words for each");
+    }
+
+    /// Each pick is stored in `group_rows` (what an older version reads) and `group_by`, and
+    /// read back; not grouped keeps the column, and folders as a group of their own is a switch.
+    #[test]
+    fn a_pick_is_stored_and_read_back() {
+        let mut s = Settings::default();
+        assert_eq!(group_pick_of(&s), GroupPick::Off);
+        for column in SORT_COLUMNS {
+            store_group_pick(&mut s, GroupPick::By(column));
+            assert!(s.group_rows, "an older version sees it on");
+            assert_eq!(group_pick_of(&s), GroupPick::By(column));
+            assert_eq!(s.default_grouping().by, Some(column));
+        }
+        store_group_pick(&mut s, GroupPick::BySort);
+        assert_eq!((s.group_rows, s.group_by), (true, None));
+        assert_eq!(group_pick_of(&s), GroupPick::BySort);
+
+        store_group_pick(&mut s, GroupPick::By(SortColumn::Size));
+        store_group_pick(&mut s, GroupPick::Off);
+        assert_eq!(group_pick_of(&s), GroupPick::Off);
+        assert_eq!(s.group_by, Some(SortBy::Size), "the column is kept");
+        let off = Grouping {
+            on: false,
+            by: None,
+            folders_own: false,
+        };
+        assert_eq!(s.default_grouping(), off, "but it only counts while grouped");
+        store_group_pick(&mut s, GroupPick::By(SortColumn::Size));
+        assert_eq!(s.default_grouping().by, Some(SortColumn::Size));
+
+        store_group_pick(&mut s, GroupPick::FoldersOwn);
+        assert!(s.group_folders_own && s.default_grouping().folders_own);
+        assert_eq!(
+            group_pick_of(&s),
+            GroupPick::By(SortColumn::Size),
+            "not an alternative"
+        );
+        store_group_pick(&mut s, GroupPick::FoldersOwn);
+        assert!(!s.group_folders_own);
+    }
+
+    /// The row is marked as changed by any of its three settings, not by the column left behind
+    /// while not grouped, and "Reset to default" puts all three back.
+    #[test]
+    fn the_row_is_marked_changed_and_resets() {
+        let row = registry::find("group-rows").expect("the row");
+        let defaults = Settings::default();
+        assert!(!row.modified(&defaults));
+
+        let mut s = Settings::default();
+        store_group_pick(&mut s, GroupPick::By(SortColumn::Type));
+        store_group_pick(&mut s, GroupPick::Off);
+        assert!(!row.modified(&s), "off, with a column left over, is the default");
+        store_group_pick(&mut s, GroupPick::BySort);
+        assert!(row.modified(&s));
+        store_group_pick(&mut s, GroupPick::By(SortColumn::Type));
+        assert!(row.modified(&s));
+        let mut own = Settings::default();
+        store_group_pick(&mut own, GroupPick::FoldersOwn);
+        assert!(row.modified(&own), "folders as their own group alone");
+
+        // The words "Reset to default" shows.
+        store_group_pick(&mut s, GroupPick::FoldersOwn);
+        let words = (row.value().expect("holds a value").words)(&s);
+        assert!(words.contains(&*GroupPick::By(SortColumn::Type).label()), "{words}");
+        assert!(words.contains(&*GroupPick::FoldersOwn.label()), "{words}");
+
+        registry::copy_rows(&[row], &mut s, &defaults);
+        assert!(!row.modified(&s));
+        assert_eq!(
+            (s.group_rows, s.group_by, s.group_folders_own),
+            (false, None, false)
+        );
     }
 }

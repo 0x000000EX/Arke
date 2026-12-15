@@ -39,8 +39,8 @@ use crate::assets::Icon;
 use crate::press_guard::is_double_click;
 use crate::theme;
 
-/// How a folder's list is grouped (#402, #478, #995). The setting "Group items" is the default
-/// for folders that have none of their own.
+/// How a folder's list is grouped (#402, #478, #995). The default grouping in Settings (#1748,
+/// #1749) is that of folders that have none of their own.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Grouping {
     /// Grouped at all.
@@ -50,17 +50,6 @@ pub(crate) struct Grouping {
     /// Folders form a group of their own, by a date too, where they would otherwise go into the
     /// group of their date (#995, #286).
     pub(crate) folders_own: bool,
-}
-
-impl Grouping {
-    /// The setting's grouping: on or off, by the sort column.
-    pub(crate) const fn by_setting(on: bool) -> Self {
-        Self {
-            on,
-            by: None,
-            folders_own: false,
-        }
-    }
 }
 
 /// One row in the list.

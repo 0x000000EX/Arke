@@ -14,8 +14,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   or the length of videos and audio files (read in the background for the rows on screen, once
   for both columns, never from online-only cloud files or servers). Items can be
   grouped by the sort column or another one ("Group by" under Sort), with folders as a group of
-  their own if you like; a click on a group's header collapses it, and its right-click menu
-  collapses or expands them all.
+  their own if you like (the same choices in Settings › Browsing set the default for every
+  folder that has none of its own); a click on a group's header collapses it, and its
+  right-click menu collapses or expands them all.
 - Shortcuts (`.lnk`, `.url`) are shown by their name alone, even with file extensions shown, as in
   File Explorer.
 - File icons of Arke's own that tell about 40 kinds of file apart by shape; source code, PDF and
@@ -30,8 +31,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   as wide as the folder's longest name needs, up to a limit; a longer name is cut off and shows
   whole when you point at it.
 - Each folder remembers its view, sort, grouping, where its folders go and its Details columns
-  (which ones, their order and widths). A folder you never set takes them from the nearest folder
-  above it that you did. Folders that are mostly pictures and videos open in Icons unless you
+  (which ones, their order and widths). A folder you never set takes its view, sort, folder order
+  and columns from the nearest folder above it that you did, but not its grouping: that is its
+  own or the default in Settings. Folders that are mostly pictures and videos open in Icons unless you
   picked another view there.
 - Dates follow Windows' regional format, and the Size column can show every size in KB, like
   File Explorer.

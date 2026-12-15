@@ -143,12 +143,10 @@ impl State {
         (defaults != self.defaults).then(|| std::mem::replace(&mut self.defaults, defaults))
     }
 
-    /// How the folder shown is grouped: as it (or a folder above it) picked, or as the setting
-    /// "Group items" (`setting`) says.
-    pub(super) fn grouping(&self, setting: bool) -> Grouping {
-        self.picked
-            .group
-            .unwrap_or_else(|| Grouping::by_setting(setting))
+    /// How the folder shown is grouped: as it picked, or as the default in Settings (`default`)
+    /// says.
+    pub(super) fn grouping(&self, default: Grouping) -> Grouping {
+        self.picked.group.unwrap_or(default)
     }
 
     /// Where folders go follows the setting: the folder shown never picked its own.
@@ -196,7 +194,7 @@ pub(super) fn opening_options(
     });
     let grouping = resolved
         .and_then(|r| r.picked.group)
-        .unwrap_or_else(|| Grouping::by_setting(settings.group_rows));
+        .unwrap_or_else(|| settings.default_grouping());
     ListOptions {
         sort: super::sort_filter::grouped_sort(sort, view, grouping, shell),
         show_hidden: settings.show_hidden,
@@ -425,7 +423,7 @@ impl Explorer {
 
     /// How the folder shown is grouped (#402, #478).
     pub(crate) fn group_choice(&self) -> Grouping {
-        self.folder_view.grouping(self.display.group_rows)
+        self.folder_view.grouping(self.display.group)
     }
 
     /// The user picked how to group the folder shown: show it and remember it for the folder.

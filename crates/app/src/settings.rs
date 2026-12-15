@@ -14,6 +14,7 @@ use arke_core::sort::{SortColumn, SortSpec};
 use gpui::{App, AppContext, Context, Entity, Global, Subscription, Task};
 use serde::{Deserialize, Serialize};
 
+use crate::explorer::groups::Grouping;
 use crate::explorer::{IconSize, ViewMode};
 
 mod read;
@@ -1183,8 +1184,16 @@ pub(crate) struct Settings {
     /// The item count and the selection's summary in a thin status row under the list (#528).
     /// On by default; files from before it load with it on.
     pub(crate) status_chip: bool,
-    /// Group rows in details view by the sort column.
+    /// Group the folders that have no grouping of their own (the default grouping, #1748,
+    /// #1749). Kept as the switch it was, so an older version reads it: on groups by the sort
+    /// column there, whatever [`group_by`](Self::group_by) says. Off: no groups.
     pub(crate) group_rows: bool,
+    /// With [`group_rows`](Self::group_rows) on: the column the groups follow; `None` follows the
+    /// sort's own column, as the switch always did. An older version ignores it and keeps it.
+    pub(crate) group_by: Option<SortBy>,
+    /// Folders form a group of their own in the default grouping (#995). An older version ignores
+    /// it and keeps it.
+    pub(crate) group_folders_own: bool,
     /// Details view: folders get an expand arrow and list their contents indented below them.
     pub(crate) details_tree: bool,
     /// Full date and time for modified dates instead of the short form ("Today 07:49").
@@ -1479,6 +1488,8 @@ impl Default for Settings {
             show_checkboxes: false,
             status_chip: true,
             group_rows: false,
+            group_by: None,
+            group_folders_own: false,
             details_tree: false,
             autostart: false,
             start_menu: false,
@@ -1508,6 +1519,20 @@ impl Settings {
             self.folders == FolderOrder::Mixed,
         )
         .with_always_first(self.folders == FolderOrder::AlwaysFirst)
+    }
+
+    /// The grouping of a folder that has none of its own (#1748, #1749). Off, the column is
+    /// left out: it only counts while grouped.
+    pub(crate) fn default_grouping(&self) -> Grouping {
+        Grouping {
+            on: self.group_rows,
+            by: self
+                .group_rows
+                .then_some(self.group_by)
+                .flatten()
+                .map(SortBy::column),
+            folders_own: self.group_folders_own,
+        }
     }
 
     pub(crate) fn remember(&mut self, path: &Path) {
@@ -4297,6 +4322,107 @@ mod tests {
         assert_eq!(loaded, settings);
         save(&path, &loaded).unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), first, "byte for byte");
+    }
+
+    /// What an older version reads of the default grouping: the switch it always had.
+    #[derive(Deserialize)]
+    struct GroupSwitch {
+        group_rows: bool,
+    }
+
+    /// #1748, #1749: a file from before the default grouping had a column holds the switch
+    /// only: on groups by the sort's column, off doesn't group, folders aren't kept apart.
+    #[test]
+    fn an_old_group_switch_reads_as_the_default_grouping() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for on in [true, false] {
+            std::fs::write(&path, format!(r#"{{"group_rows": {on}}}"#)).unwrap();
+            let loaded = load(&path).expect("an older file reads");
+            assert_eq!(loaded.group_rows, on);
+            assert_eq!(loaded.group_by, None);
+            assert!(!loaded.group_folders_own);
+            assert_eq!(
+                loaded.default_grouping(),
+                Grouping {
+                    on,
+                    by: None,
+                    folders_own: false
+                }
+            );
+        }
+        // A file that never had it: not grouped.
+        std::fs::write(&path, "{}").unwrap();
+        assert!(!load(&path).unwrap().default_grouping().on);
+    }
+
+    /// The other way: a file written with a column and folders kept apart still holds the switch
+    /// as the version before had it, so that version groups by the sort's column (the two new
+    /// keys are ones it keeps unread, like any later key). A column this version doesn't know
+    /// reads as the sort's, without costing the rest of the file.
+    #[test]
+    fn the_default_grouping_is_readable_by_an_older_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let settings = Settings {
+            group_rows: true,
+            group_by: Some(SortBy::Created),
+            group_folders_own: true,
+            ..Settings::default()
+        };
+        save(&path, &settings).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(value["group_rows"], true);
+        assert_eq!(value["group_by"], "created");
+        assert_eq!(value["group_folders_own"], true);
+        assert!(
+            serde_json::from_slice::<GroupSwitch>(&bytes)
+                .unwrap()
+                .group_rows,
+            "an older version sees the switch on"
+        );
+        let loaded = load(&path).unwrap();
+        assert_eq!(loaded, settings);
+        assert_eq!(
+            loaded.default_grouping(),
+            Grouping {
+                on: true,
+                by: Some(SortColumn::Created),
+                folders_own: true
+            }
+        );
+        // Saved again, byte for byte.
+        save(&path, &loaded).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes, "byte for byte");
+
+        // Not grouped: the switch is off there too, whatever column was left.
+        let off = Settings {
+            group_rows: false,
+            group_by: Some(SortBy::Created),
+            ..Settings::default()
+        };
+        save(&path, &off).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert!(!serde_json::from_slice::<GroupSwitch>(&bytes).unwrap().group_rows);
+        assert!(!load(&path).unwrap().default_grouping().on);
+
+        // A later version's column: the sort's, and the rest of the file is kept.
+        std::fs::write(
+            &path,
+            r#"{"group_rows": true, "group_by": "hologram", "show_hidden": true}"#,
+        )
+        .unwrap();
+        let later = load(&path).expect("a later version's column doesn't fail the file");
+        assert!(later.show_hidden);
+        assert_eq!(
+            later.default_grouping(),
+            Grouping {
+                on: true,
+                by: None,
+                folders_own: false
+            }
+        );
     }
 
     /// The widths of a zip's two columns are in the file once the user sized them, and gone again

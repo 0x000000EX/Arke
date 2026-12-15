@@ -944,7 +944,28 @@ pub(super) static ROWS: &[Row] = &[
         "settings.group_rows",
         sorting::group_rows,
     )
-    .holds(on_off!(group_rows)),
+    .holds(Holds::Value(Value {
+        // The column only counts while grouped; Off leaves it where it was.
+        differs: |s, d| {
+            sorting::group_pick_of(s) != sorting::group_pick_of(d)
+                || s.group_folders_own != d.group_folders_own
+        },
+        copy: |to, from| {
+            to.group_rows = from.group_rows;
+            to.group_by = from.group_by;
+            to.group_folders_own = from.group_folders_own;
+        },
+        words: |s| {
+            let mut words = label_of(&sorting::group_options(), &sorting::group_pick_of(s));
+            if s.group_folders_own {
+                words = Cow::Owned(format!(
+                    "{words}, {}",
+                    crate::explorer::GroupPick::FoldersOwn.label()
+                ));
+            }
+            words
+        },
+    })),
     Row::new(
         (P::Browsing, G::Details, 50),
         "details-tree",

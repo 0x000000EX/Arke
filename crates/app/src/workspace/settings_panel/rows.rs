@@ -401,10 +401,6 @@ pub(in crate::workspace) fn choice<T: Copy + PartialEq + 'static>(
 
 /// [`choice`] where picking runs `pick` (not necessarily a setting), and `fonts` optionally gives
 /// each option's label its own font.
-#[expect(
-    clippy::too_many_lines,
-    reason = "Button, list and outside layer are parts of one control; splitting them makes it harder to read"
-)]
 pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
     id: &'static str,
     options: &[(T, Cow<'static, str>)],
@@ -413,6 +409,42 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
     fonts: Option<OptionFont>,
     ui: &Ui,
 ) -> AnyElement {
+    choice_core(id, options, current, &[], pick, fonts, ui)
+}
+
+/// [`choice_with`] where the last options are switches, not alternatives to `current`: each of
+/// `toggles` (value, on) is one of `options`, checked while on, and picking it flips it (`pick`
+/// is told, as for any option). The arrow keys of the closed button don't step onto them.
+pub(in crate::workspace) fn choice_flagged<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    options: &[(T, Cow<'static, str>)],
+    (current, toggles): (T, &[(T, bool)]),
+    pick: impl Fn(T, &mut App) + Clone + 'static,
+    ui: &Ui,
+) -> AnyElement {
+    choice_core(id, options, current, toggles, pick, None, ui)
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "Button, list and outside layer are parts of one control; splitting them makes it harder to read"
+)]
+fn choice_core<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    options: &[(T, Cow<'static, str>)],
+    current: T,
+    toggles: &[(T, bool)],
+    pick: impl Fn(T, &mut App) + Clone + 'static,
+    fonts: Option<OptionFont>,
+    ui: &Ui,
+) -> AnyElement {
+    // The alternatives come first: the arrow keys of the closed button step through those.
+    let steps = options.len().saturating_sub(toggles.len());
+    let switched_on: Vec<T> = toggles
+        .iter()
+        .filter(|(_, on)| *on)
+        .map(|(value, _)| *value)
+        .collect();
     let (open, cursor) = match ui.open {
         Some((open, cursor)) if open == id => (true, cursor),
         _ => (false, None),
@@ -524,7 +556,7 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
                 if mods.modified() {
                     return;
                 }
-                let Some(to) = crate::components::dropdown::step(at, appliers.len(), key) else {
+                let Some(to) = crate::components::dropdown::step(at, steps, key) else {
                     return;
                 };
                 cx.stop_propagation();
@@ -575,7 +607,7 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
         let view = view.clone();
         move |ix: usize| {
             let (value, label) = rows[ix].clone();
-            let on = value == current;
+            let on = value == current || switched_on.contains(&value);
             let font = fonts.as_ref().and_then(|font| font(ix));
             let view = view.clone();
             let pick = pick.clone();
