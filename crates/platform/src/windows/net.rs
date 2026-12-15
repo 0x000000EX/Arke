@@ -445,8 +445,9 @@ fn format_mapped_label(unc: &str, custom: Option<&str>) -> Option<String> {
 
 /// Connects to a share, optionally mapped to a drive letter. Without credentials the current
 /// identity is used. No `CONNECT_UPDATE_PROFILE`, so the connection lasts only for this
-/// logon session. Call from a background thread.
-pub fn connect(request: &crate::types::NetConnect) -> Result<(), NetError> {
+/// logon session. `Ok(Some(code))`: connected, but "remember" was asked for and Windows refused
+/// to save the credentials (its error code). Call from a background thread.
+pub fn connect(request: &crate::types::NetConnect) -> Result<Option<u32>, NetError> {
     use windows::Win32::NetworkManagement::WNet::{NET_CONNECT_FLAGS, WNetAddConnection2W};
     if !mpr() {
         return Err(no_mpr());
@@ -505,28 +506,46 @@ pub fn connect(request: &crate::types::NetConnect) -> Result<(), NetError> {
     if request.remember
         && let Some((user, password)) = &request.credentials
     {
-        remember(&request.share, user, password);
+        return Ok(remember(&request.share, user, password));
     }
-    Ok(())
+    Ok(None)
 }
 
-/// Saves credentials in Windows Credential Manager, like "Remember my credentials" in
-/// Windows' own prompt. Failure only gets logged; the connection still counts as successful.
-fn remember(share: &Path, user: &str, password: &str) {
-    use windows::Win32::Security::Credentials::{
-        CRED_PERSIST_ENTERPRISE, CRED_TYPE_DOMAIN_PASSWORD, CREDENTIALW, CredWriteW,
-    };
-    let share = share.to_string_lossy();
-    let Some(server) = share
+/// The `TargetName` and `UserName` Credential Manager gets for the share `\\server\share` and the
+/// user the person typed: the bare server (the credential is for a server, so no backslash), and
+/// the user as the documentation of `CREDENTIALW` wants it, `domain\user` or a UPN. `None` where
+/// there is no server or no user.
+fn credential_names(share: &str, user: &str) -> Option<(String, String)> {
+    let share = share.strip_prefix(r"\\?\UNC\").unwrap_or(share);
+    let server = share
         .trim_start_matches('\\')
         .split('\\')
         .next()
-        .filter(|s| !s.is_empty())
-    else {
-        return;
+        .filter(|s| !s.is_empty())?;
+    let user = user.trim();
+    if user.is_empty() {
+        return None;
+    }
+    // A bare name is an account of that server.
+    let user = if user.contains(['\\', '@']) {
+        user.to_owned()
+    } else {
+        format!(r"{server}\{user}")
     };
+    Some((server.to_owned(), user))
+}
+
+/// Saves credentials in Windows Credential Manager, like "Remember my credentials" in
+/// Windows' own prompt. When Windows refuses, the error code comes back (and is logged, without
+/// the user name or password); the connection itself still counts as successful.
+fn remember(share: &Path, user: &str, password: &str) -> Option<u32> {
+    use windows::Win32::Security::Credentials::{
+        CRED_PERSIST_ENTERPRISE, CRED_TYPE_DOMAIN_PASSWORD, CREDENTIALW, CredWriteW,
+    };
+    let (server, user) = credential_names(&share.to_string_lossy(), user)?;
+    let server = server.as_str();
     let mut target = wide(server);
-    let mut name = wide(user);
+    let mut name = wide(&user);
     let mut blob: Vec<u8> = password.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let credential = CREDENTIALW {
         Type: CRED_TYPE_DOMAIN_PASSWORD,
@@ -538,10 +557,12 @@ fn remember(share: &Path, user: &str, password: &str) {
         ..Default::default()
     };
     // SAFETY: the buffers credential points to are valid for the call.
-    if let Err(err) = unsafe { CredWriteW(&raw const credential, 0) } {
-        log::warn!("Credential Manager did not save credentials for {server}: {err}");
-    }
+    let written = unsafe { CredWriteW(&raw const credential, 0) };
     blob.fill(0);
+    let err = written.err()?;
+    log::warn!("Credential Manager did not save credentials for {server}: {err}");
+    // The Win32 code inside the HRESULT.
+    Some(u32::try_from(err.code().0 & 0xFFFF).unwrap_or(0))
 }
 
 /// Disconnects a mapped drive (`Z:\`). Windows refuses while files are open; not forced.
@@ -594,6 +615,38 @@ pub fn drive_dialog(owner: Option<WindowRef>, map: bool) -> Result<bool, NetErro
 
 #[cfg(test)]
 mod tests {
+    /// The credential is stored for the bare server (no backslash, which Credential Manager
+    /// takes as a domain), and its user name is `domain\user` or a UPN, as `CREDENTIALW`
+    /// documents (#1650).
+    #[test]
+    fn credential_names_follow_the_documentation() {
+        let names = super::credential_names;
+        let pair = |server: &str, user: &str| Some((server.to_owned(), user.to_owned()));
+        // (share, user typed, target name, user name stored)
+        let table = [
+            (r"\\server\share", "user", "server", r"server\user"),
+            (r"\\server\share\sub\dir", "user", "server", r"server\user"),
+            (r"\\10.169.1.1\data", "admin", "10.169.1.1", r"10.169.1.1\admin"),
+            (
+                r"\\fe80--1ff-fe23-4567-890a.ipv6-literal.net\s",
+                "me",
+                "fe80--1ff-fe23-4567-890a.ipv6-literal.net",
+                r"fe80--1ff-fe23-4567-890a.ipv6-literal.net\me",
+            ),
+            (r"\\nas.example.com\s", "user", "nas.example.com", r"nas.example.com\user"),
+            (r"\\server\share", r"DOMAIN\user", "server", r"DOMAIN\user"),
+            (r"\\server\share", "user@example.com", "server", "user@example.com"),
+            (r"\\?\UNC\server\share", "user", "server", r"server\user"),
+            (r"\\server", " user ", "server", r"server\user"),
+        ];
+        for (share, user, target, stored) in table {
+            assert_eq!(names(share, user), pair(target, stored), "{share} {user}");
+        }
+        assert_eq!(names(r"\\server\share", ""), None, "no user");
+        assert_eq!(names("", "user"), None, "no server");
+        assert_eq!(names(r"\\", "user"), None, "no server");
+    }
+
     /// The wide-character resolver finds this computer by name, including one that isn't
     /// ASCII the way the probe would see it (#262).
     #[test]

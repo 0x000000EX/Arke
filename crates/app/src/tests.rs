@@ -928,7 +928,7 @@ impl Shell for FakeShell {
         (self.file_op(op, owner), undo)
     }
 
-    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<(), ShellError> {
+    fn net_connect(&self, request: &crate::shell::NetConnect) -> Result<Option<u32>, ShellError> {
         assert!(
             !arke_core::fs::is_ui_thread(),
             "net_connect called on the UI thread"
@@ -939,7 +939,9 @@ impl Shell for FakeShell {
             Some((_, password)) if password == "wrong" => {
                 Err(crate::shell::NetError::BadLogin.into())
             }
-            _ => Ok(()),
+            // Connects, but Windows refuses to keep the credentials (error 5).
+            Some((_, password)) if password == "unsaved" && request.remember => Ok(Some(5)),
+            _ => Ok(None),
         }
     }
 

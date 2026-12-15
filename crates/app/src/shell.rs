@@ -1864,7 +1864,8 @@ pub(crate) trait Shell: Send + Sync + 'static {
     }
     /// Connects to a share (log in, or map a drive letter). On failure returns a user-facing reason. Background thread.
     /// The password is only used for this call and never persisted to the registry ("Reconnect at sign-in" is not set).
-    fn net_connect(&self, request: &NetConnect) -> Result<(), ShellError> {
+    /// `Ok(Some(code))`: connected, but the credentials could not be remembered (Windows' error).
+    fn net_connect(&self, request: &NetConnect) -> Result<Option<u32>, ShellError> {
         let _ = request;
         Err(ShellError::Unsupported)
     }
