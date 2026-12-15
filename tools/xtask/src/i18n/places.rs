@@ -33,7 +33,7 @@ fn read(root: &Path, name: &str) -> Result<String> {
 /// What is wrong in the places that list the languages, none when they agree with the list.
 pub(super) fn problems(root: &Path) -> Result<Vec<String>> {
     let mut found = Vec::new();
-    readmes(root, &mut found)?;
+    readmes(root, &mut found);
     typos(root, &mut found)?;
     changelogs(&mut found);
     installer(root, &mut found)?;
@@ -58,7 +58,7 @@ fn bold(native: &str) -> String {
     format!("<b>{native}</b>")
 }
 
-fn readmes(root: &Path, found: &mut Vec<String>) -> Result<()> {
+fn readmes(root: &Path, found: &mut Vec<String>) {
     let with_readme: Vec<_> = LANGS.iter().filter(|lang| lang.readme).collect();
     for lang in LANGS {
         let name = readme_name(lang.code);
@@ -105,7 +105,6 @@ fn readmes(root: &Path, found: &mut Vec<String>) -> Result<()> {
             ));
         }
     }
-    Ok(())
 }
 
 fn typos(root: &Path, found: &mut Vec<String>) -> Result<()> {

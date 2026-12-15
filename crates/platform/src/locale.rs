@@ -1,17 +1,19 @@
 //! Which of Arke's languages a system locale stands for: the same rules on every system, fed the
 //! locale names each system reports. Which names stand for which language is in `arke_lang`.
 
-/// The locale of Arke's for a system locale name (`zh-HK`, `de-AT`, `pt_PT`), English for one
-/// it has no texts in. The rules (Traditional Chinese for TW, HK, MO and Hant, Simplified for
-/// the other Chinese ones, Portugal's Portuguese as Brazilian) are the entries of
+/// The locale of Arke's for a system locale name (`zh-HK`, `de-AT`, `pt_PT`), or `None` for a
+/// language Arke has no texts in. The rules (Traditional Chinese for TW, HK, MO and Hant,
+/// Simplified for the other Chinese ones, Portugal's Portuguese as Brazilian) are the entries of
 /// [`arke_lang::LANGS`].
-pub(crate) fn locale_for(system: &str) -> &'static str {
-    arke_lang::for_system(system).map_or(arke_lang::FALLBACK, |lang| lang.code)
-}
-
-/// [`locale_for`], but `None` for a language Arke has no locale for (it would read as English).
 pub(crate) fn display_locale_for(name: &str) -> Option<&'static str> {
     arke_lang::for_system(name).map(|lang| lang.code)
+}
+
+/// [`display_locale_for`], with English for a language Arke has no texts in, as the systems'
+/// `system_locale` has it.
+#[cfg(test)]
+fn locale_for(system: &str) -> &'static str {
+    display_locale_for(system).unwrap_or(arke_lang::FALLBACK)
 }
 
 /// Locale text is laid out in for UI language `ui` on a system whose user locale is `system`

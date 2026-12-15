@@ -116,14 +116,11 @@ impl History {
     }
 
     /// Takes `page` out of both stacks, for a page that can't be shown any more. `here` is the
-    /// folder the pane is on: a step that would now lead from a folder to the same one goes too.
+    /// folder the pane is on now, perhaps from the page: a step that would lead from a folder to
+    /// the same one goes too.
     pub fn forget(&mut self, page: NavPage, here: Option<&Path>) {
         for stack in [&mut self.back, &mut self.forward] {
-            let before = stack.len();
             stack.retain(|location| *location != Location::Page(page));
-            if stack.len() == before {
-                continue;
-            }
             stack.dedup();
             while here.is_some() && stack.last().and_then(Location::as_folder) == here {
                 stack.pop();

@@ -496,7 +496,7 @@ pub fn supports_mica() -> bool {
 }
 
 /// UI language: `ARKE_LANG` wins, otherwise Windows' display language, as one of the languages of
-/// `arke_lang` (`locale::locale_for`), English for any other.
+/// `arke_lang` (`locale::display_locale_for`), English for any other.
 pub fn ui_locale() -> String {
     if let Ok(lang) = std::env::var("ARKE_LANG") {
         return lang;

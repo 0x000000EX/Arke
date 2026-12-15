@@ -521,13 +521,15 @@ fn missing_text(root: &Path, lang: &str, context: Option<&str>, preface: &str) -
 
 /// Inserts `translations` (key to text) as `lang` lines in the locale files. Returns how many
 /// were written.
+#[cfg(test)]
 fn merge(root: &Path, lang: &str, translations: &BTreeMap<String, String>) -> Result<usize> {
     let merged = merge_with(root, lang, listed(lang)?, translations, Origin::Translator)?;
     Ok(merged.written)
 }
 
-/// [`merge`] for a language written by `rules`, which `add` has before the language is in the
-/// list, and for texts of `origin`. Every text is checked first (`checks.rs`): if one fails,
+/// Inserts `translations` (key to text) as `lang` lines in the locale files, for a language
+/// written by `rules` (`add` has them before the language is in the list) and texts of `origin`.
+/// Every text is checked first (`checks.rs`): if one fails,
 /// nothing is written, and the error says what is wrong with each.
 fn merge_with(
     root: &Path,
@@ -857,8 +859,8 @@ a.one:
         assert!(err.contains("a.two: lacks %{name}"), "{err}");
         assert!(err.contains("has 0 line breaks"), "{err}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), FILE);
-        let fine = read_translations("a.one\tEins\na.two\tHallo %{name}⏎\n").unwrap();
-        assert_eq!(merge(dir.path(), "de", &fine).unwrap(), 2);
+        let good = read_translations("a.one\tEins\na.two\tHallo %{name}⏎\n").unwrap();
+        assert_eq!(merge(dir.path(), "de", &good).unwrap(), 2);
     }
 
     /// A text taken from another project's translations is counted as that until a translator

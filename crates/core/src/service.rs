@@ -1515,7 +1515,11 @@ mod tests {
         fs.insert_dir(r"C:\docs", vec![file("pack.zip"), file("a.txt")]);
         let (svc, events) = service(fs);
         // With a separator at its end the archive is asked for as a folder, too.
-        for (asked, inner) in [(r"photos\x", "/photos/x"), (r"photos\", "/photos"), ("", "")] {
+        for (asked, inner) in [
+            (r"photos\x", "/photos/x"),
+            (r"photos\", "/photos"),
+            ("", ""),
+        ] {
             let asked = format!(r"C:\docs\pack.zip\{asked}");
             let generation = svc.navigate(PathBuf::from(asked), opts(false));
             let place = PathBuf::from(format!("archive://C:/docs/pack.zip!{inner}"));

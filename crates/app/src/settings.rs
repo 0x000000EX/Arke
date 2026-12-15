@@ -4309,7 +4309,10 @@ mod tests {
             widths.set(col, Some(90));
             let value = written(&widths);
             assert_eq!(value[col.key()], 90);
-            assert_eq!(serde_json::from_value::<ColumnWidths>(value).unwrap(), widths);
+            assert_eq!(
+                serde_json::from_value::<ColumnWidths>(value).unwrap(),
+                widths
+            );
             widths.set(col, None);
             assert!(written(&widths).get(col.key()).is_none());
         }
