@@ -414,6 +414,8 @@ pub(crate) struct Workspace {
     menu: Option<sidebar::SidebarMenu>,
     /// The submenu open beside one of its rows.
     sub_menu: Option<sidebar::SubMenu>,
+    /// A folder's menu that a pane's menu draws whole, with the Windows menu's items in it.
+    whole_menu: Option<sidebar::WholeMenu>,
     /// Where the keyboard was when that menu took it, given back once it closes (#795), and the
     /// menu's own focus, which the keyboard may still be on then.
     menu_return: Option<(gpui::FocusHandle, gpui::FocusHandle)>,
@@ -670,6 +672,7 @@ impl Workspace {
             sidebar,
             menu: None,
             sub_menu: None,
+            whole_menu: None,
             menu_return: None,
             split_cue: (None, crate::motion::Cue::default()),
             dropdown_window: Rc::default(),

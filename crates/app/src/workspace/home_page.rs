@@ -329,12 +329,12 @@ impl Workspace {
         match event {
             HomeEvent::PlaceMenu { path, position } => {
                 let items = self.tree_menu(path, 0, cx);
-                self.open_sidebar_menu(*position, items, cx);
+                self.open_folder_menu(*position, items, false, window, cx);
                 return;
             }
             HomeEvent::FavoriteMenu { path, position } => {
                 let items = self.folder_menu(path, super::sidebar::MenuFor::HomeFavorite, cx);
-                self.open_sidebar_menu(*position, items, cx);
+                self.open_folder_menu(*position, items, false, window, cx);
                 return;
             }
             HomeEvent::FileMenu { path, position } => {

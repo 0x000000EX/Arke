@@ -10,7 +10,7 @@ use gpui::{Context, Pixels, Point, Window};
 use rust_i18n::t;
 
 use super::{
-    ContextMenu, MenuCommand, MenuEntry, MenuItem, ShellMenuEvent, error_line, next_request,
+    ContextMenu, MenuCommand, MenuEntry, MenuItem, ShellMenuEvent, error_line, item, next_request,
     placeholder,
 };
 use crate::explorer::{AppEvent, Explorer, spawn_thread};
@@ -47,6 +47,18 @@ impl ContextMenu {
             })
         }
         find(&self.entries, command).or_else(|| find(&self.source, command))
+    }
+
+    /// Arke's rows that Windows' rows may repeat: the menu's, and the ones it [covers] under
+    /// other names.
+    ///
+    /// [covers]: ContextMenu::covers
+    fn ours(&self) -> std::borrow::Cow<'_, [MenuEntry]> {
+        if self.covers.is_empty() {
+            return std::borrow::Cow::Borrowed(&self.entries);
+        }
+        let covered = self.covers.iter().map(|&command| item("", None, command));
+        std::borrow::Cow::Owned(self.entries.iter().cloned().chain(covered).collect())
     }
 
     /// Puts the host's own "Send to" under "Show more options" in place of Windows', once both
@@ -462,7 +474,7 @@ impl Explorer {
                 menu.whole_partial = shell_menu.partial;
                 let pinned = &SettingsStore::global(cx).read(cx).settings.menu_pinned;
                 let entries: Vec<MenuEntry> =
-                    without_duplicates(shell_menu.entries, &menu.entries, pinned)
+                    without_duplicates(shell_menu.entries, &menu.ours(), pinned)
                         .into_iter()
                         .map(|e| MenuEntry::from_shell_in(e, &[], None))
                         .collect();

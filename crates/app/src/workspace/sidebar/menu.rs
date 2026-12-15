@@ -186,7 +186,7 @@ pub(super) fn menu_access(items: &[SidebarRow]) -> Vec<Option<Access>> {
 }
 
 /// A line goes above row `ix`: it starts another group than the row above.
-fn line_before(items: &[SidebarRow], ix: usize) -> bool {
+pub(super) fn line_before(items: &[SidebarRow], ix: usize) -> bool {
     ix.checked_sub(1)
         .and_then(|above| items.get(above))
         .zip(items.get(ix))
@@ -257,7 +257,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
 }
 
 /// Whether a row shows a check: a setting the row turns off, which is on.
-const fn menu_checked(action: &SidebarAction) -> bool {
+pub(super) const fn menu_checked(action: &SidebarAction) -> bool {
     matches!(
         action,
         SidebarAction::ToggleFollow(true) | SidebarAction::FavoritesAsList(true)
@@ -615,6 +615,8 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let tabs = self.tab_ids();
+        // A whole menu drawn by a pane before this one is gone: its rows are not this one's.
+        self.whole_menu = None;
         // As a Windows menu: the underlines come with the first key, unless it is set to show
         // them always or the menu was opened from the keyboard (`show_menu_cues`).
         let mut cues = Cues::default();
