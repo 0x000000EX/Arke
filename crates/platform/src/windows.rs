@@ -612,13 +612,11 @@ pub fn network_drive_roots() -> Vec<PathBuf> {
 /// Whether a path is on the network (`\\server\share\…` or a mapped drive). Uses the path and the
 /// drive type Windows records, no network access.
 pub fn is_network_path(path: &Path) -> bool {
-    let text = path.to_string_lossy();
-    if text.starts_with(r"\\") && !text.starts_with(r"\\?\") && !text.starts_with(r"\\.\") {
-        return true;
-    }
-    path.components().next().is_some_and(|first| {
-        let root = PathBuf::from(format!("{}\\", first.as_os_str().to_string_lossy()));
-        network_drive_roots().contains(&root)
+    arke_core::path::is_network_with(path, |letter| {
+        let root = format!("{letter}:\\");
+        let w = wide(&root);
+        // SAFETY: w is a NUL-terminated "X:\" wide string; reads the recorded drive type only.
+        (unsafe { GetDriveTypeW(PCWSTR(w.as_ptr())) }) == 4
     })
 }
 
