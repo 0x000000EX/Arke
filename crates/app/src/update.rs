@@ -704,7 +704,7 @@ fn swap_in(new_exe: &Path, exe: &Path) -> Result<(), UpdateError> {
         return Err(UpdateError::Replace(e));
     }
     let old = old_path(exe);
-    let _ = std::fs::remove_file(&old);
+    free_old(&old);
     if let Err(e) = std::fs::rename(exe, &old) {
         let _ = std::fs::remove_file(&staged);
         return Err(UpdateError::Replace(e));
@@ -774,12 +774,53 @@ fn old_path(exe: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// At startup (background thread): delete `arke.exe.old` and what the updates folder holds for
+/// Frees the name `old` ([`old_path`]). A program still running from it (a menu command's window,
+/// left from before the last update) can't be deleted, but it can be renamed and runs on (#1739).
+fn free_old(old: &Path) {
+    if std::fs::remove_file(old).is_ok() || !old.exists() {
+        return;
+    }
+    let aside = (1..100).map(|n| {
+        let mut name = old.as_os_str().to_owned();
+        name.push(n.to_string());
+        PathBuf::from(name)
+    });
+    for name in aside {
+        if !name.exists() && std::fs::rename(old, &name).is_ok() {
+            return;
+        }
+    }
+}
+
+/// Deletes what earlier updates left of the program `exe`: `.old` and what [`free_old`] moved
+/// aside, and `.kept` by the installer (`installer/arke.iss`). What still runs stays until the
+/// next start.
+fn delete_old(exe: &Path) {
+    let (Some(dir), Some(name)) = (exe.parent(), exe.file_name().and_then(|n| n.to_str())) else {
+        return;
+    };
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let left = entry.file_name().to_str().is_some_and(|n| {
+            n.strip_prefix(name).is_some_and(|rest| {
+                [".old", ".kept"].iter().any(|kind| {
+                    rest.strip_prefix(kind)
+                        .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+                })
+            })
+        });
+        if left {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// At startup (background thread): delete the old programs beside this one ([`delete_old`]) and
+/// what the updates folder holds for
 /// this version or older (the update that ran, or one overtaken). Returns a download for a newer
 /// version, waiting to be installed (downloaded in the background before a restart).
 pub(crate) fn clean_up_old() -> Option<PathBuf> {
     if let Ok(me) = std::env::current_exe() {
-        let _ = std::fs::remove_file(old_path(&me));
+        delete_old(&me);
     }
     let current = Version::parse(build_info::VERSION)?;
     let (dir, suffix) = (updates_dir()?, asset_suffix());
@@ -2406,6 +2447,43 @@ mod tests {
         assert_eq!(std::fs::read(&exe).unwrap(), b"new");
         assert_eq!(std::fs::read(old_path(&exe)).unwrap(), b"old");
         assert!(!dir.join("arke.exe.new").exists());
+    }
+
+    /// Something still runs from the program of the update before (a menu command's window): the
+    /// next update goes in all the same, and what is left is deleted once nothing runs from it.
+    #[test]
+    #[cfg(windows)]
+    fn an_old_exe_still_running_doesnt_stop_the_next_update() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let dir = tmp_dir.path().to_path_buf();
+        let exe = dir.join("arke.exe");
+        let new = dir.join("arke-0.6.0.exe");
+        std::fs::write(&exe, b"0.5.0").unwrap();
+        std::fs::write(&new, b"0.6.0").unwrap();
+        // A program that runs for a while on its own, as arke.exe.old.
+        let system = std::env::var_os("SystemRoot").unwrap();
+        let ping = Path::new(&system).join(r"System32\PING.EXE");
+        std::fs::copy(ping, old_path(&exe)).unwrap();
+        let mut running = std::process::Command::new(old_path(&exe))
+            .args(["-n", "60", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+
+        let swapped = swap_in(&new, &exe);
+        let still_runs = running.try_wait().unwrap().is_none();
+        delete_old(&exe);
+        let while_running = std::fs::read_dir(&dir).unwrap().count();
+        running.kill().unwrap();
+        running.wait().unwrap();
+        swapped.unwrap();
+        assert!(still_runs);
+        assert_eq!(std::fs::read(&exe).unwrap(), b"0.6.0");
+        assert_eq!(while_running, 3, "arke.exe, the download, what still runs");
+        // The installer's name for it goes too.
+        std::fs::write(dir.join("arke.exe.kept"), b"x").unwrap();
+        delete_old(&exe);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
     }
 
     /// A download kept for later goes in or runs only while it is still what was downloaded:
