@@ -549,6 +549,7 @@ fn an_open_window_keeps_it_waiting(cx: &mut TestAppContext) {
         cx.update(update_quiet::apply_when_idle),
         "the last window closed"
     );
+    cx.run_until_parked();
     assert_eq!(host.applied(), [(file, Launch::Background)]);
 }
 
