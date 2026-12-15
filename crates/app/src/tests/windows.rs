@@ -20,6 +20,17 @@ fn services(fs: &Arc<FakeFs>) -> Services {
     }
 }
 
+/// A window whose size changes as it is shown is laid out for the size it has then (#1756): one
+/// that came back behind another had its contents too small until it was clicked.
+#[gpui::test]
+fn a_window_fills_the_size_it_is_shown_with(cx: &mut TestAppContext) {
+    let shown = gpui::size(gpui::px(900.), gpui::px(700.));
+    cx.resize_next_window_when_shown(shown);
+    let (_ws, cx) = setup_workspace(cx, fake_fs(), r"C:\a");
+    cx.run_until_parked();
+    assert_eq!(cx.update(|window, _| window.viewport_size()), shown);
+}
+
 fn fake_fs() -> Arc<FakeFs> {
     let fs = FakeFs::new();
     for dir in [r"C:\a", r"C:\b", r"C:\c", r"C:\d"] {

@@ -812,6 +812,9 @@ Zed's GPUI (Apache-2.0), unchanged except for:
   `Window::new`: right after `a11y_init` the platform window is asked to show a window it kept
   hidden until then (gpui-pre-windows does, see there), and only after that are its activation,
   visibility and maximized or fullscreen state read and applied, so they are the shown window's.
+- `src/window.rs` `Window::new`: the window's size and scale are read once it is shown too. Showing
+  it can change its size, and the resize callback is only set later: a window that opened behind
+  another kept the smaller layout until it was clicked. (#1756)
 - `src/window.rs` `Window::new` (`on_input`): input Windows still delivers to a window that was
   just closed (the release of the middle click that closed its last tab) is dropped with a debug
   line instead of logged as an error. (#1283)

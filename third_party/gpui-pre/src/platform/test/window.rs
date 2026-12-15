@@ -498,6 +498,14 @@ impl PlatformWindow for TestWindow {
         self.0.lock().text_input_configurations.push(configuration);
     }
 
+    fn show_deferred(&self) {
+        let mut lock = self.0.lock();
+        let platform = lock.platform.upgrade();
+        if let Some(size) = platform.and_then(|platform| platform.size_when_shown.take()) {
+            lock.bounds.size = size;
+        }
+    }
+
     fn a11y_init(&self, callbacks: A11yCallbacks) {
         self.0.lock().a11y = Some(callbacks);
     }

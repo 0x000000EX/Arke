@@ -1734,8 +1734,6 @@ impl Window {
         let mouse_position = platform_window.mouse_position();
         let modifiers = platform_window.modifiers();
         let capslock = platform_window.capslock();
-        let content_size = platform_window.content_size();
-        let scale_factor = platform_window.scale_factor();
         let appearance = platform_window.appearance();
         let text_system = Rc::new(WindowTextSystem::new(cx.text_system().clone()));
         let invalidator = WindowInvalidator::new(handle.window_id());
@@ -1886,6 +1884,11 @@ impl Window {
             WindowBounds::Windowed(_) => {}
         }
 
+        // Arke: read once the window is shown. Showing it can change its size, and nothing listens
+        // for that yet: a window that opened behind another kept the smaller layout until it was
+        // clicked (#1756).
+        let content_size = platform_window.content_size();
+        let scale_factor = platform_window.scale_factor();
         let active = Rc::new(Cell::new(platform_window.is_active()));
         let visibility = platform_window.visibility();
         #[cfg(feature = "profiler")]

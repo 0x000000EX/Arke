@@ -481,6 +481,11 @@ impl TestAppContext {
             .simulate_system_notification_response(response);
     }
 
+    /// Arke: the next window opened takes this size as it is shown, without telling it.
+    pub fn resize_next_window_when_shown(&self, size: Size<Pixels>) {
+        self.test_platform.size_when_shown.set(Some(size));
+    }
+
     /// Simulates the user resizing the window to the new size.
     pub fn simulate_window_resize(&self, window_handle: AnyWindowHandle, size: Size<Pixels>) {
         self.test_window(window_handle).simulate_resize(size);
