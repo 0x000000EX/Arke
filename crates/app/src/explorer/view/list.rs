@@ -26,10 +26,11 @@ use super::super::{
 };
 use super::accept_drops_into;
 use super::cells::{
-    KnownHere, NamePress, RenamePlace, cloud_badge, copy_flash, date_cell, entry_visual,
-    folder_with_pictures, hit_location, kind_icon, listed_visual, lists_shares, location_box,
-    name_cell, names_in, rename_box_h, row_wash, size_cell, video_badge, with_app_badge,
+    KnownHere, NamePress, RenamePlace, copy_flash, date_cell, entry_visual, hit_location,
+    kind_icon, lists_shares, location_box, name_cell, names_in, rename_box_h, row_wash, size_cell,
+    video_badge,
 };
+use super::decor::{Decoration, Marks};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::media::MediaKey;
@@ -451,22 +452,19 @@ impl Explorer {
 
     /// The name and badges in a Details row's Name column. The compare badge and the cloud glyph
     /// (OneDrive online-only, syncing) are part of this column so they don't push the later
-    /// columns out of line. `cloud`: whether the folder is in a sync root, and the item's state.
+    /// columns out of line.
     fn name_column(
         &self,
         ix: usize,
         entry: &Entry,
         rename_input: Option<(Entity<TextInput>, Option<NameError>)>,
-        (in_cloud, sync): (bool, Option<arke_core::entry::CloudSync>),
+        decor: &Decoration,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let press: NamePress =
             Box::new(cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {
                 this.on_name_pressed(ix);
             }));
-        let shown = self.shown_name_of(entry);
-        #[cfg(test)]
-        super::decor::drawn::mark(&entry.name, format!("name: {shown}"));
         div()
             .flex_1()
             .min_w_0()
@@ -476,7 +474,7 @@ impl Explorer {
             .child(name_cell(
                 entry,
                 rename_input,
-                shown,
+                decor.name(),
                 RenamePlace::Row,
                 Some(press),
                 rename_box_h(self.row_height()),
@@ -484,7 +482,7 @@ impl Explorer {
             .children(super::super::compare::compare_badge(
                 self.compare_mark(&entry.name),
             ))
-            .children(cloud_badge(ix, entry, in_cloud, sync))
+            .children(decor.cloud_badge(ix))
     }
 
     /// A row's Name column: checkbox, tree lead, icon and name, as wide as the header's Name
@@ -506,7 +504,7 @@ impl Explorer {
         &mut self,
         range: Range<usize>,
         focused: bool,
-        tips: &[bool],
+        tips: Vec<bool>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let started = Instant::now();
@@ -514,18 +512,16 @@ impl Explorer {
             return Vec::new();
         };
         let cursor = self.cursor;
-        let in_cloud = self.current_path().is_some_and(|p| self.in_cloud(p));
-        let sync = self.cloud.snapshot();
-        let shares = lists_shares(self.current_path());
         // Skip the cursor ring when the only selected item is the cursor, to avoid doubling the
         // selection background.
         let single = self.selection.len() <= 1;
         let visible = names_in(&entries, range.clone());
-        let cut = self.cut_flags(&visible, cx);
         let flash = self.copy_flash_flags(&visible, cx);
         let images = self.media_for(&entries, range.clone(), false, cx);
-        let badges = self.badges_for(&entries, range.clone(), &images, theme::icon(), cx);
-        let known = self.known_folders(self.current_path(), &entries, range.clone(), cx);
+        let marks = Marks {
+            cut_off: tips,
+            ..self.marks(&entries, &visible, range.clone(), images, theme::icon(), cx)
+        };
         let renaming = self
             .renaming
             .as_ref()
@@ -537,10 +533,7 @@ impl Explorer {
             .filter_map(|ix| entries.get(ix).map(|entry| (ix, entry)))
             .enumerate()
             .map(|(k, (ix, entry))| {
-                let image = images.get(k).cloned().flatten();
-                let is_cut = cut.get(k).copied().unwrap_or(false);
-                #[cfg(test)]
-                super::decor::drawn::looks(entry, is_cut, tips.get(k).copied().unwrap_or(false));
+                let decor = self.decoration(k, entry, &marks);
                 let copied = flash_at(flash.as_ref(), k);
                 let rename_input = renaming
                     .as_ref()
@@ -555,20 +548,14 @@ impl Explorer {
                 // Where an input method's composition shows (`list_ime.rs`).
                 let ime_anchor = (focused && cursor == Some(ix)).then(|| self.ime_anchor_probe());
                 self.row_shell(ix, is_selected, is_cursor, focused, cx)
-                    .when(tips.get(k).copied().unwrap_or(false), |d| {
-                        d.tooltip(crate::workspace::tooltip(SharedString::from(&*entry.name)))
+                    .when_some(decor.tip(), |d, tip| {
+                        d.tooltip(crate::workspace::tooltip(tip))
                     })
                     .a11y_item(ix, is_selected, cursor == Some(ix), || {
                         self.item_a11y_label(entry)
                     })
                     .map(|row| self.tree_a11y(ix, entry, row, cx))
-                    .text_color(if entry.is_hidden() {
-                        theme::text_subtle()
-                    } else {
-                        theme::text()
-                    })
-                    // Cut items pending paste are drawn semi-transparent, like Explorer.
-                    .when(is_cut, |d| d.opacity(0.5))
+                    .map(|row| decor.dress(row))
                     // Just copied: a flash over the row's wash, under its content.
                     .children(copied.map(|serial| copy_flash(serial, false)))
                     .child(
@@ -577,28 +564,15 @@ impl Explorer {
                             .child(self.tree_lead(
                                 ix,
                                 entry,
-                                with_app_badge(
-                                    listed_visual(
-                                        shares,
-                                        entry,
-                                        known.get(k).copied().flatten(),
-                                        image,
-                                        theme::icon(),
-                                        theme::icon(),
-                                        self.measured.ui_scale,
-                                    ),
-                                    badges.get(k).cloned().flatten(),
+                                decor.visual(
+                                    entry,
                                     theme::icon(),
+                                    theme::icon(),
+                                    self.measured.ui_scale,
                                 ),
                                 cx,
                             ))
-                            .child(self.name_column(
-                                ix,
-                                entry,
-                                rename_input,
-                                (in_cloud, sync.get(&entry.name).copied()),
-                                cx,
-                            )),
+                            .child(self.name_column(ix, entry, rename_input, &decor, cx)),
                     )
                     .when(columns, |d| d.children(Self::column_row_tail(entry)))
                     .when(cells, |d| d.children(self.detail_cells(entry)))
@@ -680,15 +654,15 @@ impl Explorer {
             .collect()
     }
 
-    /// The default app's icon each item in `range` wears on Arke's own type icon (#280), once
-    /// loaded: only for items drawn with that icon (`images`, what [`Self::media_for`] gave for
-    /// the same range, has no picture for them), `icon` wide.
+    /// The default app's icon each of the items `items` of `entries` wears on Arke's own type icon
+    /// (#280), once loaded: only for items drawn with that icon (`images`, the pictures of the
+    /// same items, has none for them), `icon` wide.
     /// One badge per type and size is asked of the media cache, from Windows' associations alone,
     /// so network shares get them too.
     pub(crate) fn badges_for(
         &mut self,
         entries: &[Entry],
-        range: Range<usize>,
+        items: impl Iterator<Item = usize>,
         images: &[Option<Arc<RenderImage>>],
         icon: Pixels,
         cx: &mut Context<Self>,
@@ -697,7 +671,7 @@ impl Explorer {
             return Vec::new();
         };
         let px = crate::media::icon_source_px(f32::from(side), self.measured.ui_scale);
-        let keys: Vec<Option<MediaKey>> = range
+        let keys: Vec<Option<MediaKey>> = items
             .enumerate()
             .map(|(k, ix)| {
                 if images.get(k).is_some_and(Option::is_some) {
@@ -724,7 +698,7 @@ impl Explorer {
             .collect()
     }
 
-    /// Which of the items in `range` of `dir`'s listing are known folders (Desktop, Downloads...),
+    /// Which of the items `items` of `dir`'s listing are known folders (Desktop, Downloads...),
     /// drawn with Arke's icon for them (#915): the current user's, by path wherever they are
     /// ([`KnownHere`]), and others (another profile's, an old install's) by what their
     /// `desktop.ini` says, which the media cache read when it looked for their custom icon.
@@ -733,7 +707,7 @@ impl Explorer {
         &self,
         dir: Option<&Path>,
         entries: &[Entry],
-        range: Range<usize>,
+        items: impl Iterator<Item = usize>,
         cx: &App,
     ) -> Vec<Option<KnownFolder>> {
         let Some(dir) = dir else {
@@ -745,7 +719,7 @@ impl Explorer {
         if here.is_empty() && !by_ini {
             return Vec::new();
         }
-        range
+        items
             .map(|ix| {
                 let entry = entries.get(ix)?;
                 if let Some(kind) = here.of(entry) {
@@ -781,14 +755,12 @@ impl Explorer {
     /// A tile's name (two lines at most), or its rename box: the whole name on as many lines as
     /// it takes, over the tiles below (#982).
     fn tile_label(
-        &self,
         ix: usize,
         entry: &Entry,
         rename_input: Option<(Entity<TextInput>, Option<NameError>)>,
+        shown: SharedString,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        #[cfg(test)]
-        super::decor::drawn::mark(&entry.name, format!("name: {}", self.shown_name_of(entry)));
         match rename_input {
             Some(rename) => name_cell(
                 entry,
@@ -810,7 +782,7 @@ impl Explorer {
                 // rather than clipping the sides.
                 .text_ellipsis()
                 .text_size(theme::fs_12())
-                .child(self.shown_name_of(entry))
+                .child(shown)
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {
@@ -841,14 +813,13 @@ impl Explorer {
     fn play_mark(
         &self,
         entry: &Entry,
-        image: Option<&RenderImage>,
-        shares: bool,
+        picture: Option<&Arc<RenderImage>>,
         tile: theme::Tile,
     ) -> Option<AnyElement> {
         // A `.ts` file has a frame only if it is a recording (D703).
         let video = file_kind(entry) == FileKind::Video || maybe_transport_stream(entry);
-        image
-            .filter(|_| !shares && video)
+        picture
+            .filter(|_| video)
             .and_then(|frame| video_badge(frame, tile.image, tile.icon, self.measured.ui_scale))
     }
 
@@ -873,10 +844,6 @@ impl Explorer {
         out
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one tile's parts in order: picture, check box, badges, name, rename box"
-    )]
     /// [`Self::render_tile_rows`] for rows that follow one another without a gap.
     fn render_tile_run(
         &mut self,
@@ -895,14 +862,11 @@ impl Explorer {
             .min(entries.len())
             .max(start);
         let names = names_in(&entries, start..end);
-        let cut = self.cut_flags(&names, cx);
         let flash = self.copy_flash_flags(&names, cx);
         let images = self.media_for(&entries, start..end, true, cx);
         let tile = self.tile();
-        let app_badges = self.badges_for(&entries, start..end, &images, tile.icon, cx);
-        let known_folders = self.known_folders(self.current_path(), &entries, start..end, cx);
+        let marks = self.marks(&entries, &names, start..end, images, tile.icon, cx);
         let cursor = self.cursor;
-        let shares = lists_shares(self.current_path());
         let single = self.selection.len() <= 1;
         let renaming = self
             .renaming
@@ -921,20 +885,9 @@ impl Explorer {
                             .as_ref()
                             .filter(|(name, _)| *name == entry.name)
                             .map(|(_, rename)| rename.clone());
-                        let image = images.get(k).cloned().flatten();
-                        let known = known_folders.get(k).copied().flatten();
-                        #[cfg(test)]
-                        super::decor::drawn::looks(
-                            entry,
-                            cut.get(k).copied().unwrap_or(false),
-                            false,
-                        );
-                        #[cfg(test)]
-                        if app_badges.get(k).is_some_and(Option::is_some) {
-                            super::decor::drawn::mark(&entry.name, "app badge");
-                        }
-                        let play = self.play_mark(entry, image.as_deref(), shares, tile);
-                        let label = self.tile_label(ix, entry, rename_input, cx);
+                        let decor = self.decoration(k, entry, &marks);
+                        let play = self.play_mark(entry, decor.picture(), tile);
+                        let label = Self::tile_label(ix, entry, rename_input, decor.name(), cx);
                         // Folder compare badge (top-right) and check box (top-left)
                         let badge =
                             super::super::compare::compare_badge(self.compare_mark(&entry.name))
@@ -965,8 +918,7 @@ impl Explorer {
                             .pt(theme::s_4())
                             .px(theme::s_4())
                             .gap(theme::s_4())
-                            .when(entry.is_hidden(), |d| d.text_color(theme::text_subtle()))
-                            .when(cut.get(k).copied().unwrap_or(false), |d| d.opacity(0.5))
+                            .map(|tile| decor.dress(tile))
                             // Just copied: a flash under the tile's content.
                             .children(flash_at(flash.as_ref(), k).map(|s| copy_flash(s, true)))
                             .child(
@@ -978,31 +930,12 @@ impl Explorer {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .child(match image {
-                                        // A plain folder only gets an image for its pictures
-                                        // (a custom icon makes it another kind of folder, and a
-                                        // known folder shows its own icon, #915).
-                                        Some(pictures)
-                                            if !shares
-                                                && known.is_none()
-                                                && MediaKey::shows_pictures(entry) =>
-                                        {
-                                            folder_with_pictures(pictures, tile.icon)
-                                        }
-                                        image => with_app_badge(
-                                            listed_visual(
-                                                shares,
-                                                entry,
-                                                known,
-                                                image,
-                                                tile.image,
-                                                tile.icon,
-                                                self.measured.ui_scale,
-                                            ),
-                                            app_badges.get(k).cloned().flatten(),
-                                            tile.icon,
-                                        ),
-                                    })
+                                    .child(decor.visual(
+                                        entry,
+                                        tile.image,
+                                        tile.icon,
+                                        self.measured.ui_scale,
+                                    ))
                                     .children(play),
                             )
                             .child(label)
@@ -1082,7 +1015,7 @@ impl Explorer {
                         return this.render_grouped_rows(&groups, range, focused, cx);
                     }
                     let tips = this.column_name_tips(range.clone(), window);
-                    this.render_rows(range, focused, &tips, cx)
+                    this.render_rows(range, focused, tips, cx)
                 },
             ),
         )
