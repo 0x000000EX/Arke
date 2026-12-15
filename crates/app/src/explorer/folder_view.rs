@@ -28,15 +28,15 @@
 
 use std::path::Path;
 
-use arke_core::{NavKind, SortColumn, SortSpec};
+use arke_core::{ListOptions, NavKind, SortColumn, SortSpec};
 use gpui::{Context, Entity};
 
 use super::groups::Grouping;
 use super::{Explorer, IconSize, ViewMode};
 use crate::folder_views::{FolderView, FolderViewStore, Picked, Resolved, folder_key};
 use crate::prefs::FolderColumns;
-use crate::settings::FolderOrder;
-use crate::shell::{KnownFolder, PlaceKind};
+use crate::settings::{FolderOrder, Settings};
+use crate::shell::{KnownFolder, PlaceKind, Shell};
 
 /// What a tab showed before a navigation applied the target's view, to put back if the target
 /// can't be opened.
@@ -160,24 +160,50 @@ impl State {
     }
 }
 
-impl Explorer {
-    /// The sort `view` gives, with folders placed as `folders` says (or the settings).
-    const fn spec_of(&self, view: FolderView, folders: Option<FolderOrder>) -> SortSpec {
-        let spec = SortSpec {
-            column: view.column,
-            ascending: view.ascending,
-            mixed: self.folder_view.defaults.0.mixed,
-            always_first: self.folder_view.defaults.0.always_first,
-            then: view.then,
-            sections: None,
-            group: None,
-        };
-        match folders {
-            Some(order) => order.apply(spec),
-            None => spec,
-        }
+/// The sort `view` gives, with folders placed as `folders` says, or as in `default`, the
+/// settings' sort.
+const fn spec_of(view: FolderView, folders: Option<FolderOrder>, default: SortSpec) -> SortSpec {
+    let spec = SortSpec {
+        column: view.column,
+        ascending: view.ascending,
+        mixed: default.mixed,
+        always_first: default.always_first,
+        then: view.then,
+        sections: None,
+        group: None,
+    };
+    match folders {
+        Some(order) => order.apply(spec),
+        None => spec,
     }
+}
 
+/// The options a new pane lists the folder it opens on with, worked out before there is one
+/// ([`arke_core::ListAhead`]): `resolved` is what is remembered for the folder or above it
+/// ([`FolderViewStore::resolve`]). Wrong here, the folder would be listed a second time, so it
+/// goes by the same rules as [`Explorer::take_resolved`] and `Explorer::list_sort`.
+pub(super) fn opening_options(
+    settings: &Settings,
+    resolved: Option<Resolved>,
+    shell: &dyn Shell,
+) -> ListOptions {
+    let default = settings.default_sort();
+    let resolved = resolved.filter(|_| settings.remember_folder_views);
+    let (sort, view) = resolved.map_or((default, settings.default_view), |r| {
+        (spec_of(r.view, r.picked.folders, default), r.view.view)
+    });
+    let grouping = resolved
+        .and_then(|r| r.picked.group)
+        .unwrap_or_else(|| Grouping::by_setting(settings.group_rows));
+    ListOptions {
+        sort: super::sort_filter::grouped_sort(sort, view, grouping, shell),
+        show_hidden: settings.show_hidden,
+        watch: true,
+        follow_shortcut: true,
+    }
+}
+
+impl Explorer {
     /// A navigation to `path` is about to be sent: show the target's view, and return what the
     /// navigation needs to carry. Called before the listing is requested, because the listing is
     /// sorted with `self.sort`.
@@ -255,7 +281,7 @@ impl Explorer {
         let downloads = !own_view && self.is_downloads(target);
         let (sort, view, icons) = match resolved {
             Some(r) if !downloads => (
-                self.spec_of(r.view, picked.folders),
+                spec_of(r.view, picked.folders, self.folder_view.defaults.0),
                 r.view.view,
                 r.view.icons,
             ),

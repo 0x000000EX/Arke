@@ -478,6 +478,13 @@ fn app_main(mut args: Args) {
     let start_new_window = args.new_window;
     let start_search = args.search;
     let resident = listener.is_some();
+    // From here on this process opens the window itself: its folder is listed while the rest of
+    // the start goes on, most of which is making the graphics device. A benchmark measures the
+    // pane's own listing.
+    let ahead = start_path
+        .as_deref()
+        .filter(|_| !background && bench.is_none())
+        .and_then(explorer::ahead::ColdStart::begin);
     // The folder verbs may call the resident Arke over COM (#340).
     if resident && bench.is_none() && platform::takeover::registration_allowed() {
         let _ = platform::takeover::serve();
@@ -660,6 +667,9 @@ fn app_main(mut args: Args) {
         if !background && bench.is_none() {
             note_launch(start_path.as_deref(), start_page, start_new_window);
         }
+        if let Some(ahead) = &ahead {
+            ahead.hand_to(cx);
+        }
         let first_window_opened = if background {
             true
         } else if let Some(page) = start_page {
@@ -667,6 +677,7 @@ fn app_main(mut args: Args) {
         } else {
             open_explorer(cx, &services, start_path, bench, started_at)
         };
+        explorer::ahead::end(cx);
         if !first_window_opened && !resident {
             cx.quit();
             return;

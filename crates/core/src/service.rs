@@ -20,7 +20,10 @@
 //! background costs no thread of its own and nothing while its folder doesn't change, and its
 //! list stays current.
 
+mod ahead;
 mod watch_hub;
+
+pub use ahead::ListAhead;
 
 use parking_lot::Mutex;
 use rust_i18n::t;
@@ -41,7 +44,7 @@ use crate::sort::SortSpec;
 pub type Gen = u64;
 
 /// Options for [`DirService::navigate`].
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ListOptions {
     /// Order of the entries in each snapshot.
     pub sort: SortSpec,
@@ -149,6 +152,8 @@ pub struct DirService {
     recheck: Arc<Mutex<Option<flume::Sender<()>>>>,
     /// The current folder's watch, to stop when it is left.
     watch_stop: Arc<Mutex<Option<watch_hub::WatchId>>>,
+    /// The listing this service came with, if it began as a [`ListAhead`].
+    ahead: Mutex<ahead::Ahead>,
     /// How often watch and recheck threads woke up (tests check they don't poll).
     #[cfg(test)]
     wakeups: Arc<std::sync::atomic::AtomicUsize>,
@@ -228,6 +233,7 @@ impl DirService {
             cache: Arc::default(),
             recheck: Arc::default(),
             watch_stop: Arc::default(),
+            ahead: Mutex::default(),
             #[cfg(test)]
             wakeups: Arc::default(),
         }
@@ -254,7 +260,13 @@ impl DirService {
     }
 
     /// Starts listing `path`. Returns the new generation immediately and does no I/O itself.
+    ///
+    /// The first request of a service that began as a [`ListAhead`] goes on with that listing if
+    /// it is the one asked for; [`Self::take_ahead`] then has what it found so far.
     pub fn navigate(&self, path: PathBuf, opts: ListOptions) -> Gen {
+        if self.ahead.lock().claim(&path, &opts) {
+            return self.current_gen();
+        }
         let generation = self.current.fetch_add(1, Ordering::AcqRel) + 1;
         self.stop_threads();
         let job = Job {
@@ -294,6 +306,19 @@ impl DirService {
             log::error!("failed to spawn listing thread: {err}");
         }
         generation
+    }
+
+    /// What the [`ListAhead`] this service began as has found for the request that went on with it,
+    /// in order; from now on its events go to the sink. Nothing for any other request. Call it
+    /// once after the first [`Self::navigate`], and handle these before anything from the sink.
+    pub fn take_ahead(&self) -> Vec<IoEvent> {
+        let claimed = self.ahead.lock().take_claimed();
+        claimed.map_or_default(|relay| relay.pass_on(Arc::clone(&self.sink)))
+    }
+
+    /// Whether [`Self::take_ahead`] would give the folder's full listing now.
+    pub fn listed_ahead(&self) -> bool {
+        self.ahead.lock().has_listing()
     }
 
     /// Invalidates all current background work (e.g. when closing the window).

@@ -167,7 +167,7 @@ pub use history::{History, Location, NavKind, NavPage};
 pub use model::{Delta, DeltaOutcome, DirModel};
 pub use search::{RootListing, SearchHit, SearchResults, SearchService};
 pub use selection::Selection;
-pub use service::{DirService, Gen, IoEvent, ListOptions, ListTiming};
+pub use service::{DirService, Gen, IoEvent, ListAhead, ListOptions, ListTiming};
 pub use sort::{
     DateSection, DayBuckets, GroupKey, SearchColumn, SearchSort, SortColumn, SortKey, SortSpec,
     name_bucket, size_bucket, sort_search_hits,
