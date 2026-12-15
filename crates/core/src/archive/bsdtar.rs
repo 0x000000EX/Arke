@@ -28,7 +28,7 @@ use super::{
     ExtractProgress, ExtractSummary, Places, SystemReaderError, Wanted, Watch,
 };
 use std::fs::{self, File};
-use std::io::{self, Read, Seek};
+use std::io::{self, Read};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
@@ -105,6 +105,42 @@ impl<R: Read> Read for Marked<R> {
             self.trailing_zeros = got.iter().rev().take_while(|b| **b == 0).count();
         }
         Ok(n)
+    }
+}
+
+/// The stream from tar.exe ended between two entries: some may be missing, whatever its exit code
+/// says.
+fn cut_short() -> ArchiveError {
+    ArchiveError::CorruptTar {
+        source: io::Error::from(io::ErrorKind::UnexpectedEof),
+    }
+}
+
+/// How far tar.exe has read `file`, a duplicate of its stdin, or 0 if that can't be told. Only
+/// asks: `Seek::stream_position` reads the position and then sets it to what it read, which moved
+/// tar.exe back when it had read on in between, and entries were lost without an error.
+fn position_of(file: &File) -> u64 {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Wdk::Storage::FileSystem::{FilePositionInformation, NtQueryInformationFile};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::IO::IO_STATUS_BLOCK;
+    let mut status = IO_STATUS_BLOCK::default();
+    // FILE_POSITION_INFORMATION: one 64-bit integer.
+    let mut at = 0i64;
+    // SAFETY: the handle is open for the call, and both out pointers are valid for their sizes.
+    let asked = unsafe {
+        NtQueryInformationFile(
+            HANDLE(file.as_raw_handle()),
+            &raw mut status,
+            (&raw mut at).cast(),
+            size_of::<i64>() as u32,
+            FilePositionInformation,
+        )
+    };
+    if asked.is_ok() {
+        u64::try_from(at).unwrap_or(0)
+    } else {
+        0
     }
 }
 
@@ -303,9 +339,10 @@ pub(super) fn list(
     let whole = stdout.whole();
     match listed {
         Ok(listing) if !listing.complete => Ok(listing),
-        Ok(listing) => decoder
-            .finish_whole(kind, decode_legacy, whole)
-            .map(|()| listing),
+        Ok(listing) => {
+            decoder.finish_whole(kind, decode_legacy, whole)?;
+            if whole { Ok(listing) } else { Err(cut_short()) }
+        }
         Err(e) => Err(decoder.finish_broken(kind, decode_legacy, e)),
     }
 }
@@ -323,7 +360,7 @@ pub(super) fn scan(
     let Decoder {
         stdout, position, ..
     } = &mut decoder;
-    let tick = |_: u64| (watch.tick)((&*position).stream_position().unwrap_or(0));
+    let tick = |_: u64| (watch.tick)(position_of(position));
     let mut stdout = Marked::new(stdout);
     let mut enough = false;
     let scanned = {
@@ -342,7 +379,10 @@ pub(super) fn scan(
     match scanned {
         // Dropping the decoder kills tar.exe.
         _ if enough || watch.cancel.load(Ordering::Relaxed) => Ok(()),
-        Ok(()) => decoder.finish_whole(kind, decode_legacy, whole),
+        Ok(()) => {
+            decoder.finish_whole(kind, decode_legacy, whole)?;
+            if whole { Ok(()) } else { Err(cut_short()) }
+        }
         Err(e) => Err(decoder.finish_broken(kind, decode_legacy, e)),
     }
 }
@@ -588,7 +628,7 @@ pub(super) fn extract_staged(
                 });
             }
         }
-        progress.done = (&decoder.position).stream_position().unwrap_or(0);
+        progress.done = position_of(&decoder.position);
         (opts.progress)(progress);
         std::thread::sleep(TICK);
     }
@@ -731,7 +771,7 @@ fn extract_stream(
     let Decoder {
         stdout, position, ..
     } = &mut decoder;
-    let read = || (&*position).stream_position().unwrap_or(0);
+    let read = || position_of(position);
     let mut stdout = Marked::new(stdout);
     let known = sums.map(|sums| |size, crc| sums.has(size, crc));
     let known = known.as_ref().map(|known| known as super::KnownFile<'_>);
@@ -743,7 +783,8 @@ fn extract_stream(
         let mut stream = tar::Archive::new(CountingReader::new(&mut stdout, watch));
         super::extract_tar(stream.entries(), &read, total, known, places, opts)
     };
-    let whole = stdout.whole() && places.wanted.is_none();
+    let to_the_end = stdout.whole();
+    let whole = to_the_end && places.wanted.is_none();
     let asked = places.wanted.map(Wanted::count);
     match extracted {
         // Dropping the decoder kills tar.exe.
@@ -752,10 +793,8 @@ fn extract_stream(
         Ok(summary) => {
             let whole = whole && sums.is_some_and(|sums| all_came(&summary, sums));
             decoder.finish_whole(kind, opts.decode_legacy, whole)?;
-            if sums.is_some() && !whole {
-                return Err(ArchiveError::CorruptTar {
-                    source: io::Error::from(io::ErrorKind::UnexpectedEof),
-                });
+            if !to_the_end || (sums.is_some() && !whole) {
+                return Err(cut_short());
             }
             Ok(summary)
         }

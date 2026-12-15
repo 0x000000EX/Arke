@@ -681,7 +681,10 @@ fn files_are_dropped_on_a_zip_among_the_favorites(cx: &mut TestAppContext) {
     for row in ["pin-row-0", "pin-row-1"] {
         assert_eq!(cx.update(|_, cx| done(cx)), 0, "nothing yet");
         start_row_drag(cx, &view, new);
-        let at = cx.debug_bounds(row).expect("the favorite is drawn").center();
+        let at = cx
+            .debug_bounds(row)
+            .expect("the favorite is drawn")
+            .center();
         move_to(cx, at);
         release_at(cx, at, gpui::Modifiers::none());
     }
