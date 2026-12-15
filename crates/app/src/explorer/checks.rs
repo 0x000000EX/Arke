@@ -121,6 +121,7 @@ impl Explorer {
         };
         div()
             .id("header-check")
+            .debug_selector(|| "header-check".to_owned())
             .a11y(gpui::Role::CheckBox, rust_i18n::t!("checks.select_all"))
             .aria_toggled(match state {
                 Check::Off => gpui::Toggled::False,

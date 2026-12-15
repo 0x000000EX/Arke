@@ -294,6 +294,121 @@ fn search_results_draw_every_mark(cx: &mut TestAppContext) {
     draws_the_table(cx, ROW);
 }
 
+/// A hit from a folder below the one shown: no sync state was read for it, so it says it is
+/// online-only, which its attributes tell, and nothing else (a plain file there may not be synced
+/// at all).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_hit_from_another_folder_says_only_that_it_is_online(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let file = |name: &str, attributes| Entry::new(name, EntryKind::File, 1, None, attributes);
+    fs.insert_dir(
+        r"C:\cloudy",
+        vec![
+            Entry::new("sub", EntryKind::Dir, 0, None, REPARSE),
+            file("here zq.txt", REPARSE),
+        ],
+    );
+    fs.insert_dir(
+        r"C:\cloudy\sub",
+        vec![
+            file("deep zq.txt", 0),
+            file("far zq.txt", REPARSE | RECALL_ON_DATA_ACCESS),
+        ],
+    );
+    let shell = Arc::new(FakeShell::default());
+    *shell.cloud.lock() = crate::shell::CloudScan {
+        sync_root: true,
+        ..Default::default()
+    };
+    let (view, cx) = setup(cx, fs, shell, r"C:\cloudy");
+    wait_until(cx, &view, "load", loaded(r"C:\cloudy"));
+    wait_until(cx, &view, "the sync root", |v| {
+        v.in_cloud(Path::new(r"C:\cloudy"))
+    });
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("zq");
+    wait_until(cx, &view, "the hits", |v| final_hits(v).len() == 3);
+    let marks = frame(cx);
+    assert_eq!(cloud_of(&marks, "far zq.txt"), ["cloud: OnlineOnly"]);
+    assert_eq!(cloud_of(&marks, "here zq.txt"), ["cloud: Local"]);
+    assert!(cloud_of(&marks, "deep zq.txt").is_empty());
+}
+
+/// The cloud state `frame` drew of the item `name`, if any.
+fn cloud_of(frame: &drawn::Drawn, name: &str) -> Vec<String> {
+    frame[name]
+        .iter()
+        .filter(|mark| mark.starts_with("cloud: "))
+        .cloned()
+        .collect()
+}
+
+/// The Size column of the results shows a folder's size that is known already: the list worked it
+/// out before the search. None is walked for a hit.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn search_results_show_the_folder_sizes_known(cx: &mut TestAppContext) {
+    use crate::explorer::FolderSize;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\sized", vec![dir("docs"), file("a.txt", 1)]);
+    fs.insert_dir(r"C:\sized\docs", vec![file("big.bin", 5000)]);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\sized");
+    wait_until(cx, &view, "load", loaded(r"C:\sized"));
+    wait_until(cx, &view, "the folder's size", |v| {
+        v.folder_size("docs")
+            == FolderSize::Known {
+                bytes: 5000,
+                fresh: true,
+            }
+    });
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("docs");
+    wait_until(cx, &view, "the hit", |v| final_hits(v) == ["docs"]);
+    frame(cx);
+    let size = arke_core::format::format_size_column(5000);
+    let cell: &'static str = format!("size:docs:{size}").leak();
+    assert!(cx.debug_bounds(cell).is_some(), "{cell} is drawn");
+}
+
+/// With check boxes on, the results have them too: a click on one takes its hit in or out of the
+/// selection and opens nothing, and the header's checks all or none.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn search_results_have_check_boxes(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\checked",
+        vec![
+            file("one zq.txt", 1),
+            file("three zq.txt", 1),
+            file("two zq.txt", 1),
+        ],
+    );
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), r"C:\checked");
+    wait_until(cx, &view, "load", loaded(r"C:\checked"));
+    change_settings(cx, |s| s.show_checkboxes = true);
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("zq");
+    wait_until(cx, &view, "the hits", |v| final_hits(v).len() == 3);
+    frame(cx);
+    let selected = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.search_selected_count());
+    // The first hit counts as selected until the user picks one.
+    assert_eq!(selected(cx), 1);
+    let second = cx
+        .debug_bounds("item-check-1")
+        .expect("the second hit's check box");
+    cx.simulate_click(second.center(), Modifiers::none());
+    assert_eq!(selected(cx), 2, "checked beside the first");
+    cx.simulate_click(second.center(), Modifiers::none());
+    assert_eq!(selected(cx), 1, "and taken out again");
+
+    click_drawn(cx, "header-check");
+    assert_eq!(selected(cx), 3, "the header checks every hit");
+    click_drawn(cx, "header-check");
+    assert_eq!(selected(cx), 0, "and none");
+}
+
 /// The column view's current column, and the parent column beside it once inside one of the
 /// folders. The parent's cloud states aren't read, so it shows none.
 #[gpui::test]
