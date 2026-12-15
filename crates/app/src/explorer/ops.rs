@@ -599,7 +599,48 @@ fn settled_copies(settled: &SettledOp, created: &[PathBuf]) -> Vec<(PathBuf, Opt
         .collect()
 }
 
+/// How a rename asked for outside a pane ended ([`JobEnv::rename`]).
+pub(crate) struct RenameEnd {
+    pub(crate) result: Result<OpOutcome, ShellError>,
+    pub(crate) undo: Option<Undo>,
+    /// The system's permission prompt was answered no: nothing ran.
+    pub(crate) refused: bool,
+}
+
 impl JobEnv {
+    /// For a rename asked for outside a pane, in the Properties window: one settles no names with
+    /// the user, and neither waits for the drive nor goes to another program.
+    pub(crate) fn outside_pane(services: &super::Services, owner: Option<WindowRef>) -> Self {
+        let (asks, _) = flume::unbounded();
+        Self {
+            shell: Arc::clone(&services.shell),
+            fs: Arc::clone(&services.fs),
+            asks,
+            owner,
+            serialize: false,
+            verify: false,
+            external_copy: None,
+        }
+    }
+
+    /// Runs the rename `op` as the list runs its own, or as administrator (#586). Background
+    /// thread.
+    pub(crate) fn rename(&self, op: &FileOp, as_admin: bool) -> RenameEnd {
+        let progress = Arc::new(OpProgress::default());
+        let (result, undo) = if as_admin {
+            (self.run_elevated(op, &progress, &[]).0, None)
+        } else {
+            let (result, undo, ..) = self.run(op, &progress);
+            (result, undo)
+        };
+        let refused = progress.refused.load(std::sync::atomic::Ordering::Relaxed);
+        RenameEnd {
+            result,
+            undo,
+            refused,
+        }
+    }
+
     /// Waits for this job's turn in the queue (see `op_queue.rs` for who waits for whom); `Err`
     /// if cancelled while waiting. `sources`: what a copy or move reads, measured only if it would
     /// wait. Background thread.
