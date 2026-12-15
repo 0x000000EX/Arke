@@ -210,8 +210,9 @@ impl Explorer {
                 job,
                 result,
                 folder,
+                undo,
             } => {
-                self.handle_extract_done(job, result, folder, cx);
+                self.handle_extract_done(job, result, folder, undo, cx);
             }
             AppEvent::ArchiveJobDropped(job) => self.handle_archive_job_dropped(job, cx),
             event @ (AppEvent::Preview { .. }
