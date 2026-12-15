@@ -103,9 +103,12 @@ pub fn foreign_modules() -> Vec<LoadedModule> {
             continue;
         }
         let publisher = company_name(path);
+        // Some of Windows' own name no company, only themselves (`Microsoft.Internal.*.dll`).
         if publisher
             .as_deref()
-            .is_some_and(|company| company.to_lowercase().contains("microsoft"))
+            .map_or(lower.starts_with("microsoft."), |company| {
+                company.to_lowercase().contains("microsoft")
+            })
         {
             continue;
         }
