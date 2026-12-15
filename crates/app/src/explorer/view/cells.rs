@@ -792,6 +792,37 @@ pub(crate) fn date_cell(text: SharedString, width: Pixels) -> gpui::Div {
 }
 
 #[cfg(test)]
+mod whole_pc_hit_tests {
+    use std::path::{Path, PathBuf};
+
+    use arke_core::{Entry, EntryKind};
+
+    use super::{KnownHere, shown_name};
+    use crate::shell::{KnownFolder, Place, PlaceKind};
+
+    /// The hits of a search of the whole PC have no folder in common, and are named by their
+    /// whole path: the user's Downloads is still told among them, and a drive has a name.
+    #[test]
+    #[cfg_attr(not(windows), ignore = "written with Windows paths")]
+    fn hits_named_by_their_whole_path_are_told_too() {
+        let hit = |path: &str| Entry::new(path, EntryKind::Dir, 0, None, 0);
+        let places = [Place {
+            label: "Downloads".into(),
+            path: PathBuf::from(r"D:\My files\Downloads"),
+            kind: PlaceKind::Folder(KnownFolder::Downloads),
+        }];
+        let here = KnownHere::new(Path::new(""), &places);
+        assert_eq!(
+            here.of(&hit(r"D:\My files\Downloads")),
+            Some(KnownFolder::Downloads)
+        );
+        assert_eq!(here.of(&hit(r"D:\Other\Downloads")), None);
+        assert_eq!(shown_name(&hit(r"D:\My files"), true).as_ref(), "My files");
+        assert_eq!(shown_name(&hit(r"D:\"), true).as_ref(), r"D:\");
+    }
+}
+
+#[cfg(test)]
 mod icon_image_tests {
     use super::is_system_icon_image;
     use gpui::px;
