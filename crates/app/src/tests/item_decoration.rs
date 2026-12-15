@@ -1,0 +1,319 @@
+//! GPUI tests: an item looks the same whatever view draws it. One table of items (hidden,
+//! protected, dot name, cut, shortcut, link, folder with an icon of its own, known folder, each
+//! cloud state, long name, program) goes through every view, and each draws the same marks of
+//! them (`explorer/view/decor.rs`).
+
+use std::collections::BTreeSet;
+
+use gpui::{Modifiers, px, size};
+
+use super::*;
+use crate::explorer::{ViewMode, drawn};
+use crate::settings::{Settings, SettingsStore};
+
+const DIR: &str = r"C:\deco";
+
+const HIDDEN: u32 = 0x2;
+const SYSTEM: u32 = 0x4;
+const READONLY: u32 = 0x1;
+/// A cloud placeholder has a reparse point; a plain file in a sync root is one not synced.
+const REPARSE: u32 = 0x400;
+const PINNED: u32 = 0x8_0000;
+const RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
+
+/// What a view has room for, or reads, of the marks in the table.
+#[derive(Clone, Copy)]
+struct Room {
+    /// Icons big enough for the default app's badge.
+    app: bool,
+    /// The folder's cloud states.
+    cloud: bool,
+    /// Names are cut off at the view's own width, so a long one has a tooltip.
+    tooltip: bool,
+}
+
+/// Every item of the table: its entry, its name as shown while extensions are hidden, and its
+/// marks, those a view may have no room for included.
+fn table() -> Vec<(Entry, String, &'static [&'static str])> {
+    let folder = |name: &str, attributes| Entry::new(name, EntryKind::Dir, 0, None, attributes);
+    let file = |name: &str, attributes| Entry::new(name, EntryKind::File, 1, None, attributes);
+    let long = format!("long zq {}", "x".repeat(200));
+    let row = |entry: Entry, shown: &str, marks: &'static [&'static str]| {
+        (entry, shown.to_owned(), marks)
+    };
+    vec![
+        row(
+            folder("covers zq", REPARSE | READONLY),
+            "covers zq",
+            &["icon: own", "cloud: Local"],
+        ),
+        row(
+            folder("downloads zq", REPARSE),
+            "downloads zq",
+            &["icon: Downloads", "cloud: Local"],
+        ),
+        row(
+            folder(".dot zq", REPARSE),
+            ".dot zq",
+            &["icon: type", "cloud: Local", "dimmed"],
+        ),
+        row(
+            Entry::new(
+                "jump zq",
+                EntryKind::Link { is_dir: true },
+                0,
+                None,
+                REPARSE,
+            ),
+            "jump zq",
+            &["icon: type", "cloud: Local", "link arrow"],
+        ),
+        row(
+            file("hidden zq.txt", REPARSE | HIDDEN),
+            "hidden zq",
+            &["icon: type", "cloud: Local", "dimmed", "app badge"],
+        ),
+        row(
+            file("protected zq.sys", REPARSE | HIDDEN | SYSTEM),
+            "protected zq",
+            &["icon: type", "cloud: Local", "dimmed"],
+        ),
+        row(
+            file("cut zq.txt", REPARSE),
+            "cut zq",
+            &["icon: type", "cloud: Local", "cut", "app badge"],
+        ),
+        row(
+            file("shortcut zq.lnk", REPARSE),
+            "shortcut zq",
+            &["icon: own", "cloud: Local"],
+        ),
+        row(
+            file("program zq.exe", REPARSE),
+            "program zq",
+            &["icon: own", "cloud: Local"],
+        ),
+        row(
+            file("online zq.txt", REPARSE | RECALL_ON_DATA_ACCESS),
+            "online zq",
+            &["icon: type", "cloud: OnlineOnly", "app badge"],
+        ),
+        row(
+            file("busy zq.txt", REPARSE),
+            "busy zq",
+            &["icon: type", "cloud: Syncing", "app badge"],
+        ),
+        row(
+            file("fresh zq.txt", 0),
+            "fresh zq",
+            &["icon: type", "cloud: NotSynced", "app badge"],
+        ),
+        row(
+            file("kept zq.txt", REPARSE | PINNED),
+            "kept zq",
+            &["icon: type", "cloud: Pinned", "app badge"],
+        ),
+        row(
+            file(&format!("{long}.txt"), REPARSE),
+            &long,
+            &["icon: type", "cloud: Local", "app badge", "tooltip"],
+        ),
+    ]
+}
+
+/// The marks each item of the table is to be drawn with in a view with `room`.
+fn expected(room: Room) -> drawn::Drawn {
+    table()
+        .into_iter()
+        .map(|(entry, shown, marks)| {
+            let marks: BTreeSet<String> = marks
+                .iter()
+                .filter(|mark| match **mark {
+                    "app badge" => room.app,
+                    "tooltip" => room.tooltip,
+                    mark => room.cloud || !mark.starts_with("cloud: "),
+                })
+                .map(|mark| (*mark).to_owned())
+                .chain(std::iter::once(format!("name: {shown}")))
+                .collect();
+            (entry.name.to_string(), marks)
+        })
+        .collect()
+}
+
+fn change_settings(cx: &mut VisualTestContext, f: impl FnOnce(&mut Settings)) {
+    cx.update(|_, cx| SettingsStore::global(cx).update(cx, |s, cx| s.update(f, cx)));
+    cx.run_until_parked();
+}
+
+/// The table's folder in Details, with everything hidden shown, extensions hidden, its cloud
+/// states read and one item cut.
+fn open(cx: &mut TestAppContext) -> (Entity<Explorer>, &mut VisualTestContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        DIR,
+        table().into_iter().map(|(entry, ..)| entry).collect(),
+    );
+    for (entry, ..) in table() {
+        if entry.is_dir_like() {
+            fs.insert_dir(Path::new(DIR).join(&*entry.name), vec![file("in.txt", 1)]);
+        }
+    }
+    fs.set_content(
+        r"C:\deco\covers zq\desktop.ini",
+        b"[.ShellClassInfo]\r\nIconResource=cover.ico,0\r\n".to_vec(),
+    );
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(Place {
+        label: "Downloads".into(),
+        path: PathBuf::from(r"C:\deco\downloads zq"),
+        kind: PlaceKind::Folder(KnownFolder::Downloads),
+    });
+    shell.app_icon_types.lock().push("txt".to_owned());
+    *shell.cloud.lock() = crate::shell::CloudScan {
+        sync_root: true,
+        syncing: vec![Arc::from("busy zq.txt")],
+        not_synced: Vec::new(),
+    };
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), DIR);
+    cx.simulate_resize(size(px(1600.), px(1000.)));
+    wait_until(cx, &view, "load", loaded(DIR));
+    change_settings(cx, |s| {
+        s.show_hidden = true;
+        s.hide_dotfiles = true;
+        s.show_protected = true;
+        s.show_extensions = false;
+    });
+    let count = table().len();
+    wait_until(cx, &view, "every item", |v| view_names(v).len() == count);
+    wait_until(cx, &view, "places", |v| v.places.len() > 1);
+    wait_until(cx, &view, "cloud states", |v| {
+        v.cloud.sync_of("busy zq.txt") == Some(arke_core::entry::CloudSync::Syncing)
+    });
+
+    let at = name_at(cx, "name:cut zq.txt");
+    cx.simulate_click(at, Modifiers::none());
+    cx.simulate_keystrokes("ctrl-x");
+    wait_shell("cut", || shell.clipboard().is_some_and(|c| c.cut));
+    let names = [Arc::<str>::from("cut zq.txt")];
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while view.update(cx, |v, cx| v.cut_flags(&names, cx)) != [true] {
+        assert!(Instant::now() < deadline, "the cut marks");
+        std::thread::sleep(Duration::from_millis(5));
+        cx.run_until_parked();
+    }
+    (view, cx)
+}
+
+/// Draws until every item of the table wears its marks (icons load in the background), or fails
+/// naming the items that don't.
+fn draws_the_table(cx: &mut VisualTestContext, room: Room) {
+    let want = expected(room);
+    let deadline = Instant::now() + Duration::from_secs(12);
+    loop {
+        drawn::take();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let mut got = drawn::take();
+        got.retain(|name, _| want.contains_key(name));
+        if got == want {
+            return;
+        }
+        if Instant::now() >= deadline {
+            let wrong: Vec<String> = want
+                .iter()
+                .filter(|(name, marks)| got.get(*name) != Some(*marks))
+                .map(|(name, marks)| format!("{name}: {:?}, not {marks:?}", got.get(name)))
+                .collect();
+            panic!("drawn without their marks:\n{}", wrong.join("\n"));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Shows the table's folder as `mode`.
+fn show(view: &Entity<Explorer>, cx: &mut VisualTestContext, mode: ViewMode) {
+    view.update(cx, |v, cx| v.pick_view_mode(mode, cx));
+    cx.run_until_parked();
+    assert_eq!(view.update(cx, |v, _| v.view_mode), mode);
+}
+
+/// A row of names and small icons.
+const ROW: Room = Room {
+    app: false,
+    cloud: true,
+    tooltip: false,
+};
+/// A row in a column of a fixed width.
+const COLUMN: Room = Room {
+    tooltip: true,
+    ..ROW
+};
+/// A tile.
+const TILE: Room = Room { app: true, ..ROW };
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn details_draws_every_mark(cx: &mut TestAppContext) {
+    let (_view, cx) = open(cx);
+    draws_the_table(cx, ROW);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_list_view_draws_every_mark(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    show(&view, cx, ViewMode::List);
+    draws_the_table(cx, COLUMN);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_icon_views_draw_every_mark(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    show(&view, cx, ViewMode::Icons);
+    draws_the_table(cx, TILE);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_photo_wall_draws_every_mark(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    show(&view, cx, ViewMode::Photos);
+    draws_the_table(cx, TILE);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn search_results_draw_every_mark(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.dispatch_action(FocusSearch);
+    cx.simulate_input("zq");
+    let count = table().len();
+    wait_until(cx, &view, "the hits", |v| final_hits(v).len() == count);
+    draws_the_table(cx, ROW);
+}
+
+/// The column view's current column, and the parent column beside it once inside one of the
+/// folders. The parent's cloud states aren't read, so it shows none.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn both_columns_draw_every_mark(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    show(&view, cx, ViewMode::Columns);
+    draws_the_table(cx, COLUMN);
+    let inside = r"C:\deco\covers zq";
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(inside), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "inside", loaded(inside));
+    let count = table().len();
+    wait_until(cx, &view, "the parent column", |v| {
+        v.parent_column_names().len() == count
+    });
+    let room = Room {
+        cloud: false,
+        ..COLUMN
+    };
+    draws_the_table(cx, room);
+}

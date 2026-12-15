@@ -138,6 +138,8 @@ pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;
 pub(crate) use view::cells::{entry_icon, entry_visual, kind_icon, path_icon, typed_icon};
 #[cfg(test)]
+pub(crate) use view::decor::drawn;
+#[cfg(test)]
 pub(crate) use view::list::grid_columns;
 pub(crate) use view::toasts::{error_toast_keyed, toast_width};
 

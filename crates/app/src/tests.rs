@@ -54,6 +54,7 @@ mod folder_views;
 mod follow_rename;
 mod idle;
 mod integration_api;
+mod item_decoration;
 mod keyboard_reach;
 mod known_folder_icons;
 mod layout_entry;

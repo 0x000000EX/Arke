@@ -360,6 +360,8 @@ pub(crate) fn entry_visual(
 ) -> AnyElement {
     let visual = plain_visual(entry, image, image_size, icon_size, scale);
     if entry.is_link() {
+        #[cfg(test)]
+        super::decor::drawn::mark(&entry.name, "link arrow");
         // Symlinks and junctions get Explorer's shortcut arrow.
         return super::super::details::with_link_badge(visual, icon_size);
     }
@@ -386,6 +388,8 @@ pub(crate) fn listed_visual(
         && let Some(kind) = known
         && let Some(icon) = known_folder_icon(kind, icon_size)
     {
+        #[cfg(test)]
+        super::decor::drawn::mark(&entry.name, format!("icon: {kind:?}"));
         let name = Arc::clone(&entry.name);
         let visual = icon
             .debug_selector(move || format!("known-icon:{name}:{kind:?}"))
@@ -627,6 +631,15 @@ fn plain_visual(
     icon_size: Pixels,
     scale: f32,
 ) -> AnyElement {
+    #[cfg(test)]
+    super::decor::drawn::mark(
+        &entry.name,
+        if image.is_some() {
+            "icon: own"
+        } else {
+            "icon: type"
+        },
+    );
     if let Some(image) = image {
         // System icons are squares asked for at the size they are drawn at (the icon size on a
         // display scaled by `scale`) and keep icon size; thumbnails are decoded bigger and fill
@@ -780,6 +793,7 @@ pub(in crate::explorer) fn size_cell(
 ) -> impl IntoElement {
     let (text, subtle) = size_text(entry, folder);
     div()
+        .debug_selector(|| format!("size:{}:{text}", entry.name))
         .w(width)
         .flex_none()
         .flex()
@@ -832,7 +846,10 @@ pub(super) fn cloud_badge(
     sync: Option<arke_core::entry::CloudSync>,
 ) -> Option<impl IntoElement> {
     use arke_core::entry::CloudStatus as S;
-    let (icon, color, tip) = match entry.cloud_status(in_cloud, sync)? {
+    let status = entry.cloud_status(in_cloud, sync)?;
+    #[cfg(test)]
+    super::decor::drawn::mark(&entry.name, format!("cloud: {status:?}"));
+    let (icon, color, tip) = match status {
         S::OnlineOnly => (Icon::Cloud, theme::text_subtle(), t!("cloud.online_only")),
         S::Local => (Icon::CloudLocal, theme::synced(), t!("cloud.local")),
         S::Pinned => (Icon::CloudPinned, theme::synced(), t!("cloud.pinned")),

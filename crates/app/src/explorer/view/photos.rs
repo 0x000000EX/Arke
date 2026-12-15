@@ -362,6 +362,16 @@ impl Explorer {
             (None, None) => icon_body(entry_icon(entry, icon)),
         };
         let name = self.shown_name_of(entry);
+        #[cfg(test)]
+        {
+            use super::decor::drawn::mark;
+            mark(&entry.name, format!("name: {name}"));
+            let own = image.is_some();
+            mark(&entry.name, if own { "icon: own" } else { "icon: type" });
+            if state.cut {
+                mark(&entry.name, "cut");
+            }
+        }
         // A picture's name shows when hovered (or always while it is renamed); anything else's
         // under its icon.
         let caption = match rename {

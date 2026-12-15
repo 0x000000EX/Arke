@@ -410,6 +410,11 @@ impl Explorer {
                 let shown = super::view::cells::shown_name(entry, show_ext);
                 let cut = name_width(window, &shown) > width - parent_row_chrome(is_dir);
                 let drop_to = is_dir.then(|| path.clone());
+                #[cfg(test)]
+                {
+                    super::drawn::mark(&entry.name, format!("name: {shown}"));
+                    super::drawn::looks(entry, is_cut, cut);
+                }
                 div()
                     .id(("parent-col", ix))
                     .debug_selector(move || format!("parent-row-{ix}"))

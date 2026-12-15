@@ -464,6 +464,9 @@ impl Explorer {
             Box::new(cx.listener(move |this, _: &gpui::MouseDownEvent, _, _| {
                 this.on_name_pressed(ix);
             }));
+        let shown = self.shown_name_of(entry);
+        #[cfg(test)]
+        super::decor::drawn::mark(&entry.name, format!("name: {shown}"));
         div()
             .flex_1()
             .min_w_0()
@@ -473,7 +476,7 @@ impl Explorer {
             .child(name_cell(
                 entry,
                 rename_input,
-                self.shown_name_of(entry),
+                shown,
                 RenamePlace::Row,
                 Some(press),
                 rename_box_h(self.row_height()),
@@ -536,6 +539,8 @@ impl Explorer {
             .map(|(k, (ix, entry))| {
                 let image = images.get(k).cloned().flatten();
                 let is_cut = cut.get(k).copied().unwrap_or(false);
+                #[cfg(test)]
+                super::decor::drawn::looks(entry, is_cut, tips.get(k).copied().unwrap_or(false));
                 let copied = flash_at(flash.as_ref(), k);
                 let rename_input = renaming
                     .as_ref()
@@ -782,6 +787,8 @@ impl Explorer {
         rename_input: Option<(Entity<TextInput>, Option<NameError>)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        #[cfg(test)]
+        super::decor::drawn::mark(&entry.name, format!("name: {}", self.shown_name_of(entry)));
         match rename_input {
             Some(rename) => name_cell(
                 entry,
@@ -916,6 +923,16 @@ impl Explorer {
                             .map(|(_, rename)| rename.clone());
                         let image = images.get(k).cloned().flatten();
                         let known = known_folders.get(k).copied().flatten();
+                        #[cfg(test)]
+                        super::decor::drawn::looks(
+                            entry,
+                            cut.get(k).copied().unwrap_or(false),
+                            false,
+                        );
+                        #[cfg(test)]
+                        if app_badges.get(k).is_some_and(Option::is_some) {
+                            super::decor::drawn::mark(&entry.name, "app badge");
+                        }
                         let play = self.play_mark(entry, image.as_deref(), shares, tile);
                         let label = self.tile_label(ix, entry, rename_input, cx);
                         // Folder compare badge (top-right) and check box (top-left)
@@ -1489,6 +1506,8 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let entry = &hit.entry;
+        #[cfg(test)]
+        super::decor::drawn::mark(&entry.name, format!("name: {}", entry.name));
         let location = hit_location(base, hit);
         let is_selected = self.hit_selected(ix, hit);
         // As in a folder's rows: no ring when the cursor is the only selected item.
