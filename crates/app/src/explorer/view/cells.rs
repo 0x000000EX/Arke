@@ -36,7 +36,11 @@ fn rename_balloon_w() -> gpui::Pixels {
 /// without the extension unless `show_ext`. Shortcuts never show theirs, as in File Explorer
 /// (#889).
 pub(crate) fn shown_name(entry: &Entry, show_ext: bool) -> SharedString {
-    let name = arke_core::tree::leaf(&entry.name);
+    let name = match arke_core::tree::leaf(&entry.name) {
+        // A drive a search of the whole PC found, named by its path.
+        "" => &*entry.name,
+        leaf => leaf,
+    };
     let show_ext = show_ext && !arke_core::filetype::never_shows_extension(entry);
     if show_ext || entry.is_dir_like() {
         return SharedString::from(name.to_owned());
@@ -393,7 +397,8 @@ impl KnownHere {
             }
             let here: &str = dir_key.get_or_insert_with(|| arke_core::path::key(dir));
             let key = arke_core::path::key(&place.path);
-            if key != here && arke_core::path::key_within(&key, here) {
+            // No folder: the hits of a search of the whole PC, named by their whole path.
+            if here.is_empty() || (key != here && arke_core::path::key_within(&key, here)) {
                 found.push((key, kind));
             }
         }

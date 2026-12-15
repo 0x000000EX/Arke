@@ -736,7 +736,7 @@ impl Explorer {
             };
             let entry = &hit.entry;
             widths.push(match col {
-                Col::Name => self.name_lead(None) + text_w(&entry.name, theme::fs_14()),
+                Col::Name => self.name_lead(None) + self.cell_text_width(col, entry, text_w),
                 Col::Modified => text_w(&self.date_text(entry.modified, true), theme::fs_12()),
                 Col::Location => text_w(
                     &super::view::cells::hit_location(base.as_deref(), hit),

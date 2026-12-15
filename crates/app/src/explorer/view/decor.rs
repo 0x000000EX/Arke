@@ -9,18 +9,21 @@
 //! One is made for every item drawn, in every frame: it only puts together what is known, and
 //! reads and asks nothing.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use arke_core::Entry;
 use arke_core::entry::CloudStatus;
 use gpui::{
-    AnyElement, Context, Div, Pixels, RenderImage, SharedString, Stateful, div, prelude::*, svg,
+    AnyElement, App, Context, Div, Pixels, RenderImage, SharedString, Stateful, div, prelude::*,
+    svg,
 };
 use rust_i18n::t;
 
 use super::super::Explorer;
 use super::super::cloud::States;
 use super::super::details::{link_arrow, with_link_badge};
+use super::super::ops::CutMarks;
 use super::cells::{
     entry_icon, folder_with_pictures, known_folder_icon, known_glyph, lists_shares, own_visual,
     with_app_badge,
@@ -63,17 +66,26 @@ pub(in crate::explorer) enum CloudMarks {
     Unread,
     /// The folder shown: whether it is in a sync root, and what its scan found.
     Listed(bool, States),
+    /// The same, for search hits. Only those right in the folder shown were scanned: one from
+    /// another folder shows what its attributes alone tell, that it is online-only, and not a
+    /// check it may not deserve.
+    Found(bool, States),
 }
 
 impl CloudMarks {
     fn of(&self, entry: &Entry) -> Option<CloudStatus> {
-        match self {
-            Self::Unread => None,
-            Self::Listed(in_cloud, states) => {
-                entry.cloud_status(*in_cloud, states.get(&entry.name).copied())
-            }
-        }
+        let (scanned, states) = match self {
+            Self::Unread => return None,
+            Self::Listed(in_cloud, states) => (*in_cloud, states),
+            Self::Found(in_cloud, states) => (*in_cloud && !is_nested(entry), states),
+        };
+        entry.cloud_status(scanned, states.get(&entry.name).copied())
     }
+}
+
+/// Whether `entry` is named by its path: it is in a folder below the one listed or searched.
+fn is_nested(entry: &Entry) -> bool {
+    arke_core::tree::parent(&entry.name).is_some()
 }
 
 /// The icon an item is drawn with.
@@ -133,6 +145,79 @@ impl Explorer {
                 self.cloud.snapshot(),
             ),
         }
+    }
+
+    /// What the search hits `hits`, named by their path below `root`, are decorated by.
+    pub(super) fn hit_marks(
+        &mut self,
+        root: &Path,
+        hits: &[Entry],
+        cx: &mut Context<Self>,
+    ) -> Marks {
+        // "Search in this folder" looks in another folder than the one shown, and a search of the
+        // whole PC has no root: no hit of theirs was scanned.
+        let here = self.current_path() == Some(root);
+        Marks {
+            images: self.hit_icons(root, hits, cx),
+            known: self.known_folders(Some(root), hits, 0..hits.len(), cx),
+            cut: self.hits_cut(root, hits, cx),
+            cloud: CloudMarks::Found(here && self.in_cloud(root), self.cloud.snapshot()),
+            // The icons are too small for an app's badge, as in the other rows.
+            ..Marks::default()
+        }
+    }
+
+    /// The icons of their own that search hits show once loaded (a program's, the one the user
+    /// gave a folder, Windows' for a type), as the rows of their folders do.
+    fn hit_icons(
+        &mut self,
+        root: &Path,
+        hits: &[Entry],
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<RenderImage>>> {
+        let icon_px =
+            crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
+        // Hits of a search of the whole PC (no root) are on any drive, the others on one.
+        let allowed = (!root.as_os_str().is_empty()).then(|| self.media_ok(root, cx));
+        let keys: Vec<Option<MediaKey>> = hits
+            .iter()
+            .map(|hit| {
+                let path = root.join(&*hit.name);
+                // The index may be behind on which files are only in the cloud, and reading one
+                // for its icon would download it: there only the folder shown is sure.
+                let sure = !is_nested(hit) || !self.in_cloud(&path);
+                let read = sure && allowed.unwrap_or_else(|| self.media_ok(&path, cx));
+                let key = if read {
+                    MediaKey::at(path, hit, None)
+                } else {
+                    MediaKey::unread(root, hit, false)
+                };
+                key.map(|key| key.with_icon_px(icon_px))
+            })
+            .collect();
+        let wanted: Vec<MediaKey> = keys.iter().flatten().cloned().collect();
+        let view = cx.entity_id();
+        self.media.update(cx, |m, cx| m.want(view, wanted, cx));
+        let media = self.media.read(cx);
+        keys.iter()
+            .map(|key| key.as_ref().and_then(|key| media.get(key)))
+            .collect()
+    }
+
+    /// Which of the search hits are cut and not pasted yet: each is asked with its own folder,
+    /// which the cut items are marked with. Nothing is, usually, and then none is asked.
+    fn hits_cut(&self, root: &Path, hits: &[Entry], cx: &App) -> Vec<bool> {
+        if !cx.has_global::<CutMarks>() {
+            return Vec::new();
+        }
+        hits.iter()
+            .map(|hit| {
+                let name = Arc::from(arke_core::tree::leaf(&hit.name));
+                root.join(&*hit.name)
+                    .parent()
+                    .is_some_and(|dir| self.cut_flags_in(dir, &[name], cx) == [true])
+            })
+            .collect()
     }
 
     /// How `entry`, the `k`th item `marks` are of, looks.

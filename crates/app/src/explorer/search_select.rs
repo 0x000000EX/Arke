@@ -27,6 +27,14 @@ pub(crate) const MAX_LOCATION_TABS: usize = 8;
 /// The hits, and the same hits as entries named by `rel` (what `Selection` takes).
 type HitKeys = (Arc<Vec<Arc<SearchHit>>>, Arc<Vec<Entry>>);
 
+/// The hit as an entry named by its path below the search root, as a row of an expanded folder is
+/// named by its path from the folder shown. Reference counts only.
+pub(super) fn rel_entry(hit: &SearchHit) -> Entry {
+    let mut entry = hit.entry.clone();
+    entry.name = Arc::clone(&hit.rel);
+    entry
+}
+
 /// Selection state of the search results (see the module docs).
 #[derive(Default)]
 pub(crate) struct SearchPick {
@@ -53,15 +61,7 @@ impl Explorer {
         {
             return Some(Arc::clone(keys));
         }
-        let keys: Arc<Vec<Entry>> = Arc::new(
-            hits.iter()
-                .map(|hit| {
-                    let mut entry = hit.entry.clone();
-                    entry.name = Arc::clone(&hit.rel);
-                    entry
-                })
-                .collect(),
-        );
+        let keys: Arc<Vec<Entry>> = Arc::new(hits.iter().map(|hit| rel_entry(hit)).collect());
         self.search_pick.keys = Some((Arc::clone(hits), Arc::clone(&keys)));
         Some(keys)
     }
