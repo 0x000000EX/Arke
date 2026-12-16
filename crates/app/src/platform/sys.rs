@@ -181,6 +181,12 @@ pub(crate) use super::windows::is_virtual_drop;
 pub(crate) use super::port::sys::{drop_for_shell, is_shell_drop};
 #[cfg(windows)]
 pub(crate) use super::windows::{drop_for_shell, is_shell_drop};
+// A program's placeholder folders let go on a folder: copied through the shell's copy engine before
+// the drop returns, for the program's copy hook to see where (#699)
+#[cfg(not(windows))]
+pub(crate) use super::port::sys::copy_placeholders;
+#[cfg(windows)]
+pub(crate) use super::windows::placeholders::copy_placeholders;
 // The menu host's side of a drop for the shell: dropping the marshaled data object on the folder
 #[cfg(windows)]
 pub(crate) use super::windows::shell_drop::drop_on_folder as drop_marshaled_on_folder;
