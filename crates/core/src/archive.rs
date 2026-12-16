@@ -3334,7 +3334,8 @@ mod tests {
         // of the DLL is tested without needing an xz writer here (real xz is tested below).
         let path = sb.0.join("名前.tar.xz");
         sample_pax_tar(&path, 3);
-        let listing = list_path(ArchiveKind::TarXz, &path, 100, &fake_big5).unwrap();
+        // Straight to the system reader: `list_path` reads the bytes and would take it as a tar.
+        let listing = system::list(ArchiveKind::TarXz, &path, 100, &fake_big5).unwrap();
         let names: Vec<&str> = listing.items.iter().map(|i| i.path.as_str()).collect();
         assert_eq!(
             names,

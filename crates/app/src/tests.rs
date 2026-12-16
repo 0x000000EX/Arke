@@ -160,6 +160,23 @@ mod tabs_and_panes;
 mod thumbnails;
 
 type OpHook = Box<dyn Fn(&FileOp) + Send + Sync>;
+
+/// Where a test puts its [`OpHook`]: set with `*slot.lock() = Some(..)`, and called by several
+/// operations at once (one held inside it doesn't keep another out).
+#[derive(Default)]
+struct HookSlot(parking_lot::RwLock<Option<OpHook>>);
+
+impl HookSlot {
+    fn lock(&self) -> parking_lot::RwLockWriteGuard<'_, Option<OpHook>> {
+        self.0.write()
+    }
+
+    fn call(&self, op: &FileOp) {
+        if let Some(hook) = self.0.read().as_ref() {
+            hook(op);
+        }
+    }
+}
 /// A PDF page render request: path, page, box.
 type PdfRenderCall = (PathBuf, u32, (u32, u32));
 
@@ -327,7 +344,7 @@ struct FakeShell {
     clock: Mutex<Option<[u16; 6]>>,
     seq: AtomicU32,
     /// Simulates an operation's effect on the file system (e.g. a new folder appears in FakeFs).
-    on_op: Mutex<Option<OpHook>>,
+    on_op: HookSlot,
     /// Copies and moves count each item they were given as done, as Windows' engine does.
     counts_done: std::sync::atomic::AtomicBool,
     icons: Mutex<Vec<PathBuf>>,
@@ -850,9 +867,7 @@ impl Shell for FakeShell {
             "file_op called on the UI thread"
         );
         self.ops.lock().push(op.clone());
-        if let Some(hook) = self.on_op.lock().as_ref() {
-            hook(op);
-        }
+        self.on_op.call(op);
         Ok(OpOutcome::Done)
     }
 
@@ -895,10 +910,8 @@ impl Shell for FakeShell {
                 };
                 // The operation as asked; only the items that went change the file system.
                 self.ops.lock().push(op.clone());
-                if !good.is_empty()
-                    && let Some(hook) = self.on_op.lock().as_ref()
-                {
-                    hook(&done);
+                if !good.is_empty() {
+                    self.on_op.call(&done);
                 }
                 let undo = (*recycle && !good.is_empty()).then(|| {
                     put_back(&good, &|p| {
