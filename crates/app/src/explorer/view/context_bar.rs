@@ -233,18 +233,19 @@ impl Explorer {
 
     /// Whether paste (the clipboard holds files) and new folder are drawn with nothing selected:
     /// a folder is loaded, not a server's share list (it takes no new items), and not searched.
-    /// An archive that can't be changed takes nothing.
-    fn folder_buttons(&self) -> (bool, bool) {
+    /// An archive that can't be changed takes nothing: the one being opened counts, as for paste,
+    /// while the folder before it is still listed (its password may be asked for meanwhile).
+    pub(crate) fn folder_buttons(&self) -> (bool, bool) {
         let here = self.current_path();
         let loaded = self.model.is_some() && !lists_shares(here) && !self.search.mode;
         let takes = self.device_allows_here().is_none_or(|allows| allows.create);
-        (
-            loaded && self.can_paste_here(),
-            loaded && !self.in_fixed_archive() && takes,
-        )
+        let fixed = self
+            .display_path()
+            .is_some_and(|opening| self.fixed_archive(opening).is_some());
+        (loaded && self.can_paste_here(), loaded && !fixed && takes)
     }
 
-    /// The folder shown is in an archive that can't be changed.
+    /// The folder listed is in an archive that can't be changed.
     fn in_fixed_archive(&self) -> bool {
         self.current_path()
             .is_some_and(|here| self.fixed_archive(here).is_some())

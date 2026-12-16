@@ -135,7 +135,7 @@ fn ctrl_wheel_zooms_text_in_quick_look(cx: &mut TestAppContext) {
 }
 
 /// The key repeating while it is held down (what the keyboard sends after its delay).
-fn repeat_of(cx: &mut VisualTestContext, key: &str) {
+fn repeat_of(cx: &mut VisualTestContext, key: &'static str) {
     cx.simulate_event(gpui::KeyDownEvent {
         keystroke: gpui::Keystroke::parse(key).unwrap(),
         is_held: true,
