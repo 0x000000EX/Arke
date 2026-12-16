@@ -1716,6 +1716,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "the session's windows, for saving; never drawn",
     ),
     (
+        "session.rs Opened",
+        "the order the windows opened in, for saving their taskbar order; never drawn",
+    ),
+    (
         "settings.rs GlobalSettings",
         "holds the SettingsStore entity, which views follow",
     ),

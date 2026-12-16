@@ -89,11 +89,11 @@ pub(crate) use super::port::sys::serve_window_requests;
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::windows_front_to_back;
 #[cfg(not(windows))]
-pub(crate) use super::port::sys::{bring_to_front, move_window, restore_window};
+pub(crate) use super::port::sys::{bring_to_front, move_window, restore_window, stack_windows};
 #[cfg(windows)]
 pub(crate) use super::windows::windows_front_to_back;
 #[cfg(windows)]
-pub(crate) use super::windows::{bring_to_front, move_window, restore_window};
+pub(crate) use super::windows::{bring_to_front, move_window, restore_window, stack_windows};
 #[cfg(windows)]
 pub(crate) use gpui_windows::set_copydata_handler as serve_window_requests;
 // What the UI thread is busy with, as the message loop marks it, for the stall log (`ui_stall.rs`;

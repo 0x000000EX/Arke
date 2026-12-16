@@ -544,6 +544,19 @@ impl SessionWindow {
         self.session.tabs.first().and_then(|t| t.panes.first())
     }
 
+    /// The indices of `windows` (the session's, the one used last first) in the order they had
+    /// in the taskbar (#1730). Those saved by older versions keep the order of the list.
+    pub(crate) fn taskbar_order(windows: &[Self]) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..windows.len()).collect();
+        order.sort_by_key(|&ix| windows[ix].taskbar.unwrap_or(u32::MAX));
+        order
+    }
+
+    /// The index of the first of `windows` in the taskbar; 0 when there are none.
+    pub(crate) fn first_in_taskbar(windows: &[Self]) -> usize {
+        Self::taskbar_order(windows).first().copied().unwrap_or(0)
+    }
+
     /// Takes the unknown keys of the saved windows these were restored from. A window is matched
     /// to the first saved one not yet taken that shares a tab with it (the same folders), and then
     /// keeps its session's keys ([`Session::keep_unknown_keys_of`]) and its place's.
