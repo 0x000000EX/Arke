@@ -329,6 +329,9 @@ fn usage_bar(used: f32) -> gpui::Div {
 fn drive_card_space(place: &Place, network_hidden: bool) -> Option<Option<(u64, u64)>> {
     match place.kind {
         PlaceKind::Drive { remote, space } if !remote || network_hidden => Some(space),
+        // Phones are listed among the drives as This PC lists them (#1713); a device reports no
+        // free space to the list.
+        PlaceKind::Phone => Some(None),
         _ => None,
     }
 }
@@ -1897,10 +1900,16 @@ impl Render for HomePage {
             .map(|(ix, (p, space))| {
                 let id = ("home-drive", ix);
                 let path = p.path.clone();
+                // The sidebar's icon and name for a phone.
+                let icon = if p.kind == PlaceKind::Phone {
+                    Icon::Phone
+                } else {
+                    Icon::Drive
+                };
                 let card = Self::place_card(
                     id,
                     self.card_picked(id),
-                    Icon::Drive,
+                    icon,
                     CardName::Text(p.label.clone()),
                     None,
                     space,

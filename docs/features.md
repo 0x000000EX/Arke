@@ -53,7 +53,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   drives' and places') open a folder in a tab, a window or a split pane, and
   paste into it. A folder of the tree is cut, renamed and deleted from its menu too, as in the file
   list.
-- A Home page with your favorites, recent files, drives and network locations, each with its own
+- A Home page with your favorites, recent files, drives (phones and other portable devices too,
+  coming and going as they are plugged in) and network locations, each with its own
   right-click menu (drives get eject, Format, Disk Cleanup and Properties). Settings › Sidebar and
   Home › Home, or a right click on its heading, hides any of those parts on its own (a hidden part
   isn't built or read). The same card turns the page off: so does hiding the last part, or Home in the sidebar. While it is off nothing opens
