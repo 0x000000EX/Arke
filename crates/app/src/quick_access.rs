@@ -163,6 +163,12 @@ pub(crate) fn refresh(shell: &Arc<dyn Shell>, places: Vec<Place>, cx: &mut App) 
     .detach();
 }
 
+/// Reads the pins again now, after a command of Windows' own menu ran (it may have pinned a
+/// folder, #1735): the pause after the last read doesn't apply, as the user just did something.
+pub(crate) fn refresh_after_command(shell: &Arc<dyn Shell>, places: Vec<Place>, cx: &mut App) {
+    refresh(shell, places, cx);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
