@@ -284,6 +284,7 @@ fn nothing_runs_on_without_the_window(cx: &mut TestAppContext) {
     // handler the list set on it (a strong handle on the pane), after the window is removed. A
     // real platform drops both with the window. So the keyboard leaves the list, and a frame
     // without a handler is drawn, before the window goes.
+    crate::workspace::allow_focus_loss();
     window.update(cx, |_, window, cx| window.blur(cx)).unwrap();
     cx.run_until_parked();
     window
