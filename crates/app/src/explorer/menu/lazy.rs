@@ -20,6 +20,7 @@ use std::sync::Arc;
 use gpui::Context;
 use rust_i18n::t;
 
+use super::parts::sync_pins;
 use super::windows_menu::{
     classic_labels, find_pinned, is_duplicate_submenu, pin_key, repeats_rows, shell_rows_mut,
 };
@@ -506,12 +507,8 @@ impl Explorer {
             };
             put_filled(entries, &path, filled.result);
         }
-        let pinned = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .menu_pinned
-            .clone();
-        menu.sync_pinned(&pinned);
+        sync_pins(menu, cx);
+        self.run_pending_pin(cx);
         self.fill_lazy_for_pins(cx);
         cx.notify();
     }

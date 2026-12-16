@@ -1285,7 +1285,8 @@ pub(crate) struct Settings {
     /// Extensions' pinned commands, by pin key: the item kinds (`item_kind` in
     /// `platform/src/windows/menu_parts.rs`) the extension showed them for when last read. An
     /// extension decides for itself whether it adds an item, so its row is drawn ahead only where
-    /// it showed last time (#278).
+    /// it showed last time (#278). For a packaged app's command, the kinds its app registered it
+    /// for (`menu_pin_types`) where it wasn't there last time, each with a `!` before it.
     pub(crate) menu_pin_seen: std::collections::BTreeMap<String, Vec<String>>,
     /// "More options" has shown, once, the line saying its pins keep a command in the main menu.
     pub(crate) pin_hint_seen: bool,

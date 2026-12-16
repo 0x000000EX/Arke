@@ -312,8 +312,9 @@ fn keep_icon(entry: &mut MenuEntry, was: &MenuEntry) {
     }
 }
 
-/// `row` isn't there this time: it looks the same but for its color, and does nothing.
-fn grey(row: &mut MenuEntry) {
+/// `row` isn't there this time: it looks the same but for its color, and does nothing. Also what
+/// becomes of a pinned command's row drawn before its source answered (`pinned_rows_of`).
+pub(super) fn grey(row: &mut MenuEntry) {
     match row {
         MenuEntry::Item(item) => {
             item.enabled = false;
@@ -441,6 +442,16 @@ impl ContextMenu {
     /// Whether item `ix` of the other programs' isn't the real one yet.
     pub(super) fn is_waiting(&self, ix: usize) -> bool {
         (self.recall.as_ref()).is_some_and(|recall| recall.slots.get(ix) == Some(&Slot::Waiting))
+    }
+
+    /// What item `ix` of the other programs' was known by, if it isn't there this time.
+    pub(super) fn gone_item(&self, ix: usize) -> Option<&str> {
+        let recall = self.recall.as_ref()?;
+        if recall.slots.get(ix) != Some(&Slot::Gone) {
+            return None;
+        }
+        let mut rows = recall.rows();
+        rows.find_map(|(at, row)| (at == ix).then_some(row.text.as_str()))
     }
 
     /// The row with pin key `key` among the other programs' items that were read.

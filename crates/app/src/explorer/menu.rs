@@ -764,8 +764,9 @@ pub(crate) struct ContextMenu {
     /// The request the whole Windows menu came in for, once it is in: a command pinned from it
     /// learns its source at once (`toggle_shell_pin`).
     whole_request: Option<u64>,
-    /// The whole Windows menu came in only partly read ([`ShellMenu::partial`]): a pinned command
-    /// missing from it may still be there, so it doesn't decide which pinned rows go (#278).
+    /// The whole Windows menu came in only partly read ([`ShellMenu::partial`]), and not just for
+    /// submenus still to fill: any pinned command missing from it may still be there, so it
+    /// doesn't decide which pinned rows are greyed (#278).
     ///
     /// [`ShellMenu::partial`]: crate::shell::ShellMenu::partial
     whole_partial: bool,
@@ -823,6 +824,12 @@ pub(crate) struct ContextMenu {
     /// Pinned commands known to show here (registry and packaged-app commands), drawn as soon
     /// as that is known, before their sources answer, so the menu doesn't move (#278).
     pub(super) coming: Vec<String>,
+    /// The ones of `coming` from packaged apps whose own source hasn't answered: the whole
+    /// Windows menu may leave them out, so it doesn't decide about them.
+    apart: Vec<String>,
+    /// Pinned commands that were in `coming` and aren't offered this time: their rows stay where
+    /// they are, greyed.
+    gone_pins: Vec<String>,
     /// A pinned row clicked before its source answered: run when it is in.
     pending: Option<String>,
     /// Other programs' items as the last menu for the same kind of item had them (`recall.rs`).
@@ -951,6 +958,8 @@ impl ContextMenu {
             new_list: None,
             packaged: Vec::new(),
             coming: Vec::new(),
+            apart: Vec::new(),
+            gone_pins: Vec::new(),
             pending: None,
             recall: None,
             moved: std::cell::Cell::new(None),

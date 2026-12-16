@@ -17,8 +17,9 @@
 //! extension decides for itself and Windows leaves a registry command out where it doesn't apply
 //! ("Run as administrator" listed for a zip, #325). Loading a third-party DLL and asking it for
 //! its items takes it 40 ms to a second, and the row was waiting on that. If it turns out not to
-//! add it this time, the row goes away when it answers. The whole menu still fills "Show more options", and once it is in, the pinned rows
-//! come from it.
+//! add it this time, the row stays in its place, greyed, as other programs' items do
+//! (`recall.rs`), and the next menu for that kind of item doesn't have it. The whole menu still
+//! fills "Show more options", and once it is in, the pinned rows come from it.
 //!
 //! Where a pinned command comes from isn't in the Windows menu's layout, but each of its items
 //! says it with its canonical verb: a registry verb's name, a packaged command's `{CLSID}`. That
@@ -147,10 +148,15 @@ impl Explorer {
         menu.parts_request = Some(request);
         // Rows known to show for this kind of item are drawn now, with the menu, from what was
         // seen before (#325: they came a moment after it, once the registry had been read).
-        // The sources still say, and a row that doesn't show this time goes.
+        // The sources still say, and a row that doesn't show this time is greyed.
         let now = crate::shell::item_kind_known(menu.targets.first(), background)
             .map_or_else(Vec::new, |kind| drawn_now(&owned, &types, &seen, &kind));
         if !now.is_empty() {
+            menu.apart = owned
+                .iter()
+                .filter(|(key, owner)| owner.starts_with(COMMAND_OWNER) && now.contains(key))
+                .map(|(key, _)| key.clone())
+                .collect();
             menu.coming = now;
             let pinned = SettingsStore::global(cx)
                 .read(cx)
@@ -188,26 +194,34 @@ impl Explorer {
                     wanted.push(MenuHandler::command(clsid));
                 }
             }
-            // A packaged command's row (its app registered it for this kind of item), and an
-            // extension's or a registry command's where it showed for this kind of item last
+            // A packaged command's row (its app registered it for this kind of item, and it
+            // wasn't missing there last time), and an extension's or a registry command's where it showed for this kind of item last
             // time. Neither is sure to show from being listed: an extension decides for itself,
             // and Windows leaves a registry command out where it doesn't apply ("Run as
             // administrator" listed for a zip, #325). Drawn ahead there, the row came a moment
             // after the menu and went again, on every menu.
             let shown_here =
                 |key: &str| kind.as_ref().is_some_and(|kind| seen_for(&seen, key, kind));
+            let missing_here = |key: &str| {
+                kind.as_ref()
+                    .is_some_and(|kind| seen_for(&seen, key, &not_here(kind)))
+            };
             let keys: Vec<String> = owned
                 .iter()
                 .filter(|(key, o)| {
                     wanted.iter().any(|h| {
                         h.owner().eq_ignore_ascii_case(o)
-                            && (h.kind == HandlerKind::Command || shown_here(key))
+                            && if h.kind == HandlerKind::Command {
+                                !missing_here(key)
+                            } else {
+                                shown_here(key)
+                            }
                     })
                 })
                 .map(|(key, _)| key.clone())
                 .collect();
-            // Sent even when empty: it also takes away rows drawn when the menu opened that
-            // have no source here this time.
+            // Sent even when empty: it also greys rows drawn when the menu opened that have no
+            // source here this time.
             let _ = tx.send(AppEvent::ShellMenu(ShellMenuEvent::Coming {
                 request,
                 keys,
@@ -247,25 +261,23 @@ impl Explorer {
         else {
             return;
         };
-        // Rows drawn with the menu stay where they still have a source; the others go.
+        // Rows drawn with the menu stay as they are where they still have a source; the others
+        // are greyed.
         let gone: Vec<String> = menu
             .coming
             .iter()
             .filter(|k| !keys.contains(k))
             .cloned()
             .collect();
-        menu.drop_coming(&gone);
+        let gone = menu.drop_coming(&gone);
+        note_pins(menu, gone, false, cx);
         for key in keys {
-            if !menu.coming.contains(&key) {
+            // Not one the whole Windows menu, in already, doesn't have: it was never drawn.
+            if !menu.coming.contains(&key) && menu.may_come(&key) {
                 menu.coming.push(key);
             }
         }
-        let pinned = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .menu_pinned
-            .clone();
-        menu.sync_pinned(&pinned);
+        sync_pins(menu, cx);
         cx.notify();
     }
 
@@ -288,20 +300,21 @@ impl Explorer {
             .filter(|(_, o)| o.eq_ignore_ascii_case(owner))
             .map(|(key, _)| key.clone())
             .collect();
-        let pinned = settings.menu_pinned.clone();
         let (part, took) = match result {
             Ok(part) => part,
             Err(e) => {
                 log::info!("menu extension {name}: {e}");
-                // Gone (an app uninstalled) or failing: its rows drawn ahead go away.
+                // Gone (an app uninstalled) or failing: its rows drawn ahead are greyed, unless
+                // the whole Windows menu has them.
                 if let Some(menu) = self
                     .context_menu
                     .open
                     .as_mut()
                     .filter(|m| m.parts_request == Some(request))
                 {
-                    menu.drop_coming(&expected);
-                    menu.sync_pinned(&pinned);
+                    let gone = menu.drop_coming(&expected);
+                    note_pins(menu, gone, false, cx);
+                    sync_pins(menu, cx);
                     cx.notify();
                 }
                 return;
@@ -321,6 +334,7 @@ impl Explorer {
             .into_iter()
             .map(|e| MenuEntry::from_shell_in(e, &[], Some(part.session)))
             .collect();
+        menu.apart.retain(|key| !expected.contains(key));
         // Rows drawn ahead that this source turned out not to have (hidden for these items).
         // Only what was read in full says so: a submenu cut short or left to fill may still have
         // them, and taking that for "not shown here" kept them from being drawn ahead next time
@@ -332,9 +346,12 @@ impl Explorer {
             .into_iter()
             .filter(|key| !part.partial || !partly_read_may_have(&entries, key))
             .collect();
-        menu.drop_coming(&missing);
-        // An extension: where its rows can be drawn ahead next time.
-        if let Some(kind) = kind {
+        let gone = menu.drop_coming(&missing);
+        note_pins(menu, gone, false, cx);
+        // Where its rows can be drawn ahead next time.
+        if owner.starts_with(COMMAND_OWNER) {
+            note_pins(menu, shown, true, cx);
+        } else if let Some(kind) = kind {
             let seen = shown
                 .into_iter()
                 .map(|key| (key, kind.clone(), true))
@@ -351,7 +368,7 @@ impl Explorer {
             menu.apply_send_to();
         }
         menu.parts.push((part.session, entries));
-        menu.sync_pinned(&pinned);
+        sync_pins(menu, cx);
         self.run_pending_pin(cx);
         self.fill_lazy_for_pins(cx);
         cx.notify();
@@ -581,8 +598,66 @@ fn named_as_pinned(
     entries
 }
 
+/// Draws the pinned commands of `menu` by what has been read so far. One drawn ahead that can't
+/// come any more is greyed in its place, what is open below it closed, and isn't expected in the
+/// next menu.
+pub(super) fn sync_pins(menu: &mut ContextMenu, cx: &mut gpui::App) {
+    let missing: Vec<String> = menu
+        .coming
+        .iter()
+        .filter(|key| menu.read_pin(key).is_none() && !menu.may_come(key))
+        .cloned()
+        .collect();
+    let gone = menu.drop_coming(&missing);
+    note_pins(menu, gone, false, cx);
+    let pinned = SettingsStore::global(cx)
+        .read(cx)
+        .settings
+        .menu_pinned
+        .clone();
+    menu.sync_pinned(&pinned);
+    menu.close_gone();
+}
+
+/// Notes for the next menu of the same kind of item whether the pinned commands `keys` are in this
+/// one: what is `shown` is drawn ahead there, what isn't (and wasn't read from elsewhere) is not.
+fn note_pins(menu: &ContextMenu, keys: Vec<String>, shown: bool, cx: &mut gpui::App) {
+    if keys.is_empty() {
+        return;
+    }
+    let background = menu.targets.is_empty();
+    let Some(kind) = crate::shell::item_kind_known(menu.targets.first(), background) else {
+        return;
+    };
+    let owners = &SettingsStore::global(cx).read(cx).settings.menu_pin_owners;
+    let seen: Vec<(String, String, bool)> = keys
+        .into_iter()
+        .filter(|key| shown || menu.read_pin(key).is_none())
+        .map(|key| {
+            let packaged = owners
+                .get(&key)
+                .is_some_and(|owner| owner.starts_with(COMMAND_OWNER));
+            if packaged {
+                (key, not_here(&kind), !shown)
+            } else {
+                (key, kind.clone(), shown)
+            }
+        })
+        .collect();
+    if !seen.is_empty() {
+        cx.defer(move |cx| note_pin_seen(seen, cx));
+    }
+}
+
+/// How `menu_pin_seen` has that a packaged app's command wasn't there for items of `kind` the last
+/// time, though its app registered it for them. `kind` itself doesn't start like this.
+fn not_here(kind: &str) -> String {
+    format!("!{kind}")
+}
+
 /// Pinned commands (pin key, owner) to draw as a menu for items of `kind` opens: a packaged
-/// command registered for that kind, any other seen there last time.
+/// command registered for that kind unless it was missing there last time, any other seen there
+/// last time.
 fn drawn_now(
     owned: &[(String, String)],
     types: &std::collections::BTreeMap<String, Vec<String>>,
@@ -594,6 +669,7 @@ fn drawn_now(
         .filter(|(key, owner)| {
             if owner.starts_with(COMMAND_OWNER) {
                 types.get(owner).is_some_and(|t| kind_matches(t, kind))
+                    && !seen_for(seen, key, &not_here(kind))
             } else {
                 seen_for(seen, key, kind)
             }
