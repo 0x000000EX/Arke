@@ -110,11 +110,21 @@ impl Workspace {
     pub(super) fn sync_panes(&mut self, cx: &mut Context<Self>) {
         let tab = &self.tabs[self.active];
         let split = tab.is_split();
+        // A side showing Home (#1031) has no folder in sight to preview or to send items to.
+        let home = |i: usize| {
+            tab.panes
+                .get(i)
+                .is_some_and(|p| self.home_of(p.view.entity_id()).is_some())
+        };
         // Split view shows one preview for the tab, at its right end, following the active side.
         // A side in the column view previews in its own last column instead, so none is drawn
         // then: it would only say so, in a panel taking room from the columns (#806).
         let active = tab.view().read(cx);
-        let shared = if split && active.display.preview_pane && !active.columns_active() {
+        let shared = if split
+            && !home(tab.active_pane)
+            && active.display.preview_pane
+            && !active.columns_active()
+        {
             let mins = [0, 1].map(|i| tab.panes[i].view.read(cx).bare_list_width());
             let wants = [0, 1].map(|i| tab.panes[i].view.read(cx).comfy_list_width());
             crate::explorer::shared_preview(
@@ -139,7 +149,7 @@ impl Workspace {
             let info = PaneInfo {
                 split,
                 active: i == tab.active_pane,
-                peer: if split {
+                peer: if split && !home(1 - i.min(1)) {
                     paths[1 - i.min(1)].clone()
                 } else {
                     None
@@ -179,24 +189,30 @@ impl Workspace {
     /// with its own search box; it spans both panes of a split, so splitting doesn't move it.
     /// With the tabs in the title bar the window draws the title row (`title_bar.rs`), and the
     /// search is in each pane's path box.
-    pub(super) fn render_panes(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let title_row = (!Self::tabs_in_title(cx)).then(|| {
+    /// A side showing Home has Home's title row while it is the active one (#1031).
+    pub(super) fn render_panes(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let home_row = self.home_title_row(window, cx);
+        let title_row = home_row.or_else(|| {
+            if Self::tabs_in_title(cx) {
+                return None;
+            }
             let view = self.active_view().clone();
             let title = self.title_layout.clone();
             let row = view.update(cx, |e, cx| e.render_title_row(&title, window, cx));
             // Without the sidebar's column (`theme::sidebar_gone`), the row starts with what its
             // top row had: the mark and Settings.
-            if theme::sidebar_gone() {
+            if !theme::sidebar_gone() {
+                return Some(row);
+            }
+            Some(
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .child(Self::window_lead(cx))
                     .child(div().flex_1().min_w_0().child(row))
-                    .into_any_element()
-            } else {
-                row
-            }
+                    .into_any_element(),
+            )
         });
         div()
             .flex()
@@ -210,7 +226,7 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn render_pane_area(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    fn render_pane_area(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let tab = &self.tabs[self.active];
         // While the layout editor is open a split tab shows both panes, the other one faded
         // (`edit_layout.rs`): one pane bar is arranged for both, and both draw it.
@@ -279,6 +295,13 @@ impl Workspace {
                     .child(preview),
             )
         });
+        // A side showing Home draws it in its place; the other side stays (#1031).
+        let left = self
+            .render_home_side(0, window, cx)
+            .unwrap_or_else(|| tab.panes[0].view.clone().into_any_element());
+        let right = self
+            .render_home_side(1, window, cx)
+            .unwrap_or_else(|| tab.panes[1].view.clone().into_any_element());
         div()
             .relative()
             .flex()
@@ -290,20 +313,20 @@ impl Workspace {
                     .h_full()
                     .w((self.panes_width_hint() - reserve) * tab.ratio)
                     .flex_none()
-                    .child(tab.panes[0].view.clone()),
+                    .child(left),
             )
             .child(gutter)
-            .child(self.render_split_right(tab, window))
+            .child(self.render_split_right(tab, right, window))
             .children(shared)
             .into_any_element()
     }
 
-    /// The right pane of a split tab. Just split, it slides in from the right as it fades in,
-    /// already laid out (the left pane has its new width at once) and taking clicks.
-    fn render_split_right(&self, tab: &Tab, window: &Window) -> gpui::Div {
-        let right = &tab.panes[1].view;
-        let pane = div().h_full().flex_1().min_w_0().child(right.clone());
-        if self.split_cue.0 == Some(right.entity_id()) {
+    /// The right pane of a split tab, `right` drawn. Just split, it slides in from the right as
+    /// it fades in, already laid out (the left pane has its new width at once) and taking clicks.
+    fn render_split_right(&self, tab: &Tab, right: AnyElement, window: &Window) -> gpui::Div {
+        let id = tab.panes[1].view.entity_id();
+        let pane = div().h_full().flex_1().min_w_0().child(right);
+        if self.split_cue.0 == Some(id) {
             let ease = crate::motion::ease_out;
             self.split_cue
                 .1
