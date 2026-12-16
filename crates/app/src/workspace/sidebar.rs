@@ -219,6 +219,29 @@ pub(super) enum SidebarAction {
     DiskCleanup(PathBuf),
     /// Arranging a region: a row of its menu (`workspace/arrange.rs`).
     Layout(super::arrange::LayoutAction),
+    /// Takes a part off Home, as its switch in Settings does.
+    HideHomePart(crate::settings::HomePart),
+    /// Settings, at what Home shows: where a hidden part comes back.
+    HomeSettings,
+}
+
+/// The menu of a part's heading on Home, in the words the sidebar's headings use.
+pub(super) fn home_part_menu(part: crate::settings::HomePart) -> Vec<SidebarRow> {
+    use crate::settings::HomePart;
+    use rust_i18n::t;
+    let name = match part {
+        HomePart::Favorites => t!("sidebar.favorites"),
+        HomePart::Drives => t!("home.drives"),
+        HomePart::Network => t!("home.network"),
+        HomePart::Recent => t!("home.recent"),
+    };
+    vec![
+        row(
+            t!("layout.hide_item", name = name),
+            SidebarAction::HideHomePart(part),
+        ),
+        row(t!("cmd.open_settings"), SidebarAction::HomeSettings),
+    ]
 }
 
 /// One row of a sidebar or Home menu.

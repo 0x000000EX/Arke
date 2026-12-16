@@ -98,7 +98,7 @@ impl HomePart {
 
     /// Its name in `Settings::home_hidden`. The recent files are never stored there: their
     /// switch is `Settings::home_recent_files`, which keeps working as it did.
-    const fn key(self) -> &'static str {
+    pub(crate) const fn key(self) -> &'static str {
         match self {
             Self::Favorites => "favorites",
             Self::Drives => "drives",

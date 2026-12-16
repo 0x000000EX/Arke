@@ -395,6 +395,11 @@ impl Workspace {
                 self.open_folder_menu(*position, items, *by_key, window, cx);
                 return;
             }
+            HomeEvent::PartMenu { part, position } => {
+                let items = super::sidebar::home_part_menu(*part);
+                self.open_sidebar_menu(*position, items, cx);
+                return;
+            }
             HomeEvent::RenameFavorite(path) => {
                 let action = super::sidebar::SidebarAction::RenameFavorite(path.clone());
                 self.run_sidebar_action(action, window, cx);
@@ -448,6 +453,7 @@ impl Workspace {
             HomeEvent::OpenRecycle => self.open_recycle(false, window, cx),
             HomeEvent::OpenInNewTab { .. }
             | HomeEvent::Menu { .. }
+            | HomeEvent::PartMenu { .. }
             | HomeEvent::RenameFavorite(_)
             | HomeEvent::MoveFavorite { .. }
             | HomeEvent::OpenSettings
@@ -498,6 +504,7 @@ impl Workspace {
             HomeEvent::OpenRecycle
             | HomeEvent::OpenInNewTab { .. }
             | HomeEvent::Menu { .. }
+            | HomeEvent::PartMenu { .. }
             | HomeEvent::RenameFavorite(_)
             | HomeEvent::MoveFavorite { .. }
             | HomeEvent::OpenSettings

@@ -100,7 +100,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::TogglePinTab(_) => Icon::Pin,
         A::MoveToList(_) => Icon::ViewList,
         A::MoveToTiles(_) => Icon::ViewGrid,
-        A::HidePlace(_) => Icon::EyeOff,
+        A::HidePlace(_) | A::HideHomePart(_) => Icon::EyeOff,
         A::RenamePlace(_) | A::RenameFavorite(_) | A::RenameTab(_) => Icon::Rename,
         A::ShelfToHere { is_move: false } => Icon::Copy,
         A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => Icon::Folder,
@@ -128,7 +128,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::WindowMaximize => Icon::WinMax,
         A::WindowRestore => Icon::WinRestore,
         A::WindowClose => Icon::WinClose,
-        A::OpenSettings => Icon::Settings,
+        A::OpenSettings | A::HomeSettings => Icon::Settings,
         A::SetSidebarPeek(_) => Icon::Sidebar,
         A::ToggleFollow(true) | A::FavoritesAsList(true) => Icon::Check,
         A::Layout(action) => return action.glyph(),
@@ -241,6 +241,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         | A::MoreWorkspaces
         | A::OpenCommandPalette
         | A::TabsToSide
+        | A::HideHomePart(_)
+        | A::HomeSettings
         | A::Layout(_) => return None,
     })
 }
@@ -281,7 +283,8 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::MoveToTiles(_)
         | A::RenamePlace(_)
         | A::RenameFavorite(_)
-        | A::HidePlace(_) => 1,
+        | A::HidePlace(_)
+        | A::HideHomePart(_) => 1,
         // The Recycle Bin row's own commands, a group of their own between opening and the
         // favorites' rows; a recent file's own row, after its properties (in another menu).
         A::EmptyRecycleBin | A::RestoreAllRecycled | A::RemoveRecent(_) => 13,
@@ -313,7 +316,7 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::ReopenClosedTab => 5,
         A::Unsplit(_) | A::CloseSide(_) => 6,
         A::WindowMinimize | A::WindowMaximize | A::WindowRestore | A::WindowClose => 7,
-        A::OpenSettings => 8,
+        A::OpenSettings | A::HomeSettings => 8,
         A::ShelfToHere { .. } => 9,
         A::ShelfClear | A::ShelfRemove(_) => 10,
         A::HistoryJump { .. } | A::TimelineStep { .. } => 11,

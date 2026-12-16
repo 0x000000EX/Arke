@@ -365,6 +365,11 @@ pub(crate) enum HomeEvent {
         position: gpui::Point<gpui::Pixels>,
         by_key: bool,
     },
+    /// Right click on a part's heading: the menu that hides it.
+    PartMenu {
+        part: HomePart,
+        position: gpui::Point<gpui::Pixels>,
+    },
     /// F2 on a favorite: its rename box, as Rename in its menu opens (#795).
     RenameFavorite(PathBuf),
     /// A favorite card dragged over another: the favorite goes to slot `to` of the favorites, as
@@ -897,10 +902,24 @@ impl HomePage {
     }
 
     /// Section heading, the same for every section: a heading screen readers can jump to, as
-    /// Settings' are.
-    fn section(title: impl Into<SharedString>) -> impl IntoElement {
+    /// Settings' are. A right click on it offers to hide `part`.
+    fn section(
+        title: impl Into<SharedString>,
+        part: HomePart,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let title = title.into();
         div()
+            .debug_selector(move || format!("home-section-{}", part.key()))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |_, e: &MouseDownEvent, _, cx| {
+                    cx.emit(HomeEvent::PartMenu {
+                        part,
+                        position: e.position,
+                    });
+                }),
+            )
             .id(SharedString::from(format!("home-section {title}")))
             .a11y(gpui::Role::Heading, title.clone())
             .aria_level(2)
@@ -2038,18 +2057,20 @@ impl Render for HomePage {
                             .flex_col()
                             // No heading: the path bar above the page already says "Home" (#479).
                             .when(has_quick, |d| {
-                                d.child(Self::section(t!("sidebar.favorites")))
+                                let title = t!("sidebar.favorites");
+                                d.child(Self::section(title, HomePart::Favorites, cx))
                                     .child(cards(quick))
                             })
                             .when(drives_shown, |d| {
-                                d.child(Self::section(t!("home.drives")))
+                                d.child(Self::section(t!("home.drives"), HomePart::Drives, cx))
                                     .child(cards(drives))
                             })
                             .when(has_net, |d| {
-                                d.child(Self::section(t!("home.network"))).child(cards(net))
+                                d.child(Self::section(t!("home.network"), HomePart::Network, cx))
+                                    .child(cards(net))
                             })
                             .when(show_recent, |d| {
-                                d.child(Self::section(t!("home.recent")))
+                                d.child(Self::section(t!("home.recent"), HomePart::Recent, cx))
                                     .child(self.render_recent(cx))
                             })
                             .when(self.nothing_shown, |d| d.child(Self::render_nothing(cx))),

@@ -336,6 +336,44 @@ fn home_parts_hide_on_their_own(cx: &mut TestAppContext) {
     assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
 }
 
+/// A right click on a part's heading hides that part, as its switch in Settings does, or goes to
+/// that switch.
+#[gpui::test]
+fn a_heading_s_menu_hides_its_part(cx: &mut TestAppContext) {
+    use crate::settings::HomePart;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, r"C:\w");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    open_home(cx, false);
+    refresh(cx);
+    let right_click = |cx: &mut VisualTestContext, heading: &'static str| {
+        let at = cx.debug_bounds(heading).expect("the heading").center();
+        let none = gpui::Modifiers::none();
+        cx.simulate_mouse_down(at, gpui::MouseButton::Right, none);
+        cx.simulate_mouse_up(at, gpui::MouseButton::Right, none);
+        cx.run_until_parked();
+    };
+
+    right_click(cx, "home-section-recent");
+    let hide = t!("layout.hide_item", name = t!("home.recent")).into_owned();
+    side_menus::pick(cx, &hide);
+    refresh(cx);
+    let shows = |cx: &mut VisualTestContext, part| {
+        cx.update(|_, cx| SettingsStore::global(cx).read(cx).settings.home_shows(part))
+    };
+    assert!(!shows(cx, HomePart::Recent));
+    assert!(shows(cx, HomePart::Drives), "only that one");
+    assert!(cx.debug_bounds("home-section-recent").is_none());
+
+    right_click(cx, "home-section-drives");
+    side_menus::pick(cx, &t!("cmd.open_settings"));
+    refresh(cx);
+    assert_eq!(shown_page(cx), Some(t!("settings.title").into_owned()));
+}
+
 /// Home turned off, by its own switch or with its last part (they are the same to everything
 /// here): the page that is open closes onto its folder, Back doesn't lead to it, and what would
 /// open it opens the user folder.
