@@ -554,13 +554,12 @@ pub(crate) fn key_static(id: &str, cx: &App) -> Option<&'static str> {
     let shown = key_now(id, cx)?;
     let text = {
         let mut kept = KEPT.lock();
-        match kept.get(shown.as_str()).copied() {
-            Some(text) => text,
-            None => {
-                let text: &'static str = Box::leak(shown.into_boxed_str());
-                kept.insert(text);
-                text
-            }
+        if let Some(text) = kept.get(shown.as_str()) {
+            *text
+        } else {
+            let text: &'static str = Box::leak(shown.into_boxed_str());
+            kept.insert(text);
+            text
         }
     };
     Some(text)
