@@ -56,6 +56,10 @@ impl Explorer {
                 self.folder_view_on_places(cx);
                 cx.notify();
             }
+            AppEvent::ShellCommandDone => {
+                let places = self.places.to_vec();
+                crate::quick_access::refresh_after_command(&self.services.shell, places, cx);
+            }
             AppEvent::DiskSpace(spaces) => {
                 // A drive's new space, where it changed.
                 let news = |place: &Place| match place.kind {
@@ -80,6 +84,7 @@ impl Explorer {
             }
             AppEvent::DriveLocked(path) => self.drive_is_locked(&path, cx),
             AppEvent::DriveNotLocked => self.restore_after_failed_drive(cx),
+            AppEvent::DriveBroken { root, fault } => self.drive_is_broken(&root, &fault, cx),
             AppEvent::LockedDrivesChanged => cx.notify(),
             AppEvent::FolderGone { gone, to } => self.leave_gone_folder(&gone, to, cx),
             AppEvent::DriveUnlocked(path) => {
@@ -656,6 +661,9 @@ impl Explorer {
         spawn_thread("drive-locked", move || {
             if shell.is_drive_locked(&root) {
                 let _ = tx.send(AppEvent::DriveLocked(root));
+            } else if let Some(fault) = shell.drive_fault(&root) {
+                // A failing drive may take many seconds to answer: here, on a thread of its own.
+                let _ = tx.send(AppEvent::DriveBroken { root, fault });
             } else if restore {
                 let _ = tx.send(AppEvent::DriveNotLocked);
             }
@@ -680,8 +688,38 @@ impl Explorer {
     /// staying where it was.
     fn drive_is_locked(&mut self, path: &Path, cx: &mut Context<Self>) {
         crate::locked_drives::set(path, true);
+        let action = ErrorAction::Unlock(path.to_path_buf());
+        self.drive_page(path, t!("error.drive_locked").into_owned(), action, cx);
+    }
+
+    /// `path` is a drive Windows can't read (#1516): its page says why, with Try again and Format.
+    /// Reached as for a locked drive.
+    fn drive_is_broken(
+        &mut self,
+        path: &Path,
+        fault: &crate::shell::DriveFault,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::shell::DriveFault;
+        let reason = match fault {
+            DriveFault::Unformatted => t!("error.drive_unformatted").into_owned(),
+            DriveFault::Unreadable(why) => t!("error.drive_unreadable", error = why).into_owned(),
+        };
+        let action = ErrorAction::BrokenDrive(path.to_path_buf());
+        self.drive_page(path, reason, action, cx);
+    }
+
+    /// The page of a drive that can't be listed, with `reason` and `action`: on the page already, or
+    /// landed on from the folder the drive was opened from.
+    fn drive_page(
+        &mut self,
+        path: &Path,
+        reason: String,
+        action: ErrorAction,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(failed) = self.failed.as_mut().filter(|f| f.path == path) {
-            failed.reason = t!("error.drive_locked").into_owned();
+            failed.reason = reason;
         } else if self.pending.is_none()
             && self.model.is_some()
             && self
@@ -689,18 +727,24 @@ impl Explorer {
                 .as_ref()
                 .is_some_and(|e| e.contains(&short_path(path)))
         {
-            self.land_on_locked_drive(path, cx);
+            self.land_on_drive_page(path, reason, action, cx);
             return;
         } else {
             return;
         }
-        self.error_action = Some(ErrorAction::Unlock(path.to_path_buf()));
+        self.error_action = Some(action);
         cx.notify();
     }
 
-    /// Leaves the folder shown for the page of the locked drive `path`: the history takes the step
-    /// as for any folder opened, and the list is dropped as when a drive is gone.
-    fn land_on_locked_drive(&mut self, path: &Path, cx: &mut Context<Self>) {
+    /// Leaves the folder shown for the page of the drive `path` that can't be listed: the history
+    /// takes the step as for any folder opened, and the list is dropped as when a drive is gone.
+    fn land_on_drive_page(
+        &mut self,
+        path: &Path,
+        reason: String,
+        action: ErrorAction,
+        cx: &mut Context<Self>,
+    ) {
         let from = self.here();
         let to = Location::Folder(path.to_path_buf());
         let stepped = from.as_ref().is_some_and(|from| *from != to);
@@ -714,9 +758,9 @@ impl Explorer {
         self.error = None;
         self.failed = Some(FailedNav {
             path: path.to_path_buf(),
-            reason: t!("error.drive_locked").into_owned(),
+            reason,
         });
-        self.error_action = Some(ErrorAction::Unlock(path.to_path_buf()));
+        self.error_action = Some(action);
         cx.emit(ExplorerEvent::Navigated {
             path: path.to_path_buf(),
             stepped,

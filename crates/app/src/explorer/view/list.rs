@@ -140,6 +140,10 @@ impl Explorer {
             return vec![action.clone(), retry.clone()];
         }
         let mut out = vec![action.clone()];
+        // Format, beside Try again (#1516).
+        if matches!(self.error_action, Some(ErrorAction::BrokenDrive(_))) {
+            out.push(retry.clone());
+        }
         if arke_core::path::parent(&failed.path).is_some() {
             out.push(up.clone());
         }
@@ -148,10 +152,20 @@ impl Explorer {
     }
 
     /// What that page's button `ix` does (0 Retry, Sign in or Get access, 1 Up, 2 Edit path, 3
-    /// Retry beside Get access), clicked or pressed from the keyboard.
+    /// Retry beside Get access, or Format beside Try again), clicked or pressed from the keyboard.
     fn press_failed(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         match ix {
             0 if self.error_action.is_some() => self.run_error_action(window, cx),
+            3 if matches!(self.error_action, Some(ErrorAction::BrokenDrive(_))) => {
+                if let Some(ErrorAction::BrokenDrive(root)) = self.error_action.clone() {
+                    // Windows' own dialog, as the drive's menu has it; the drive is tried again
+                    // with Try again once it is done.
+                    let owner = Self::owner_from(window);
+                    self.ask_shell("format", move |shell| {
+                        shell.format_drive(&root, owner).map_err(|e| e.to_string())
+                    });
+                }
+            }
             0 | 3 => {
                 if let Some(path) = self.failed.as_ref().map(|f| f.path.clone()) {
                     self.navigate(path, NavKind::New, cx);
@@ -1273,6 +1287,18 @@ impl Explorer {
             .into_any_element()
     }
 
+    /// Format, beside Try again, on the page of a drive that can't be read (#1516).
+    fn format_button(&self, cx: &mut Context<Self>) -> AnyElement {
+        outline_button(
+            "failed-format",
+            Some(&self.failed_keys[3]),
+            t!("menu.format_drive"),
+            cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(3, w, cx)),
+            cx,
+        )
+        .into_any_element()
+    }
+
     /// The page of a folder the user may get into (#1085), as File Explorer asks: not an error
     /// but a permission to ask for. A lock on a tile, what is needed, what Continue does, and
     /// two buttons: Continue (with the UAC shield; greyed out while the system's prompt is up)
@@ -1374,6 +1400,9 @@ impl Explorer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut others: Vec<AnyElement> = Vec::new();
+        if matches!(self.error_action, Some(ErrorAction::BrokenDrive(_))) {
+            others.push(self.format_button(cx));
+        }
         if has_parent {
             others.push(
                 outline_button(

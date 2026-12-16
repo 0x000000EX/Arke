@@ -436,6 +436,8 @@ struct FakeShell {
     dragged_out_offers: Mutex<Vec<crate::shell::DragOffers>>,
     /// Network connect requests sent by Arke's dialog.
     net_connects: Mutex<Vec<crate::shell::NetConnect>>,
+    /// The shares `add_network_location` was asked for (#1291).
+    network_locations: Mutex<Vec<PathBuf>>,
     /// Network drives that were disconnected.
     net_disconnects: Mutex<Vec<PathBuf>>,
     /// Item the drag-out image was built for, and the item count.
@@ -542,6 +544,8 @@ struct FakeShell {
     pub(crate) locked_drives: Mutex<Vec<PathBuf>>,
     /// The drives `unlock_drive` was asked for.
     pub(crate) unlocks_asked: Mutex<Vec<PathBuf>>,
+    /// Drives that can't be read, and why (#1516).
+    pub(crate) broken_drives: Mutex<Vec<(PathBuf, crate::shell::DriveFault)>>,
     /// Folders whose permissions refuse the user (#1085), and how each stands; any other is
     /// `NotDenied`.
     pub(crate) folder_access: Mutex<Vec<(PathBuf, crate::shell::FolderAccess)>>,
@@ -984,6 +988,12 @@ impl Shell for FakeShell {
 
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
         self.net_disconnects.lock().push(drive.to_path_buf());
+        Ok(())
+    }
+
+    fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.network_locations.lock().push(share.to_path_buf());
         Ok(())
     }
 
@@ -1744,6 +1754,15 @@ impl Shell for FakeShell {
     fn is_drive_locked(&self, root: &Path) -> bool {
         assert!(!arke_core::fs::is_ui_thread());
         self.locked_drives.lock().iter().any(|d| d == root)
+    }
+
+    fn drive_fault(&self, root: &Path) -> Option<crate::shell::DriveFault> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.broken_drives
+            .lock()
+            .iter()
+            .find(|(d, _)| d == root)
+            .map(|(_, fault)| fault.clone())
     }
 
     fn unlock_drive(&self, root: &Path) -> Result<bool, ShellError> {

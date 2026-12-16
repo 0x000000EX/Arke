@@ -53,17 +53,42 @@ net.map_title:
   ko: "네트워크 드라이브 연결"
   th: "แมปไดรฟ์เครือข่าย"
 net.map_intro:
-  en: "Give a shared folder its own drive letter"
-  zh-TW: "為共用資料夾指派磁碟機代號"
-  zh-CN: "为共享文件夹分配一个驱动器号"
-  de: Einem freigegebenen Ordner einen eigenen Laufwerkbuchstaben geben
-  es: Asigne una letra de unidad a una carpeta compartida
-  pt-BR: Dê a uma pasta compartilhada sua própria letra de unidade
-  ja: 共有フォルダーに専用のドライブ文字を割り当てます
-  ru: "Назначьте общей папке отдельную букву диска"
-  fr: "Donnez à un dossier partagé sa propre lettre de lecteur"
-  ko: "공유 폴더에 전용 드라이브 문자를 지정합니다"
-  th: "กำหนดตัวอักษรไดรฟ์ให้โฟลเดอร์ที่แชร์"
+  en: "Add a shared folder, with its own drive letter or without one"
+  zh-TW: "新增共用資料夾，可指派磁碟機代號，也可以不指派"
+  zh-CN: "添加共享文件夹，可分配驱动器号，也可以不分配"
+  de: Einen freigegebenen Ordner hinzufügen, mit eigenem Laufwerkbuchstaben oder ohne
+  es: Añada una carpeta compartida, con su propia letra de unidad o sin ella
+  pt-BR: Adicione uma pasta compartilhada, com sua própria letra de unidade ou sem ela
+  ja: 共有フォルダーを追加します。ドライブ文字は割り当てても割り当てなくてもかまいません
+  ru: "Добавьте общую папку с отдельной буквой диска или без неё"
+  fr: "Ajoutez un dossier partagé, avec sa propre lettre de lecteur ou sans"
+  ko: "공유 폴더를 추가합니다. 드라이브 문자는 지정해도 되고 안 해도 됩니다"
+  th: "เพิ่มโฟลเดอร์ที่แชร์ โดยจะกำหนดตัวอักษรไดรฟ์หรือไม่ก็ได้"
+net.no_letter:
+  en: None
+  zh-TW: 不指派
+  zh-CN: 不分配
+  de: Keiner
+  es: Ninguna
+  pt-BR: Nenhuma
+  ja: なし
+  ru: "Нет"
+  fr: "Aucune"
+  ko: "없음"
+  th: "ไม่มี"
+# A shared folder kept as a network location, named like File Explorer names it (#1291).
+net.location_name:
+  en: "%{share} on %{server}"
+  zh-TW: "%{server} 上的 %{share}"
+  zh-CN: "%{server} 上的 %{share}"
+  de: "%{share} auf %{server}"
+  es: "%{share} en %{server}"
+  pt-BR: "%{share} em %{server}"
+  ja: "%{server} の %{share}"
+  ru: "%{share} на %{server}"
+  fr: "%{share} sur %{server}"
+  ko: "%{server}의 %{share}"
+  th: "%{share} บน %{server}"
 net.map_ok:
   en: Connect
   zh-TW: 連線
