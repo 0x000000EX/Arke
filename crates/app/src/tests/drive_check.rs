@@ -107,6 +107,56 @@ fn a_drive_that_only_fails_to_answer_stays(cx: &mut TestAppContext) {
     assert!(view.update(cx, |v, _| loaded(r"Z:\films")(v)));
 }
 
+/// A drive is taken for gone only when it was in the list read before and a list read now lacks
+/// it: a list that comes back empty (Windows couldn't say), or none at all, takes nothing away.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_list_of_drives_that_cant_be_read_takes_nothing_away(cx: &mut TestAppContext) {
+    let (shell, _ws, view, cx) = window_with_z(cx, r"Z:\films");
+    for unreadable in [Some(Vec::new()), None] {
+        *shell.drives.lock() = unreadable;
+        let read = shell.drives_read.load(Ordering::SeqCst);
+        come_back(cx, &shell);
+        assert!(shell.drives_read.load(Ordering::SeqCst) > read, "looked");
+        std::thread::sleep(Duration::from_millis(100));
+        cx.run_until_parked();
+        assert!(view.update(cx, |v, _| loaded(r"Z:\films")(v)), "tab stays");
+    }
+    // Readable again, the drives are compared with the last list that could be read.
+    set_drives(&shell, &['C', 'Z']);
+    come_back(cx, &shell);
+    std::thread::sleep(Duration::from_millis(100));
+    cx.run_until_parked();
+    assert!(view.update(cx, |v, _| loaded(r"Z:\films")(v)), "tab stays");
+}
+
+/// A folder deleted by another program on a drive that is there goes up to the nearest folder
+/// left, as before: the drive check has no part in it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_folder_deleted_on_a_drive_that_is_there_goes_up(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"Z:\t", vec![dir("a")]);
+    fs.insert_dir(r"Z:\t\a", vec![dir("b")]);
+    fs.insert_many(r"Z:\t\a\b", 1);
+    let shell = Arc::new(FakeShell::default());
+    set_drives(&shell, &['C', 'Z']);
+    let (ws, cx) = setup_workspace_with(cx, Arc::clone(&fs), Arc::clone(&shell), r"Z:\t\a\b");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"Z:\t\a\b"));
+    come_back(cx, &shell);
+    let read = shell.drives_read.load(Ordering::SeqCst);
+    fs.remove_dir(Path::new(r"Z:\t\a"));
+    fs.emit(Path::new(r"Z:\t\a\b"), &arke_core::fs::WatchEvent::Rescan);
+    wait_until(cx, &view, "up to Z:\\t", loaded(r"Z:\t"));
+    assert!(view.update(cx, |v, _| lists(r"Z:\")(v)), "Z: stays");
+    assert_eq!(
+        shell.drives_read.load(Ordering::SeqCst),
+        read,
+        "the drives weren't read for it"
+    );
+}
+
 /// Asked for again and again, the drives are read once more a second later, not each time.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "Windows drive letters")]
