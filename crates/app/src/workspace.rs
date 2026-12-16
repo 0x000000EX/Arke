@@ -33,6 +33,7 @@ mod drag_watch;
 mod edit_layout;
 mod events;
 mod follow_rename;
+mod fresh;
 mod grain;
 mod home_page;
 mod look;

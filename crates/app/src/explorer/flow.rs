@@ -330,6 +330,11 @@ pub(crate) struct FlowState {
 }
 
 impl FlowState {
+    /// Forgets the cell width worked out (`fresh.rs`); the next draw works it out again.
+    pub(super) fn forget_width(&self) {
+        self.width.borrow_mut().take();
+    }
+
     /// The geometry as last laid out.
     pub(super) fn laid(&self) -> Option<Flow> {
         self.laid.get()

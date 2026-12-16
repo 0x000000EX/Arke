@@ -121,6 +121,9 @@ pub(crate) enum Request {
         /// Most hits to return, 1 to [`MAX_SEARCH_LIMIT`]
         limit: usize,
     },
+    /// Tests only, and only with `ARKE_TEST_COMMANDS` set: every window draws again from nothing
+    /// (`fresh_redraw.rs`). Not in `docs/integration.md`.
+    FreshRedraw,
 }
 
 /// How many hits a `search` returns when it doesn't say.
@@ -225,6 +228,7 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<Request, ApiError> {
             Some(_) => Err(bad("\"id\" is not a string")),
         },
         "search" => parse_search(object),
+        "fresh_redraw" if crate::fresh_redraw::enabled() => Ok(Request::FreshRedraw),
         other => Err(ApiError::new(
             ErrorCode::UnknownCommand,
             format!("unknown cmd \"{other}\""),
@@ -327,6 +331,7 @@ pub(crate) fn encode_request(request: &Request) -> String {
             "limit": limit,
             "scope": "computer",
         }),
+        Request::FreshRedraw => json!({ "v": VERSION, "cmd": "fresh_redraw" }),
     };
     value.to_string()
 }
@@ -469,6 +474,8 @@ pub(crate) enum Action {
         target: Target,
         id: &'static str,
     },
+    /// [`Request::FreshRedraw`]
+    FreshRedraw,
 }
 
 /// What a path is, as far as could be told in time.
@@ -546,6 +553,7 @@ fn respond(
     match request {
         Request::State { selection } => Ok((state_json(&env.snapshot(), selection), None)),
         Request::Commands => Ok((commands_json(), None)),
+        Request::FreshRedraw => Ok((ok_json(), Some(Action::FreshRedraw))),
         Request::Search { query, limit } => {
             // A `WM_COPYDATA` is answered in the window procedure, on the UI thread, which a
             // query must never hold: only the pipe (`arke.exe --api`) searches.
@@ -1355,6 +1363,10 @@ mod tests {
         assert_eq!(code(r#"{"v":2,"cmd":"state"}"#), "unsupported_version");
         assert_eq!(code(r#"{"v":0}"#), "unsupported_version");
         assert_eq!(code(r#"{"v":1,"cmd":"explode"}"#), "unknown_command");
+        // The test command is there only in a process started for tests.
+        if !crate::fresh_redraw::enabled() {
+            assert_eq!(code(r#"{"v":1,"cmd":"fresh_redraw"}"#), "unknown_command");
+        }
         assert_eq!(
             code(r#"{"v":1,"cmd":"run","id":"no_such_thing"}"#),
             "unknown_command"

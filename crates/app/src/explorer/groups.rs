@@ -132,6 +132,11 @@ impl Sections {
         !self.collapsed.is_empty()
     }
 
+    /// Forgets the layouts last made (`fresh.rs`); the next draw makes them again.
+    pub(super) fn forget_layouts(&self) {
+        self.cache.clear();
+    }
+
     /// Flips the section `label` between collapsed and expanded.
     fn toggle(&mut self, label: &SharedString) {
         if !self.collapsed.remove(label) {
