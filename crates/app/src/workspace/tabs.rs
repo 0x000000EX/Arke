@@ -900,14 +900,21 @@ impl Workspace {
     /// open can go elsewhere in place, see
     /// [`Explorer::keeps_folder`](crate::explorer::Explorer::keeps_folder)).
     pub(super) fn active_pinned_elsewhere(&self, path: &Path, cx: &App) -> bool {
+        self.active_keeps_folder(cx)
+            && self
+                .active_view()
+                .read(cx)
+                .display_path()
+                .is_none_or(|here| !crate::explorer::same_folder(here, path))
+    }
+
+    /// The active side of the active tab keeps its folder (a pinned tab): any other place,
+    /// Home too (#1558), opens in a new tab.
+    pub(super) fn active_keeps_folder(&self, cx: &App) -> bool {
         let view = self.active_view().read(cx);
         let released = view.locked && !view.keeps_folder();
         let tab = &self.tabs[self.active];
-        tab.keeps(tab.active_pane)
-            && !released
-            && view
-                .display_path()
-                .is_none_or(|here| !crate::explorer::same_folder(here, path))
+        tab.keeps(tab.active_pane) && !released
     }
 
     /// Middle click on a folder in the sidebar: a new tab in the background, in front with Ctrl

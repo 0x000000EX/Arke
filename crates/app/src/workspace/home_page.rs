@@ -272,7 +272,9 @@ impl Workspace {
         if self.go_to_page(existing.as_ref(), window, cx) {
             return;
         }
-        self.open_home_fresh(new_tab, start, window, cx);
+        // A pinned tab keeps its folder: Home gets a tab of its own, as a folder does (#1558).
+        let new_tab = new_tab || self.active_keeps_folder(cx);
+        self.open_home_fresh(new_tab, start || new_tab, window, cx);
     }
 
     /// What opens instead of Home while it is off (`Settings::home_on`): the user folder, in a new
