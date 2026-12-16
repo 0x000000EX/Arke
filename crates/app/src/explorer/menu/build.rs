@@ -1293,8 +1293,67 @@ pub(super) fn order_slot(entry: &MenuEntry) -> crate::menu_layout::Slot {
         MenuEntry::Submenu { shell: true, .. } => Slot::Entry("more_options"),
         MenuEntry::Submenu { key: Some(key), .. } => Slot::Entry(key),
         MenuEntry::Item(item) if item.command == MenuCommand::Open => Slot::Entry("open"),
+        MenuEntry::Item(item) if button_key(item.command).is_some() => {
+            button_key(item.command).map_or(Slot::Follow, Slot::Entry)
+        }
         entry => pref_key(entry).map_or(Slot::Follow, Slot::Entry),
     }
+}
+
+/// The layout's key of an icon row button that can be a row instead (`menu_layout::BUTTONS`).
+pub(super) const fn button_key(command: MenuCommand) -> Option<&'static str> {
+    match command {
+        MenuCommand::Cut => Some("cut"),
+        MenuCommand::Copy => Some("copy"),
+        MenuCommand::Rename => Some("rename"),
+        MenuCommand::Delete => Some("delete"),
+        _ => None,
+    }
+}
+
+/// The keys a button does the same with, shown when it is a row, as other rows show theirs.
+const fn button_shortcut(command: MenuCommand) -> Option<&'static str> {
+    match command {
+        MenuCommand::Cut => Some("Ctrl+X"),
+        MenuCommand::Copy => Some("Ctrl+C"),
+        MenuCommand::Rename => Some("F2"),
+        MenuCommand::Delete => Some("Delete"),
+        _ => None,
+    }
+}
+
+/// `entries` with the icon row's buttons that `plan` makes rows (#1431) taken out of it as rows of
+/// their own, which [`crate::menu_layout::arrange`] then puts in their places; the buttons left
+/// in the icon row in the layout's order, the ones it doesn't place (a folder's New folder) first.
+/// An icon row with no button left goes.
+fn buttons_as_rows(entries: Vec<MenuEntry>, plan: &crate::menu_layout::Plan) -> Vec<MenuEntry> {
+    let mut out = Vec::with_capacity(entries.len() + 4);
+    for entry in entries {
+        let MenuEntry::Actions(items) = entry else {
+            out.push(entry);
+            continue;
+        };
+        let mut kept = Vec::with_capacity(items.len());
+        for item in items {
+            match button_key(item.command) {
+                Some(key) if !plan.is_icon(key) => out.push(MenuEntry::Item(MenuItem {
+                    shortcut: button_shortcut(item.command),
+                    ..item
+                })),
+                _ => kept.push(item),
+            }
+        }
+        let place = |item: &MenuItem| {
+            button_key(item.command)
+                .and_then(|key| plan.icons().iter().position(|k| *k == key))
+                .map_or(0, |at| at + 1)
+        };
+        kept.sort_by_key(place);
+        if !kept.is_empty() {
+            out.push(MenuEntry::Actions(kept));
+        }
+    }
+    out
 }
 
 /// Commands that need a file on this PC (Windows shell, other apps, archives, search index).
@@ -1417,9 +1476,12 @@ pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> V
     let store = SettingsStore::global(cx);
     let settings = &store.read(cx).settings;
     let entries = match crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned) {
-        Some(plan) => {
-            crate::menu_layout::arrange(entries, &plan, order_slot, || MenuEntry::Separator)
-        }
+        Some(plan) => crate::menu_layout::arrange(
+            buttons_as_rows(entries, &plan),
+            &plan,
+            order_slot,
+            || MenuEntry::Separator,
+        ),
         None => entries,
     };
     let hidden: &[String] = if extended { &[] } else { &settings.menu_hidden };
