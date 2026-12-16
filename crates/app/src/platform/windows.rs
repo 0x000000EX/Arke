@@ -2211,8 +2211,8 @@ impl Shell for WinShell {
         // SAFETY: initializes STA on this dedicated background thread; ShellExecuteEx needs COM.
         let com =
             unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-        // Windows 10 treats the Unknown class's openas as a file nobody can open and shows its old
-        // "No program is associated" dialog instead (#239): it gets SHOpenWithDialog, as up to 0.6.
+        // Windows 10 treated the Unknown class's openas as a file nobody can open and showed its
+        // old "No program is associated" dialog instead (#239): it asks OpenWith.exe itself.
         // With no form short enough, both would get the path cut at `MAX_PATH`: the item's own
         // "openas", as File Explorer's "Choose another app" (#712).
         let item = arke_core::path::over_max_path(&long_path::shell_form(path))
@@ -2229,7 +2229,8 @@ impl Shell for WinShell {
                 open_with_dialog(path, owner)
             })
         } else {
-            open_with_dialog(path, owner)
+            use arke_platform::windows::open_with_launcher::Ask;
+            ask_launcher(path, owner, Ask::Open).unwrap_or_else(|| open_with_dialog(path, owner))
         };
         if com.is_ok() {
             // SAFETY: pairs with the successful CoInitializeEx above.
@@ -2280,7 +2281,14 @@ impl Shell for WinShell {
         // SAFETY: initializes STA on this dedicated background thread, as `choose_app` does.
         let com =
             unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-        let result = set_default_app_dialog(path, owner);
+        // On Windows 10 the dialog only says to go to Settings (#1019).
+        let asked = if supports_mica() {
+            None
+        } else {
+            use arke_platform::windows::open_with_launcher::Ask;
+            ask_launcher(path, owner, Ask::Default)
+        };
+        let result = asked.unwrap_or_else(|| set_default_app_dialog(path, owner));
         if com.is_ok() {
             // SAFETY: pairs with the successful CoInitializeEx above.
             unsafe { CoUninitialize() };
@@ -3563,6 +3571,22 @@ fn open_item_as(
     };
     // SAFETY: the verb and the item are valid for the call; owner is Arke's own window.
     unsafe { ShellExecuteExW(&raw mut info) }
+}
+
+/// Windows 10's own window for `ask` (#1004 #1019), and how it ended; `None` when it can't be
+/// asked, with nothing shown.
+fn ask_launcher(
+    path: &Path,
+    owner: Option<windows::Win32::Foundation::HWND>,
+    ask: arke_platform::windows::open_with_launcher::Ask,
+) -> Option<windows::core::Result<()>> {
+    match arke_platform::windows::open_with_launcher::Launcher::start() {
+        Ok(launcher) => Some(launcher.show(path, owner, ask)),
+        Err(e) => {
+            log::warn!("OpenWith.exe can't be asked, falling back to SHOpenWithDialog: {e:?}");
+            None
+        }
+    }
 }
 
 /// `SHOpenWithDialog`, "Just once" only (see [`open_as`]). Blocks until the dialog closes;
