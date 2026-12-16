@@ -1102,7 +1102,7 @@ impl Sidebar {
                 (None, None) => {
                     let icon = crate::assets::folder_glyph(&path);
                     (
-                        crate::assets::tinted(icon, theme::icon(), color),
+                        crate::assets::place_visual(&path, icon, theme::icon(), color),
                         Some(icon),
                     )
                 }

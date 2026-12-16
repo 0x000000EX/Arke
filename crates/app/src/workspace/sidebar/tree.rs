@@ -556,7 +556,7 @@ impl Sidebar {
                         path,
                     ),
                     TreeIcon::Place(icon) => {
-                        crate::assets::tinted(icon, theme::icon(), theme::text_muted())
+                        crate::assets::place_visual(path, icon, theme::icon(), theme::text_muted())
                     }
                     TreeIcon::Folder => kind_icon(FileKind::Folder, theme::icon()),
                     TreeIcon::Custom(image) => gpui::img(image)

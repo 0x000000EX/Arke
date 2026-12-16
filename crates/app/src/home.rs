@@ -417,7 +417,8 @@ impl Render for CardPreview {
             .ui_font()
             .text_size(theme::fs_13() * lift)
             .text_color(theme::text())
-            .child(crate::assets::tinted(
+            .child(crate::assets::place_visual(
+                &self.card.path,
                 self.card.icon,
                 card_icon() * lift,
                 theme::text_muted(),
@@ -1256,7 +1257,7 @@ impl HomePage {
                     .flex_none()
                     .object_fit(gpui::ObjectFit::Contain)
                     .into_any_element(),
-                None => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
+                None => crate::assets::place_visual(path, icon, card_icon(), theme::text_muted()),
             })
             .child(
                 div()
@@ -1408,7 +1409,10 @@ impl HomePage {
             (Some(root), Icon::Drive) => {
                 crate::assets::drive_icon(icon, card_icon(), theme::text_muted(), root)
             }
-            _ => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
+            (Some(path), _) => {
+                crate::assets::place_visual(path, icon, card_icon(), theme::text_muted())
+            }
+            (None, _) => crate::assets::tinted(icon, card_icon(), theme::text_muted()),
         };
         let card = div()
             .id(id)

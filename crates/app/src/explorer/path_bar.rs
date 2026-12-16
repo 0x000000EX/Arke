@@ -1477,8 +1477,11 @@ impl Explorer {
             .enumerate()
             .filter_map(|(ix, item)| {
                 let dest = item.path()?.to_path_buf();
+                let glyph = crate::assets::folder_glyph(&dest);
+                let (size, color) = (theme::icon(), theme::text_muted());
+                let icon = crate::assets::place_visual(&dest, glyph, size, color);
                 let row = MenuRow::new(("path-drop-row", ix), item.name.clone())
-                    .icon_element(kind_icon(FileKind::Folder, theme::icon()))
+                    .icon_element(icon)
                     .selector(format!("path-drop-row-{ix}"))
                     .into_div();
                 Some(super::columns::accept_drops(
@@ -1536,7 +1539,15 @@ impl Explorer {
                         popup.current.is_some() && item.path() == popup.current.as_deref();
                     let icon = item.icon.map_or_else(
                         || kind_icon(FileKind::Folder, theme::icon()),
-                        |icon| crate::assets::tinted(icon, theme::icon(), theme::text_muted()),
+                        |icon| match item.path() {
+                            Some(path) => crate::assets::place_visual(
+                                path,
+                                icon,
+                                theme::icon(),
+                                theme::text_muted(),
+                            ),
+                            None => crate::assets::tinted(icon, theme::icon(), theme::text_muted()),
+                        },
                     );
                     let line = (item.group && ix > 0).then(|| {
                         div()

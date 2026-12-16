@@ -1084,6 +1084,24 @@ fn favorites_the_shelf_and_home(cx: &mut TestAppContext) {
     world.assert_kept_in(cx);
 }
 
+/// An archive opened as a folder shows the icon its file has in the list, in its tab, among the
+/// favorites, on Home and in the path bar.
+#[test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_archive_has_the_same_icon_as_a_folder_and_as_a_file() {
+    use arke_core::file_look::Look;
+    use arke_core::filetype::kind_for_extension;
+    let look = |path: &str| crate::assets::archive_look(Path::new(path));
+    let zip = Look::of(kind_for_extension("zip"), "zip");
+    let seven = Look::of(kind_for_extension("7z"), "7z");
+    assert_ne!(zip, seven, "told apart in the list");
+    assert_eq!(look(ROOTS[0]), Some(zip));
+    assert_eq!(look(ROOTS[1]), Some(seven));
+    for folder in [format!("{}/photos", ROOTS[0]), r"C:\t\docs".to_owned()] {
+        assert_eq!(look(&folder), None, "{folder}");
+    }
+}
+
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn previews_come_out_of_the_archive(cx: &mut TestAppContext) {

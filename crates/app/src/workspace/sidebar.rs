@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use arke_core::archive_path::is_archive_root;
+use arke_core::file_look::Look;
 use arke_core::filetype::FileKind;
 use gpui::{
     AnyElement, App, Bounds, Context, Div, Entity, Pixels, Point, ScrollHandle, SharedString,
@@ -29,7 +29,7 @@ use gpui::{
 use super::pindrop;
 use super::sidebar_keys::NavRow;
 use super::{Tab, Workspace};
-use crate::assets::Icon;
+use crate::assets::{Icon, archive_look};
 use crate::explorer::drop_policy::Target as DropTarget;
 use crate::explorer::{Added, DropPlace, Explorer, TakesDrops as _, kind_icon};
 use crate::redraw::Stores;
@@ -319,8 +319,8 @@ pub(super) struct TabRow {
     pub(super) id: u64,
     /// Each pane's title: the page's name over it (Home, Settings...) or its folder's.
     pub(super) titles: Vec<SharedString>,
-    /// Which panes are on an archive opened as a folder, by the order of `titles`.
-    pub(super) archives: Vec<bool>,
+    /// The icon of each pane that is on an archive opened as a folder, by the order of `titles`.
+    pub(super) archives: Vec<Option<Look>>,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
     pub(super) pinned: bool,
@@ -342,14 +342,13 @@ impl TabRow {
         self.titles.len() > 1
     }
 
-    /// What the folder of pane `pane` is drawn as: a folder, or an archive opened as one.
+    /// What the folder of pane `pane` is drawn as: a folder, or an archive opened as one, with the
+    /// icon its file has in the list.
     pub(super) fn folder_icon(&self, pane: usize) -> AnyElement {
-        let kind = if self.archives.get(pane).copied().unwrap_or(false) {
-            FileKind::Archive
-        } else {
-            FileKind::Folder
-        };
-        kind_icon(kind, theme::icon())
+        match self.archives.get(pane).copied().flatten() {
+            Some(look) => crate::file_icons::icon(look, theme::icon()),
+            None => kind_icon(FileKind::Folder, theme::icon()),
+        }
     }
 
     /// The tab's whole name, as the drag card and the "All tabs" list give it: each side of a
@@ -998,7 +997,7 @@ impl Workspace {
                 archives: tab
                     .panes
                     .iter()
-                    .map(|p| p.view.read(cx).display_path().is_some_and(is_archive_root))
+                    .map(|p| p.view.read(cx).display_path().and_then(archive_look))
                     .collect(),
                 titles,
                 pinned: tab.pinned,

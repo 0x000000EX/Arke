@@ -1651,7 +1651,8 @@ impl Explorer {
                     let (title, hint) = self.empty_archive_texts();
                     let glyph = crate::assets::folder_glyph(&model.path);
                     let size = theme::icon_empty();
-                    let icon = crate::assets::tinted(glyph, size, theme::text_subtle());
+                    let icon =
+                        crate::assets::place_visual(&model.path, glyph, size, theme::text_subtle());
                     Self::empty_state(icon, title, hint)
                 }
                 Some(model) if view_len == Some(0) && model.complete => Self::empty_state(

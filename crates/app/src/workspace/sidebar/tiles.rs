@@ -197,7 +197,8 @@ impl Sidebar {
                 .flex_none()
                 .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element(),
-            None => crate::assets::tinted(
+            None => crate::assets::place_visual(
+                path,
                 icon,
                 tile_icon_size(large),
                 if here {
