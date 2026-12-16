@@ -119,7 +119,8 @@ impl ContextMenu {
         pinned
             .iter()
             .filter(|key| {
-                self.find_read(key).is_none()
+                !self.hides_name(key)
+                    && self.find_read(key).is_none()
                     && !self
                         .parts
                         .iter()

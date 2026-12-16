@@ -892,6 +892,8 @@ pub(crate) struct ContextMenu {
     /// Pinned commands that were in `coming` and aren't offered this time: their rows stay where
     /// they are, greyed.
     gone_pins: Vec<String>,
+    /// Other programs' items Settings leaves out of the main menu, by name; none with Shift held.
+    hidden_items: Vec<String>,
     /// A pinned row clicked before its source answered: run when it is in.
     pending: Option<String>,
     /// Other programs' items as the last menu for the same kind of item had them (`recall.rs`).
@@ -1028,6 +1030,7 @@ impl ContextMenu {
             coming: Vec::new(),
             apart: Vec::new(),
             gone_pins: Vec::new(),
+            hidden_items: Vec::new(),
             pending: None,
             recall: None,
             moved: std::cell::Cell::new(None),

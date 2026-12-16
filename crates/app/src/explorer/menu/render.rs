@@ -311,11 +311,14 @@ impl Explorer {
     ) -> Option<AnyElement> {
         let level = path.len();
         let shows = |m: &&ContextMenu| m.serial == serial && m.open.starts_with(path);
-        let pinned = SettingsStore::global(cx)
-            .read(cx)
-            .settings
-            .menu_pinned
-            .clone();
+        // One Settings left out of the main menu isn't there, so its pin says it isn't pinned.
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        let mut pinned = settings.menu_pinned.clone();
+        for hidden in &settings.menu_hidden {
+            if let Some(name) = crate::menu_layout::item_of(hidden) {
+                pinned.retain(|key| key != name);
+            }
+        }
         let id = path
             .iter()
             .map(ToString::to_string)

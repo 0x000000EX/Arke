@@ -238,6 +238,74 @@ fn rows_are_dragged_to_their_place_and_into_the_box(cx: &mut TestAppContext) {
     assert!(settings(cx).menu_hidden.is_empty(), "Open stays");
 }
 
+/// Another program's item goes into the box like Arke's rows, from the mouse and with Delete, and
+/// is dragged back among the others; a row that is always shown says so while it is over the box.
+/// The line where a row lands is only there while the pointer is over the menu (#1431).
+#[gpui::test]
+fn the_box_takes_other_programs_items_and_says_what_it_does_not(cx: &mut TestAppContext) {
+    use crate::menu_rows::{Place, Row, remember};
+    let item = |text: &str| {
+        Place::Row(Row {
+            text: text.to_owned(),
+            submenu: false,
+            enabled: true,
+            access: None,
+            icon: None,
+            apart: false,
+        })
+    };
+    remember(".txt", None, vec![item("Print"), item("Sign it")], true);
+    let cx = menu_order_page(cx);
+    change(cx, |st| st.expand_more_options = true);
+    refresh(cx);
+    let (from, to) = (
+        drawn(cx, "menu-editor item Print"),
+        drawn(cx, "menu-editor-hidden"),
+    );
+    drag(cx, from, to);
+    assert_eq!(settings(cx).menu_hidden, ["item:Print"]);
+    assert!(cx.debug_bounds("menu-editor item Print").is_none());
+    let (from, to) = (
+        drawn(cx, "menu-editor hidden item:Print"),
+        drawn(cx, "menu-editor entry open"),
+    );
+    drag(cx, from, to);
+    assert!(settings(cx).menu_hidden.is_empty());
+    assert!(settings(cx).menu_pinned.is_empty(), "not pinned there");
+    on_row(cx, "menu-editor item Print");
+    cx.simulate_keystrokes("delete");
+    refresh(cx);
+    assert_eq!(settings(cx).menu_hidden, ["item:Print"]);
+
+    // Open, held: over another row, over the box, over nothing, and over the row again.
+    let open = drawn(cx, "menu-editor entry open");
+    let row = drawn(cx, "menu-editor entry shelf").center();
+    let hidden = drawn(cx, "menu-editor-hidden");
+    let nothing = point(hidden.right() + px(60.), hidden.bottom() + px(60.));
+    cx.simulate_mouse_down(open.center(), MouseButton::Left, Modifiers::none());
+    let start = open.center() + point(px(8.), px(-2.));
+    for (at, line, refused) in [
+        (start, true, false),
+        (row, true, false),
+        (hidden.center(), false, true),
+        (nothing, false, false),
+        (row, true, false),
+    ] {
+        cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());
+        // The move that starts the drag is told to no row yet.
+        cx.simulate_mouse_move(at, Some(MouseButton::Left), Modifiers::none());
+        refresh(cx);
+        let shown = cx.debug_bounds("menu-editor-drop-line").is_some();
+        assert_eq!(shown, line, "the line at {at:?}");
+        let shown = cx.debug_bounds("menu-editor-refused").is_some();
+        assert_eq!(shown, refused, "the box's answer at {at:?}");
+    }
+    cx.simulate_mouse_move(nothing, Some(MouseButton::Left), Modifiers::none());
+    cx.simulate_mouse_up(nothing, MouseButton::Left, Modifiers::none());
+    refresh(cx);
+    assert!(settings(cx).menu_layout.is_empty(), "let go over nothing");
+}
+
 /// The rows of one entry ("Open" and "Open as folder", "Extract to" and "Extract here") move as one:
 /// the keyboard is on the first of them, and a screen reader is told that one only (#1431).
 #[gpui::test]

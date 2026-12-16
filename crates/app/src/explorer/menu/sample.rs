@@ -187,10 +187,13 @@ pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
         (Some(slot), None) => pinned.iter().map(|key| (slot, key.clone())).collect(),
         (None, _) => Vec::new(),
     };
+    // Other programs' items in the box, pinned ones too, which keep their place in the layout.
+    let hidden = settings.menu_hidden.iter();
+    let hidden: Vec<&str> = hidden.filter_map(|h| menu_layout::item_of(h)).collect();
     let items: Vec<crate::menu_rows::Row> = if settings.expand_more_options && more.is_some() {
         crate::menu_rows::known_items(|of| kind.has_items_of(of))
             .into_iter()
-            .filter(|row| !pinned.contains(&row.text))
+            .filter(|row| !pinned.contains(&row.text) && !hidden.contains(&row.text.as_str()))
             .collect()
     } else {
         Vec::new()
@@ -200,7 +203,8 @@ pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
     let mut owner: Option<Owner> = None;
     let mut place: Option<Place> = None;
     for (ix, entry) in entries.into_iter().enumerate() {
-        for (_, key) in spots.iter().filter(|(at, _)| *at == ix) {
+        let here = |(at, key): &&(usize, String)| *at == ix && !hidden.contains(&key.as_str());
+        for (_, key) in spots.iter().filter(here) {
             let at = places
                 .pins()
                 .iter()

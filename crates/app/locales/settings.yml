@@ -1002,6 +1002,22 @@ menuorder.hidden:
   it: Elementi nascosti
   pl: Ukryte elementy
   uk: Приховані елементи
+menuorder.always_shown:
+  en: "This one is always shown"
+  zh-TW: "這個項目一定會顯示"
+  zh-CN: "这个项目始终会显示"
+  de: "Dieser Eintrag wird immer angezeigt"
+  es: "Este elemento siempre se muestra"
+  pt-BR: "Este item sempre aparece"
+  ja: "この項目は常に表示されます"
+  ru: "Этот пункт всегда показывается"
+  fr: "Cet élément est toujours affiché"
+  ko: "이 항목은 항상 표시됩니다"
+  th: "รายการนี้แสดงเสมอ"
+  vi: "Mục này luôn được hiển thị"
+  it: "Questo elemento è sempre visibile"
+  pl: "Ten element jest zawsze widoczny"
+  uk: "Цей елемент завжди показано"
 menuorder.shown:
   en: "Shown in the menu again"
   zh-TW: "已放回選單"

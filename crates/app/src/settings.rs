@@ -1259,7 +1259,8 @@ pub(crate) struct Settings {
     pub(crate) kb_sizes: bool,
     /// Notification area icon while running in the background.
     pub(crate) tray_icon: bool,
-    /// Arke context menu entries turned off (keys from `menu_layout::ENTRIES`).
+    /// Arke context menu entries turned off (keys from `menu_layout::ENTRIES`), and other programs'
+    /// items left out of the main menu (`menu_layout::hidden_item`). What isn't known is kept.
     pub(crate) menu_hidden: Vec<String>,
     /// Arke context menu entries in the order Arke 0.13 and earlier let them be dragged to (keys
     /// from `menu_order::DEFAULT`), empty for the built-in order (#263). Read only to make

@@ -534,6 +534,75 @@ fn a_pinned_item_that_is_gone_is_greyed_at_the_top_only(cx: &mut TestAppContext)
     assert_eq!(times, 1, "{now:?}");
 }
 
+/// An item Settings left out isn't in the main menu: not while it opens with the items it had, not
+/// once they are read, and no row moves for it. Pinned, it isn't drawn where it was put, and its
+/// source isn't asked for it. With Shift held it is there, as Arke's rows turned off are.
+#[gpui::test]
+fn an_item_left_out_in_settings_is_not_in_the_menu(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\x", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\x");
+    wait_until(cx, &view, "load", loaded(r"C:\x"));
+    expand(cx, None, true);
+    *shell.extra_menu.lock() = vec![item(40, "Sign it"), item(41, "Weigh it")];
+    let source = crate::shell::MenuHandler {
+        key: "*".into(),
+        clsid: String::new(),
+        name: "sign".into(),
+        kind: crate::shell::HandlerKind::Verb { extended: false },
+        parent: None,
+    };
+    let offered = vec![item(1, "Sign it")];
+    shell.extensions.lock().push((source, offered));
+    learn(&view, cx, 0);
+    right_click(&view, cx, Some(0));
+    whole_in(&view, cx);
+    let mut left = rows(&view, cx);
+    left.remove(at(&left, "Sign it"));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let hide = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(|st| st.menu_hidden = vec!["item:Sign it".to_owned()], cx);
+            });
+        });
+    };
+
+    hide(cx);
+    for pinned in [false, true] {
+        if pinned {
+            super::menu_parts::pin_known(cx, &[("Sign it", "verb:sign")]);
+            shell.extensions_read.lock().clear();
+        }
+        let go = hold(&shell);
+        right_click(&view, cx, Some(0));
+        assert_eq!(rows(&view, cx), left, "as it opens, pinned: {pinned}");
+        let_go(&shell, &go, &view, cx);
+        assert_eq!(rows(&view, cx), left, "once read, pinned: {pinned}");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(shell.extensions_read.lock().is_empty());
+    }
+
+    // Its pin in the whole menu shows it again.
+    view.update(cx, |v, cx| v.toggle_shell_pin("Sign it", cx));
+    let (hidden, pinned) = cx.update(|_, cx| {
+        let s = &crate::settings::SettingsStore::global(cx).read(cx).settings;
+        (s.menu_hidden.clone(), s.menu_pinned.clone())
+    });
+    assert!(hidden.is_empty());
+    assert_eq!(pinned, ["Sign it"]);
+
+    hide(cx);
+    cx.simulate_modifiers_change(gpui::Modifiers::shift());
+    right_click(&view, cx, Some(0));
+    whole_in(&view, cx);
+    let all = rows(&view, cx);
+    assert!(texts(&all).contains(&"Sign it"), "{all:?}");
+}
+
 /// Clicks row `ix` of the open menu with the mouse.
 pub(super) fn click_row(view: &Entity<Explorer>, cx: &mut VisualTestContext, ix: usize) {
     let popup = view.update(cx, |v, _| {

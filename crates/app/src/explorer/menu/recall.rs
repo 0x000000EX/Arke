@@ -454,6 +454,24 @@ impl ContextMenu {
         rows.find_map(|(at, row)| (at == ix).then_some(row.text.as_str()))
     }
 
+    /// Whether the other programs' item known by `name` is left out of the main menu.
+    pub(super) fn hides_name(&self, name: &str) -> bool {
+        self.hidden_items.iter().any(|hidden| hidden == name)
+    }
+
+    /// Whether `entry`, item `ix` of the other programs', is: by its pin key, which its row has
+    /// before it is read, too, or by the name the next menu knows it by, without names of files.
+    pub(super) fn hides_item(&self, ix: usize, entry: &MenuEntry) -> bool {
+        if self.hidden_items.is_empty() {
+            return false;
+        }
+        let key = entry_pin(entry).or_else(|| self.gone_item(ix));
+        key.is_some_and(|key| self.hides_name(key))
+            || (self.recall.as_ref())
+                .and_then(|recall| recall.name_of(entry))
+                .is_some_and(|(text, _)| self.hides_name(&text))
+    }
+
     /// The row with pin key `key` among the other programs' items that were read.
     pub(super) fn find_read(&self, key: &str) -> Option<&MenuEntry> {
         let rows = self.shell_children()?.iter().enumerate();
