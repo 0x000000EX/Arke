@@ -600,9 +600,14 @@ fn the_mark_of_the_web_goes_along() {
         let modified = fs::metadata(&to).unwrap().modified().unwrap();
         let date = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         assert_eq!(modified, date, "its date stays");
-        fs::read(zone(&to)).ok()
+        fs::read(archive::zone_stream(&to)).ok()
     };
     assert_eq!(take("plain"), None);
-    fs::write(zone(&path), mark).unwrap();
-    assert_eq!(take("marked").as_deref(), Some(&mark[..]));
+    fs::write(archive::zone_stream(&path), mark).unwrap();
+    // As File Explorer marks them: the zone, and the archive they came from.
+    let given = format!(
+        "[ZoneTransfer]\r\nZoneId=3\r\nReferrerUrl={}\r\n",
+        path.display()
+    );
+    assert_eq!(take("marked"), Some(given.into_bytes()));
 }

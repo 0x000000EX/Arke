@@ -12,7 +12,7 @@
 
 use super::contents::{ArchiveNode, ArchiveStamp, ArchiveTree, NodeId, numbered};
 use super::{
-    ArchiveError, Dest, ExtractOptions, ExtractSummary, Places, Written, cancelled, take_out,
+    ArchiveError, Dest, ExtractOptions, ExtractSummary, Mark, Places, Written, cancelled, take_out,
 };
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
@@ -190,6 +190,8 @@ pub(super) struct Placing<'a> {
     pub(super) beside: &'a Path,
     /// Told of every file once it is there.
     pub(super) placed: &'a (dyn Fn(&Path) + Sync),
+    /// What the files get.
+    pub(super) mark: &'a Mark,
 }
 
 /// Takes items out of the archive `tree` was read from, each to the path given with it, folders
@@ -211,7 +213,12 @@ pub fn extract_to(
         return Ok(ExtractSummary::default());
     };
     let (wanted, twins) = Wanted::placed(tree, items);
-    let dest = Dest::Placed(Placing { beside, placed });
+    let mark = Mark::of(archive);
+    let dest = Dest::Placed(Placing {
+        beside,
+        placed,
+        mark: &mark,
+    });
     let into = Places::new(dest, Some(&wanted));
     let mut summary = take_out(archive, tree.kind(), &into, opts)?;
     for twin in &twins {
@@ -317,7 +324,8 @@ pub fn extract_items(
         source,
     })?;
     let wanted = Wanted::new(tree, items);
-    let places = Places::new(Dest::Folder(dest), Some(&wanted));
+    let mark = Mark::of(archive);
+    let places = Places::new(Dest::Folder(dest, &mark), Some(&wanted));
     take_out(archive, tree.kind(), &places, opts)
 }
 

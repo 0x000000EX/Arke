@@ -462,7 +462,7 @@ impl Staging {
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let name = format!(".arke-tar-{}-{n}", std::process::id());
         Self(match dest {
-            Dest::Folder(dest) => dest.join(name),
+            Dest::Folder(dest, _) => dest.join(name),
             Dest::Placed(placing) => placing.beside.join(name),
             Dest::Memory(_) | Dest::Stream(_) => std::env::temp_dir().join(name),
         })
@@ -734,6 +734,8 @@ fn place_staged(
             Ok(there) if written(&there) => summary.files += 1,
             Ok(_) => summary.skipped_existing += 1,
             Err(_) => {
+                // Before it moves, so it is never in the destination without its mark.
+                into.mark().put_keeping_date(&from);
                 move_into_place(&from, &target)?;
                 into.placed(&target);
                 summary.files += 1;

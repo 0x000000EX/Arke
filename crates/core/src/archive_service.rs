@@ -634,10 +634,7 @@ impl Archives {
     /// The security zone the archive `place` is in came from (3 is the internet), if Windows
     /// marked the file.
     pub fn zone(place: &ArchivePath) -> Option<u32> {
-        let mark = Mark::of(place.file()).0?;
-        let text = String::from_utf8_lossy(&mark);
-        text.lines()
-            .find_map(|line| line.trim().strip_prefix("ZoneId=")?.parse().ok())
+        archive::zone_of(place.file())
     }
 
     /// Makes sure the password for `places` is there, if they need one: asks the user, and tries
@@ -743,11 +740,9 @@ impl Archives {
                 drop(counted);
                 (job.progress)(sum);
             };
-            let mark = Mark::of(first.file());
             let any = AtomicBool::new(false);
             let hook = |path: &Path| {
                 any.store(true, Ordering::Relaxed);
-                mark.put(path);
                 placed(path);
             };
             let job = Job {
@@ -1068,44 +1063,6 @@ impl Cached {
 fn touch(path: &Path) -> io::Result<()> {
     let file = fs::File::options().write(true).open(path)?;
     file.set_times(fs::FileTimes::new().set_accessed(SystemTime::now()))
-}
-
-/// The mark Windows puts on a file that came from the internet (`Zone.Identifier`): files out of an
-/// archive with it get it too, as File Explorer gives it to them, so a program or a document
-/// taken out of one is still asked about.
-struct Mark(Option<Vec<u8>>);
-
-impl Mark {
-    fn of(archive: &Path) -> Self {
-        Self(
-            cfg!(windows)
-                .then(|| fs::read(zone(archive)).ok())
-                .flatten(),
-        )
-    }
-
-    /// Puts it on the new file at `path`, whose date stays.
-    fn put(&self, path: &Path) {
-        let Some(mark) = &self.0 else {
-            return;
-        };
-        let modified = fs::metadata(path).and_then(|meta| meta.modified());
-        if let Err(error) = fs::write(zone(path), mark) {
-            // A drive that can't keep it (FAT): nothing there has one.
-            log::debug!("no mark of the web on a file taken out: {error}");
-            return;
-        }
-        if let (Ok(modified), Ok(file)) = (modified, fs::File::options().write(true).open(path)) {
-            let _ = file.set_modified(modified);
-        }
-    }
-}
-
-/// Where a file's mark is kept.
-fn zone(path: &Path) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(":Zone.Identifier");
-    PathBuf::from(name)
 }
 
 // ───────────────────────── As a file system ─────────────────────────

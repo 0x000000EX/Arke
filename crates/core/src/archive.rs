@@ -5,7 +5,7 @@
 //! reader is only used as the copy Windows ships (archiveint.dll, or tar.exe on older systems).
 //! Split sets (`x.7z.001`, `x.zip.001`, and `x.zip` with `x.z01`...) are read as one file (`split`).
 //! Every format's entries go through the same `safe_relative_path` and `write_new_file` below, so
-//! the rules are the same for all of them.
+//! the rules are the same for all of them, the mark of the web included (`mark`).
 //!
 //! Looking through an archive like a folder (#515): [`read_tree`] lists everything in it once
 //! (`contents`), [`extract_items`] and [`read_item`] take single items out (`take`), and
@@ -37,6 +37,7 @@ mod dates;
 mod edit;
 #[cfg(windows)]
 mod libarchive;
+mod mark;
 #[cfg(windows)]
 mod rar_sums;
 mod records;
@@ -51,9 +52,13 @@ pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
 pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip};
+#[cfg(test)]
+pub(crate) use mark::stream as zone_stream;
+pub use mark::zone_of;
 pub use take::{ItemStart, copy_item, extract_items, extract_to, read_item};
 
 use contents::{Each, Found, FoundKind};
+use mark::Mark;
 use split::Source;
 use take::Wanted;
 
@@ -635,7 +640,8 @@ pub struct ExtractOptions<'a> {
     pub workers: usize,
 }
 
-/// Extracts into `dest`, creating it if needed.
+/// Extracts into `dest`, creating it if needed. Files get the archive's mark of the web, if it has
+/// one (`mark`).
 pub fn extract(
     archive: &Path,
     dest: &Path,
@@ -647,7 +653,9 @@ pub fn extract(
         path: dest.to_path_buf(),
         source,
     })?;
-    take_out(archive, kind, &Places::everything(dest), opts)
+    let mark = Mark::of(archive);
+    let places = Places::new(Dest::Folder(dest, &mark), None);
+    take_out(archive, kind, &places, opts)
 }
 
 /// One pass over an archive, in which every entry that `places` has a place for goes there. This
@@ -1523,8 +1531,8 @@ impl Written {
 /// Where what is taken out of an archive goes.
 #[derive(Clone, Copy)]
 enum Dest<'a> {
-    /// Into this folder.
-    Folder(&'a Path),
+    /// Into this folder, the files with this mark.
+    Folder(&'a Path, &'a Mark),
     /// Each item to a path of its own: what goes to `rel` goes exactly there.
     Placed(take::Placing<'a>),
     /// The start of one file, kept in memory.
@@ -1537,9 +1545,18 @@ impl<'a> Dest<'a> {
     /// The folder the paths of the items start from; `None` when nothing goes to the disk.
     fn folder(self) -> Option<&'a Path> {
         match self {
-            Self::Folder(dest) => Some(dest),
+            Self::Folder(dest, _) => Some(dest),
             Self::Placed(_) => Some(Path::new("")),
             Self::Memory(_) | Self::Stream(_) => None,
+        }
+    }
+
+    /// What the files written there get.
+    fn mark(self) -> &'a Mark {
+        match self {
+            Self::Folder(_, mark) => mark,
+            Self::Placed(placing) => placing.mark,
+            Self::Memory(_) | Self::Stream(_) => &mark::NO_MARK,
         }
     }
 
@@ -1574,13 +1591,11 @@ impl<'a> Dest<'a> {
         on_bytes: &mut dyn FnMut(u64),
         opts: &ExtractOptions<'_>,
     ) -> Result<Written, ArchiveError> {
+        let new = (expected, modified, self.mark());
         match self {
-            Self::Folder(dest) => {
-                let path = dest.join(rel);
-                write_new_file(&path, reader, expected, modified, on_bytes, opts)
-            }
+            Self::Folder(dest, _) => write_new_file(&dest.join(rel), reader, new, on_bytes, opts),
             Self::Placed(_) => {
-                let written = write_new_file(rel, reader, expected, modified, on_bytes, opts)?;
+                let written = write_new_file(rel, reader, new, on_bytes, opts)?;
                 if written == Written::Done {
                     self.placed(rel);
                 }
@@ -1627,7 +1642,7 @@ struct Places<'a> {
 impl<'a> Places<'a> {
     fn new(dest: Dest<'a>, wanted: Option<&'a Wanted<'a>>) -> Self {
         let there = match dest {
-            Dest::Folder(dest) => fs::read_dir(dest).map_or_default(|items| {
+            Dest::Folder(dest, _) => fs::read_dir(dest).map_or_default(|items| {
                 items
                     .flatten()
                     .map(|item| item.file_name().to_string_lossy().to_ascii_lowercase())
@@ -1644,9 +1659,10 @@ impl<'a> Places<'a> {
         }
     }
 
-    /// Everything goes into the folder `dest`.
+    /// Everything goes into the folder `dest`, without a mark.
+    #[cfg(test)]
     fn everything(dest: &'a Path) -> Self {
-        Self::new(Dest::Folder(dest), None)
+        Self::new(Dest::Folder(dest, &mark::NO_MARK), None)
     }
 
     /// Where entry `index` goes, whose name is `raw`: where it was asked to, or to its
@@ -1671,7 +1687,7 @@ impl<'a> Places<'a> {
 
     /// Whether nothing on the way to `rel` is a link.
     fn clear(&self, rel: &Path) -> bool {
-        let Dest::Folder(dest) = self.dest else {
+        let Dest::Folder(dest, _) = self.dest else {
             return true;
         };
         let Some(first) = rel.iter().next().map(|n| n.to_string_lossy()) else {
@@ -1780,11 +1796,12 @@ fn disk_full() -> io::Error {
 /// Writes a file, skipping it if the destination exists. `expected`: the entry's size, when the
 /// archive states it reliably; fewer bytes means it broke off, more that it isn't what it says.
 /// Stops when the drive would be left without room ([`has_room`]). `modified`: the entry's date.
+/// `mark`: the mark of the web it gets once it is complete, before its date is set; one that is
+/// cancelled or fails has none, and goes.
 fn write_new_file(
     path: &Path,
     mut reader: impl Read,
-    expected: Option<u64>,
-    modified: Option<std::time::SystemTime>,
+    (expected, modified, mark): (Option<u64>, Option<std::time::SystemTime>, &Mark),
     on_bytes: &mut dyn FnMut(u64),
     opts: &ExtractOptions<'_>,
 ) -> Result<Written, ArchiveError> {
@@ -1816,6 +1833,8 @@ fn write_new_file(
     };
     let copied = copy_entry(&file, path, &mut reader, expected, on_bytes, opts);
     if matches!(copied, Ok(true)) {
+        // Writing the mark changes the date, which is set after it.
+        mark.put(path);
         dates::set_file(&file, modified);
     }
     drop(file);
@@ -2299,6 +2318,8 @@ mod tests {
     mod edit;
     mod flatten;
     mod formats;
+    #[cfg(windows)]
+    mod motw;
     mod parallel;
     mod split_sets;
     mod take;
