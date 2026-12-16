@@ -286,7 +286,10 @@ fn nothing_runs_on_without_the_window(cx: &mut TestAppContext) {
     // Any other folder listed and watched meanwhile shows the first one had its chance to.
     listed_ahead(cx, &services, "/b");
     until(cx, "the watch", |_| fs.watcher_count(Path::new("/b")) == 1);
-    assert_eq!(fs.watcher_count(Path::new("/a")), 0);
+    // One that was just opening as the window closed is let go of a moment later.
+    until(cx, "no watch on the closed window's folder", |_| {
+        fs.watcher_count(Path::new("/a")) == 0
+    });
 
     cx.update(ahead::end);
     until(cx, "the watch to end", |_| {

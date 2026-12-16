@@ -378,6 +378,7 @@ fn a_heading_s_menu_hides_its_part(cx: &mut TestAppContext) {
 /// here): the page that is open closes onto its folder, Back doesn't lead to it, and what would
 /// open it opens the user folder.
 #[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn home_that_is_off_opens_nowhere(cx: &mut TestAppContext) {
     use crate::settings::{HomePart, NewTabAction, SidebarSection};
     let user = crate::app_windows::home_folder();
