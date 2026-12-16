@@ -331,6 +331,54 @@ fn the_menu_follows_the_order_set_in_settings(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
 }
 
+/// Buttons the layout takes out of the icon row are rows of their own where it puts them; the
+/// icon row keeps the others in the layout's order, a folder's New folder first (#1431).
+#[gpui::test]
+fn buttons_taken_out_of_the_icon_row_are_rows(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\b", vec![dir("docs"), file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\b");
+    wait_until(cx, &view, "load", loaded(r"C:\b"));
+    let mut layout: Vec<String> = crate::menu_layout::DEFAULT
+        .iter()
+        .copied()
+        .filter(|t| !["icon:copy", "icon:rename", "icon:delete"].contains(t))
+        .map(ToString::to_string)
+        .collect();
+    layout.insert(0, "icon:copy".into());
+    let open = layout.iter().position(|t| t == "open").unwrap();
+    layout.insert(open, "rename".into());
+    let properties = layout.iter().position(|t| t == "properties").unwrap();
+    layout.insert(properties + 1, "delete".into());
+    change(cx, move |st| st.menu_layout = layout);
+    let (copy, cut) = (t!("menu.copy"), t!("menu.cut"));
+
+    // a.txt, a file.
+    right_click(&view, cx, Some(1));
+    let labels = menu_labels(&view, cx).unwrap();
+    assert_eq!(labels.first(), Some(&t!("menu.rename").into_owned()));
+    let at = labels
+        .iter()
+        .position(|l| *l == t!("menu.properties"))
+        .unwrap();
+    assert_eq!(labels[at + 1], t!("menu.delete"), "{labels:?}");
+    assert_eq!(labels.last(), Some(&format!("[{copy} {cut}]")));
+    cx.simulate_keystrokes("escape");
+
+    // docs, a folder.
+    right_click(&view, cx, Some(0));
+    let labels = menu_labels(&view, cx).unwrap();
+    assert_eq!(
+        labels.last(),
+        Some(&format!("[{} {copy} {cut}]", t!("menu.new_folder")))
+    );
+    assert_eq!(
+        labels.iter().filter(|l| **l == t!("menu.delete")).count(),
+        1,
+        "{labels:?}"
+    );
+}
+
 fn wait_more_options(view: &Entity<Explorer>, cx: &mut VisualTestContext) {
     wait_until(cx, view, "more options loaded", |v| {
         v.context_menu
