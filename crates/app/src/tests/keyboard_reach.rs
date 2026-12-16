@@ -661,6 +661,11 @@ const NOT_SURFACES: &[(&str, &str)] = &[
         "dialog-role:properties/view.rs",
         "the Properties window, a window of its own:          properties_window::a_screen_reader_is_in_the_properties_from_the_start",
     ),
+    (
+        "list:explorer/columns.rs",
+        "the column view's folders above the current one: the pointer and screen readers go to \
+         them, and Left goes up into each, where it is the current list",
+    ),
 ];
 
 fn surface(name: &str) -> &'static Surface {
