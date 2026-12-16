@@ -30,7 +30,8 @@ use super::settings_panel::{SettingsPanel, Ui, choice_with};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{
-    Cues, MenuKind, MenuOwner, Shown, ShownButton, ShownRow, menu_built_layout, menu_sample,
+    Cues, MenuKind, MenuOwner, Shown, ShownButton, ShownRow, action_label, action_side_room,
+    menu_built_layout, menu_sample, widest_menu,
 };
 use crate::key_reorder::{KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
 use crate::keynav::KeyStop as _;
@@ -307,10 +308,20 @@ fn rows_of(shown: &[Shown]) -> Vec<&Shown> {
 }
 
 /// Whether row `at` of `rows` goes with the one above it: rows of one entry ("Open" and "Open as
-/// folder") move as one.
+/// folder") move as one, with the line between them if they have one (a drive's own rows below
+/// "Add to favorites"), which is none of the layout's.
 fn goes_along(rows: &[&Shown], at: usize) -> bool {
     let owner = |ix: usize| rows.get(ix).and_then(|row| owner_of(row));
-    at > 0 && owner(at).is_some() && owner(at) == owner(at - 1)
+    let theirs = |ix: usize| matches!(rows.get(ix), Some(Shown::Line(None)));
+    let Some(up) = at.checked_sub(1) else {
+        return false;
+    };
+    let above = if theirs(up) {
+        up.checked_sub(1)
+    } else {
+        Some(up)
+    };
+    theirs(at) || (owner(at).is_some() && above.and_then(owner) == owner(at))
 }
 
 /// Where a row let go before row `at` of `rows` lands, and the line is drawn: between two rows of
@@ -752,7 +763,10 @@ fn menu_panel(
         .debug_selector(|| "menu-editor-menu".to_owned())
         .a11y(gpui::Role::List, t!("menuorder.title"))
         .flex_none()
-        .w(menu_w())
+        // Wider where the icon row's labels need it, as the menu is; with the place after the last
+        // button (`icon_row`).
+        .min_w(menu_w())
+        .max_w(widest_menu() + theme::s_8() + theme::s_2())
         .py(theme::s_4())
         .flex()
         .flex_col()
@@ -1079,6 +1093,7 @@ fn icon_row(
     weak: &WeakEntity<SettingsPanel>,
 ) -> AnyElement {
     let count = icons.len();
+    let letters: usize = icons.iter().map(|b| b.label.chars().count()).sum();
     let cells = icons.iter().enumerate().map(|(ix, button)| {
         let away = button
             .key
@@ -1090,6 +1105,7 @@ fn icon_row(
             .a11y(gpui::Role::ListItem, button.label.clone())
             .relative()
             .flex_1()
+            .px(action_side_room(ix, count))
             .py(theme::s_6())
             .flex()
             .flex_col()
@@ -1106,7 +1122,12 @@ fn icon_row(
                     .size(theme::icon())
                     .text_color(theme::text())
             }))
-            .child(button.label.clone());
+            .child(action_label(
+                button.label.clone().into_any_element(),
+                &button.label,
+                letters,
+                count,
+            ));
         let Some(key) = button.key else {
             return cell.into_any_element();
         };
@@ -1414,7 +1435,7 @@ mod tests {
                         before.clone()
                     } else {
                         let rest = |from: usize, until: usize| -> Vec<String> {
-                            let others = (from..until).filter(|ix| !its(ix));
+                            let others = (from..until).filter(|ix| !(first..=last).contains(ix));
                             others.map(|ix| before[ix].clone()).collect()
                         };
                         let moved = before[first..=last].to_vec();
@@ -1478,7 +1499,9 @@ mod tests {
             let mut first = true;
             for (ix, owner) in owners.iter().enumerate() {
                 let Some(line @ MenuOwner::Line(_)) = owner else {
-                    assert_ne!(before[ix], "—", "{kind:?}: every line can be dragged");
+                    // Every line can be dragged but one between two rows that move as one.
+                    let parts = before[ix] == "—";
+                    assert!(!parts || owners[ix - 1] == owners[ix + 1], "{kind:?}: {ix}");
                     continue;
                 };
                 let mut s = Settings::default();
@@ -1513,7 +1536,7 @@ mod tests {
         for owner in owners(kind, s) {
             let key = match owner {
                 Some(MenuOwner::Entry(key)) => key,
-                Some(MenuOwner::Line(_)) => "-",
+                Some(MenuOwner::Line(_)) | None => "-",
                 other => panic!("{other:?}"),
             };
             if keys.last() != Some(&key) {
@@ -1548,15 +1571,16 @@ mod tests {
                 K::Folder,
                 "open new_tab - new search_folder - archive move_new_folder - panes \
                  - new_window target pin terminal shelf cloud \
-                 - copy_path relative_path reveal properties - more_options",
+                 copy_path relative_path reveal properties - more_options",
             ),
             (
                 K::Background,
-                "new - view - pin terminal - copy_path reveal properties - more_options",
+                "new - view - pin terminal copy_path reveal properties - more_options",
             ),
             (
                 K::Side,
-                "new_tab - pin terminal - copy_path reveal properties - more_options",
+                "new_tab - new_window pin - pin terminal copy_path reveal properties \
+                 - more_options",
             ),
         ]
     };
@@ -1569,7 +1593,7 @@ mod tests {
                 K::File,
                 "open - extract - set_background - import_settings - pin \
                  - archive move_new_folder - panes - target open_with shelf cloud \
-                 - copy_path relative_path reveal properties - more_options",
+                 copy_path relative_path reveal properties - more_options",
             ),
             (
                 K::Background,
@@ -1578,21 +1602,22 @@ mod tests {
             (
                 K::Archive,
                 "open - pin - archive move_new_folder - panes - open_with shelf \
-                 - copy_path relative_path properties",
+                 copy_path relative_path properties",
             ),
             (
                 K::Remote,
-                "open - pin - move_new_folder - panes - target shelf - copy_path relative_path",
+                "open - pin - move_new_folder - panes - target shelf copy_path relative_path",
             ),
             (
                 K::Search,
                 "open - extract - set_background - import_settings - pin - panes \
                  - target open_with shelf cloud \
-                 - copy_path relative_path reveal properties - more_options",
+                 copy_path relative_path reveal properties - more_options",
             ),
             (
                 K::Side,
-                "new_tab - pin terminal - copy_path reveal properties - more_options",
+                "new_tab - pin - pin terminal - new_window copy_path reveal properties \
+                 - more_options",
             ),
         ]
     };
@@ -1604,84 +1629,84 @@ mod tests {
             (
                 K::File,
                 "open - extract - set_background - import_settings - archive move_new_folder \
-                 - panes - target open_with shelf cloud - copy_path relative_path reveal \
+                 - panes - target open_with shelf cloud copy_path relative_path reveal \
                  - pin properties - more_options",
             ),
             (
                 K::Folder,
                 "open new_tab - new search_folder - archive move_new_folder - panes \
-                 - new_window target shelf cloud - copy_path relative_path reveal terminal \
+                 - new_window target shelf cloud copy_path relative_path reveal terminal \
                  - pin properties - more_options",
             ),
             (
                 K::Several,
                 "open new_tab - extract - archive move_new_folder - panes \
-                 - new_window shelf cloud - copy_path relative_path reveal - properties \
+                 - new_window shelf cloud copy_path relative_path reveal - properties \
                  - more_options",
             ),
             (
                 K::Archive,
                 "open - archive move_new_folder - panes - open_with shelf \
-                 - copy_path relative_path - pin properties",
+                 copy_path relative_path - pin properties",
             ),
             (
                 K::Remote,
-                "open - move_new_folder - panes - target shelf - copy_path relative_path - pin",
+                "open - move_new_folder - panes - target shelf copy_path relative_path - pin",
             ),
             (
                 K::Search,
                 "open - extract - set_background - import_settings - panes \
-                 - target open_with shelf cloud - copy_path relative_path reveal \
+                 - target open_with shelf cloud copy_path relative_path reveal \
                  - pin properties - more_options",
             ),
             (
                 K::Side,
-                "new_tab - copy_path reveal terminal - pin properties - more_options",
+                "new_tab - new_window copy_path reveal terminal - pin - pin properties \
+                 - more_options",
             ),
         ]
     };
 
-    /// The sidebar's: "Add to favorites" in a group of its own, the paths after "Show in File
-    /// Explorer".
+    /// The sidebar's: "Open in new window" under "Open in new tab", "Add to favorites" in a group
+    /// of its own, the paths after "Show in File Explorer", with "More options" in their group.
     const AFTER_THE_SIDEBAR: &[(MenuKind, &str)] = {
         use MenuKind as K;
         &[
             (
                 K::File,
                 "open - extract - set_background - import_settings - archive move_new_folder \
-                 - panes - target open_with shelf cloud - pin \
-                 - reveal copy_path relative_path properties - more_options",
+                 - panes - pin - reveal target open_with shelf cloud \
+                 copy_path relative_path properties more_options",
             ),
             (
                 K::Folder,
-                "open new_tab - new search_folder - archive move_new_folder - panes \
-                 - new_window target shelf cloud - pin \
-                 - terminal reveal copy_path relative_path properties - more_options",
+                "open new_tab new_window - new search_folder - archive move_new_folder \
+                 - panes - pin - terminal reveal target shelf cloud \
+                 copy_path relative_path properties more_options",
             ),
             (
                 K::Background,
-                "new - view - pin - terminal reveal copy_path properties - more_options",
+                "new - view - pin - terminal reveal copy_path properties more_options",
             ),
             (
                 K::Several,
-                "open new_tab - extract - archive move_new_folder - panes \
-                 - new_window shelf cloud - reveal copy_path relative_path properties \
-                 - more_options",
+                "open new_tab new_window - extract - archive move_new_folder - panes \
+                 - reveal shelf cloud copy_path relative_path properties more_options",
             ),
             (
                 K::Archive,
-                "open - archive move_new_folder - panes - open_with shelf - pin \
-                 - copy_path relative_path properties",
+                "open - archive move_new_folder - panes - pin - open_with shelf \
+                 copy_path relative_path properties",
             ),
             (
                 K::Remote,
-                "open - move_new_folder - panes - target shelf - pin - copy_path relative_path",
+                "open - move_new_folder - panes - pin - target shelf copy_path relative_path",
             ),
             (
                 K::Search,
-                "open - extract - set_background - import_settings - panes \
-                 - target open_with shelf cloud - pin \
-                 - reveal copy_path relative_path properties - more_options",
+                "open - extract - set_background - import_settings - panes - pin \
+                 - reveal target open_with shelf cloud \
+                 copy_path relative_path properties more_options",
             ),
         ]
     };

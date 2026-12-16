@@ -73,8 +73,9 @@ const PIN: &str = "pin:";
 
 /// The built-in layout: a folder's menu, top to bottom, with the entries other menus have where
 /// they fit, in groups as there. It draws none of the others just as built; what a layout lacks is
-/// added by it.
-pub(crate) const DEFAULT: [&str; 38] = [
+/// added by it. Only lines every menu with the rows around them has are in it: the one below the
+/// cloud's rows comes with them (`part_cloud_items`).
+pub(crate) const DEFAULT: [&str; 37] = [
     "icon:cut",
     "icon:copy",
     "icon:rename",
@@ -106,7 +107,6 @@ pub(crate) const DEFAULT: [&str; 38] = [
     "open_with",
     "shelf",
     "cloud",
-    LINE,
     "copy_path",
     "relative_path",
     "reveal",
@@ -258,16 +258,22 @@ fn place_of(layout: &[Token], key: &str) -> Option<usize> {
 /// the group before it there. A line only goes where there is one already, so that the menu itself
 /// has no more of them.
 ///
-/// "Add to favorites" and the terminal are in another place in each menu. They go where a file's
-/// menu has the first, and nothing goes by them.
+/// "Add to favorites", the terminal and "Open in new window" are in another place in each menu.
+/// They go where a file's menu has the first, where a folder's has the last, and nothing goes by
+/// them.
 fn add_missing(layout: &mut Vec<Token>) {
-    const APART: [(&str, &str); 2] = [("pin", "open_with"), ("terminal", "pin")];
+    /// Each with the entry it goes beside, and whether below (1) or above it (0).
+    const APART: [(&str, &str, usize); 3] = [
+        ("pin", "open_with", 1),
+        ("terminal", "pin", 1),
+        ("new_window", "target", 0),
+    ];
     let mut before: Option<&str> = None;
     for group in DEFAULT.split(|text| *text == LINE) {
         let group: Vec<&'static str> = group
             .iter()
             .copied()
-            .filter(|key| !key.starts_with(ICON) && APART.iter().all(|(apart, _)| apart != key))
+            .filter(|key| !key.starts_with(ICON) && APART.iter().all(|(apart, ..)| apart != key))
             .collect();
         for (ix, &key) in group.iter().enumerate() {
             if place_of(layout, key).is_none() {
@@ -288,9 +294,9 @@ fn add_missing(layout: &mut Vec<Token>) {
             before = Some(key);
         }
     }
-    for (key, after) in APART {
+    for (key, beside, below) in APART {
         if place_of(layout, key).is_none() {
-            let at = place_of(layout, after).map_or(layout.len(), |at| at + 1);
+            let at = place_of(layout, beside).map_or(layout.len(), |at| at + below);
             layout.insert(at, Token::Entry(key));
         }
     }
@@ -476,39 +482,44 @@ pub(crate) enum Slot {
     Line,
 }
 
-/// `entries`, as a menu is built, in the order of `plan`, with its lines from `line` and none of
-/// the built ones. Rows of one entry, and the rows following them, keep their order.
+/// `entries`, as a menu is built, in the order of `plan`, with its lines from `line`. Rows of one
+/// entry, and the rows following them, keep their order. Of the built lines only the ones above a
+/// row that follows stay (a drive's own rows, below "Add to favorites"): the plan knows nothing of
+/// them.
 pub(crate) fn arrange<T>(
     entries: Vec<T>,
     plan: &Plan,
     slot: impl Fn(&T) -> Slot,
     line: impl Fn() -> T,
 ) -> Vec<T> {
-    let mut placed: Vec<(Place, T)> = Vec::with_capacity(entries.len());
+    // (place, whether a line of its own is above it, row)
+    let mut placed: Vec<(Place, bool, T)> = Vec::with_capacity(entries.len());
     let mut last: Vec<T> = Vec::new();
     let mut place = Place { at: 0, group: 0 };
+    let mut parted = false;
     for entry in entries {
-        match slot(&entry) {
-            Slot::Line => continue,
+        let at = match slot(&entry) {
+            Slot::Line => {
+                parted = true;
+                continue;
+            }
             Slot::Last => {
                 last.push(entry);
                 continue;
             }
-            Slot::Entry(key) => {
-                if let Some(at) = plan.place(key) {
-                    place = at;
-                }
-            }
-            Slot::Follow => {}
-        }
-        placed.push((place, entry));
+            Slot::Entry(key) => plan.place(key),
+            Slot::Follow => None,
+        };
+        place = at.unwrap_or(place);
+        placed.push((place, parted && at.is_none(), entry));
+        parted = false;
     }
     // Stable: the rows of one entry, and the ones following it, stay together and in order.
-    placed.sort_by_key(|(place, _)| place.at);
+    placed.sort_by_key(|(place, ..)| place.at);
     let mut out = Vec::with_capacity(placed.len() + last.len() + 8);
     let mut group = None;
-    for (place, entry) in placed {
-        if group.is_some_and(|g| g != place.group) {
+    for (place, parted, entry) in placed {
+        if group.is_some_and(|g| g != place.group || parted) {
             out.push(line());
         }
         group = Some(place.group);
@@ -824,7 +835,7 @@ mod tests {
             "icon:cut icon:copy icon:rename icon:delete open new_tab - new search_folder - view \
              - extract - set_background - import_settings - archive move_new_folder - panes \
              - new_window target open_with pin terminal shelf cloud \
-             - copy_path relative_path reveal properties - pin:A more_options"
+             copy_path relative_path reveal properties - pin:A more_options"
         );
         let built: Vec<&str> = BACKGROUND.iter().map(|(label, _)| *label).collect();
         assert_eq!(arranged(&BACKGROUND, &Plan::of(&layout)), built);

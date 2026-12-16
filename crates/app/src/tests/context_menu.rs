@@ -170,6 +170,71 @@ fn open_with_opens_choose_another_app_for_one_file(cx: &mut TestAppContext) {
     assert_eq!(shell.chose_app.lock().len(), 1);
 }
 
+/// The layout the first change to a kind of menu starts from draws its menus as they are built: a
+/// plain file's, an archive's, a picture's, a settings backup's, several files', and one in a
+/// cloud folder, whose own two rows have a line below them that the others haven't (#1431).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn each_files_menu_is_as_built_with_the_layout_stored(cx: &mut TestAppContext) {
+    use crate::explorer::{MenuKind, menu_built_layout};
+    use crate::settings::SettingsStore;
+    let files = || ["a.txt", "b.zip", "c.png", "d.json"].map(|name| file(name, 1));
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\od", files().to_vec());
+    fs.insert_dir(r"C:\plain", files().to_vec());
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(Place {
+        label: "OneDrive".into(),
+        path: PathBuf::from(r"C:\od"),
+        kind: PlaceKind::Cloud,
+    });
+    let (view, cx) = setup(cx, fs, shell, r"C:\od");
+    wait_until(cx, &view, "load", |v| {
+        loaded(r"C:\od")(v) && v.places.len() > 1
+    });
+    let menu = |cx: &mut VisualTestContext, row: usize, layout: Vec<String>| {
+        cx.update(|_, cx| {
+            SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(|st| st.menu_layout = layout, cx);
+            });
+        });
+        right_click(&view, cx, Some(row));
+        let labels = menu_labels(&view, cx).expect("the menu is open");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        labels
+    };
+    let same = |cx: &mut VisualTestContext, kind: MenuKind, row: usize| {
+        let built = menu(cx, row, Vec::new());
+        let layout = menu_built_layout(kind, &[]);
+        let layout = layout.iter().map(crate::menu_layout::Token::text).collect();
+        assert_eq!(menu(cx, row, layout), built, "{kind:?}, row {row}");
+        built
+    };
+    let after = |labels: &[String], key: &str| {
+        let label = t!(key).into_owned();
+        let at = labels.iter().position(|l| *l == label).expect("the row");
+        labels[at + 1].clone()
+    };
+
+    let cloud = same(cx, MenuKind::File, 0);
+    assert_eq!(after(&cloud, "menu.free_up_space"), "—", "{cloud:?}");
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from(r"C:\plain"), NavKind::New, cx);
+    });
+    wait_until(cx, &view, "plain folder", loaded(r"C:\plain"));
+    let plain = same(cx, MenuKind::File, 0);
+    let below_shelf = after(&plain, "menu.add_to_shelf");
+    assert_eq!(below_shelf, t!("menu.copy_path"), "{plain:?}");
+    for row in 1..4 {
+        same(cx, MenuKind::File, row);
+    }
+    cx.simulate_keystrokes("ctrl-a");
+    cx.run_until_parked();
+    assert_eq!(view.update(cx, |v, _| selected_names(v)).len(), 4);
+    same(cx, MenuKind::Several, 0);
+}
+
 /// In cloud folders like OneDrive the menu offers "Always keep on this device" (checked when all
 /// are kept, click again to undo) and "Free up space", run in the background. Not shown outside
 /// cloud folders.
