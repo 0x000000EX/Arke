@@ -306,9 +306,11 @@ Open a folder in a split from Go to folder with Shift+Enter.
 | Ctrl+, | Open Settings |
 | Ctrl+F | Find a setting (the search box at the top) |
 | Up, Down, Enter | In an open dropdown or the settings found: move and choose |
-| Delete | Context menu: remove the pinned command or "Open with" program the keyboard is on |
-| Shift+Alt+Up, Down · Shift+Alt+Home, End | Context menu: move the pinned command the keyboard is on one place · to the first or last place |
-| Esc | Clear the search box, or close Settings |
+| Delete | Context menu: remove the "Open with" program the keyboard is on |
+| Shift+Alt+Up, Down · Shift+Alt+Home, End | Customize menu order: move the row the keyboard is on one place · to the first or last place |
+| Delete | Customize menu order: put the row the keyboard is on into Hidden items (in Hidden items: back into the menu) |
+| Ctrl+Z | Customize menu order: take the last change back |
+| Esc | Clear the search box, back from Customize menu order to Context menu, or close Settings |
 
 Sections that expand and dropdowns open with Enter, or with the screen reader's default action.
 

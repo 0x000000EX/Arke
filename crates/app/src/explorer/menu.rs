@@ -56,6 +56,7 @@ mod open_with;
 mod parts;
 mod recall;
 mod render;
+mod sample;
 mod side;
 mod windows_menu;
 use access::own_access;
@@ -67,6 +68,8 @@ pub(super) use keys::SUBMENU_DELAY;
 pub(crate) use parts::ShellMenuEvent;
 use render::footer_start;
 pub(crate) use render::{access_key_text, access_text, submenu_chevron};
+pub(crate) use sample::{MenuKind, Owner as MenuOwner, Shown, ShownButton, ShownRow};
+pub(crate) use sample::sample as menu_sample;
 pub(crate) use side::{PlaceMenu, SideMenu, SideRow};
 #[cfg(test)]
 use windows_menu::entry_pin;

@@ -823,10 +823,10 @@ const DROPS: &[(&str, usize, usize, &str)] = &[
         "the layout editor's pieces",
     ),
     (
-        "workspace/menuprefs.rs",
-        1,
+        "workspace/menu_editor.rs",
+        2,
         0,
-        "Settings' context menu rows",
+        "the menu order page's menu and its box of hidden entries: rows reordered",
     ),
     (
         "workspace/panes.rs",
@@ -1113,10 +1113,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "menu_layout.rs PLAN",
         "memo of the plan of the stored layout, which comes from the settings",
-    ),
-    (
-        "menu_order.rs RANKS",
-        "memo of the ranks of the stored order, which comes from the settings",
     ),
     (
         "menu_pin_looks.rs LOOKS",
@@ -1513,18 +1509,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
     (
         "workspace.rs PIN_FLASH_SERIAL",
         "set with the settings change the sidebar follows; the flash then animates itself",
-    ),
-    (
-        "workspace/menuprefs.rs ORIGIN",
-        "a menu row drag's starting order, read on Esc; never drawn",
-    ),
-    (
-        "workspace/menuprefs.rs REORDER",
-        "a menu row drag in Settings; GPUI refreshes the window on every move of a drag",
-    ),
-    (
-        "workspace/menuprefs.rs ROW_W",
-        "a menu row drag in Settings; GPUI refreshes the window on every move of a drag",
     ),
     (
         "workspace/settings_panel/registry.rs DEFAULTS",

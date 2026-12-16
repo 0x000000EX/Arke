@@ -222,6 +222,13 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   were the last time for that kind of item; one picked before Windows has answered runs as soon as it
   has.
   "Copy path" writes paths in quotes, as they are, or with forward slashes, as you choose.
+  Settings › Context menu › Customize menu order shows each kind of menu (a file's, a folder's, the
+  empty space's, several items', in an archive, on a server or phone, a search result's, the
+  sidebar's) as a right click shows it: drag its rows into one order shared by all of them, Cut,
+  Copy, Rename and Delete out of the icon row or back, pinned commands of other programs among
+  Arke's own, add or remove separators, and drag what you don't use into Hidden items. The menus of
+  tabs, the title bar, the sidebar's headings, the Recycle Bin page and the path bar keep their own
+  order.
 - Optionally (experimental) open folders in Arke instead of File Explorer (folders opened from other
   apps included), also "Show in folder" from browsers and "Open file location" from other apps. File
   Explorer you start yourself (Win+E, the taskbar, Start) stays File Explorer unless you also turn on

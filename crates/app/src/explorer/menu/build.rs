@@ -1335,7 +1335,10 @@ const fn button_shortcut(command: MenuCommand) -> Option<&'static str> {
 /// their own, which [`crate::menu_layout::arrange`] then puts in their places; the buttons left
 /// in the icon row in the layout's order, the ones it doesn't place (a folder's New folder) first.
 /// An icon row with no button left goes.
-fn buttons_as_rows(entries: Vec<MenuEntry>, plan: &crate::menu_layout::Plan) -> Vec<MenuEntry> {
+pub(super) fn buttons_as_rows(
+    entries: Vec<MenuEntry>,
+    plan: &crate::menu_layout::Plan,
+) -> Vec<MenuEntry> {
     let mut out = Vec::with_capacity(entries.len() + 4);
     for entry in entries {
         let MenuEntry::Actions(items) = entry else {
@@ -1429,7 +1432,7 @@ const fn not_in_fixed_archive(command: &MenuCommand) -> bool {
 
 /// The menu for items in an archive, which is `fixed` when it can't be changed: [`remote_menu`]
 /// without what can't be done there.
-fn archive_menu(entries: Vec<MenuEntry>, fixed: bool) -> Vec<MenuEntry> {
+pub(super) fn archive_menu(entries: Vec<MenuEntry>, fixed: bool) -> Vec<MenuEntry> {
     let left_out = if fixed {
         not_in_fixed_archive
     } else {
@@ -1498,7 +1501,7 @@ pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> V
 }
 
 /// Removes entries disabled in settings, then tidies separators (none at the ends, no repeats).
-fn hide_entries(entries: Vec<MenuEntry>, hidden: &[String]) -> Vec<MenuEntry> {
+pub(super) fn hide_entries(entries: Vec<MenuEntry>, hidden: &[String]) -> Vec<MenuEntry> {
     let mut out: Vec<MenuEntry> = Vec::with_capacity(entries.len());
     for entry in entries {
         if pref_key(&entry).is_some_and(|key| hidden.iter().any(|h| h == key)) {
@@ -1522,7 +1525,7 @@ fn hide_entries(entries: Vec<MenuEntry>, hidden: &[String]) -> Vec<MenuEntry> {
 /// Items for cloud folders: "Always keep on this device" (checked when all are, click again to
 /// undo) and "Free up space", placed before the "Copy as path" section near the top like Windows
 /// 11.
-fn add_cloud_items(entries: &mut Vec<MenuEntry>, kept: bool) {
+pub(super) fn add_cloud_items(entries: &mut Vec<MenuEntry>, kept: bool) {
     let at = entries
         .iter()
         .position(|e| matches!(e, MenuEntry::Item(i) if i.command == MenuCommand::CopyPath))
@@ -1583,7 +1586,7 @@ fn menu_name(name: &str) -> String {
     format!("{head}…{tail}")
 }
 
-fn pin_label(pinned: bool) -> Label {
+pub(super) fn pin_label(pinned: bool) -> Label {
     if pinned {
         lab("fav_remove", t!("sidebar.remove_favorite"))
     } else {
@@ -1593,7 +1596,7 @@ fn pin_label(pinned: bool) -> Label {
 
 /// [`pin_label`] for a file (#348): the same words, with letters clear of a file's own rows
 /// (setting a picture as the background, extracting an archive).
-fn file_pin_label(pinned: bool) -> Label {
+pub(super) fn file_pin_label(pinned: bool) -> Label {
     if pinned {
         lab("fav_file_remove", t!("sidebar.remove_favorite"))
     } else {

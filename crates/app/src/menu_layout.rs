@@ -202,6 +202,30 @@ pub(crate) fn stored(layout: &[Token], pinned: &[String]) -> Vec<String> {
     }
 }
 
+/// `layout` with the token at `from` moved right after the one at `after`, or, with nothing
+/// above it, right before the one at `before`; to the end with neither. A row let go between two
+/// rows of a menu goes so (#1431): every menu's order is this one.
+pub(crate) fn dropped(
+    layout: &[Token],
+    from: usize,
+    after: Option<usize>,
+    before: Option<usize>,
+) -> Vec<Token> {
+    let mut out = layout.to_vec();
+    if from >= out.len() || after == Some(from) || (after.is_none() && before == Some(from)) {
+        return out;
+    }
+    let token = out.remove(from);
+    let shifted = |at: usize| if at > from { at - 1 } else { at };
+    let at = match (after, before) {
+        (Some(after), _) => shifted(after) + 1,
+        (None, Some(before)) => shifted(before),
+        (None, None) => out.len(),
+    };
+    out.insert(at.min(out.len()), token);
+    out
+}
+
 /// Where a row goes: its index in the layout (rows sort by it), and the group it is in (a line
 /// goes between rows of different groups).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -470,9 +494,34 @@ pub(crate) fn from_old_order(order: &[String]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        BUTTONS, DEFAULT, ENTRIES, LINE, Plan, Slot, Token, arrange, from_old_order, pin_spots,
-        plan, plans_made, resolve, stored,
+        BUTTONS, DEFAULT, ENTRIES, LINE, Plan, Slot, Token, arrange, dropped, from_old_order,
+        pin_spots, plan, plans_made, resolve, stored,
     };
+
+    #[test]
+    fn a_dropped_token_goes_right_after_the_one_above() {
+        let tokens = |texts: &[&str]| -> Vec<Token> {
+            texts.iter().filter_map(|t| Token::parse(t)).collect()
+        };
+        let layout = tokens(&["open", "new_tab", LINE, "new", "shelf"]);
+        // Shelf let go between Open and New tab: right after Open.
+        assert_eq!(
+            dropped(&layout, 4, Some(0), Some(1)),
+            tokens(&["open", "shelf", "new_tab", LINE, "new"])
+        );
+        // Open let go after New.
+        assert_eq!(
+            dropped(&layout, 0, Some(3), Some(4)),
+            tokens(&["new_tab", LINE, "new", "open", "shelf"])
+        );
+        // Nothing above: before the one below.
+        assert_eq!(
+            dropped(&layout, 4, None, Some(0)),
+            tokens(&["shelf", "open", "new_tab", LINE, "new"])
+        );
+        // Right after itself: as it was.
+        assert_eq!(dropped(&layout, 1, Some(1), Some(2)), layout);
+    }
 
     fn texts(tokens: &[&str]) -> Vec<String> {
         tokens.iter().map(ToString::to_string).collect()

@@ -233,6 +233,23 @@ pub(crate) fn recall(kind: &str) -> Option<Layout> {
         .map(|(_, layout)| layout.clone())
 }
 
+/// The items known of the kinds `of` picks, each once, the kinds used last first: what Settings
+/// shows of the other programs' items, to be placed among Arke's own (#1431).
+pub(crate) fn known_items(of: impl Fn(&str) -> bool) -> Vec<Row> {
+    let memory = MEMORY.lock();
+    let mut rows: Vec<Row> = Vec::new();
+    for (_, layout) in memory.kinds.iter().filter(|(kind, _)| of(kind)) {
+        for (_, row) in layout.rows() {
+            if !rows.iter().any(|r| r.text == row.text && r.submenu == row.submenu) {
+                rows.push(row.clone());
+            }
+        }
+    }
+    drop(memory);
+    rows.truncate(ROWS);
+    rows
+}
+
 /// A menu of `kind` had the items `now`; `before` was known as it opened (see [`Layout::after`]).
 /// May be told again of the same menu as more of it comes in.
 pub(crate) fn remember(kind: &str, before: Option<&Layout>, now: Vec<Place>, all_in: bool) {
