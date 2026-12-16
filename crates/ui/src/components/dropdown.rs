@@ -145,7 +145,8 @@ pub fn max_h() -> Pixels {
 /// The button of a dropdown in a row or a form, with the chosen option's text `value` on it (in
 /// `font` when that option has its own); `open` while its list is. A Tab stop, read as a combo box
 /// named by the row or the field's label ([`crate::a11y::label_scope`]). What opens the list is the
-/// caller's: a click, [`opens`]'s keys and a screen reader's "expand".
+/// caller's: a click, [`opens`]'s keys and a screen reader's "expand". Made narrower than its text,
+/// the text ends in "…"; a screen reader still reads it whole.
 pub fn dropdown_button(
     id: &'static str,
     value: impl Into<SharedString>,
@@ -174,7 +175,13 @@ pub fn dropdown_button(
         .when(!open, |d| {
             d.bg(theme::wash()).hover(|s| s.bg(theme::wash_strong()))
         })
-        .child(div().when_some(font, Styled::font_family).child(value))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .when_some(font, Styled::font_family)
+                .child(value),
+        )
         .child(
             svg()
                 .path(Icon::ChevronRight.path())

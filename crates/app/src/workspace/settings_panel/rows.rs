@@ -136,16 +136,17 @@ pub(super) fn sub_row_with(
         })
         .child(row_text(title, desc.map(row_desc)))
         .children(reset)
-        .child(div().flex_none().child(control))
+        .child(row_control(control))
         .when(a11y, |d| d.child(crate::a11y::end_label_scope()));
     search::light(row, lit)
 }
 
-/// A text box for an external program's command line (`external.rs`), as wide as the update
-/// route's.
+/// A text box for an external program's command line (`external.rs`), narrower where the row has
+/// less room.
 pub(super) fn command_field((input, focused): (&Entity<TextInput>, bool)) -> AnyElement {
     crate::components::field_frame(focused)
         .w(theme::scaled_px(240.))
+        .max_w_full()
         .child(input.clone())
         .into_any_element()
 }
@@ -266,7 +267,7 @@ pub(super) fn row_with(
         .child(row_icon(icon, theme::text_muted()))
         .child(row_text(title, desc))
         .children(reset)
-        .child(div().flex_none().child(control))
+        .child(row_control(control))
         .when(a11y, |d| d.child(crate::a11y::end_label_scope()));
     search::light(row, lit)
 }
@@ -300,38 +301,31 @@ pub(super) fn row_over(
         .into_any_element()
 }
 
-/// A row whose control is a set of chips: they wrap to more lines as the row narrows, and the
-/// title keeps a third of the row, instead of the chips staying on one line and squeezing the
-/// title to a letter a line (#313, with a wider fallback font or a narrow window).
-pub(super) fn wrapping_card(
-    id: &'static str,
-    icon: Icon,
-    title: impl Into<SharedString>,
-    desc: Option<Cow<'static, str>>,
-    control: AnyElement,
+/// The control at the end of a row, after [`row_text`]: as wide as it wants while the title has
+/// its room, narrower past that (#1825). What is in it then gives way: a dropdown's or a button's
+/// text ends in "…", chips (#313) and [`two_controls`] go onto more lines.
+pub(in crate::workspace) fn row_control(control: impl IntoElement) -> gpui::Div {
+    div().min_w_0().child(control)
+}
+
+/// Two controls at the end of a row, `gap` apart: the second under the first where the row hasn't
+/// the room for both side by side.
+pub(super) fn two_controls(
+    first: impl IntoElement,
+    gap: gpui::Pixels,
+    second: impl IntoElement,
 ) -> AnyElement {
-    let title = title.into();
-    let a11y = crate::a11y::active();
-    let spoken = desc.as_ref().map(|d| SharedString::from(d.to_string()));
-    let lit = search::note(&title, spoken.as_deref());
-    let reset = reset::take_reset(false);
-    let row = div()
-        .debug_selector(move || id.to_owned())
-        .min_h(card_min_h())
-        .px(theme::s_16())
-        .py(theme::s_12())
+    div()
         .flex()
+        .flex_wrap()
         .items_center()
-        .gap(theme::s_16())
-        .when(a11y, |d| {
-            d.child(crate::a11y::described_scope(title.clone(), spoken))
-        })
-        .child(row_icon(icon, theme::text_muted()))
-        .child(row_text(title, desc.map(row_desc)).min_w(gpui::relative(1. / 3.)))
-        .children(reset)
-        .child(div().min_w_0().child(control))
-        .when(a11y, |d| d.child(crate::a11y::end_label_scope()));
-    search::light(row, lit)
+        .justify_end()
+        .gap_y(theme::s_4())
+        .child(row_control(first))
+        // Room before it rather than a gap between: the row's width then adds up the same when it
+        // is measured and when it is laid out, so a rounding never wraps two that fit.
+        .child(row_control(second).ml(gap))
+        .into_any_element()
 }
 
 /// Icon centered in the fixed icon column.
@@ -350,11 +344,14 @@ pub(in crate::workspace) fn row_icon(icon: Icon, color: gpui::Rgba) -> gpui::Div
         )
 }
 
-/// Title and an optional second line.
+/// Title and an optional second line. They keep a third of the row whatever is beside them
+/// ([`row_control`]): squeezed, the words broke to a letter a line (#313, #1825).
 pub(in crate::workspace) fn row_text(title: SharedString, desc: Option<AnyElement>) -> gpui::Div {
+    let name = title.clone();
     div()
+        .debug_selector(move || format!("row-text {name}"))
         .flex_1()
-        .min_w_0()
+        .min_w(gpui::relative(1. / 3.))
         .flex()
         .flex_col()
         .gap(theme::s_2())
@@ -549,20 +546,26 @@ fn choice_core<T: Copy + PartialEq + 'static>(
         });
     // Where each button is, for its list to open under it.
     let buttons = std::rc::Rc::clone(&ui.buttons);
-    let button = div().relative().child(button).child(
-        canvas(
-            move |bounds, _, _| {
-                buttons.borrow_mut().insert(id, bounds);
-            },
-            |_, (), _, _| {},
-        )
-        // Pinned to the corner: without insets an absolute child sits where it would flow, here
-        // below the button, and the list opened a button's height too low.
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full(),
-    );
+    let button = div()
+        .relative()
+        // The least a button is wide, held open by an empty line rather than its own minimum: in
+        // a row with less room than that the button gives way too, its text cut.
+        .child(div().w(dropdown_min_w()).max_w_full())
+        .child(button.min_w_0())
+        .child(
+            canvas(
+                move |bounds, _, _| {
+                    buttons.borrow_mut().insert(id, bounds);
+                },
+                |_, (), _, _| {},
+            )
+            // Pinned to the corner: without insets an absolute child sits where it would flow,
+            // here below the button, and the list opened a button's height too low.
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full(),
+        );
     if !open {
         return div().child(button).into_any_element();
     }
@@ -760,7 +763,7 @@ pub(in crate::workspace) fn expander_spoken(
                 .child(row_icon(icon, theme::text_muted()))
                 .child(row_text(title, Some(row_desc(desc))))
                 .children(reset)
-                .child(div().flex_none().child(summary))
+                .child(row_control(summary))
                 .child(
                     svg()
                         .path(Icon::ChevronRight.path())

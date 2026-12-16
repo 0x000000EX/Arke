@@ -373,10 +373,9 @@ const STAYS_LOCAL: &[&str] = &[
     "workspace/rail.rs rail_button",
     "workspace/rail.rs sidebar_toggle",
     // Settings sections and rows built from the components (Card, Switch, Button and the
-    // dropdown); `card` and `wrapping_card` are a settings row, not the Card component.
+    // dropdown); `card` is a settings row, not the Card component.
     "workspace/report_page.rs report_card",
     "workspace/settings_panel/rows.rs card",
-    "workspace/settings_panel/rows.rs wrapping_card",
     "workspace/settings_panel/appearance.rs font_card",
     "workspace/settings_panel/search_page.rs search_history_card",
     "workspace/update_page.rs update_card",

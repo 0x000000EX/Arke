@@ -8,7 +8,7 @@ use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prel
 use rust_i18n::t;
 
 use super::rows::{
-    Flag, card, choice, choice_flagged, set, sub_row, switch, text_button, wrapping_card,
+    Flag, card, choice, choice_flagged, set, sub_row, switch, text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
@@ -84,23 +84,22 @@ pub(in crate::workspace) fn default_size_label(s: &Settings) -> Cow<'static, str
 
 pub(super) fn default_view(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     let view = DefaultView::of(p.s);
+    let pick = choice(
+        "default-view",
+        &default_view_options(),
+        view,
+        |st, v| v.store(st),
+        p.ui,
+    );
     card(
         Icon::ViewList,
         t!("settings.default_view"),
         None,
-        div()
-            .flex()
-            .items_center()
-            .gap(theme::s_12())
-            .children(view.sized().then(|| default_size(p)))
-            .child(choice(
-                "default-view",
-                &default_view_options(),
-                view,
-                |st, v| v.store(st),
-                p.ui,
-            ))
-            .into_any_element(),
+        if view.sized() {
+            two_controls(default_size(p), theme::s_12(), pick)
+        } else {
+            pick
+        },
     )
 }
 
@@ -127,7 +126,8 @@ fn default_size(p: &Page<'_>) -> AnyElement {
             set_default_size(IconSize::from_fraction(fraction), cx);
         }),
     )
-    .w(default_size_w());
+    .w(default_size_w())
+    .max_w_full();
     // A tab stop of its own: Left and Right step through the sizes Ctrl+wheel stops at, Home and
     // End to either end, as the view options' slider.
     let slider = div()
@@ -154,18 +154,11 @@ fn default_size(p: &Page<'_>) -> AnyElement {
             }
         })
         .child(track);
-    div()
-        .flex()
-        .items_center()
-        .gap(theme::s_8())
-        .child(
-            div()
-                .text_size(theme::fs_12())
-                .text_color(theme::text_muted())
-                .child(value.into_owned()),
-        )
-        .child(slider)
-        .into_any_element()
+    let value = div()
+        .text_size(theme::fs_12())
+        .text_color(theme::text_muted())
+        .child(value.into_owned());
+    two_controls(value, theme::s_8(), slider)
 }
 
 /// Sets the default size, only when it changes: the slider reports every move.
@@ -285,26 +278,26 @@ pub(super) fn folder_views(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
         Icon::Folder,
         t!("settings.folder_views"),
         Some(t!("settings.folder_views_desc")),
-        div()
-            .flex()
-            .items_center()
-            .gap(theme::s_12())
-            .child(reset)
-            .child(switch("folder-views", p.s.remember_folder_views, |st| {
+        two_controls(
+            reset,
+            theme::s_12(),
+            switch("folder-views", p.s.remember_folder_views, |st| {
                 st.remember_folder_views = !st.remember_folder_views;
-            }))
-            .into_any_element(),
+            }),
+        ),
     )
 }
 
 pub(super) fn columns(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    wrapping_card(
-        "columns-card",
-        Icon::ViewColumns,
-        t!("settings.columns"),
-        Some(t!("settings.columns_desc")),
-        column_toggles(p.s),
-    )
+    div()
+        .debug_selector(|| "columns-card".to_owned())
+        .child(card(
+            Icon::ViewColumns,
+            t!("settings.columns"),
+            Some(t!("settings.columns_desc")),
+            column_toggles(p.s),
+        ))
+        .into_any_element()
 }
 
 /// Short or full dates, each with the time now written that way.
