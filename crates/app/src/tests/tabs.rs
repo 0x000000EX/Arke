@@ -2599,6 +2599,32 @@ fn few_tabs_and_room_to_spare_scroll_nothing(cx: &mut TestAppContext) {
     }
 }
 
+/// #1631: while the tabs scroll, the empty strip under them takes no room, so it doesn't cut the
+/// last row; with room to spare it keeps its least height as before.
+#[gpui::test]
+fn the_strip_under_the_tabs_is_there_only_while_they_all_fit(cx: &mut TestAppContext) {
+    let (_ws, cx) = sidebar_with_tabs(cx, 20, 1000.);
+    let list = cx.debug_bounds("sidebar-tabs-frame").unwrap();
+    let end = cx.debug_bounds("tab-list-end").unwrap();
+    assert!(!tab_shown(cx, 19), "the tabs scroll");
+    assert!(end.size.height < gpui::px(0.5), "no strip: {end:?}");
+    assert!(
+        end.top() - list.bottom() < gpui::px(1.) && list.bottom() - end.top() < gpui::px(1.),
+        "the list reaches the bottom: {list:?} then {end:?}"
+    );
+}
+
+/// #1631: few tabs, room to spare: the strip stays, at least as tall as it always was.
+#[gpui::test]
+fn the_strip_under_few_tabs_keeps_its_least_height(cx: &mut TestAppContext) {
+    let (_ws, cx) = sidebar_with_tabs(cx, 3, 1000.);
+    let end = cx.debug_bounds("tab-list-end").unwrap();
+    assert!(
+        end.size.height >= crate::theme::s_32() - gpui::px(0.5),
+        "{end:?}"
+    );
+}
+
 /// A folder whose name alone is wider than the path bar (a narrow, not maximized window):
 /// the name truncates inside the bar instead of running over the title bar next to it, with
 /// tabs on the left or on top.
