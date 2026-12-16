@@ -506,6 +506,28 @@ fn shell_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> 
     })
 }
 
+/// The size of a JPEG XL picture that has no preview, as on a PC without Windows' extension for
+/// them: the details still say it, as the Dimensions column does (#1661).
+fn unseen_size(
+    fs: &dyn Fs,
+    path: &Path,
+    entry: &Entry,
+) -> Option<arke_core::media_info::MediaDetails> {
+    if !arke_core::filetype::is_jxl_extension(entry.extension())
+        || !arke_core::filetype::can_read_photo_header(entry)
+    {
+        return None;
+    }
+    let cache = crate::media::thumb_cache();
+    let meta = arke_core::photo_meta::load(cache, fs, path, entry.modified, entry.size);
+    meta.aspect()?;
+    Some(arke_core::media_info::MediaDetails {
+        width: Some(meta.width),
+        height: Some(meta.height),
+        ..Default::default()
+    })
+}
+
 /// Whether an image preview's size is the file's own, to show as its dimensions: not for the
 /// picture that stands for a video, an audio file or a design file, nor for a drawing (SVG), which
 /// has no pixel size of its own, nor for one only Windows decodes, whose picture is the size of
@@ -1020,7 +1042,14 @@ impl PreviewPane {
                     PreviewData::Markdown(doc) => doc.local_images(),
                     _ => Vec::new(),
                 };
+                let unseen = matches!(data, PreviewData::Nothing);
                 let _ = tx.send(AppEvent::Preview { generation, data });
+                if unseen && let Some(details) = unseen_size(fs.as_ref(), &path, &target) {
+                    let _ = tx.send(AppEvent::PreviewMedia {
+                        generation,
+                        details,
+                    });
+                }
                 if !pictures.is_empty()
                     && let Some(dir) = path.parent()
                 {
@@ -1319,8 +1348,9 @@ impl PreviewPane {
         cx.notify();
     }
 
-    /// The details of the video or audio file previewed, once read.
-    pub(super) fn media_shown(&self) -> Option<&arke_core::media_info::MediaDetails> {
+    /// The details of the video or audio file previewed, once read; the size of a picture that
+    /// couldn't be shown ([`unseen_size`]).
+    pub(crate) fn media_shown(&self) -> Option<&arke_core::media_info::MediaDetails> {
         self.previewer
             .media
             .as_ref()

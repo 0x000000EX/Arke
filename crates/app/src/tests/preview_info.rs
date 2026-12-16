@@ -343,9 +343,15 @@ fn a_jpeg_xl_picture_previews_with_its_own_size(cx: &mut TestAppContext) {
     // A bare codestream: a height of 30 eights (240), the ratio 4:3 for the width.
     fs.set_content(format!(r"{dir}\good.jxl"), vec![0xFF, 0x0A, 0xFB, 0x02]);
     fs.set_content(format!(r"{dir}\torn.jxl"), vec![0xFF, 0x0A, 0xFB]);
+    // One Windows makes no picture of, as on a PC without its extension for them.
+    fs.set_content(
+        format!(r"{dir}\broken-codec.jxl"),
+        vec![0xFF, 0x0A, 0xFB, 0x02],
+    );
     fs.insert_dir(
         dir,
         vec![
+            Entry::new("broken-codec.jxl", EntryKind::File, 4, None, 0),
             Entry::new("good.jxl", EntryKind::File, 4, None, 0),
             Entry::new("torn.jxl", EntryKind::File, 3, None, 0),
         ],
@@ -358,7 +364,25 @@ fn a_jpeg_xl_picture_previews_with_its_own_size(cx: &mut TestAppContext) {
         cx.notify();
     });
     cx.simulate_keystrokes("down");
-    wait_until_app(cx, &view, "previewed", previewed);
+    wait_until_app(cx, &view, "its size said without a picture", |v, cx| {
+        v.preview.read(cx).media_shown().is_some()
+    });
+    assert!(view.update(cx, |v, cx| matches!(
+        v.preview.read(cx).shown().map(|p| &p.body),
+        Some(PreviewBody::Nothing)
+    )));
+    assert_eq!(
+        info_value(cx, &t!("preview.dimensions")).as_deref(),
+        Some("320 × 240")
+    );
+    cx.simulate_keystrokes("down");
+    wait_until_app(cx, &view, "previewed", |v, cx| {
+        previewed(v, cx)
+            && v.preview
+                .read(cx)
+                .shown()
+                .is_some_and(|p| p.path.ends_with("good.jxl"))
+    });
     assert!(view.update(cx, |v, cx| matches!(
         v.preview.read(cx).shown().map(|p| &p.body),
         Some(PreviewBody::Image {
