@@ -240,17 +240,65 @@ remote.cert:
   ko: "서버의 인증서를 신뢰할 수 없습니다"
   th: "ใบรับรองของเซิร์ฟเวอร์ไม่น่าเชื่อถือ"
 remote.read_only:
-  en: Arke can only read from phones for now
-  zh-TW: Arke 目前只能讀取手機上的檔案
-  zh-CN: Arke 目前只能读取手机上的文件
-  de: Arke kann von Telefonen vorerst nur lesen
-  es: Por ahora Arke solo puede leer de los teléfonos
-  pt-BR: Por enquanto o Arke só consegue ler de celulares
-  ja: 現在、Arke はスマートフォンからの読み取りにのみ対応しています
-  ru: "Пока Arke может только читать данные с телефонов"
-  fr: "Arke ne peut que lire depuis les téléphones pour l'instant"
-  ko: "현재 Arke는 휴대폰에서 읽기만 지원합니다"
-  th: "ตอนนี้ Arke อ่านจากโทรศัพท์ได้อย่างเดียว"
+  en: The device doesn't allow this change
+  zh-TW: 裝置不允許這項變更
+  zh-CN: 设备不允许这项更改
+  de: Das Gerät lässt diese Änderung nicht zu
+  es: El dispositivo no permite este cambio
+  pt-BR: O dispositivo não permite esta alteração
+  ja: デバイスがこの変更を許可していません
+  ru: "Устройство не разрешает это изменение"
+  fr: "L'appareil n'autorise pas cette modification"
+  ko: "장치에서 이 변경을 허용하지 않습니다"
+  th: "อุปกรณ์ไม่อนุญาตให้เปลี่ยนแปลงนี้"
+remote.unsupported:
+  en: The device can't do this itself
+  zh-TW: 裝置本身無法執行這項操作
+  zh-CN: 设备本身无法执行此操作
+  de: Das Gerät kann das nicht selbst
+  es: El dispositivo no puede hacer esto por sí mismo
+  pt-BR: O dispositivo não consegue fazer isso sozinho
+  ja: デバイス自体ではこの操作を実行できません
+  ru: "Устройство не может сделать это само"
+  fr: "L'appareil ne peut pas le faire lui-même"
+  ko: "장치에서 직접 이 작업을 할 수 없습니다"
+  th: "อุปกรณ์ทำสิ่งนี้เองไม่ได้"
+remote.no_space:
+  en: There isn't enough free space on the device
+  zh-TW: 裝置上的可用空間不足
+  zh-CN: 设备上的可用空间不足
+  de: Auf dem Gerät ist nicht genug Speicherplatz frei
+  es: No hay suficiente espacio libre en el dispositivo
+  pt-BR: Não há espaço livre suficiente no dispositivo
+  ja: デバイスの空き領域が不足しています
+  ru: "На устройстве недостаточно свободного места"
+  fr: "Il n'y a pas assez d'espace libre sur l'appareil"
+  ko: "장치에 사용 가능한 공간이 부족합니다"
+  th: "พื้นที่ว่างในอุปกรณ์ไม่เพียงพอ"
+remote.incomplete:
+  en: The copy came out incomplete and was removed. The original is unchanged
+  zh-TW: 複本不完整，已刪除。原始檔案沒有變動
+  zh-CN: 副本不完整，已删除。原始文件没有改动
+  de: Die Kopie war unvollständig und wurde entfernt. Das Original ist unverändert
+  es: La copia quedó incompleta y se eliminó. El original no ha cambiado
+  pt-BR: A cópia ficou incompleta e foi removida. O original não foi alterado
+  ja: コピーが不完全だったため削除しました。元のファイルは変更されていません
+  ru: "Копия получилась неполной и была удалена. Оригинал не изменен"
+  fr: "La copie était incomplète et a été supprimée. L'original n'a pas changé"
+  ko: "복사본이 불완전하여 제거했습니다. 원본은 그대로입니다"
+  th: "สำเนาไม่สมบูรณ์จึงถูกลบแล้ว ต้นฉบับไม่มีการเปลี่ยนแปลง"
+remote.left_behind:
+  en: "“%{name}” may be incomplete on the device and couldn't be removed. Delete it there"
+  zh-TW: "裝置上的「%{name}」可能不完整，且無法刪除。請在裝置上刪除它"
+  zh-CN: "设备上的“%{name}”可能不完整，且无法删除。请在设备上删除它"
+  de: "„%{name}“ ist auf dem Gerät womöglich unvollständig und konnte nicht entfernt werden. Löschen Sie es dort"
+  es: "«%{name}» puede estar incompleto en el dispositivo y no se pudo eliminar. Elimínalo allí"
+  pt-BR: "“%{name}” pode estar incompleto no dispositivo e não pôde ser removido. Exclua-o lá"
+  ja: "デバイス上の「%{name}」は不完全な可能性があり、削除できませんでした。デバイス上で削除してください"
+  ru: "«%{name}» на устройстве может быть неполным, и его не удалось удалить. Удалите его там"
+  fr: "« %{name} » est peut-être incomplet sur l'appareil et n'a pas pu être supprimé. Supprimez-le sur l'appareil"
+  ko: "장치의 '%{name}'이(가) 불완전할 수 있으며 제거하지 못했습니다. 장치에서 삭제하세요"
+  th: "\"%{name}\" ในอุปกรณ์อาจไม่สมบูรณ์และลบไม่ได้ โปรดลบที่อุปกรณ์"
 remote.locked:
   en: The phone denied access. Unlock it and choose File transfer on it
   zh-TW: 手機拒絕存取。請解鎖手機，並在手機上選擇「檔案傳輸」
