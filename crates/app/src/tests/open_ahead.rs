@@ -280,12 +280,10 @@ fn nothing_runs_on_without_the_window(cx: &mut TestAppContext) {
     let pane = view.downgrade();
     drop(view);
     // On Linux a window is brought to the front when it opens (`bring_to_front`), which makes it
-    // the test platform's active window; that keeps the platform window, and with it the input
-    // handler the list set on it (a strong handle on the pane), after the window is removed. A
-    // real platform drops both with the window. So the keyboard leaves the list, and a frame
-    // without a handler is drawn, before the window goes.
-    crate::workspace::allow_focus_loss();
-    window.update(cx, |_, window, cx| window.blur(cx)).unwrap();
+    // the test platform's active window, and that one it keeps after the window is removed, with
+    // the input handler the list set on it (a strong handle on the pane). A real platform drops
+    // both with the window.
+    VisualTestContext::from_window(window.into(), cx).deactivate_window();
     cx.run_until_parked();
     window
         .update(cx, |_, window, _| window.remove_window())

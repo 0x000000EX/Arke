@@ -137,44 +137,143 @@ fn ctrl_wheel_zooms_text_in_quick_look(cx: &mut TestAppContext) {
 /// The key repeating while it is held down (what the keyboard sends after its delay).
 fn repeat_of(cx: &mut VisualTestContext, key: &'static str) {
     cx.simulate_event(gpui::KeyDownEvent {
-        keystroke: gpui::Keystroke::parse(key).unwrap(),
+        // With the character the keyboard sends along, as Windows' key messages do.
+        keystroke: gpui::Keystroke::parse(key).unwrap().with_simulated_ime(),
         is_held: true,
         prefer_character_input: false,
     });
     cx.run_until_parked();
 }
 
+/// A folder (empty) and files to hold keys over.
+fn held_keys_folder() -> Arc<FakeFs> {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\q",
+        vec![
+            dir("sub"),
+            file("a.txt", 1),
+            file("b.txt", 1),
+            file("c.txt", 1),
+        ],
+    );
+    fs.insert_dir(r"C:\q\sub", Vec::new());
+    for name in ["a", "b", "c"] {
+        fs.set_content(
+            Path::new(r"C:\q").join(format!("{name}.txt")),
+            b"x".to_vec(),
+        );
+    }
+    fs
+}
+
+/// Holds `key` down over what is selected: the press, then three repeats, and the next press and
+/// its repeats (#1801). Only a press opens or closes Quick Look.
+fn hold_to_toggle(cx: &mut VisualTestContext, view: &Entity<Explorer>, key: &'static str) {
+    let open = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.quick_look.open);
+    assert!(!open(cx));
+    cx.simulate_keystrokes(key);
+    assert!(open(cx), "{key}: the press opens it");
+    for _ in 0..3 {
+        repeat_of(cx, key);
+    }
+    assert!(open(cx), "{key}: the repeats don't close it");
+    cx.simulate_keystrokes(key);
+    assert!(!open(cx), "{key}: the next press closes it at once");
+    for _ in 0..3 {
+        repeat_of(cx, key);
+    }
+    assert!(!open(cx), "{key}: the repeats don't open it again");
+}
+
 /// Space held down repeats: only the press itself opens or closes Quick Look, not the repeats
-/// after it, and the next press works at once (#1801).
+/// after it, over a folder and a file, with the preview pane on or off (#1801). The keyboard
+/// reports a repeat as `is_held` (`gpui-pre-windows` `handle_keydown_msg`, bit 30 of the key
+/// message's `lParam`), and the window tells it to the handler of the command.
 #[gpui::test]
 fn a_held_space_toggles_quick_look_once(cx: &mut TestAppContext) {
     let (view, cx) = setup(
         cx,
-        long_text_folder(),
+        held_keys_folder(),
         Arc::new(FakeShell::default()),
         r"C:\q",
     );
     wait_until(cx, &view, "load", loaded(r"C:\q"));
     cx.simulate_resize(gpui::size(px(1200.), px(800.)));
-    cx.simulate_keystrokes("down");
+    for pane in [false, true] {
+        view.update(cx, |v, cx| {
+            v.display.preview_pane = pane;
+            cx.notify();
+        });
+        for row in [0, 1] {
+            view.update(cx, |v, cx| v.select_index(row, cx));
+            hold_to_toggle(cx, &view, "space");
+        }
+    }
+}
+
+/// Run from the command list or a menu there is no key, so nothing is a repeat.
+#[gpui::test]
+fn quick_look_from_the_command_list_toggles(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        held_keys_folder(),
+        Arc::new(FakeShell::default()),
+        r"C:\q",
+    );
+    wait_until(cx, &view, "load", loaded(r"C:\q"));
+    view.update(cx, |v, cx| v.select_index(1, cx));
     let open = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.quick_look.open);
+    cx.dispatch_action(crate::explorer::SpacePreview);
+    cx.run_until_parked();
+    assert!(open(cx), "the command opens it");
+    // After a held key, too: the repeat's state is gone with its dispatch.
+    // (A key that does nothing: a letter would be typed ahead, and Space with it.)
+    repeat_of(cx, "f9");
+    cx.dispatch_action(crate::explorer::SpacePreview);
+    cx.run_until_parked();
+    assert!(!open(cx), "and closes it");
+}
 
-    cx.simulate_keystrokes("space");
-    assert!(open(cx), "the press opens it");
-    for _ in 0..3 {
-        repeat_of(cx, "space");
-    }
-    assert!(open(cx), "the repeats don't close it");
+/// The command on another key: that key held is no different.
+#[gpui::test]
+fn a_held_key_of_the_command_toggles_it_once_whichever_key_it_is(cx: &mut TestAppContext) {
+    let (ws, cx) = setup_workspace(cx, held_keys_folder(), r"C:\q");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\q"));
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.shortcuts
+                        .insert("quick_look".to_owned(), vec!["f3".to_owned()]);
+                },
+                cx,
+            );
+        });
+    });
+    cx.run_until_parked();
+    view.update(cx, |v, cx| v.select_index(1, cx));
+    hold_to_toggle(cx, &view, "f3");
+}
 
+/// Arrow keys held in Quick Look still step through the files, one for each repeat.
+#[gpui::test]
+fn held_arrows_still_step_through_the_files_in_quick_look(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        held_keys_folder(),
+        Arc::new(FakeShell::default()),
+        r"C:\q",
+    );
+    wait_until(cx, &view, "load", loaded(r"C:\q"));
+    view.update(cx, |v, cx| v.select_index(1, cx));
     cx.simulate_keystrokes("space");
-    assert!(!open(cx), "the next press closes it");
-    for _ in 0..3 {
-        repeat_of(cx, "space");
-    }
-    assert!(!open(cx), "the repeats don't open it again");
-
-    cx.simulate_keystrokes("space");
-    assert!(open(cx), "and the next press opens it");
+    assert!(view.update(cx, |v, _| v.quick_look.open));
+    repeat_of(cx, "down");
+    repeat_of(cx, "down");
+    assert_eq!(view.update(cx, |v, _| v.cursor), Some(3));
+    assert!(view.update(cx, |v, _| v.quick_look.open));
 }
 
 /// Page and page count of the PDF on screen.

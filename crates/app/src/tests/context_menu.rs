@@ -807,10 +807,10 @@ fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut Test
     let paste = t!("menu.paste").into_owned();
     let copy_path = t!("menu.copy_path").into_owned();
     let new_tab = t!("menu.open_in_new_tab").into_owned();
-    let shelf = t!("menu.add_to_shelf").into_owned();
+    let to_shelf = t!("menu.add_to_shelf").into_owned();
     let refresh = t!("menu.refresh").into_owned();
     // Each menu: the rows it has among these, with the key they show (`None`: a row with none).
-    let probes = [&paste, &copy_path, &new_tab, &shelf, &refresh];
+    let probes = [&paste, &copy_path, &new_tab, &to_shelf, &refresh];
     let keys = |cx: &mut VisualTestContext| -> Vec<(String, Option<&'static str>)> {
         view.update(cx, |v, _| {
             let menu = v.context_menu.open.as_ref().expect("a menu opens");
@@ -832,21 +832,21 @@ fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut Test
             row(&paste, None),
             row(&copy_path, None),
             row(&new_tab, Some("Ctrl+Enter")),
-            row(&shelf, Some("Ctrl+Shift+A")),
+            row(&to_shelf, Some("Ctrl+Shift+A")),
         ]
     );
     // A file.
     right_click(&view, cx, Some(1));
     assert_eq!(
         keys(cx),
-        [row(&copy_path, None), row(&shelf, Some("Ctrl+Shift+A"))]
+        [row(&copy_path, None), row(&to_shelf, Some("Ctrl+Shift+A"))]
     );
     // Several items.
     cx.simulate_keystrokes("ctrl-a");
     right_click(&view, cx, Some(1));
     let several = keys(cx);
     assert!(
-        several.contains(&row(&shelf, Some("Ctrl+Shift+A"))),
+        several.contains(&row(&to_shelf, Some("Ctrl+Shift+A"))),
         "{several:?}"
     );
     assert!(several.contains(&row(&copy_path, None)), "{several:?}");

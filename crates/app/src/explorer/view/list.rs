@@ -1817,7 +1817,6 @@ impl Explorer {
             )
             .on_action(cx.listener(Self::open_context_menu_action))
             .on_action(cx.listener(Self::open_extended_context_menu_action))
-            .capture_key_down(cx.listener(Self::space_key_down))
             .on_key_down(cx.listener(Self::on_list_key_down))
             .on_action(cx.listener(Self::select_prev))
             .on_action(cx.listener(Self::select_next))
