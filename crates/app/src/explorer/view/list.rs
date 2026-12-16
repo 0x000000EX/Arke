@@ -1744,23 +1744,7 @@ impl Explorer {
                 Some(_) => {
                     let list = self.details_list(view_len.unwrap_or(0), focused, cx);
                     if self.columns_active() {
-                        div()
-                            .relative()
-                            .flex()
-                            .flex_1()
-                            .min_h_0()
-                            .child(self.render_parent_column(cx))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .pt(theme::s_4())
-                                    .child(list),
-                            )
-                            .child(self.render_parent_divider(cx))
-                            .into_any_element()
+                        self.render_strip(list, cx)
                     } else {
                         list
                     }
@@ -1922,7 +1906,7 @@ fn outline_button(
 /// Scrolls the list only along the axis of the gesture: a sideways swipe on a touchpad is back
 /// or forward (#70), and without this GPUI turns it into a scroll down a list that only scrolls
 /// vertically.
-pub(super) fn sideways_is_not_down(mut list: gpui::UniformList) -> gpui::UniformList {
+pub(in crate::explorer) fn sideways_is_not_down(mut list: gpui::UniformList) -> gpui::UniformList {
     list.style().restrict_scroll_to_axis = Some(true);
     list
 }

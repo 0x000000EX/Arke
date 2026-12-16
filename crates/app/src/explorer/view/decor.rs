@@ -69,7 +69,7 @@ pub(in crate::explorer) struct Marks {
 /// Where the items' cloud states come from.
 #[derive(Default)]
 pub(in crate::explorer) enum CloudMarks {
-    /// Nowhere: the column view's parent column, whose folder isn't scanned and whose names have
+    /// Nowhere: the column view's levels above, whose folder isn't scanned and whose names have
     /// no room for a badge.
     #[default]
     Unread,

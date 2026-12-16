@@ -866,7 +866,7 @@ impl Explorer {
         self.reload(cx);
         // Once the listing lands, the list shows it was refreshed (#612).
         self.await_refresh_flash();
-        self.parent_relist();
+        self.levels_relist();
         if self.search.mode {
             // Refresh also rewalks subfolders.
             self.search.root = None;

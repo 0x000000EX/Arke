@@ -514,8 +514,9 @@ fn a_parent_column_row_drags_like_a_list_row(cx: &mut TestAppContext) {
     cx.simulate_mouse_move(blank, MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     assert!(cx.update(|_, cx| cx.has_active_drag()), "the drag started");
+    // Above the parent are the drives and C:\.
     let carried = cx.update(|_, cx| {
-        crate::explorer::DraggedFiles::from_parent_column(view.downgrade(), 0).paths(cx)
+        crate::explorer::DraggedFiles::from_level(view.downgrade(), 2, 0).paths(cx)
     });
     assert_eq!(carried, [PathBuf::from(r"C:\m\aaa")]);
     cx.simulate_mouse_up(blank, MouseButton::Left, Modifiers::none());

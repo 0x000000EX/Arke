@@ -210,15 +210,18 @@ impl Explorer {
         }
     }
 
-    /// The scroll handle of the list under the header (search results or the folder's list).
     /// Whether the list can still scroll sideways toward its start (`toward_start`) or its end:
-    /// Details columns wider than the pane scroll that way, and the List view's columns. A
-    /// touchpad's sideways swipe scrolls such a list until its end, then goes back or forward.
+    /// Details columns wider than the pane scroll that way, the List view's columns and the column
+    /// view's levels. A touchpad's sideways swipe scrolls such a list until its end, then goes
+    /// back or forward.
     pub(crate) fn can_scroll_sideways(&self, toward_start: bool) -> bool {
-        if self.measured.cols.is_none() && !self.flow_active() {
+        let handle = if let Some(strip) = self.strip_scroll() {
+            strip.clone()
+        } else if self.measured.cols.is_some() || self.flow_active() {
+            self.header_list()
+        } else {
             return false;
-        }
-        let handle = self.header_list();
+        };
         let (at, max) = (handle.offset().x, handle.max_offset().x);
         if toward_start {
             at < px(-0.5)
@@ -227,6 +230,7 @@ impl Explorer {
         }
     }
 
+    /// The scroll handle of the list under the header (search results or the folder's list).
     fn header_list(&self) -> gpui::ScrollHandle {
         let handle = if self.search.mode {
             &self.search.scroll
