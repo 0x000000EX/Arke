@@ -2580,9 +2580,9 @@ fn written_forms(chord: &str) -> Vec<String> {
     if let Some((name, arrow)) = named {
         keys.extend([name.to_owned(), arrow.to_owned()]);
     } else {
-        let mut chars = key.chars();
-        let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
-        keys.push(first.unwrap_or_default() + chars.as_str());
+        let mut letters = key.chars();
+        let first = letters.next().map(|c| c.to_uppercase().collect::<String>());
+        keys.push(first.unwrap_or_default() + letters.as_str());
     }
     let mut forms = vec![String::new()];
     for modifier in modifiers {

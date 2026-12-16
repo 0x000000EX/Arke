@@ -485,14 +485,18 @@ mod tests {
 
         let (result, calls) = run(&|| Ok(OpOutcome::Cancelled));
         assert!(matches!(result, Ok(OpOutcome::Cancelled)), "{result:?}");
-        assert_eq!(calls, [windows.clone()]);
+        assert_eq!(calls, std::slice::from_ref(&windows));
 
         let (result, calls) = run(&|| in_use(&paths[..1]));
         assert!(
             matches!(&result, Err(PlatformError::Items { failed }) if failed.len() == 1),
             "{result:?}"
         );
-        assert_eq!(calls, [windows.clone()], "the second was turned down");
+        assert_eq!(
+            calls,
+            std::slice::from_ref(&windows),
+            "the second was turned down"
+        );
 
         // Each failed for a reason of its own: nobody said no.
         let (_, calls) = run(&|| in_use(&paths[..2]));
