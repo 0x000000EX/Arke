@@ -38,6 +38,47 @@ fn seven_bytes(scratch: &Path) -> Vec<u8> {
 }
 
 #[test]
+fn the_first_bytes_name_the_format() {
+    let mut ustar = vec![0_u8; HEAD_LEN];
+    ustar[257..262].copy_from_slice(b"ustar");
+    let cases: [(&[u8], Option<ArchiveKind>); 11] = [
+        (&[0x1f, 0x8b, 0x08, 0x00], Some(ArchiveKind::TarGz)),
+        (&[0xfd, b'7', b'z', b'X', b'Z', 0], Some(ArchiveKind::TarXz)),
+        (b"BZh9", Some(ArchiveKind::TarBz2)),
+        (&[0x28, 0xb5, 0x2f, 0xfd, 0], Some(ArchiveKind::TarZst)),
+        (b"PK\x03\x04", Some(ArchiveKind::Zip)),
+        (b"PK\x05\x06", Some(ArchiveKind::Zip)),
+        (&[b'7', b'z', 0xbc, 0xaf, 0x27, 0x1c, 0], Some(ArchiveKind::SevenZip)),
+        (b"Rar!\x1a\x07\x00", Some(ArchiveKind::Rar)),
+        (b"Rar!\x1a\x07\x01\x00", Some(ArchiveKind::Rar)),
+        (&ustar, Some(ArchiveKind::Tar)),
+        // Text, and a file too short to say anything, leave it to the name.
+        (b"BZh", None),
+    ];
+    for (head, kind) in cases {
+        assert_eq!(kind_by_head(head), kind, "{head:?}");
+    }
+    assert_eq!(kind_by_head(b"just some text"), None);
+    assert_eq!(kind_by_head(&[]), None);
+}
+
+#[test]
+fn a_file_the_bytes_say_nothing_of_keeps_its_names_format() {
+    let sb = Sandbox::new("sniff-name");
+    let path = sb.0.join("old.tar");
+    // A tar of the oldest kind has no `ustar` mark: it is only known by its name.
+    let mut builder = tar::Builder::new(File::create(&path).unwrap());
+    let mut header = tar::Header::new_old();
+    header.set_size(BODY.len() as u64);
+    header.set_mode(0o644);
+    header.set_cksum();
+    builder.append_data(&mut header, "a.txt", BODY).unwrap();
+    builder.into_inner().unwrap();
+    let listing = list_path(ArchiveKind::Tar, &path, 10, &fake_big5).unwrap();
+    assert_eq!(listing.items.len(), 1);
+}
+
+#[test]
 fn an_archive_is_read_as_what_its_bytes_say() {
     let sb = Sandbox::new("sniff");
     let tar = tar_bytes();

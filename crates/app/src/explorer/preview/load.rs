@@ -568,6 +568,12 @@ fn load_archive(
 ) -> PreviewData {
     let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
     let remote = off_disk(path);
+    // The bytes say what the archive is; the name only when they say nothing.
+    let archive = fs
+        .read_head(path, arke_core::archive::HEAD_LEN as u64)
+        .ok()
+        .and_then(|head| arke_core::archive::kind_by_head(&head))
+        .unwrap_or(archive);
     if archive.needs_path() || entry.name.ends_with(".001") {
         // RAR and compressed tars are read by Windows' libarchive, which opens the file (and any
         // further volumes) itself rather than through `Fs`, and a split set (`x.7z.001`) is
