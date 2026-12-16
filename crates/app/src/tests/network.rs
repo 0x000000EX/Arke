@@ -260,9 +260,12 @@ fn the_drive_letter_is_chosen_in_a_dropdown(cx: &mut TestAppContext) {
         panel.size.height <= crate::components::dropdown::max_h(),
         "24 rows scroll: {panel:?}"
     );
+    let row = list
+        .debug_bounds("net-letter-option-23")
+        .expect("it opens at the chosen letter");
     assert!(
-        list.debug_bounds("net-letter-option-23").is_some(),
-        "it opens at the chosen letter"
+        row.size.width >= panel.size.width - crate::theme::menu_inset() * 4.,
+        "a row fills the list: {row:?} in {panel:?}"
     );
 
     // The keys move in the open list, and what they are on is read; Enter chooses it.

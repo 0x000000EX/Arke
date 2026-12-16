@@ -541,7 +541,24 @@ impl PreviewPane {
     /// left, the item's actions as icon buttons on the right. The row wraps: when the name and the
     /// actions don't fit side by side (a narrow pane, a long name), the actions move to a line of
     /// their own and the name gets the whole width, wrapping instead of being cut.
-    pub(super) fn pane_title(preview: &Preview, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn pane_title(&self, preview: &Preview, cx: &mut Context<Self>) -> AnyElement {
+        // A shortcut has no icon of Arke's that says what it opens: its own, as in the list.
+        let own = &self.props.icon;
+        let icon = own
+            .image
+            .as_ref()
+            .filter(|_| own.path.as_deref() == Some(preview.path.as_path()))
+            .filter(|_| known_kind(&preview.path, &preview.entry) == FileKind::Shortcut)
+            .map_or_else(
+                || preview_icon(preview, theme::icon_lg()),
+                |image| {
+                    img(Arc::clone(image))
+                        .debug_selector(|| "pane-own-icon".to_owned())
+                        .size(theme::icon_lg())
+                        .object_fit(ObjectFit::Contain)
+                        .into_any_element()
+                },
+            );
         div()
             .flex()
             .flex_wrap()
@@ -558,11 +575,7 @@ impl PreviewPane {
                     .flex()
                     .items_start()
                     .gap(theme::s_12())
-                    .child(
-                        div()
-                            .flex_none()
-                            .child(preview_icon(preview, theme::icon_lg())),
-                    )
+                    .child(div().flex_none().child(icon))
                     .child(
                         div()
                             .debug_selector(|| "pane-name".into())
@@ -1733,7 +1746,7 @@ impl PreviewPane {
                     }),
             )
             .children((!info_hidden).then(|| self.preview_split_handle(cx)))
-            .child(div().flex_none().child(Self::pane_title(preview, cx)))
+            .child(div().flex_none().child(self.pane_title(preview, cx)))
             .child(self.pane_info_block(preview, cx))
             .into_any_element()
     }

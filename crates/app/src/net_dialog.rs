@@ -1033,7 +1033,7 @@ impl NetDialog {
             range
                 .map(|ix| {
                     let this = this.clone();
-                    crate::components::DropdownOption::new(
+                    let option = crate::components::DropdownOption::new(
                         ("net-letter-option", ix),
                         letter_text(options[ix]),
                     )
@@ -1043,7 +1043,9 @@ impl NetDialog {
                     .position(ix, count)
                     .on_click(move |_, _, cx| {
                         let _ = this.update(cx, |this, cx| this.pick_letter(ix, cx));
-                    })
+                    });
+                    // A row of a `uniform_list` is only as wide as its text by itself.
+                    div().w_full().child(option)
                 })
                 .collect::<Vec<_>>()
         })
