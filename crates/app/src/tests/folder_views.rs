@@ -240,6 +240,50 @@ fn the_default_icon_size_reaches_folders_without_a_remembered_view(cx: &mut Test
     assert_eq!(size(&view, cx), IconSize::MEDIUM, "A has none of its own");
 }
 
+/// #1287, #1737: a new default size reaches a folder shown in icons for its pictures (#916),
+/// which has no size of its own; with the memory off, pictures sized by hand on the photo wall keep
+/// their size, as icons sized by hand do.
+#[gpui::test]
+fn the_default_size_reaches_picture_folders_and_leaves_sizes_picked(cx: &mut TestAppContext) {
+    use crate::explorer::IconSize;
+    let pictures: Vec<Entry> = (0..6)
+        .map(|i| file(&format!("IMG_{i:04}.jpg"), 10))
+        .collect();
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\photos", pictures);
+    fs.insert_dir(r"C:\docs", vec![file("a.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\photos");
+    wait_until(cx, &view, "icons for pictures", |v| {
+        v.view_mode == ViewMode::Icons
+    });
+    let size =
+        |view: &Entity<Explorer>, cx: &mut VisualTestContext| view.update(cx, |v, _| v.icons.size);
+    assert_eq!(size(&view, cx), IconSize::LARGE);
+    change_settings(cx, |s| s.default_icon_size = IconSize::SMALL);
+    assert_eq!(
+        view_mode(&view, cx),
+        ViewMode::Icons,
+        "still for its pictures"
+    );
+    assert_eq!(size(&view, cx), IconSize::SMALL, "at the new default size");
+
+    // With the memory off, a tab follows the defaults until changed by hand.
+    go(&view, cx, r"C:\docs");
+    change_settings(cx, |s| {
+        s.remember_folder_views = false;
+        s.default_view = ViewMode::Details;
+    });
+    change_settings(cx, |s| s.default_view = ViewMode::Photos);
+    assert_eq!(view_mode(&view, cx), ViewMode::Photos);
+    view.update(cx, |v, cx| v.pick_photo_size(IconSize::EXTRA_LARGE, cx));
+    change_settings(cx, |s| s.default_icon_size = IconSize::MEDIUM);
+    assert_eq!(
+        size(&view, cx),
+        IconSize::EXTRA_LARGE,
+        "the pictures sized here keep it"
+    );
+}
+
 /// "Reset folder views": everything is forgotten and a tab showing a remembered view goes back to
 /// the defaults right away.
 #[gpui::test]
