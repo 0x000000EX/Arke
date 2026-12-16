@@ -1627,3 +1627,39 @@ fn a_download_that_fails_leaves_nothing_and_says_so() {
     );
     assert_eq!(*seen.ended.lock(), [(E_FAIL, 0)]);
 }
+
+/// A download that never ends: Cancel still ends the drop at once, with nothing left behind.
+#[test]
+fn cancel_leaves_a_download_that_never_ends() {
+    let _com = ComThread::init();
+    let (downloads, _downloads) = scratch("downloads-stuck");
+    let (gate, keeper) = Gate::new();
+    let mut source = FakeSource::downloading(vec![link_shortcut()], Some(downloaded(&downloads)));
+    if let Some(made) = &mut source.made_later {
+        made.gate = Some(gate);
+    }
+    let drop = VirtualDrop::take(&source.data()).unwrap();
+    let (stage, _guard) = scratch("download-stuck");
+    let progress = Arc::new(OpProgress::default());
+    let done = extract_in_background(drop, &stage, &progress);
+    keeper
+        .entered
+        .recv_timeout(NEVER)
+        .expect("the download is under way");
+
+    let cancelled = Instant::now();
+    progress.cancel.store(true, Ordering::Relaxed);
+    let out = done
+        .recv_timeout(NEVER)
+        .expect("Cancel ends the drop although the download never ends");
+    assert!(
+        cancelled.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        cancelled.elapsed()
+    );
+    assert!(out.cancelled);
+    assert!(out.top.is_empty());
+    assert!(std::fs::read_dir(&stage).unwrap().next().is_none());
+    // The browser answers at last, and the thread left waiting on it ends.
+    std::mem::drop(keeper.opener);
+}
