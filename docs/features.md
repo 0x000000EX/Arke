@@ -37,6 +37,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   and columns from the nearest folder above it that you did, but not its grouping: that is its
   own or the default in Settings. Folders that are mostly pictures and videos open in Icons unless you
   picked another view there.
+- The Recycle Bin shows Details or icons at any size, with thumbnails of what was deleted, and
+  remembers which.
 - Dates follow Windows' regional format, and the Size column can show every size in KB, like
   File Explorer.
 - Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar.
