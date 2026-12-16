@@ -277,7 +277,15 @@ fn nothing_runs_on_without_the_window(cx: &mut TestAppContext) {
     let services = app(cx, &fs, |_| {});
     fs.hang("/a");
     let (window, view) = open(cx, &services, "/a");
+    let pane = view.downgrade();
     drop(view);
+    // On Linux a window is brought to the front when it opens (`bring_to_front`), which makes it
+    // the test platform's active window; that keeps the platform window, and with it the input
+    // handler the list set on it (a strong handle on the pane), after the window is removed. A
+    // real platform drops both with the window. So the keyboard leaves the list, and a frame
+    // without a handler is drawn, before the window goes.
+    window.update(cx, |_, window, cx| window.blur(cx)).unwrap();
+    cx.run_until_parked();
     window
         .update(cx, |_, window, _| window.remove_window())
         .unwrap();
@@ -287,9 +295,16 @@ fn nothing_runs_on_without_the_window(cx: &mut TestAppContext) {
     listed_ahead(cx, &services, "/b");
     until(cx, "the watch", |_| fs.watcher_count(Path::new("/b")) == 1);
     // One that was just opening as the window closed is let go of a moment later.
-    until(cx, "no watch on the closed window's folder", |_| {
-        fs.watcher_count(Path::new("/a")) == 0
-    });
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while fs.watcher_count(Path::new("/a")) != 0 {
+        assert!(
+            Instant::now() < deadline,
+            "the closed window's folder is still watched; its pane is still alive: {}",
+            pane.upgrade().is_some()
+        );
+        std::thread::sleep(Duration::from_millis(2));
+        cx.run_until_parked();
+    }
 
     cx.update(ahead::end);
     until(cx, "the watch to end", |_| {
