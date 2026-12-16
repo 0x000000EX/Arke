@@ -316,6 +316,12 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   object is taken the same way, for Arke to hand to the folder's drop target in the shell (#553;
   Arke's `platform/windows/shell_drop.rs`). Upstream entered such a drag with no paths, so the
   drop did nothing.
+- `src/virtual_drop.rs` `makes_files_later` and `src/window.rs` `dropped_paths`: a source that
+  says it has `CF_HDROP` but hands the files over only once the drop has returned, to a drop that
+  told it it finishes later (`IDataObjectAsyncCapability`), lists the marker `VIRTUAL_DROP_ROOT`
+  too. A browser does this for a file a web page drags out, which it downloads then; Arke's
+  `platform/windows/virtual_drop.rs` asks for the files in the background. Upstream refused the
+  drag.
 - `src/drop_effect.rs` (new) and `src/window.rs` `WindowsDragDropHandler` (`report_keys`,
   `DragEnter`, `DragOver`, `DragLeave`, `Drop`): drags from other programs follow the keys held
   and say what a drop would do. Upstream ignored the key state OLE passes and always answered

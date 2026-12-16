@@ -1544,7 +1544,8 @@ impl WindowsDragDropHandler {
 
 /// The files a data object lists (`CF_HDROP`); else, when it describes virtual files, the marker
 /// path of those; else, when it lists files but names none, the marker of a drop for the shell
-/// to take (see `virtual_drop.rs`); else `None`.
+/// to take (see `virtual_drop.rs`); else, when it makes the files it lists only after the drop,
+/// the marker of virtual files too; else `None`.
 pub(crate) unsafe fn dropped_paths(idata_obj: &IDataObject) -> Option<SmallVec<[PathBuf; 2]>> {
     let listed = unsafe { listed_paths(idata_obj) };
     let marker = |root: &str| SmallVec::from_elem(PathBuf::from(root), 1);
@@ -1553,8 +1554,13 @@ pub(crate) unsafe fn dropped_paths(idata_obj: &IDataObject) -> Option<SmallVec<[
         listed => {
             if crate::virtual_drop::offers_virtual_files(idata_obj) {
                 Some(marker(crate::virtual_drop::VIRTUAL_DROP_ROOT))
+            } else if listed.is_some() {
+                Some(marker(crate::virtual_drop::SHELL_DROP_ROOT))
             } else {
-                listed.map(|_| marker(crate::virtual_drop::SHELL_DROP_ROOT))
+                // Refused now, but made once the drop has returned (a browser's download): the
+                // app asks for them in the background, as for virtual files.
+                crate::virtual_drop::makes_files_later(idata_obj)
+                    .then(|| marker(crate::virtual_drop::VIRTUAL_DROP_ROOT))
             }
         }
     }
