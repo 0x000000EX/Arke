@@ -1603,6 +1603,8 @@ impl RecycleBin {
                 cx.notify();
             }
             ConfirmButton::Cancel => self.dismiss_ask(cx),
+            // It has only those two.
+            ConfirmButton::Between => {}
         }
     }
 

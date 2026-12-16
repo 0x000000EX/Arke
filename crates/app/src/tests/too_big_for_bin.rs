@@ -105,13 +105,74 @@ fn the_question_counts_both_kinds(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = delete_twenty(cx, &shell);
     let body = view.update(cx, |v, _| v.confirm_body()).unwrap();
-    assert!(
-        body.contains(&*t!("confirm.too_big_many", count = 11)),
-        "{body}"
+    assert_eq!(
+        body,
+        "11 of the 20 items don't fit, so they can only be deleted permanently. This can't be \
+         undone. The other 9 items go to the Recycle Bin."
     );
-    assert!(body.contains(&*tn!("confirm.no_bin_others", 9)), "{body}");
+    view.update(cx, |v, _| {
+        assert_eq!(
+            v.confirm_title().as_deref(),
+            Some(&*t!("confirm.bin_some_title"))
+        );
+        assert_eq!(
+            v.confirm_ok_label().as_deref(),
+            Some(&*t!("confirm.bin_all"))
+        );
+    });
+    // Three by name, one under the other, then how many more.
+    let rows = [
+        "confirm-bin-item-0",
+        "confirm-bin-item-1",
+        "confirm-bin-item-2",
+        "confirm-bin-more",
+    ]
+    .map(|row| {
+        cx.debug_bounds(row)
+            .unwrap_or_else(|| panic!("{row} is drawn"))
+    });
+    assert!(rows.is_sorted_by(|a, b| a.bottom() <= b.top()), "{rows:?}");
+    assert!(cx.debug_bounds("confirm-bin-item-3").is_none());
     let detail = cx.update(|_, cx| OpCenter::jobs(cx).last().unwrap().detail());
     assert_eq!(detail, t!("ops.state_asking"));
+    answer(&view, cx, BinAnswer::Cancel);
+    over(&view, cx, &twenty());
+}
+
+/// When none of several fits, only Cancel and the permanent delete are offered.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn with_nothing_that_fits_there_are_two_answers(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let names = ["a.iso", "b.iso", "c.iso"];
+    let (view, cx) = delete_all(cx, &shell, &names, &names);
+    view.update(cx, |v, _| {
+        assert_eq!(
+            v.confirm_body().as_deref(),
+            Some(&*t!("confirm.bin_none", count = "3"))
+        );
+        assert_eq!(v.confirm_ok_label().as_deref(), Some(&*t!("recycle.purge")));
+    });
+    assert!(cx.debug_bounds("confirm-between").is_none());
+    assert!(cx.debug_bounds("confirm-bin-item-2").is_some());
+    assert!(cx.debug_bounds("confirm-bin-more").is_none());
+    cx.simulate_keystrokes("right enter");
+    over(&view, cx, &[]);
+    assert_eq!(shell.ops(), [delete(&names, false)]);
+}
+
+/// While the question is up nothing is done yet, and the card's bar says so: it is empty. It was
+/// drawn a third full, as for work of an unknown length.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_card_is_empty_while_it_asks(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = delete_twenty(cx, &shell);
+    cx.executor()
+        .advance_clock(crate::op_center::TOAST_DELAY + Duration::from_millis(50));
+    cx.run_until_parked();
+    let bar = cx.debug_bounds("toast-bar").expect("the card is up");
+    assert_eq!(bar.size.width, gpui::px(0.));
     answer(&view, cx, BinAnswer::Cancel);
     over(&view, cx, &twenty());
 }
@@ -152,7 +213,8 @@ fn enter_is_a_no(cx: &mut TestAppContext) {
 fn only_what_fits_leaves_the_rest(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = delete_twenty(cx, &shell);
-    answer(&view, cx, BinAnswer::Fitting);
+    // From Cancel to the button beside it.
+    cx.simulate_keystrokes("right enter");
     let names = twenty();
     over(&view, cx, &names[9..]);
     assert_eq!(shell.ops(), [delete(&names[..9], true)]);
@@ -214,6 +276,10 @@ fn one_item_too_big_is_asked_about_and_deleted(cx: &mut TestAppContext) {
     let (view, cx) = delete_all(cx, &shell, &["big.iso"], &["big.iso"]);
     let body = view.update(cx, |v, _| v.confirm_body()).unwrap();
     assert_eq!(body, t!("confirm.too_big_one", name = "big.iso"));
+    assert!(
+        cx.debug_bounds("confirm-bin-item-0").is_none(),
+        "named in the sentence already"
+    );
     // From Cancel to the button that deletes.
     cx.simulate_keystrokes("tab enter");
     over(&view, cx, &[]);

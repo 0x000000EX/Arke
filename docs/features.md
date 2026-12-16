@@ -150,8 +150,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   first. Restore works as usual, and anything Arke can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
   milliseconds each, still two to six times faster than Windows.
-- When some of what you delete doesn't fit the Recycle Bin, Arke asks before anything moves; Cancel
-  leaves everything where it is.
+- When some of what you delete doesn't fit the Recycle Bin, Arke asks before anything moves: delete
+  all of it, only what fits, or nothing.
 - Ctrl+drag in the same folder makes a copy beside the files ("name - Copy"), as in File Explorer.
 - Files dropped on a shortcut to a folder go into that folder, as in File Explorer; on a program or a
   shortcut to one they open with it.
