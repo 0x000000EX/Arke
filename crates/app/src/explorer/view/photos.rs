@@ -72,7 +72,10 @@ impl Explorer {
         let laid = self.photo_wall(&list, width);
         let first = laid.wall.first_at(self.photo_scroll_top()).unwrap_or(0);
         if let Some(dir) = self.current_path().map(Path::to_path_buf) {
-            let allowed = self.media_ok(&dir, cx);
+            // The headers of the whole folder are read: a few reads for each picture, which over
+            // the network is the line taken for pictures not on screen (#1606). There the wall
+            // takes the shapes from the thumbnails as they come, as for videos.
+            let allowed = self.media_is_local(&dir, cx);
             self.photos.headers.want(
                 &dir,
                 &list,
@@ -232,6 +235,13 @@ impl Explorer {
             .current_path()
             .map(Path::to_path_buf)
             .is_some_and(|dir| self.network_unread(&dir, cx));
+        // Over the network a picture too big to be read for a thumbnail shows its type's icon, as
+        // with thumbnails off there (#1606), not an empty tile.
+        let on_network = !unread
+            && self
+                .current_path()
+                .map(Path::to_path_buf)
+                .is_some_and(|dir| self.media_ok(&dir, cx) && !self.media_is_local(&dir, cx));
         let now = Instant::now();
         let moves = self.photos.moves.borrow();
         let mut tiles = shown
@@ -247,7 +257,7 @@ impl Explorer {
                     focused,
                     exact: laid.exact.get(ix).copied().unwrap_or(false),
                     size: (cell.w, cell.h),
-                    unread,
+                    unread: unread || (on_network && crate::media::skips_network_thumbnail(entry)),
                 };
                 let rename = renaming
                     .as_ref()
@@ -448,6 +458,20 @@ impl Explorer {
         let thumbnails = self.display.show_thumbnails;
         let scale = self.measured.ui_scale;
         let icon_px = crate::media::icon_source_px(f32::from(tile_icon(laid.wall.col_w)), scale);
+        let px_of = |ix: usize| -> Option<u32> {
+            let cell = laid.wall.cells.get(ix)?;
+            thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale))
+        };
+        // A shortcut to a picture shows the picture's thumbnail (#1660).
+        let shortcuts = self.shortcut_keys(
+            &dir,
+            entries,
+            shown
+                .iter()
+                .chain(ahead)
+                .map(|&ix| (ix, px_of(ix).filter(|_| allowed))),
+            cx,
+        );
         let key_of = |entry: &Entry, ix: usize| -> Option<MediaKey> {
             let cell = laid.wall.cells.get(ix)?;
             let px = thumbnails.then(|| arke_core::thumbs::source_size(cell.w.max(cell.h), scale));
@@ -458,7 +482,12 @@ impl Explorer {
             };
             key.map(|k| k.with_icon_px(icon_px))
         };
-        let key = |ix: usize| key_of(entries.get(ix)?, ix);
+        let key = |ix: usize| {
+            shortcuts
+                .get(&ix)
+                .cloned()
+                .or_else(|| key_of(entries.get(ix)?, ix))
+        };
         let keys: Vec<Option<MediaKey>> = shown.iter().map(|&ix| key(ix)).collect();
         // A picture renamed in place shows its old name's thumbnail until its own is loaded.
         let was: Vec<Option<MediaKey>> = {

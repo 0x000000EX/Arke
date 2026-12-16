@@ -660,13 +660,25 @@ impl Explorer {
             }),
             self.measured.ui_scale,
         );
+        // A shortcut to a picture shows the picture's thumbnail (#1660): only the shortcuts among
+        // the items wanted are looked at, and the files read only where thumbnails are.
+        let wanted_span = range.start.saturating_sub(range.len())
+            ..(range.end + range.len()).min(entries.len());
+        let shortcuts = self.shortcut_keys(
+            &dir,
+            entries,
+            wanted_span.map(|ix| (ix, thumb_px.filter(|_| allowed))),
+            cx,
+        );
         let key = |ix: usize| {
             entries.get(ix).and_then(|e| {
                 let key = if allowed {
-                    folder_px
-                        .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
-                        .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
-                        .or_else(|| MediaKey::sized(&dir, e, thumb_px))
+                    shortcuts.get(&ix).cloned().or_else(|| {
+                        folder_px
+                            .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
+                            .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
+                            .or_else(|| MediaKey::sized(&dir, e, thumb_px))
+                    })
                 } else {
                     MediaKey::unread(&dir, e, thumb_px.is_some())
                 };
@@ -691,6 +703,36 @@ impl Explorer {
         keys.iter()
             .map(|k| k.as_ref().and_then(|k| media.get_or_nearby(k)))
             .collect()
+    }
+
+    /// The thumbnails the shortcuts among the `wanted` items of `entries` show instead of their
+    /// icons (#1660), by item: each is an item and the size of thumbnail to ask for, `None` where
+    /// no file may be read. The media cache reads each shortcut once, in the background, and has
+    /// nothing until then. Only the wanted items' extensions are looked at.
+    pub(super) fn shortcut_keys(
+        &mut self,
+        dir: &Path,
+        entries: &[Entry],
+        wanted: impl Iterator<Item = (usize, Option<u32>)>,
+        cx: &mut Context<Self>,
+    ) -> std::collections::HashMap<usize, MediaKey> {
+        let mut keys = std::collections::HashMap::new();
+        for (ix, px) in wanted {
+            let (Some(px), Some(entry)) = (px, entries.get(ix)) else {
+                continue;
+            };
+            if entry.extension() != "lnk" {
+                continue;
+            }
+            let path = dir.join(&*entry.name);
+            if let Some(key) = self
+                .media
+                .update(cx, |media, cx| media.shortcut_key(&path, entry, px, cx))
+            {
+                keys.insert(ix, key);
+            }
+        }
+        keys
     }
 
     /// The default app's icon each of the items `items` of `entries` wears on Arke's own type icon

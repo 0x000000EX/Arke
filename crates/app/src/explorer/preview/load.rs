@@ -474,14 +474,44 @@ fn photo_data(photo: arke_core::thumbs::Photo) -> PreviewData {
     })
 }
 
+/// A picture Arke has no decoder for (HEIC, AVIF, JPEG XL): the picture Windows' provider for it
+/// makes (#1392, #1657), at the preview's size, in the thumbnail host. With no provider there is
+/// none and the preview is empty. That picture's size isn't the file's ([`shows_pixel_size`]),
+/// but JPEG XL's own is read from its header (#1661) and given instead, so the details and the
+/// zoom are the file's; a file whose header can't be read has no size to give, and no preview.
+fn shell_picture(fs: &dyn Fs, shell: &dyn Shell, path: &Path, entry: &Entry) -> PreviewData {
+    let Some(picture) = shell.video_thumbnail(path, IMAGE_SIDE).ok().flatten() else {
+        return PreviewData::Nothing;
+    };
+    if !arke_core::filetype::is_jxl_extension(entry.extension()) {
+        return picture_data(picture);
+    }
+    let cache = crate::media::thumb_cache();
+    let meta = arke_core::photo_meta::load(cache, fs, path, entry.modified, entry.size);
+    if meta.aspect().is_none() {
+        return PreviewData::Nothing;
+    }
+    crate::media::to_render_image(picture).map_or(PreviewData::Nothing, |image| {
+        PreviewData::Image {
+            image,
+            width: meta.width,
+            height: meta.height,
+            info: None,
+        }
+    })
+}
+
 /// Whether an image preview's size is the file's own, to show as its dimensions: not for the
 /// picture that stands for a video, an audio file or a design file, nor for a drawing (SVG), which
-/// has no pixel size of its own.
+/// has no pixel size of its own, nor for one only Windows decodes, whose picture is the size of
+/// the preview (JPEG XL's is given the file's, [`shell_picture`]).
 pub(super) fn shows_pixel_size(path: &Path, entry: &Entry) -> bool {
+    let ext = entry.extension();
     !matches!(known_kind(path, entry), FileKind::Video | FileKind::Audio)
-        && entry.extension() != "svg"
-        && !arke_core::filetype::is_shell_image_extension(entry.extension())
-        && arke_core::filetype::design_file(entry.extension()).is_none()
+        && ext != "svg"
+        && (!arke_core::filetype::is_shell_image_extension(ext)
+            || arke_core::filetype::is_jxl_extension(ext))
+        && arke_core::filetype::design_file(ext).is_none()
 }
 
 /// Media details already read, per file as listed (path, modified, size): moving back to a video
@@ -666,14 +696,9 @@ pub(super) fn load(
     }
     match kind {
         FileKind::Image if entry.extension() == "svg" => load_svg(fs, svg, path, size),
-        // A picture Arke has no decoder for (HEIC): the picture Windows' provider for it makes
-        // (#1392), at the preview's size, in the thumbnail host. It has no pixel size of its own to
-        // show ([`shows_pixel_size`]); with no provider there is none and the preview is empty.
-        FileKind::Image if arke_core::filetype::can_shell_image_thumbnail(entry) => shell
-            .video_thumbnail(path, IMAGE_SIDE)
-            .ok()
-            .flatten()
-            .map_or(PreviewData::Nothing, picture_data),
+        FileKind::Image if arke_core::filetype::can_shell_image_thumbnail(entry) => {
+            shell_picture(fs, shell, path, entry)
+        }
         FileKind::Image if size <= arke_core::filetype::MAX_THUMBNAIL_SOURCE => {
             let Ok(bytes) = fs.read(path, arke_core::filetype::MAX_THUMBNAIL_SOURCE) else {
                 return PreviewData::Nothing;

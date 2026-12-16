@@ -105,8 +105,14 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   folders. Quick Look also plays videos and audio files.
 - Camera raw files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) show the preview they carry,
   with the camera and exposure, without any raw codec installed.
+- HEIC, AVIF and JPEG XL pictures show what Windows makes of them, as File Explorer does (it needs
+  the codec for the format installed). A JPEG XL file's size is read from the file itself, for the
+  Dimensions column and the preview's details.
 - Text in a preview can be selected and copied.
 - Videos show a frame, PDFs their first page and EPUB books their cover as their thumbnail.
+- In the icons view a shortcut to a picture or video shows the target's thumbnail with the
+  shortcut arrow, as File Explorer does. Only targets on fixed local disks are looked at: one on a
+  server, a removable drive or online-only keeps the shortcut's icon.
 - In the icons view a folder shows the pictures it holds on its icon, or frames of its videos (on
   local drives).
 - Quick Look zooms text, documents and PDF pages (Ctrl+wheel), and Space can go to another preview
@@ -156,6 +162,11 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - A shared folder can be added as a network location without a drive letter (choose None in "Add
   network location"): it is kept as one of Windows' own network locations, listed under Network as
   "share on server", signed in with Windows' stored credentials, and still there after a restart.
+- Network shares and mapped drives get thumbnails too (Settings › Browsing, "Thumbnails on network
+  locations"; never SFTP, WebDAV, FTP or phones). They are read through a lane of their own: one
+  file at a time from a server and two in all, only what is on screen, not while Arke copies from
+  or to that server, and not pictures above 16 MB (videos of any size are asked of Windows). Program
+  and shortcut icons are not read from a share.
 - Files on a server or a phone can be dragged to other programs. Those that read the contents (File
   Explorer, browsers, VS Code) get them straight from there; for the others Arke downloads the files
   (up to 4 GB) as you let go, with progress and Cancel.

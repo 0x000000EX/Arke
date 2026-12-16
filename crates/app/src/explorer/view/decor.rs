@@ -29,8 +29,8 @@ use super::super::cloud::States;
 use super::super::details::{link_arrow, with_link_badge};
 use super::super::ops::CutMarks;
 use super::cells::{
-    entry_icon, folder_with_pictures, known_folder_icon, known_glyph, lists_shares, own_visual,
-    with_app_badge,
+    entry_icon, folder_with_pictures, is_system_icon_image, known_folder_icon, known_glyph,
+    lists_shares, own_visual, with_app_badge,
 };
 use super::name_text::NameText;
 use crate::assets::Icon;
@@ -127,6 +127,9 @@ pub(in crate::explorer) struct Decoration {
     icon: ItemIcon,
     /// A symlink or junction, which gets Explorer's shortcut arrow.
     link: bool,
+    /// A `.lnk`, whose icon has the arrow already, but not its target's thumbnail when it shows that
+    /// instead (#1660): then it gets the arrow too ([`Self::wears_arrow`]).
+    shortcut: bool,
     app: Option<Arc<RenderImage>>,
     cloud: Option<CloudStatus>,
     locked: bool,
@@ -281,6 +284,7 @@ impl Explorer {
             found,
             icon,
             link: entry.is_link(),
+            shortcut: entry.extension() == "lnk",
             app: marks.apps.get(k).cloned().flatten(),
             cloud: marks.cloud.of(entry),
             locked: marks.locked.get(k).copied().unwrap_or(false),
@@ -401,7 +405,8 @@ impl Decoration {
     /// A link's shortcut arrow over a picture that fills its tile, as big as on an icon `icon`
     /// wide.
     pub(super) fn arrow_on_picture(&self, icon: Pixels) -> Option<Div> {
-        self.link.then(|| {
+        // Only asked for an item whose picture fills its tile: a shortcut's is its target's.
+        (self.link || self.shortcut).then(|| {
             #[cfg(test)]
             self.drew("link arrow");
             div()
@@ -431,8 +436,9 @@ impl Decoration {
         icon: Pixels,
         scale: f32,
     ) -> AnyElement {
+        let arrow = self.link || self.shows_target(icon, scale);
         #[cfg(test)]
-        self.drew_icon(icon);
+        self.drew_icon(icon, arrow);
         let visual = match &self.icon {
             ItemIcon::Share => crate::assets::tinted(Icon::NetDrive, icon, theme::text_muted()),
             ItemIcon::Pictures(pictures) => folder_with_pictures(Arc::clone(pictures), icon),
@@ -440,7 +446,7 @@ impl Decoration {
             ItemIcon::Own(own) => own_visual(Arc::clone(own), image, icon, scale),
             ItemIcon::Type => entry_icon(entry, icon),
         };
-        let visual = if self.link {
+        let visual = if arrow {
             with_link_badge(visual, icon)
         } else {
             visual
@@ -448,8 +454,20 @@ impl Decoration {
         with_app_badge(visual, self.app.clone(), icon)
     }
 
+    /// Whether the item is a shortcut that shows its target's thumbnail (#1660) rather than its own
+    /// icon: a picture bigger than a system icon of `icon`'s size on a display scaled by `scale`
+    /// ([`is_system_icon_image`]). The shortcut's icon has the arrow in it; the thumbnail gets it
+    /// drawn over it.
+    fn shows_target(&self, icon: Pixels, scale: f32) -> bool {
+        self.shortcut
+            && matches!(&self.icon, ItemIcon::Own(own) if {
+                let frame = own.size(0);
+                !is_system_icon_image(frame.width.0, frame.height.0, icon, scale)
+            })
+    }
+
     #[cfg(test)]
-    fn drew_icon(&self, icon: Pixels) {
+    fn drew_icon(&self, icon: Pixels, arrow: bool) {
         match &self.icon {
             ItemIcon::Share => self.drew("icon: share"),
             ItemIcon::Pictures(_) => self.drew("icon: pictures"),
@@ -457,7 +475,7 @@ impl Decoration {
             ItemIcon::Own(_) => self.drew("icon: own"),
             ItemIcon::Type => self.drew("icon: type"),
         }
-        if self.link {
+        if arrow {
             self.drew("link arrow");
         }
         if self.app.is_some() && super::cells::app_badge_side(icon).is_some() {
