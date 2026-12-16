@@ -353,6 +353,15 @@ impl Explorer {
             .entries
             .iter()
             .position(|e| matches!(e, MenuEntry::Submenu { shell: true, .. }));
+        // The pinned commands go where the layout puts them among Arke's rows (#1431).
+        if let Some(slot) = menu.shell_slot {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            if let Some(plan) =
+                crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned)
+            {
+                menu.place_pins(&plan, slot);
+            }
+        }
         // The items of "More options" in the main menu, asked for as the menu opens whatever the
         // prefetch setting says: there is no submenu to open them from. Empty rows hold their
         // place until they are read. With Shift held it is always so, as File Explorer shows its
@@ -1283,18 +1292,80 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
     }
 }
 
-/// Where an entry goes in the order set in Settings › Context menu (`menu_order.rs`): its key
+/// Where an entry goes in the layout set in Settings › Context menu (`menu_layout.rs`): its key
 /// there, or staying with the entry before it.
-fn order_slot(entry: &MenuEntry) -> crate::menu_order::Slot {
-    use crate::menu_order::Slot;
+pub(super) fn order_slot(entry: &MenuEntry) -> crate::menu_layout::Slot {
+    use crate::menu_layout::Slot;
     match entry {
-        MenuEntry::Separator => Slot::Separator,
+        MenuEntry::Separator => Slot::Line,
         MenuEntry::Actions(_) => Slot::Last,
-        MenuEntry::Submenu { shell: true, .. } => Slot::Key("more_options"),
-        MenuEntry::Submenu { key: Some(key), .. } => Slot::Key(key),
-        MenuEntry::Item(item) if item.command == MenuCommand::Open => Slot::Key("open"),
-        entry => pref_key(entry).map_or(Slot::Follow, Slot::Key),
+        MenuEntry::Submenu { shell: true, .. } => Slot::Entry("more_options"),
+        MenuEntry::Submenu { key: Some(key), .. } => Slot::Entry(key),
+        MenuEntry::Item(item) if item.command == MenuCommand::Open => Slot::Entry("open"),
+        MenuEntry::Item(item) if button_entry(item.command).is_some() => {
+            button_entry(item.command).map_or(Slot::Follow, Slot::Entry)
+        }
+        entry => pref_key(entry).map_or(Slot::Follow, Slot::Entry),
     }
+}
+
+/// The layout's key of an icon row button that can be a row instead (`menu_layout::BUTTONS`).
+pub(super) const fn button_entry(command: MenuCommand) -> Option<&'static str> {
+    match command {
+        MenuCommand::Cut => Some("cut"),
+        MenuCommand::Copy => Some("copy"),
+        MenuCommand::Rename => Some("rename"),
+        MenuCommand::Delete => Some("delete"),
+        _ => None,
+    }
+}
+
+/// The keys a button does the same with, shown when it is a row, as other rows show theirs.
+const fn button_shortcut(command: MenuCommand) -> Option<&'static str> {
+    match command {
+        MenuCommand::Cut => Some("Ctrl+X"),
+        MenuCommand::Copy => Some("Ctrl+C"),
+        MenuCommand::Rename => Some("F2"),
+        MenuCommand::Delete => Some("Delete"),
+        _ => None,
+    }
+}
+
+/// `entries` with the icon row's buttons that `plan` makes rows (#1431) taken out of it as rows of
+/// their own, which [`crate::menu_layout::arrange`] then puts in their places; the buttons left
+/// in the icon row in the layout's order, the ones it doesn't place (a folder's New folder) first.
+/// An icon row with no button left goes.
+pub(super) fn buttons_as_rows(
+    entries: Vec<MenuEntry>,
+    plan: &crate::menu_layout::Plan,
+) -> Vec<MenuEntry> {
+    let mut out = Vec::with_capacity(entries.len() + 4);
+    for entry in entries {
+        let MenuEntry::Actions(items) = entry else {
+            out.push(entry);
+            continue;
+        };
+        let mut kept = Vec::with_capacity(items.len());
+        for item in items {
+            match button_entry(item.command) {
+                Some(key) if !plan.is_icon(key) => out.push(MenuEntry::Item(MenuItem {
+                    shortcut: button_shortcut(item.command),
+                    ..item
+                })),
+                _ => kept.push(item),
+            }
+        }
+        let place = |item: &MenuItem| {
+            button_entry(item.command)
+                .and_then(|key| plan.icons().iter().position(|k| *k == key))
+                .map_or(0, |at| at + 1)
+        };
+        kept.sort_by_key(place);
+        if !kept.is_empty() {
+            out.push(MenuEntry::Actions(kept));
+        }
+    }
+    out
 }
 
 /// Commands that need a file on this PC (Windows shell, other apps, archives, search index).
@@ -1361,7 +1432,7 @@ const fn not_in_fixed_archive(command: &MenuCommand) -> bool {
 
 /// The menu for items in an archive, which is `fixed` when it can't be changed: [`remote_menu`]
 /// without what can't be done there.
-fn archive_menu(entries: Vec<MenuEntry>, fixed: bool) -> Vec<MenuEntry> {
+pub(super) fn archive_menu(entries: Vec<MenuEntry>, fixed: bool) -> Vec<MenuEntry> {
     let left_out = if fixed {
         not_in_fixed_archive
     } else {
@@ -1409,16 +1480,18 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
     hide_entries(kept, &[])
 }
 
-/// `entries` as Settings › Context menu has them: in the order dragged to there (#263; as built
-/// while it is the built-in one), without the rows turned off. `extended`: Shift asks for the
-/// whole menu (#885), as File Explorer shows more with it, so what the settings turned off comes
-/// back, "More options" included.
+/// `entries` as Settings › Context menu has them: in the layout arranged there, with its lines
+/// (#263, #1431, #823; as built while it is the built-in one), without the rows turned off.
+/// `extended`: Shift asks for the whole menu (#885), as File Explorer shows more with it, so what
+/// the settings turned off comes back, "More options" included.
 pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> Vec<MenuEntry> {
     let store = SettingsStore::global(cx);
     let settings = &store.read(cx).settings;
-    let entries = match crate::menu_order::ranks(&settings.menu_order) {
-        Some(ranks) => {
-            crate::menu_order::arrange(entries, ranks, order_slot, || MenuEntry::Separator)
+    let entries = match crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned) {
+        Some(plan) => {
+            crate::menu_layout::arrange(buttons_as_rows(entries, &plan), &plan, order_slot, || {
+                MenuEntry::Separator
+            })
         }
         None => entries,
     };
@@ -1427,7 +1500,7 @@ pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> V
 }
 
 /// Removes entries disabled in settings, then tidies separators (none at the ends, no repeats).
-fn hide_entries(entries: Vec<MenuEntry>, hidden: &[String]) -> Vec<MenuEntry> {
+pub(super) fn hide_entries(entries: Vec<MenuEntry>, hidden: &[String]) -> Vec<MenuEntry> {
     let mut out: Vec<MenuEntry> = Vec::with_capacity(entries.len());
     for entry in entries {
         if pref_key(&entry).is_some_and(|key| hidden.iter().any(|h| h == key)) {
@@ -1451,7 +1524,7 @@ fn hide_entries(entries: Vec<MenuEntry>, hidden: &[String]) -> Vec<MenuEntry> {
 /// Items for cloud folders: "Always keep on this device" (checked when all are, click again to
 /// undo) and "Free up space", placed before the "Copy as path" section near the top like Windows
 /// 11.
-fn add_cloud_items(entries: &mut Vec<MenuEntry>, kept: bool) {
+pub(super) fn add_cloud_items(entries: &mut Vec<MenuEntry>, kept: bool) {
     let at = entries
         .iter()
         .position(|e| matches!(e, MenuEntry::Item(i) if i.command == MenuCommand::CopyPath))
@@ -1512,7 +1585,7 @@ fn menu_name(name: &str) -> String {
     format!("{head}…{tail}")
 }
 
-fn pin_label(pinned: bool) -> Label {
+pub(super) fn pin_label(pinned: bool) -> Label {
     if pinned {
         lab("fav_remove", t!("sidebar.remove_favorite"))
     } else {
@@ -1522,7 +1595,7 @@ fn pin_label(pinned: bool) -> Label {
 
 /// [`pin_label`] for a file (#348): the same words, with letters clear of a file's own rows
 /// (setting a picture as the background, extracting an archive).
-fn file_pin_label(pinned: bool) -> Label {
+pub(super) fn file_pin_label(pinned: bool) -> Label {
     if pinned {
         lab("fav_file_remove", t!("sidebar.remove_favorite"))
     } else {

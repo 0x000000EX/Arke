@@ -120,6 +120,8 @@ pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
 // The menus of folders and files outside the file list, and the submenus of the window's own
 // menus, which are the file list's menu's.
 pub(crate) use menu::{MenuCommand, PlaceMenu, SideMenu, SideRow, glyph_for, submenu_chevron};
+// The menus Settings › Context menu shows the order of (#1431).
+pub(crate) use menu::{MenuKind, MenuOwner, Shown, ShownButton, ShownRow, menu_sample};
 #[cfg(test)]
 pub(crate) use preview::VideoShown;
 #[cfg(test)]

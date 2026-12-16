@@ -1295,6 +1295,16 @@ pub(super) static ROWS: &[Row] = &[
         &context_menu::copy_path_options(),
         &s.copy_path_style
     ))),
+    // The order of the menus, their lines and what they leave out, arranged on a page of its own
+    // (#1431, #823).
+    Row::new(
+        (P::ContextMenu, G::Menu, 8),
+        "menu-order",
+        "menuorder.title",
+        context_menu::customize,
+    )
+    .words(&["order", "separator", "hide", "reorder", "icons"])
+    .holds(Holds::UserData),
     Row::new(
         (P::ContextMenu, G::Menu, 10),
         "context-menu",

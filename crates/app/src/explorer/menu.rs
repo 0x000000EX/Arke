@@ -56,6 +56,7 @@ mod open_with;
 mod parts;
 mod recall;
 mod render;
+mod sample;
 mod side;
 mod windows_menu;
 use access::own_access;
@@ -67,6 +68,8 @@ pub(super) use keys::SUBMENU_DELAY;
 pub(crate) use parts::ShellMenuEvent;
 use render::footer_start;
 pub(crate) use render::{access_key_text, access_text, submenu_chevron};
+pub(crate) use sample::sample as menu_sample;
+pub(crate) use sample::{MenuKind, Owner as MenuOwner, Shown, ShownButton, ShownRow};
 pub(crate) use side::{PlaceMenu, SideMenu, SideRow};
 #[cfg(test)]
 use windows_menu::entry_pin;
@@ -761,8 +764,9 @@ pub(crate) struct ContextMenu {
     /// The request the whole Windows menu came in for, once it is in: a command pinned from it
     /// learns its source at once (`toggle_shell_pin`).
     whole_request: Option<u64>,
-    /// The whole Windows menu came in only partly read ([`ShellMenu::partial`]): a pinned command
-    /// missing from it may still be there, so it doesn't decide which pinned rows go (#278).
+    /// The whole Windows menu came in only partly read ([`ShellMenu::partial`]), and not just for
+    /// submenus still to fill: any pinned command missing from it may still be there, so it
+    /// doesn't decide which pinned rows are greyed (#278).
     ///
     /// [`ShellMenu::partial`]: crate::shell::ShellMenu::partial
     whole_partial: bool,
@@ -796,8 +800,9 @@ pub(crate) struct ContextMenu {
     /// "More options" ends with the one-time line about its pins; set once it has been shown.
     pin_hint: bool,
     pin_hint_shown: std::cell::Cell<bool>,
-    /// Number of pinned Windows commands placed directly above "Show more options".
-    pinned_rows: usize,
+    /// Where the pinned Windows commands are drawn among Arke's rows, before "Show more options"
+    /// (`windows_menu::PinSpot`): one spot right above it unless the layout places them.
+    pin_spots: Vec<windows_menu::PinSpot>,
     /// Single extensions' menus read for pinned commands, by session, while they are held.
     parts: Vec<(u64, Vec<MenuEntry>)>,
     /// Id those were asked for with (the whole menu's request).
@@ -819,6 +824,12 @@ pub(crate) struct ContextMenu {
     /// Pinned commands known to show here (registry and packaged-app commands), drawn as soon
     /// as that is known, before their sources answer, so the menu doesn't move (#278).
     pub(super) coming: Vec<String>,
+    /// The ones of `coming` from packaged apps whose own source hasn't answered: the whole
+    /// Windows menu may leave them out, so it doesn't decide about them.
+    apart: Vec<String>,
+    /// Pinned commands that were in `coming` and aren't offered this time: their rows stay where
+    /// they are, greyed.
+    gone_pins: Vec<String>,
     /// A pinned row clicked before its source answered: run when it is in.
     pending: Option<String>,
     /// Other programs' items as the last menu for the same kind of item had them (`recall.rs`).
@@ -937,7 +948,7 @@ impl ContextMenu {
             pin_flash: false,
             pin_hint: false,
             pin_hint_shown: std::cell::Cell::new(false),
-            pinned_rows: 0,
+            pin_spots: Vec::new(),
             parts: Vec::new(),
             parts_request: None,
             drop_request: None,
@@ -947,6 +958,8 @@ impl ContextMenu {
             new_list: None,
             packaged: Vec::new(),
             coming: Vec::new(),
+            apart: Vec::new(),
+            gone_pins: Vec::new(),
             pending: None,
             recall: None,
             moved: std::cell::Cell::new(None),

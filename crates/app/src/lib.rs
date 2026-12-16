@@ -105,6 +105,7 @@ mod localized;
 mod locked_drives;
 mod media;
 mod media_budget;
+mod menu_layout;
 mod menu_names;
 mod menu_order;
 mod menu_pin_looks;

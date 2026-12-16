@@ -1259,12 +1259,17 @@ pub(crate) struct Settings {
     pub(crate) kb_sizes: bool,
     /// Notification area icon while running in the background.
     pub(crate) tray_icon: bool,
-    /// Arke context menu entries turned off (keys from `workspace/menuprefs.rs`).
+    /// Arke context menu entries turned off (keys from `menu_layout::ENTRIES`).
     pub(crate) menu_hidden: Vec<String>,
-    /// Arke context menu entries in the order dragged to in Settings › Context menu (keys from
-    /// `menu_order::DEFAULT`), empty for the built-in order. Unknown keys are ignored and missing
-    /// entries keep their built-in place, so files from other versions still load (#263).
+    /// Arke context menu entries in the order Arke 0.13 and earlier let them be dragged to (keys
+    /// from `menu_order::DEFAULT`), empty for the built-in order (#263). Read only to make
+    /// [`Settings::menu_layout`] from (`migrate_to_3`), and kept for those versions.
     pub(crate) menu_order: Vec<String>,
+    /// The order of the context menus' rows, their lines and the icon row, as arranged in
+    /// Settings › Context menu (`menu_layout.rs` tokens), empty while the menus are as built.
+    /// Unknown tokens are ignored and entries it doesn't mention keep their built-in place, so
+    /// files from other versions still load (#1431, #823).
+    pub(crate) menu_layout: Vec<String>,
     /// Windows commands pinned to the main menu from "More options" (`explorer_menu::pin_key` keys, in pin order).
     pub(crate) menu_pinned: Vec<String>,
     /// Where each pinned command comes from, learned from the menus seen
@@ -1280,7 +1285,8 @@ pub(crate) struct Settings {
     /// Extensions' pinned commands, by pin key: the item kinds (`item_kind` in
     /// `platform/src/windows/menu_parts.rs`) the extension showed them for when last read. An
     /// extension decides for itself whether it adds an item, so its row is drawn ahead only where
-    /// it showed last time (#278).
+    /// it showed last time (#278). For a packaged app's command, the kinds its app registered it
+    /// for (`menu_pin_types`) where it wasn't there last time, each with a `!` before it.
     pub(crate) menu_pin_seen: std::collections::BTreeMap<String, Vec<String>>,
     /// "More options" has shown, once, the line saying its pins keep a command in the main menu.
     pub(crate) pin_hint_seen: bool,
@@ -1483,6 +1489,7 @@ impl Default for Settings {
             tray_icon: true,
             menu_hidden: Vec::new(),
             menu_order: Vec::new(),
+            menu_layout: Vec::new(),
             menu_pinned: Vec::new(),
             menu_pin_owners: std::collections::BTreeMap::new(),
             menu_pin_types: std::collections::BTreeMap::new(),
@@ -2345,12 +2352,15 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 2;
+const SETTINGS_VERSION: u32 = 3;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
-const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] =
-    [Settings::migrate_to_1, Settings::migrate_to_2];
+const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
+    Settings::migrate_to_1,
+    Settings::migrate_to_2,
+    Settings::migrate_to_3,
+];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
 /// from the file's version up to this one. Shared by the settings file and imported backups.
@@ -2456,6 +2466,16 @@ impl Settings {
             if let Some(root) = path.to_str().and_then(bare_drive_root) {
                 *path = root;
             }
+        }
+    }
+
+    /// Version 2 to 3: the order of Arke's own entries (`menu_order`) becomes the layout of the
+    /// whole menu (`menu_layout`, #1431), which draws the menus as before: the same order, and
+    /// the lines where Settings' preview of a folder's menu had them. `menu_order` stays as it
+    /// was, for the versions that read it.
+    fn migrate_to_3(&mut self, _bytes: &[u8]) {
+        if self.menu_layout.is_empty() {
+            self.menu_layout = crate::menu_layout::from_old_order(&self.menu_order);
         }
     }
 
@@ -4719,6 +4739,26 @@ mod tests {
             "new settings"
         );
         assert_eq!(MIGRATIONS.len(), SETTINGS_VERSION as usize);
+    }
+
+    /// Version 2 to 3: the order dragged to in Settings by 0.13 becomes the layout that draws the
+    /// menus as before, and stays for 0.13 to read; a file that has a layout keeps it (#1431).
+    #[test]
+    fn the_old_menu_order_becomes_the_layout() {
+        let read = |json: &[u8]| parse_settings(json, Path::new("settings.json")).unwrap();
+        let old = read(br#"{"version": 2, "menu_order": ["properties", "open"]}"#);
+        assert_eq!(old.menu_order, ["properties", "open"]);
+        assert_eq!(
+            old.menu_layout,
+            crate::menu_layout::from_old_order(&old.menu_order)
+        );
+        assert!(old.menu_layout.iter().any(|t| t == "properties"));
+        assert!(
+            read(br#"{"version": 2}"#).menu_layout.is_empty(),
+            "the menus as built"
+        );
+        let new = read(br#"{"version": 3, "menu_order": ["properties"], "menu_layout": ["open"]}"#);
+        assert_eq!(new.menu_layout, ["open"]);
     }
 
     /// Names saved under the path keys of version 1 (a drive root as `z:`, a `\\?\` path, letter

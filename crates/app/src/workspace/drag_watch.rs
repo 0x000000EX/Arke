@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use gpui::{AnyElement, App, Context, MouseButton, Window, prelude::*, px};
 
-use super::{Workspace, menuprefs, pindrop};
+use super::{Workspace, pindrop};
 use crate::explorer::Explorer;
 
 impl Workspace {
@@ -155,7 +155,6 @@ impl Workspace {
                 .update(cx, |s, _| s.favorite_drag.pin_dragging = false);
             self.tab_drag.tab = None;
             self.tab_drag.tabs_origin = None;
-            menuprefs::forget_reorder();
             self.close_tab_ghost(cx);
             self.sidebar.update(cx, |s, _| s.favorite_drag.end_tile());
             pindrop::clear(cx);
@@ -168,7 +167,6 @@ impl Workspace {
     pub(super) fn cancel_reorders(&mut self, cx: &mut Context<Self>) {
         self.restore_tabs_origin(cx);
         self.cancel_home_card_drags(cx);
-        menuprefs::cancel_reorder(cx);
         self.cancel_layout_drag(cx);
     }
 }

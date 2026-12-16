@@ -346,7 +346,7 @@ fn let_go(
 }
 
 /// The rows of the open menu: what each says, and whether it can be picked.
-fn rows(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<(String, bool)> {
+pub(super) fn rows(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<(String, bool)> {
     use crate::explorer::MenuEntryForTest as E;
     view.update(cx, |v, _| {
         let entries = v.context_menu.open.as_ref().map(|m| m.entries.iter());
@@ -360,11 +360,11 @@ fn rows(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<(String, boo
     })
 }
 
-fn texts(rows: &[(String, bool)]) -> Vec<&str> {
+pub(super) fn texts(rows: &[(String, bool)]) -> Vec<&str> {
     rows.iter().map(|(text, _)| text.as_str()).collect()
 }
 
-fn at(rows: &[(String, bool)], text: &str) -> usize {
+pub(super) fn at(rows: &[(String, bool)], text: &str) -> usize {
     let found = rows.iter().position(|(row, _)| row == text);
     found.unwrap_or_else(|| panic!("no {text:?} in {rows:?}"))
 }
@@ -507,8 +507,35 @@ fn items_that_differ_this_time_move_no_row(cx: &mut TestAppContext) {
     assert_eq!(rows(&view, cx), next);
 }
 
+/// A command pinned to the top that isn't there this time stays at the top, greyed, and only
+/// there: its place among the items, kept empty for it, doesn't fill with a second greyed row.
+#[gpui::test]
+fn a_pinned_item_that_is_gone_is_greyed_at_the_top_only(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\x", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\x");
+    wait_until(cx, &view, "load", loaded(r"C:\x"));
+    expand(cx, None, true);
+    *shell.extra_menu.lock() = vec![item(40, "Sign it"), item(41, "Weigh it")];
+    learn(&view, cx, 0);
+    super::menu_parts::pin_known(cx, &[("Sign it", "verb:sign")]);
+
+    *shell.extra_menu.lock() = vec![item(41, "Weigh it")];
+    let go = hold(&shell);
+    right_click(&view, cx, Some(0));
+    let shown = rows(&view, cx);
+    let pinned = at(&shown, "Sign it");
+    let_go(&shell, &go, &view, cx);
+    let now = rows(&view, cx);
+    assert_eq!(texts(&now), texts(&shown), "no row came, went or moved");
+    assert!(!now[pinned].1, "greyed: {now:?}");
+    let times = texts(&now).iter().filter(|t| **t == "Sign it").count();
+    assert_eq!(times, 1, "{now:?}");
+}
+
 /// Clicks row `ix` of the open menu with the mouse.
-fn click_row(view: &Entity<Explorer>, cx: &mut VisualTestContext, ix: usize) {
+pub(super) fn click_row(view: &Entity<Explorer>, cx: &mut VisualTestContext, ix: usize) {
     let popup = view.update(cx, |v, _| {
         let menu = v.context_menu.open.as_ref();
         menu.and_then(|m| m.popup_for_test(0))
