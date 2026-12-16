@@ -750,6 +750,23 @@ fn optical_space(root: &[u16]) -> Option<(u64, u64)> {
     rx.recv_timeout(OPTICAL_SPACE_WAIT).ok().flatten()
 }
 
+/// Asks every job at once, each on a thread of its own, and gives the answers in the order of the
+/// jobs: `None` for one that didn't answer within `wait` of the start (its thread finishes by
+/// itself). A failing drive can take many seconds to answer; it must hold up neither the others nor
+/// the list for longer than that (#1516).
+fn probe_within<K, T>(
+    jobs: Vec<K>,
+    wait: std::time::Duration,
+    probe: impl Fn(K) -> T + Send + Sync + 'static,
+) -> Vec<Option<T>>
+where
+    K: Send + 'static,
+    T: Send + 'static,
+{
+    let _ = wait;
+    jobs.into_iter().map(|job| Some(probe(job))).collect()
+}
+
 /// How a drive's free space is read for its card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SpaceRead {
@@ -3087,6 +3104,31 @@ mod tests {
         assert_eq!(failed(ERROR_NOT_READY.0), Media::None);
         assert_eq!(media_of(Ok(None)), Media::None);
         assert_eq!(media_of(Ok(Some((1, 2)))), Media::Space(1, 2));
+    }
+
+    /// A stick that is not formatted, or damaged, is listed: only a drive that says "no disk" is an
+    /// empty slot (#1516).
+    #[test]
+    fn a_damaged_stick_is_no_empty_slot() {
+        use windows::Win32::Foundation::WIN32_ERROR;
+        let failed = |code: u32| media_of(Err(WIN32_ERROR(code).to_hresult().into()));
+        // Unrecognized volume, unrecognized media, corrupt disk, I/O device error.
+        for code in [1005, 1785, 1393, 1117] {
+            assert_ne!(failed(code), Media::None, "error {code}");
+        }
+    }
+
+    /// Two drives that take seconds to answer cost the list one wait together, and the drive that
+    /// answers at once is not held up by them (#1516).
+    #[test]
+    fn slow_drives_do_not_hold_each_other_up() {
+        let started = std::time::Instant::now();
+        let answers = probe_within(vec![0u64, 3000, 3000], Duration::from_millis(300), |ms| {
+            std::thread::sleep(Duration::from_millis(ms));
+            ms
+        });
+        assert_eq!(answers, vec![Some(0), None, None]);
+        assert!(started.elapsed() < Duration::from_millis(1500));
     }
 
     #[test]

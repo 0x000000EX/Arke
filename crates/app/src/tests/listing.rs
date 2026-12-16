@@ -757,6 +757,26 @@ fn a_locked_drive_page_has_unlock(cx: &mut TestAppContext) {
     });
 }
 
+/// A drive Windows can't read (an unformatted stick) says why on its page, not just that opening
+/// failed (#1516).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn an_unformatted_drive_says_why_on_its_page(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many(r"C:\home", 1);
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .broken_drives
+        .lock()
+        .push((PathBuf::from(r"E:\"), crate::shell::DriveFault::Unformatted));
+    let (view, cx) = setup(cx, fs, shell, r"E:\");
+    wait_until(cx, &view, "the reason", |v| {
+        v.failed
+            .as_ref()
+            .is_some_and(|f| f.reason == t!("error.drive_unformatted"))
+    });
+}
+
 /// A locked drive opened from another folder lands on the drive's own page with Unlock, instead
 /// of staying on the folder it was opened from; the step is in the history (#623).
 #[gpui::test]

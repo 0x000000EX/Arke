@@ -937,6 +937,19 @@ pub(crate) enum BroughtOver {
     Cancelled,
 }
 
+/// Why a drive that isn't locked can't be read (#1516).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    all(not(windows), not(test)),
+    expect(dead_code, reason = "only Windows tells why a drive can't be read")
+)]
+pub(crate) enum DriveFault {
+    /// No file system Windows knows (a new stick, or one whose file system is lost).
+    Unformatted,
+    /// Windows' own words for the error: damaged, or not answering.
+    Unreadable(String),
+}
+
 /// How a folder on this computer that couldn't be listed stands (#1069, #1085).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(
@@ -1814,6 +1827,12 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn is_drive_locked(&self, root: &Path) -> bool {
         let _ = root;
         false
+    }
+    /// Why the drive at `root`, which couldn't be listed and isn't locked, can't be read (#1516):
+    /// `None` when it can't be told. May take many seconds on a failing drive; background thread.
+    fn drive_fault(&self, root: &Path) -> Option<DriveFault> {
+        let _ = root;
+        None
     }
     /// Windows' own unlock dialog for the locked drive at `root` (the shell's `unlock-bde` verb).
     /// Returns once the drive can be listed (`true`) or Arke gave up waiting for it (`false`: the
