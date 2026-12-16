@@ -86,12 +86,8 @@ pub(crate) fn ranks_of(order: &[&'static str]) -> Option<Ranks> {
 /// What an entry is to the order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Slot {
-    /// One of [`DEFAULT`] (an unknown key counts as [`Slot::Follow`]).
+    /// One of [`DEFAULT`] (one with an unknown key stays right after the entry before it).
     Key(&'static str),
-    /// No key of its own: stays right after the entry before it.
-    Follow,
-    /// Stays at the end (the icon row).
-    Last,
     Separator,
 }
 
@@ -119,8 +115,6 @@ pub(crate) fn arrange<T>(
                     rank = u16::from(r);
                 }
             }
-            Slot::Follow => {}
-            Slot::Last => rank = u16::MAX,
         }
         placed.push((rank, placed.len(), group, entry));
     }
@@ -204,16 +198,13 @@ mod tests {
         assert!(ranks_of(&moved(18, 0)).is_some());
     }
 
-    /// A row's label and key (`None`: follows the one before, `"-"` a separator, `"[]"` the icon
-    /// row).
-    type Row = (&'static str, Option<&'static str>);
+    /// A row's label and key (`"-"`: a separator).
+    type Row = (&'static str, &'static str);
 
     fn slot(row: &Row) -> Slot {
         match row.1 {
-            Some("-") => Slot::Separator,
-            Some("[]") => Slot::Last,
-            Some(key) => Slot::Key(key),
-            None => Slot::Follow,
+            "-" => Slot::Separator,
+            key => Slot::Key(key),
         }
     }
 
@@ -221,18 +212,18 @@ mod tests {
     fn a_moved_entry_joins_the_group_it_lands_in() {
         // Copy path dragged right under Open: it joins Open's group; its own keeps its separator.
         let rows: [Row; 9] = [
-            ("Open", Some("open")),
-            ("New tab", Some("new_tab")),
-            ("—", Some("-")),
-            ("New", Some("new")),
-            ("—", Some("-")),
-            ("Copy path", Some("copy_path")),
-            ("Properties", Some("properties")),
-            ("—", Some("-")),
-            ("[]", Some("[]")),
+            ("Open", "open"),
+            ("New tab", "new_tab"),
+            ("—", "-"),
+            ("New", "new"),
+            ("—", "-"),
+            ("Copy path", "copy_path"),
+            ("Properties", "properties"),
+            ("—", "-"),
+            ("More options", "more_options"),
         ];
         let ranks = ranks_of(&moved(15, 1)).expect("a custom order");
-        let arranged: Vec<&str> = arrange(rows.to_vec(), ranks, slot, || ("—", Some("-")))
+        let arranged: Vec<&str> = arrange(rows.to_vec(), ranks, slot, || ("—", "-"))
             .into_iter()
             .map(|(label, _)| label)
             .collect();
@@ -247,7 +238,7 @@ mod tests {
                 "—",
                 "Properties",
                 "—",
-                "[]"
+                "More options"
             ]
         );
     }
