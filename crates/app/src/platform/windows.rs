@@ -3173,6 +3173,8 @@ const RESTORE_WAIT: std::time::Duration = std::time::Duration::from_millis(400);
 /// is a window Arke can attach to, or none, and the switch is allowed.
 const RAISE_FOR: std::time::Duration = std::time::Duration::from_millis(800);
 const RAISE_RETRY_AFTER: std::time::Duration = std::time::Duration::from_millis(40);
+/// After how many refused tries (some 80 ms) an open Start is closed.
+const CLOSE_START_AFTER: u32 = 3;
 
 /// Returns whether the window ended up in front. Runs on the `to-front` thread.
 fn raise(hwnd: isize, also: Option<u32>) -> bool {
@@ -3219,8 +3221,45 @@ fn raise(hwnd: isize, also: Option<u32>) -> bool {
             );
             return false;
         }
+        // Start closes by itself in the first tries, or stays (#1824).
+        if tries == CLOSE_START_AFTER {
+            close_start();
+        }
         std::thread::sleep(RAISE_RETRY_AFTER);
     }
+}
+
+/// Closes Start if it is open, as a click on its button does: a folder opened from it at times
+/// leaves it there, and nothing may come in front of it (#1824). Asks Windows whether it is open
+/// first, because the same command opens it. For a thread without COM of its own.
+fn close_start() {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+    use windows::Win32::UI::Shell::{AppVisibility, IAppVisibility};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, PostMessageW, SC_TASKLIST, WM_SYSCOMMAND,
+    };
+    // SAFETY: initializes COM on this short-lived thread, undone below.
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    // SAFETY: COM is initialized; a part of Windows, released before CoUninitialize.
+    let open = unsafe { CoCreateInstance(&AppVisibility, None, CLSCTX_INPROC_SERVER) }
+        // SAFETY: a plain call on the object just made.
+        .and_then(|shell: IAppVisibility| unsafe { shell.IsLauncherVisible() })
+        .is_ok_and(windows::core::BOOL::as_bool);
+    if com.is_ok() {
+        // SAFETY: pairs with the successful CoInitializeEx above.
+        unsafe { CoUninitialize() };
+    }
+    if !open {
+        return;
+    }
+    // SAFETY: a NUL-terminated literal; the taskbar is asked by a posted message without pointers.
+    let asked = unsafe { FindWindowW(windows::core::w!("Shell_TrayWnd"), None) }.and_then(|bar| {
+        let command = WPARAM(usize::try_from(SC_TASKLIST).unwrap_or(0));
+        // SAFETY: as above.
+        unsafe { PostMessageW(Some(bar), WM_SYSCOMMAND, command, LPARAM(0)) }
+    });
+    log::info!("window to front: Start was open, closing it: {asked:?}");
 }
 
 /// A window's class name, for the log ("none" without a window).
