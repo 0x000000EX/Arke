@@ -108,6 +108,7 @@ mod search_columns;
 mod search_select;
 mod settings_reset;
 mod settings_search;
+mod shortcut_drop;
 mod side_menus;
 mod sidebar_keys;
 mod sidebar_sections;
@@ -486,6 +487,12 @@ struct FakeShell {
     disk_free: Mutex<Vec<(PathBuf, (u64, u64))>>,
     /// Shortcut targets (path, whether it's a folder).
     shortcuts: Mutex<Vec<(PathBuf, PathBuf, bool)>>,
+    /// While set, reading a shortcut waits for a message on it, or for its sender to go.
+    shortcut_gate: Mutex<Option<flume::Receiver<()>>>,
+    /// The shortcuts read so far, each as its read started.
+    shortcuts_read: Mutex<Vec<PathBuf>>,
+    /// The shortcuts that didn't record whether their target is a folder.
+    shortcuts_unrecorded: Mutex<Vec<PathBuf>>,
     /// Cloud file "keep on device" / "free up space" calls.
     cloud_pins: Mutex<Vec<(Vec<PathBuf>, crate::shell::CloudPin)>>,
     /// Create-shortcut requests (sources, destination).
@@ -1712,11 +1719,22 @@ impl Shell for FakeShell {
             !arke_core::fs::is_ui_thread(),
             "shortcut target read on the UI thread"
         );
+        self.shortcuts_read.lock().push(path.to_path_buf());
+        let gate = self.shortcut_gate.lock().clone();
+        if let Some(gate) = gate {
+            let _ = gate.recv();
+        }
         self.shortcuts
             .lock()
             .iter()
             .find(|(link, _, _)| link == path)
             .map(|(_, target, dir)| (target.clone(), *dir))
+    }
+
+    fn shortcut_record(&self, path: &Path) -> Option<(PathBuf, Option<bool>)> {
+        let (target, folder) = self.shortcut_target(path)?;
+        let recorded = !self.shortcuts_unrecorded.lock().iter().any(|p| p == path);
+        Some((target, recorded.then_some(folder)))
     }
 
     fn shell_drop_handlers(

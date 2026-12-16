@@ -309,8 +309,9 @@ impl Explorer {
         focused: bool,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        // A program opens files dropped on it; it isn't a file inside an expanded folder then.
-        let program = self.drop_program(ix);
+        // A program opens files dropped on it, and a shortcut to a folder takes them into that; it
+        // isn't a file inside an expanded folder then.
+        let program = self.drop_program(ix, cx);
         let drop_dir = if program.is_some() {
             None
         } else {
@@ -337,10 +338,7 @@ impl Explorer {
         // The row's wash draws the highlight of a folder or program row; a file inside an expanded
         // folder passes drops to that folder and isn't highlighted itself.
         let place = match program {
-            Some(program) => {
-                let look = drop_ok.map_or(Look::Not, Look::Told);
-                Some(DropPlace::program(program, Self::drop_tab(cx)).look(look))
-            }
+            Some(program) => Some(program.look(drop_ok.map_or(Look::Not, Look::Told))),
             None => drop_dir.map(|(dir, _)| {
                 let look = drop_ok.map_or(Look::Not, Look::Told);
                 DropPlace::folder(dir, Role::ListRow, Self::drop_tab(cx)).look(look)
@@ -365,24 +363,23 @@ impl Explorer {
     }
 
     /// A tile: [`Self::item_events`], with the selection background, cursor ring and drop
-    /// target drawn on the tile itself. `program`: it is a program that opens files dropped on it
-    /// ([`Self::drop_program`]).
+    /// target drawn on the tile itself. `program`: it is a program or shortcut that takes the files
+    /// dropped on it ([`Self::drop_program`]).
     fn item_shell(
         ix: usize,
         is_selected: bool,
         is_cursor: bool,
         focused: bool,
-        (drop_dir, program): (Option<(PathBuf, bool)>, Option<PathBuf>),
+        (drop_dir, program): (Option<(PathBuf, bool)>, Option<DropPlace>),
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         // A folder or program tile is highlighted itself; a file inside an expanded folder isn't.
-        let place = match program {
-            Some(program) => Some(DropPlace::program(program, Self::drop_tab(cx))),
-            None => drop_dir.map(|(dir, own)| {
+        let place = program.or_else(|| {
+            drop_dir.map(|(dir, own)| {
                 let look = if own { Look::Itself } else { Look::Not };
                 DropPlace::folder(dir, Role::Tile, Self::drop_tab(cx)).look(look)
-            }),
-        };
+            })
+        });
         Self::item_events(ix, place, cx)
             .rounded(theme::r_8())
             .border_1()
@@ -991,7 +988,7 @@ impl Explorer {
                         let label = Self::tile_label(ix, entry, rename_input, shown, cx);
                         let corner = self.corner_marks(ix, entry, &decor);
                         let check = self.tile_check(ix, is_selected, cx);
-                        let drops = (self.drop_dir(ix), self.drop_program(ix));
+                        let drops = (self.drop_dir(ix), self.drop_program(ix, cx));
                         // Where an input method's composition shows (`list_ime.rs`).
                         let ime_anchor =
                             (focused && cursor == Some(ix)).then(|| self.ime_anchor_probe());

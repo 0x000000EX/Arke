@@ -1596,6 +1596,18 @@ dnd.no_target:
   fr: "Faites glisser sur un dossier"
   ko: "폴더 위로 끌어 놓으세요"
   th: "ลากไปวางบนโฟลเดอร์"
+dnd.reading_shortcut:
+  en: "Reading the shortcut…"
+  zh-TW: "正在讀取捷徑…"
+  zh-CN: "正在读取快捷方式…"
+  de: "Verknüpfung wird gelesen…"
+  es: "Leyendo el acceso directo…"
+  pt-BR: "Lendo o atalho…"
+  ja: "ショートカットを読み取り中…"
+  ru: "Чтение ярлыка…"
+  fr: "Lecture du raccourci…"
+  ko: "바로 가기를 읽는 중…"
+  th: "กำลังอ่านทางลัด…"
 dnd.open_with:
   en: Open with %{dest}
   zh-TW: 以「%{dest}」開啟

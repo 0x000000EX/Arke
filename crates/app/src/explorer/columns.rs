@@ -679,6 +679,10 @@ impl Explorer {
                 } else {
                     is_zip(&name).then(|| into_zip(&path)).flatten()
                 };
+                // Through a shortcut, into the folder it leads to (#1786).
+                let shortcut = (!is_dir)
+                    .then(|| DropPlace::shortcut(&path, Some(&dir), Self::drop_tab(cx)))
+                    .flatten();
                 // The folder shown on the right is marked.
                 let told = Told::default();
                 self.level_row(level, ("row", ix), current, &told)
@@ -703,6 +707,9 @@ impl Explorer {
                     ))
                     .child(div().flex_1().min_w_0().truncate().child(decor.name_text()))
                     .when(is_dir, |d| d.child(chevron()))
+                    .when_some(shortcut, |d, place| {
+                        d.drop_target(place.look(Look::Told(Rc::clone(&told))))
+                    })
                     // A folder here takes drops like a folder row in the list.
                     .when_some(drop_to, |d, dest| {
                         accept_drops(d, dest, Role::Column, Look::Told(told), &me)

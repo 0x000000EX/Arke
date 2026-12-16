@@ -1777,6 +1777,12 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = path;
         None
     }
+    /// [`Self::shortcut_target`], with `None` where the shortcut didn't record whether its target is a folder.
+    /// Background thread.
+    fn shortcut_record(&self, path: &Path) -> Option<(PathBuf, Option<bool>)> {
+        self.shortcut_target(path)
+            .map(|(target, folder)| (target, Some(folder)))
+    }
     /// Cloud files "Always keep on this device" / "Free up space", recursive for folders. The sync client does the
     /// actual download or eviction. Background thread.
     fn set_cloud_pin(&self, paths: &[PathBuf], pin: CloudPin) -> Result<(), ShellError> {

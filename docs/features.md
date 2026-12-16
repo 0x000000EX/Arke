@@ -153,6 +153,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - When some of what you delete doesn't fit the Recycle Bin, Arke asks before anything moves; Cancel
   leaves everything where it is.
 - Ctrl+drag in the same folder makes a copy beside the files ("name - Copy"), as in File Explorer.
+- Files dropped on a shortcut to a folder go into that folder, as in File Explorer; on a program or a
+  shortcut to one they open with it.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
 - Files dragged in from FTP and SFTP programs that download them themselves once they know where

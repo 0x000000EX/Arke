@@ -134,10 +134,10 @@
 //!
 //! # Programs
 //!
-//! - Files let go on a program, a batch script (`.exe`, `.bat`, `.cmd`) or a shortcut
+//! - Files let go on a program, a batch script (`.exe`, `.bat`, `.cmd`) or a shortcut to a file
 //!   ([`Target::Program`], its list row or tile) are opened with it, as File Explorer does
 //!   ([`Op::OpenWith`]): it starts with the files as its arguments, in its own folder. A shortcut
-//!   starts what it points to; Arke doesn't read where that is first.
+//!   starts what it points to; one to a folder is that folder (see Shortcuts).
 //! - Nothing is moved or copied, so the keys and the button don't matter: Alt and a right drag
 //!   open them too. The card says "Open with" and the program's name ([`Label::OpenWith`]); the
 //!   cursor shows a copy, as File Explorer's does.
@@ -147,6 +147,31 @@
 //! - A PowerShell script isn't one: File Explorer doesn't run one on a drop (it registers no drop
 //!   handler), and Arke starts PowerShell only for "Open in Terminal".
 //! - Programs don't spring: there is nothing to open on the way.
+//!
+//! # Shortcuts
+//!
+//! - A shortcut to a folder is that folder, as in File Explorer (#1786): everything under Keys and
+//!   Folders holds with the folder it leads to as the destination, its volume included, and the
+//!   card names that folder. It is a [`Role::ListRow`] wherever it is shown: it doesn't spring. A
+//!   link the disk itself follows (a symbolic link, a junction) is a folder already.
+//! - Any other shortcut is what it was: in a list, a program (see there). Among search results and
+//!   in the columns left of the current one, where programs take nothing themselves, it is the
+//!   place behind it.
+//! - Where it leads is read from the shortcut, in the background, the first time a drag comes over
+//!   it. Until that is known ([`Target::UnreadShortcut`]) the card says the shortcut is being
+//!   read, and promises neither a move nor a program. Let go then, the drop waits for the answer
+//!   and does what it would have done with it, with the keys and the button it was let go with
+//!   ([`Op::WaitForShortcut`]). Drops that must be handed on before they return can't wait: a shell
+//!   drop, and files of a program that allows no shortcuts to them, which may be placeholders for
+//!   the shell's copy (#699). Nothing takes those until the answer is there.
+//! - A shortcut records whether its target is a folder. On a fixed disk the target is looked at
+//!   first. Elsewhere (a server that may not answer, a stick) the record counts at once: a file's
+//!   isn't touched, and a folder's is put right if a look finds otherwise.
+//! - If the folder it leads to is gone ([`Target::BrokenShortcut`]) nothing is taken, and the card
+//!   says the shortcut leads nowhere. One to a file that is gone stays a program: Windows looks for
+//!   the file where it moved to, or says that it is missing. Without a record, a path with no
+//!   extension or with a separator at its end was a folder's.
+//! - A shortcut among the dragged items isn't read: let go on itself it does nothing.
 //!
 //! # Spring-loading
 //!
@@ -302,9 +327,13 @@ impl Allowed {
 pub(crate) enum Target {
     /// A place that shows a folder; [`DropInput::dest`] says which.
     Folder(Role),
-    /// A program, a batch script or a shortcut in the list (a row or a tile), which opens files
-    /// dropped on it; [`DropInput::dest`] is it.
+    /// A program, a batch script or a shortcut to a file in the list (a row or a tile), which
+    /// opens files dropped on it; [`DropInput::dest`] is it.
     Program,
+    /// A shortcut that isn't read yet: it may lead to a folder or to a file.
+    UnreadShortcut,
+    /// A shortcut to a folder that is gone.
+    BrokenShortcut,
     /// The Recycle Bin: its sidebar row or rail icon.
     RecycleBin,
     /// The shelf: its sidebar row or the rail's Shelf button.
@@ -539,6 +568,8 @@ pub(crate) enum Op {
     AddToShelf,
     /// The program dropped on starts with the files.
     OpenWith,
+    /// The drop waits until it is known where the shortcut leads, and is then decided again.
+    WaitForShortcut,
     /// The dragged folders join the favorites where the [`Highlight::Insert`] mark is.
     AddFavorite,
     /// The dragged favorite moves within the favorites.
@@ -593,11 +624,15 @@ pub(crate) enum Label {
     FixedArchive,
     /// Over a device's folder nothing can be put into.
     FixedPhone,
+    /// Over a shortcut it isn't known yet where leads.
+    ReadingShortcut,
+    /// Over a shortcut to a folder that is gone.
+    BrokenShortcut,
     NoTarget,
 }
 
 impl Label {
-    /// The key in `locales/menus.yml`.
+    /// The key in `locales/`.
     pub(crate) const fn key(self) -> &'static str {
         match self {
             Self::Move => "dnd.menu_move",
@@ -611,6 +646,8 @@ impl Label {
             Self::OpenWith => "dnd.open_with",
             Self::FixedArchive => "dnd.archive_fixed",
             Self::FixedPhone => "dnd.phone_fixed",
+            Self::ReadingShortcut => "dnd.reading_shortcut",
+            Self::BrokenShortcut => "error.shortcut_no_target",
             Self::NoTarget => "dnd.no_target",
         }
     }
@@ -682,6 +719,7 @@ impl DropDecision {
             | Op::Shell(_)
             | Op::AddToShelf
             | Op::OpenWith
+            | Op::WaitForShortcut
             | Op::AddFavorite
             | Op::MoveFavorite
             | Op::KeepFavorite
@@ -743,6 +781,8 @@ fn files(input: &DropInput<'_>) -> DropDecision {
         Target::FavoritesGap if can_pin(input) => add_favorite(Insert::Here, input.allowed),
         Target::Folder(role) => into_folder(input, role),
         Target::Program => open_with(input),
+        Target::UnreadShortcut => wait_for_shortcut(input),
+        Target::BrokenShortcut => refused(Some(Label::BrokenShortcut), None),
         Target::RecycleBin => recycle(input),
         Target::Shelf => shelf(input),
         Target::Back => refused(Some(Label::NoTarget), Some(spring(SpringAction::Back))),
@@ -948,6 +988,30 @@ fn open_with(input: &DropInput<'_>) -> DropDecision {
     }
 }
 
+/// Files let go on a shortcut that isn't read yet: the drop waits for where it leads, unless it has
+/// to be handed on before it returns.
+fn wait_for_shortcut(input: &DropInput<'_>) -> DropDecision {
+    let can_wait = match input.source {
+        Source::Files | Source::Shelf | Source::Virtual | Source::Recycled => true,
+        // Files no shortcut may be made to may be a program's placeholders (#699).
+        Source::External => input.allowed.links,
+        Source::Shell | Source::Favorite | Source::Tab { .. } => false,
+    };
+    // What the drop will do isn't known: the cursor shows a copy, which promises the least.
+    let Some(shown) = input.allowed.pick(Transfer::Copy).filter(|_| can_wait) else {
+        return refused(Some(Label::ReadingShortcut), None);
+    };
+    DropDecision {
+        op: Op::WaitForShortcut,
+        accepts: true,
+        ole_effect: Some(shown.effect()),
+        highlight: Highlight::Into,
+        label: Some(Label::ReadingShortcut),
+        keys_matter: false,
+        spring: None,
+    }
+}
+
 fn recycle(input: &DropInput<'_>) -> DropDecision {
     let on_disk = match input.source {
         Source::Files | Source::Shelf => true,
@@ -1073,6 +1137,8 @@ fn favorite(target: Target) -> DropDecision {
         }
         Target::Folder(_)
         | Target::Program
+        | Target::UnreadShortcut
+        | Target::BrokenShortcut
         | Target::Shelf
         | Target::Back
         | Target::MoreLevels
@@ -1145,6 +1211,8 @@ mod tests {
     const RECYCLE: &str = "op.recycle";
     const DELETE: &str = "recycle.purge";
     const OPEN_WITH: &str = "dnd.open_with";
+    const READING: &str = "dnd.reading_shortcut";
+    const BROKEN: &str = "error.shortcut_no_target";
 
     /// What a server or a phone offers: no shortcuts.
     const NO_LINKS: Allowed = Allowed {
@@ -2090,6 +2158,65 @@ mod tests {
                 drag(Tab { folder: true }, PROGRAM),
                 quiet(Op::Nothing),
             ),
+            // Shortcuts. One to a folder is the folder: the rows of a folder are its rows.
+            (
+                "a drop on a shortcut that isn't read yet waits",
+                drag(Files, Target::UnreadShortcut),
+                takes(Op::WaitForShortcut, INTO, READING),
+            ),
+            (
+                "whatever the keys and the button: they count once it is read",
+                drag(Files, Target::UnreadShortcut)
+                    .ctrl()
+                    .alt()
+                    .button(Button::Right),
+                takes(Op::WaitForShortcut, INTO, READING),
+            ),
+            (
+                "so do shelf items",
+                drag(Shelf, Target::UnreadShortcut),
+                takes(Op::WaitForShortcut, INTO, READING),
+            ),
+            (
+                "so do another program's files",
+                drag(External, Target::UnreadShortcut),
+                takes(Op::WaitForShortcut, INTO, READING),
+            ),
+            (
+                "so do virtual files, which a folder would take",
+                drag(Virtual, Target::UnreadShortcut),
+                takes(Op::WaitForShortcut, INTO, READING),
+            ),
+            (
+                "so do bin items",
+                drag(Recycled, Target::UnreadShortcut),
+                takes(Op::WaitForShortcut, INTO, READING),
+            ),
+            (
+                "what may be a program's placeholders can't wait",
+                drag(External, Target::UnreadShortcut).allowing(Allowed::COPY),
+                refuses(Some(READING)),
+            ),
+            (
+                "nor can a shell drop",
+                drag(Shell, Target::UnreadShortcut),
+                refuses(Some(READING)),
+            ),
+            (
+                "a shortcut to a folder that is gone takes nothing, and says so",
+                drag(Files, Target::BrokenShortcut),
+                refuses(Some(BROKEN)),
+            ),
+            (
+                "not with a menu, nor from another program",
+                drag(External, Target::BrokenShortcut).button(Button::Right),
+                refuses(Some(BROKEN)),
+            ),
+            (
+                "a favorite over a shortcut goes back",
+                drag(Favorite, Target::UnreadShortcut),
+                quiet(Op::KeepFavorite),
+            ),
             // A dragged favorite.
             (
                 "a favorite over a folder goes back",
@@ -2504,6 +2631,7 @@ mod tests {
         assert!(!matter(drag(Source::External, ROW).allowing(Allowed::COPY)));
         assert!(!matter(drag(Source::External, ROW).in_temp()));
         assert!(!matter(drag(Source::Files, Target::Shelf)));
+        assert!(!matter(drag(Source::Files, Target::UnreadShortcut)));
         assert!(matter(drag(Source::Files, Target::RecycleBin)));
         assert!(matter(drag(Source::Files, Target::RecycleBin).alt()));
         assert!(!matter(
@@ -2566,6 +2694,8 @@ mod tests {
             Label::OpenWith,
             Label::FixedArchive,
             Label::FixedPhone,
+            Label::ReadingShortcut,
+            Label::BrokenShortcut,
             Label::NoTarget,
         ];
         for locale in arke_lang::codes() {
