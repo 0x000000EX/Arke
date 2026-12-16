@@ -216,7 +216,7 @@ pub(crate) struct SettingsPanel {
     dropdown_window: Rc<Cell<Option<gpui::AnyWindowHandle>>>,
     /// Thumbnail of the background image, decoded in the background when it changes.
     backdrop: Option<appearance::BackdropThumb>,
-    /// Whether the opacity slider is being dragged.
+    /// Whether a slider (the background's opacity, the default icon size) is being dragged.
     slider_drag: Rc<Cell<bool>>,
     /// "Remove Arke from this PC" confirmation, when open.
     #[cfg(windows)]
