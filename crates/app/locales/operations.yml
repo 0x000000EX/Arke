@@ -354,6 +354,19 @@ error.shortcut_no_target:
   fr: "Ce raccourci ne pointe pas vers un fichier ou un dossier"
   ko: "이 바로 가기는 파일이나 폴더를 가리키지 않습니다"
   th: "ทางลัดนี้ไม่ได้ชี้ไปยังไฟล์หรือโฟลเดอร์"
+# Files dragged onto a shortcut whose folder was moved or deleted (#1786).
+error.shortcut_folder_gone:
+  en: The folder this shortcut leads to is gone
+  zh-TW: "這個捷徑指向的資料夾已經不在了"
+  zh-CN: 此快捷方式指向的文件夹已不存在
+  de: Der Ordner, auf den diese Verknüpfung verweist, ist nicht mehr vorhanden
+  es: La carpeta a la que lleva este acceso directo ya no existe
+  pt-BR: A pasta para a qual este atalho aponta não existe mais
+  ja: このショートカットが指すフォルダーはもうありません
+  ru: "Папки, на которую указывает этот ярлык, больше нет"
+  fr: "Le dossier vers lequel pointe ce raccourci n'existe plus"
+  ko: "이 바로 가기가 가리키는 폴더가 더 이상 없습니다"
+  th: "โฟลเดอร์ที่ทางลัดนี้ชี้ไปไม่มีอยู่แล้ว"
 error.cloud_pin_failed:
   en: "Couldn't change how these files are kept: %{error}"
   zh-TW: 無法變更這些檔案的保留方式：%{error}

@@ -647,7 +647,7 @@ impl Label {
             Self::FixedArchive => "dnd.archive_fixed",
             Self::FixedPhone => "dnd.phone_fixed",
             Self::ReadingShortcut => "dnd.reading_shortcut",
-            Self::BrokenShortcut => "error.shortcut_no_target",
+            Self::BrokenShortcut => "error.shortcut_folder_gone",
             Self::NoTarget => "dnd.no_target",
         }
     }
@@ -1212,7 +1212,7 @@ mod tests {
     const DELETE: &str = "recycle.purge";
     const OPEN_WITH: &str = "dnd.open_with";
     const READING: &str = "dnd.reading_shortcut";
-    const BROKEN: &str = "error.shortcut_no_target";
+    const BROKEN: &str = "error.shortcut_folder_gone";
 
     /// What a server or a phone offers: no shortcuts.
     const NO_LINKS: Allowed = Allowed {

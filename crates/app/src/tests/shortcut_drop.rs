@@ -277,7 +277,7 @@ fn a_drop_that_waited_for_a_folder_that_is_gone_says_so(cx: &mut TestAppContext)
     drop(release);
     wait_until(cx, &view, "the error", |v| v.error.is_some());
     view.update(cx, |v, _| {
-        assert_eq!(v.error.as_deref(), Some(&*t!("error.shortcut_no_target")));
+        assert_eq!(v.error.as_deref(), Some(&*t!("error.shortcut_folder_gone")));
     });
     nothing_done(&shell);
 }
