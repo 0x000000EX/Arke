@@ -878,6 +878,9 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   over or dropping on the window sets the last input to the mouse. Such a drag sends no mouse
   moves of the window's own, so after a key press the keyboard stayed the last input, under which
   no hitbox counts as hovered, and a drop right after typing landed nowhere.
+- `src/window.rs` `Window::key_event_is_held` (`dispatch_key_event` sets it from
+  `KeyDownEvent::is_held` for the length of the press's dispatch): the handler of an action can't
+  see the key event, so it couldn't tell a repeat of a held key from a press (#1801).
 
 The `examples`, `tests` and `benches` folders and their
 `Cargo.toml` entries are left out. Offered upstream; drop this copy once a gpui-pre has it.
