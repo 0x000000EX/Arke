@@ -224,6 +224,27 @@ fn settings_rows_keep_their_titles_in_a_narrow_window(cx: &mut TestAppContext) {
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
 
+/// The license line on the About page goes onto more lines in a narrow window instead of running
+/// out of it (#1825).
+#[gpui::test]
+fn the_license_line_stays_in_a_narrow_window(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (_ws, cx) = setup_workspace(cx, fs, r"C:\o");
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.about"));
+    let mut line = |width: f32| {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(2000.)));
+        cx.run_until_parked();
+        cx.debug_bounds("about-legal").expect("the license line")
+    };
+    let wide = line(1600.);
+    let narrow = line(720.);
+    assert!(narrow.right() < gpui::px(720.), "cut off: {narrow:?}");
+    assert!(narrow.size.height > wide.size.height, "{narrow:?}");
+}
+
 /// #1825: the dropdown of "Back and forward" gives way to its title in a narrow window and has
 /// its whole width again in a wide one; a screen reader reads its choice whole either way.
 #[gpui::test]

@@ -320,7 +320,7 @@ pub(super) fn two_controls(
         .flex_wrap()
         .items_center()
         .justify_end()
-        .gap_y(theme::s_4())
+        .gap_y(theme::s_8())
         .child(row_control(first))
         // Room before it rather than a gap between: the row's width then adds up the same when it
         // is measured and when it is laid out, so a rounding never wraps two that fit.
