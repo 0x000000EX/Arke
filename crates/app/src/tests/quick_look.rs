@@ -531,3 +531,122 @@ fn the_quick_look_card_is_sized_by_its_edges(cx: &mut TestAppContext) {
         "back to the first width"
     );
 }
+
+/// A split tab with Quick Look open on the left side's long text file, and a point on the card
+/// that lies over the right side's list (the veil and the card cover both sides).
+fn look_over_the_other_side(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<Explorer>,
+    Entity<Explorer>,
+    gpui::Point<gpui::Pixels>,
+    &mut VisualTestContext,
+) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\a", vec![file("a.txt", 4000)]);
+    let text = (0..400)
+        .map(|i| format!("line {i}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs.set_content(Path::new(r"C:\a").join("a.txt"), text.into_bytes());
+    fs.insert_many(r"C:\b", 200);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    cx.simulate_resize(gpui::size(px(1400.), px(800.)));
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "load", loaded(r"C:\a"));
+    let (left, right) = super::tabs::split_to(&ws, cx, r"C:\b");
+    cx.simulate_keystrokes("shift-tab");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("down space");
+    wait_until_app(cx, &left, "text previewed", previewed);
+    cx.run_until_parked();
+    assert!(left.update(cx, |v, _| v.quick_look.open));
+    let stage = cx
+        .debug_bounds("ql-stage")
+        .expect("Quick Look should be drawn");
+    let list = right.update(cx, |v, _| v.list_bounds_for_test());
+    let over = stage.intersect(&list);
+    assert!(
+        over.size.width > px(40.) && over.size.height > px(40.),
+        "the card {stage:?} should cover the right side's list {list:?}"
+    );
+    (left, right, over.center(), cx)
+}
+
+/// What the right side's list shows: its view and icon size.
+fn look_of(
+    view: &Entity<Explorer>,
+    cx: &mut VisualTestContext,
+) -> (ViewMode, crate::explorer::IconSize) {
+    view.update(cx, |v, _| (v.view_mode, v.icons.size))
+}
+
+/// Ctrl+wheel over the part of Quick Look that lies over the other side zooms what Quick Look
+/// shows, as over its own side, and not the other side's list behind it (#1802).
+#[gpui::test]
+fn ctrl_wheel_over_the_other_side_zooms_quick_look(cx: &mut TestAppContext) {
+    let (left, right, at, cx) = look_over_the_other_side(cx);
+    let before = look_of(&right, cx);
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Lines(point(0., 3.)),
+        modifiers: ctrl(),
+        ..ScrollEvent::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        look_of(&right, cx),
+        before,
+        "the other side's list was zoomed behind Quick Look"
+    );
+    assert!(
+        view_zoom(&left, cx) > 1.,
+        "Quick Look's text should have been zoomed"
+    );
+}
+
+fn view_zoom(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> f32 {
+    view.update(cx, |v, cx| v.preview.read(cx).doc_zoom())
+}
+
+/// The plain wheel over the same part scrolls Quick Look's text and not the other side's list.
+#[gpui::test]
+fn wheel_over_the_other_side_scrolls_quick_look(cx: &mut TestAppContext) {
+    let (left, right, at, cx) = look_over_the_other_side(cx);
+    let list_before = right.update(cx, |v, _| v.list_scroll_for_test().y);
+    cx.simulate_event(ScrollEvent {
+        position: at,
+        delta: ScrollDelta::Lines(point(0., -5.)),
+        modifiers: Modifiers::none(),
+        ..ScrollEvent::default()
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        right.update(cx, |v, _| v.list_scroll_for_test().y),
+        list_before,
+        "the other side's list scrolled behind Quick Look"
+    );
+    let offset = left.update(cx, |v, cx| {
+        v.preview.read(cx).previewer.look_scroll.offset().y
+    });
+    assert!(offset < px(0.), "the text should scroll, offset {offset:?}");
+}
+
+/// A touchpad pinch over the same part doesn't size the other side's list either.
+#[gpui::test]
+fn pinch_over_the_other_side_leaves_its_list_alone(cx: &mut TestAppContext) {
+    let (_left, right, at, cx) = look_over_the_other_side(cx);
+    let before = look_of(&right, cx);
+    cx.simulate_event(gpui::PinchEvent {
+        position: at,
+        delta: 0.5,
+        modifiers: Modifiers::none(),
+        phase: gpui::TouchPhase::Started,
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        look_of(&right, cx),
+        before,
+        "the other side's list was sized behind Quick Look"
+    );
+}
