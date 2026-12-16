@@ -151,6 +151,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
   milliseconds each, still two to six times faster than Windows.
 - Ctrl+drag in the same folder makes a copy beside the files ("name - Copy"), as in File Explorer.
+- Files dropped on a shortcut to a folder go into that folder, as in File Explorer; on a program or a
+  shortcut to one they open with it.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
 - Files dragged in from FTP and SFTP programs that download them themselves once they know where

@@ -427,13 +427,12 @@ impl Explorer {
 
     /// Where a drop on item `ix` goes: into a folder, or to a program that opens it.
     fn photo_drop_place(&self, ix: usize, cx: &Context<Self>) -> Option<DropPlace> {
-        match self.drop_program(ix) {
-            Some(program) => Some(DropPlace::program(program, Self::drop_tab(cx))),
-            None => self.drop_dir(ix).map(|(dir, own): (PathBuf, bool)| {
+        self.drop_program(ix, cx).or_else(|| {
+            self.drop_dir(ix).map(|(dir, own): (PathBuf, bool)| {
                 let look = if own { Look::Itself } else { Look::Not };
                 DropPlace::folder(dir, Role::Tile, Self::drop_tab(cx)).look(look)
-            }),
-        }
+            })
+        })
     }
 
     /// Thumbnails (or icons) of the items `shown`, once loaded; `ahead` (a screen on either side)

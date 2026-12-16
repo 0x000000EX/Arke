@@ -1671,6 +1671,11 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "a drag; GPUI refreshes the window on every move of a drag",
     ),
     (
+        "explorer/dnd/shortcut.rs Leads",
+        "where the shortcuts under a drag lead; an answer refreshes the window, and so does every \
+         move of a drag",
+    ),
+    (
         "explorer/menu/new_types.rs Known",
         "the file types under \"New\": copied into a menu as it opens; an open one is updated \
          by its pane's event, which notifies",

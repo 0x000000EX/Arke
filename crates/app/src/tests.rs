@@ -483,6 +483,10 @@ struct FakeShell {
     disk_free: Mutex<Vec<(PathBuf, (u64, u64))>>,
     /// Shortcut targets (path, whether it's a folder).
     shortcuts: Mutex<Vec<(PathBuf, PathBuf, bool)>>,
+    /// While set, reading a shortcut waits for a message on it, or for its sender to go.
+    shortcut_gate: Mutex<Option<flume::Receiver<()>>>,
+    /// The shortcuts read so far, each as its read started.
+    shortcuts_read: Mutex<Vec<PathBuf>>,
     /// Cloud file "keep on device" / "free up space" calls.
     cloud_pins: Mutex<Vec<(Vec<PathBuf>, crate::shell::CloudPin)>>,
     /// Create-shortcut requests (sources, destination).
@@ -1642,6 +1646,11 @@ impl Shell for FakeShell {
             !arke_core::fs::is_ui_thread(),
             "shortcut target read on the UI thread"
         );
+        self.shortcuts_read.lock().push(path.to_path_buf());
+        let gate = self.shortcut_gate.lock().clone();
+        if let Some(gate) = gate {
+            let _ = gate.recv();
+        }
         self.shortcuts
             .lock()
             .iter()

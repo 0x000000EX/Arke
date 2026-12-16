@@ -158,6 +158,7 @@ impl Workspace {
             self.close_tab_ghost(cx);
             self.sidebar.update(cx, |s, _| s.favorite_drag.end_tile());
             pindrop::clear(cx);
+            crate::explorer::forget_shortcuts(cx);
         }
     }
 

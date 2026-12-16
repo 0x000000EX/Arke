@@ -20,8 +20,8 @@ use super::super::layout;
 use super::super::ops::DeletePermanently;
 use super::super::toolbar::ToolbarStop as _;
 use super::super::{
-    CopyFiles, CutFiles, DeleteFiles, Explorer, ExplorerEvent, NewFolder, OpenSelected, PasteFiles,
-    RenameFile, ViewColumns, ViewDetails, ViewMode,
+    CopyFiles, CutFiles, DeleteFiles, DropPlace, Explorer, ExplorerEvent, NewFolder, OpenSelected,
+    PasteFiles, RenameFile, ViewColumns, ViewDetails, ViewMode,
 };
 use super::Tone;
 use super::buttons::{vertical_divider, view_segment as segment};
@@ -942,17 +942,19 @@ impl Explorer {
         arke_core::tree::parent(&entry.name).map(|parent| (model.path.join(parent), false))
     }
 
-    /// The program, batch script or shortcut item `ix` is, which opens files dropped on it
-    /// (#458), as a place to drop on; `None` for any other item, and in search results.
-    pub(super) fn drop_program(&self, ix: usize) -> Option<PathBuf> {
+    /// Item `ix` as a place to drop on, if it is a program, a batch script or a shortcut, which
+    /// opens files dropped on it (#458) unless the shortcut leads to a folder (#1786); `None` for
+    /// any other item. Among search results only a shortcut to a folder takes any.
+    pub(super) fn drop_program(&self, ix: usize, cx: &Context<Self>) -> Option<DropPlace> {
         if self.search.mode {
-            return None;
+            let (path, _) = self.path_at(ix).filter(|(_, is_dir)| !is_dir)?;
+            return DropPlace::shortcut(&path, None, Self::drop_tab(cx));
         }
         let model = self.model.as_ref()?;
         let view = self.view()?;
         let entry = view.get(ix)?;
         (!entry.is_dir_like() && super::super::dnd::runs_dropped_files(&entry.name))
-            .then(|| model.path.join(&*entry.name))
+            .then(|| DropPlace::program(model.path.join(&*entry.name), Self::drop_tab(cx)))
     }
 
     /// Total size of the selection: its files, and its folders whose size is known. Skipped
