@@ -693,6 +693,73 @@ fn a_shortcut_to_a_picture_shows_its_thumbnail_with_the_arrow(cx: &mut TestAppCo
     assert_ne!(key(&before), key(&after));
 }
 
+/// A symbolic link to a file shows its target's icon, whatever the link is called, with the
+/// shortcut arrow (#1854). A target that is gone or on a share is known by its name, and the share
+/// is never asked.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_link_to_a_file_shows_its_targets_icon(cx: &mut TestAppContext) {
+    let dir = r"C:\links1854";
+    let fs = FakeFs::new();
+    let links = [
+        ("chain", r"C:\links1854\program"),
+        ("gone", r"C:\real1854\gone.mp4"),
+        ("loop", r"C:\links1854\loop"),
+        ("notes", r"C:\real1854\notes.txt"),
+        ("program", r"C:\real1854\app.exe"),
+        ("share", r"\\nas\share\song.mp3"),
+        ("wrong.txt", r"C:\real1854\app.exe"),
+    ];
+    let link = |name: &str| Entry::new(name, EntryKind::Link { is_dir: false }, 0, None, 0x400);
+    fs.insert_dir(dir, links.iter().map(|(name, _)| link(name)).collect());
+    for (name, target) in links {
+        fs.insert_link(Path::new(dir).join(name), target);
+    }
+    fs.insert_dir(
+        r"C:\real1854",
+        vec![file("app.exe", 100), file("notes.txt", 100)],
+    );
+    fs.insert_dir(r"\\nas\share", vec![file("song.mp3", 100)]);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    let expected = [
+        ("chain", "icon: own"),
+        ("gone", "icon: as gone.mp4"),
+        ("loop", "icon: as loop"),
+        ("notes", "icon: as notes.txt"),
+        ("program", "icon: own"),
+        ("share", "icon: as song.mp3"),
+        ("wrong.txt", "icon: own"),
+    ];
+    let deadline = Instant::now() + Duration::from_secs(20);
+    loop {
+        crate::explorer::drawn::take();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let drawn = crate::explorer::drawn::take();
+        let wrong: Vec<_> = expected
+            .iter()
+            .filter(|(name, icon)| {
+                !drawn.iter().any(|(item, marks)| {
+                    item == name && marks.contains(*icon) && marks.contains("link arrow")
+                })
+            })
+            .collect();
+        if wrong.is_empty() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{wrong:?} not in {drawn:?}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let app = (PathBuf::from(r"C:\real1854\app.exe"), MediaKind::SystemIcon);
+    assert_eq!(loaded_media(&view, cx), [app], "one icon for all three");
+    let touched = fs.statted();
+    assert!(
+        touched.iter().all(|path| !path.starts_with(r"\\")),
+        "the share was asked: {touched:?}"
+    );
+}
+
 /// Grid view: videos get a frame from the shell (asked off the UI thread), shown like a photo. A
 /// video without one keeps its type icon and isn't asked again when it scrolls back into view.
 #[gpui::test]

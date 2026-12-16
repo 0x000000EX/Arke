@@ -542,13 +542,15 @@ impl PreviewPane {
     /// actions don't fit side by side (a narrow pane, a long name), the actions move to a line of
     /// their own and the name gets the whole width, wrapping instead of being cut.
     pub(super) fn pane_title(&self, preview: &Preview, cx: &mut Context<Self>) -> AnyElement {
-        // A shortcut has no icon of Arke's that says what it opens: its own, as in the list.
+        // A shortcut or link has no icon of Arke's that says what it opens: its own, as in the list.
         let own = &self.props.icon;
+        let leads = known_kind(&preview.path, &preview.entry) == FileKind::Shortcut
+            || crate::media::is_file_link(&preview.entry);
         let icon = own
             .image
             .as_ref()
             .filter(|_| own.path.as_deref() == Some(preview.path.as_path()))
-            .filter(|_| known_kind(&preview.path, &preview.entry) == FileKind::Shortcut)
+            .filter(|_| leads)
             .map_or_else(
                 || preview_icon(preview, theme::icon_lg()),
                 |image| {

@@ -51,6 +51,8 @@ pub(in crate::explorer) struct Marks {
     /// The icons of the apps that open them ([`Explorer::badges_for`]); none where the icons are
     /// too small to carry one.
     pub(in crate::explorer) apps: Vec<Option<Arc<RenderImage>>>,
+    /// What the symbolic links to files among them lead to ([`Explorer::link_targets`]).
+    pub(in crate::explorer) targets: Vec<Option<Entry>>,
     /// Which of them are known folders ([`Explorer::known_folders`]).
     pub(in crate::explorer) known: Vec<Option<KnownFolder>>,
     /// Which of them are cut and not pasted yet.
@@ -108,6 +110,8 @@ enum ItemIcon {
     /// A thumbnail, or an icon of its own: a program's, the one Windows has for its type, the one
     /// the user gave the folder.
     Own(Arc<RenderImage>),
+    /// Arke's icon for the type of what a symbolic link leads to (#1854).
+    Target(Entry),
     /// Arke's icon for its type.
     Type,
 }
@@ -156,6 +160,7 @@ impl Explorer {
             shares: lists_shares(here),
             images,
             apps,
+            targets: self.link_targets(here, entries, items.clone(), cx),
             known: self.known_folders(here, entries, items, cx),
             cut: self.cut_flags(names, cx),
             cut_off: Vec::new(),
@@ -190,6 +195,7 @@ impl Explorer {
         let here = self.current_path() == Some(root);
         Marks {
             images: self.hit_icons(root, hits, cx),
+            targets: self.link_targets(Some(root), hits, 0..hits.len(), cx),
             known: self.known_folders(Some(root), hits, 0..hits.len(), cx),
             cut: self.hits_cut(root, hits, cx),
             cloud: CloudMarks::Found(here && self.in_cloud(root), self.cloud.snapshot()),
@@ -220,7 +226,8 @@ impl Explorer {
                 let sure = !is_nested(hit) || !self.in_cloud(&path);
                 let read = sure && allowed.unwrap_or_else(|| self.media_ok(&path, cx));
                 let key = if read {
-                    MediaKey::at(path, hit, None)
+                    self.media
+                        .update(cx, |media, cx| media.shown_key(path, hit, None, cx))
                 } else {
                     MediaKey::unread(root, hit, false)
                 };
@@ -269,7 +276,12 @@ impl Explorer {
             }
             (Some(own), _) => ItemIcon::Own(own),
             (None, Some(kind)) if known_glyph(kind).is_some() => ItemIcon::Known(kind),
-            (None, _) => ItemIcon::Type,
+            (None, _) => marks
+                .targets
+                .get(k)
+                .cloned()
+                .flatten()
+                .map_or(ItemIcon::Type, ItemIcon::Target),
         };
         let cut_off = marks.cut_off.get(k).copied().unwrap_or(false);
         let name = self.shown_name_of(entry);
@@ -444,6 +456,7 @@ impl Decoration {
             ItemIcon::Pictures(pictures) => folder_with_pictures(Arc::clone(pictures), icon),
             ItemIcon::Known(kind) => known_visual(entry, *kind, icon),
             ItemIcon::Own(own) => own_visual(Arc::clone(own), image, icon, scale),
+            ItemIcon::Target(target) => entry_icon(target, icon),
             ItemIcon::Type => entry_icon(entry, icon),
         };
         let visual = if arrow {
@@ -473,6 +486,7 @@ impl Decoration {
             ItemIcon::Pictures(_) => self.drew("icon: pictures"),
             ItemIcon::Known(kind) => self.drew(format!("icon: {kind:?}")),
             ItemIcon::Own(_) => self.drew("icon: own"),
+            ItemIcon::Target(target) => self.drew(format!("icon: as {}", target.name)),
             ItemIcon::Type => self.drew("icon: type"),
         }
         if arrow {

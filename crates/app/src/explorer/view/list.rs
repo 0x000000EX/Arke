@@ -661,21 +661,20 @@ impl Explorer {
         // the items wanted are looked at, and the files read only where thumbnails are.
         let wanted_span =
             range.start.saturating_sub(range.len())..(range.end + range.len()).min(entries.len());
-        let shortcuts = self.shortcut_keys(
-            &dir,
-            entries,
-            wanted_span.map(|ix| (ix, thumb_px.filter(|_| allowed))),
-            cx,
-        );
+        let shortcuts = if allowed {
+            self.shortcut_keys(&dir, entries, wanted_span.map(|ix| (ix, thumb_px)), cx)
+        } else {
+            std::collections::HashMap::new()
+        };
         let key = |ix: usize| {
             entries.get(ix).and_then(|e| {
-                let key = if allowed {
-                    shortcuts.get(&ix).cloned().or_else(|| {
-                        folder_px
-                            .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
-                            .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
-                            .or_else(|| MediaKey::sized(&dir, e, thumb_px))
-                    })
+                let key = if let Some(leads_to) = shortcuts.get(&ix) {
+                    leads_to.clone()
+                } else if allowed {
+                    folder_px
+                        .filter(|_| known.as_ref().is_none_or(|here| here.of(e).is_none()))
+                        .and_then(|px| MediaKey::folder_pictures(&dir, e, px))
+                        .or_else(|| MediaKey::sized(&dir, e, thumb_px))
                 } else {
                     MediaKey::unread(&dir, e, thumb_px.is_some())
                 };
@@ -702,20 +701,33 @@ impl Explorer {
             .collect()
     }
 
-    /// The thumbnails the shortcuts among the `wanted` items of `entries` show instead of their
-    /// icons (#1660), by item: each is an item and the size of thumbnail to ask for, `None` where
-    /// no file may be read. The media cache reads each shortcut once, in the background, and has
-    /// nothing until then. Only the wanted items' extensions are looked at.
+    /// What the shortcuts and symbolic links among the `wanted` items of `entries` show for what
+    /// they lead to, by item: a shortcut its target's thumbnail instead of its icon (#1660), a link
+    /// to a file its target's thumbnail or icon (#1854), `None` for one that shows Arke's icon for
+    /// its target's type. Each wanted is an item and the size of its thumbnail, if it shows one; for
+    /// folders whose files may be read. The media cache reads each once, in the background, and has
+    /// nothing until then. Only the wanted items' kinds and extensions are looked at.
     pub(super) fn shortcut_keys(
         &mut self,
         dir: &Path,
         entries: &[Entry],
         wanted: impl Iterator<Item = (usize, Option<u32>)>,
         cx: &mut Context<Self>,
-    ) -> std::collections::HashMap<usize, MediaKey> {
+    ) -> std::collections::HashMap<usize, Option<MediaKey>> {
         let mut keys = std::collections::HashMap::new();
         for (ix, px) in wanted {
-            let (Some(px), Some(entry)) = (px, entries.get(ix)) else {
+            let Some(entry) = entries.get(ix) else {
+                continue;
+            };
+            if crate::media::is_file_link(entry) {
+                let path = dir.join(&*entry.name);
+                let key = self
+                    .media
+                    .update(cx, |media, cx| media.shown_key(path, entry, px, cx));
+                keys.insert(ix, key);
+                continue;
+            }
+            let Some(px) = px else {
                 continue;
             };
             if entry.extension() != "lnk" {
@@ -726,10 +738,33 @@ impl Explorer {
                 .media
                 .update(cx, |media, cx| media.shortcut_key(&path, entry, px, cx))
             {
-                keys.insert(ix, key);
+                keys.insert(ix, Some(key));
             }
         }
         keys
+    }
+
+    /// What the symbolic links to files among the items `items` of `dir`'s `entries` lead to, for
+    /// the icon of their type: as the media cache read it when it was asked for their pictures.
+    /// Reads nothing itself; empty when there is no such link.
+    pub(in crate::explorer) fn link_targets(
+        &self,
+        dir: Option<&Path>,
+        entries: &[Entry],
+        items: impl Iterator<Item = usize> + Clone,
+        cx: &App,
+    ) -> Vec<Option<Entry>> {
+        let link = |ix: usize| entries.get(ix).filter(|e| crate::media::is_file_link(e));
+        let Some(dir) = dir.filter(|_| items.clone().any(|ix| link(ix).is_some())) else {
+            return Vec::new();
+        };
+        let media = self.media.read(cx);
+        items
+            .map(|ix| {
+                let entry = link(ix)?;
+                media.link_target(&dir.join(&*entry.name), entry).cloned()
+            })
+            .collect()
     }
 
     /// The default app's icon each of the items `items` of `entries` wears on Arke's own type icon

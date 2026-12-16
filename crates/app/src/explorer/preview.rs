@@ -524,7 +524,9 @@ impl Explorer {
             self.measured.ui_scale,
         );
         let key = if self.media_ok(&dir, cx) {
-            crate::media::MediaKey::at(path.clone(), &entry, None)
+            self.media.update(cx, |media, cx| {
+                media.shown_key(path.clone(), &entry, None, cx)
+            })
         } else {
             crate::media::MediaKey::unread(&dir, &entry, false)
         };

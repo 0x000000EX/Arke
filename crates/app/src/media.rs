@@ -59,7 +59,7 @@ use arke_core::filetype::{
 use arke_core::loader::Loader;
 use arke_core::thumb_cache::{ThumbCache, ThumbKey};
 use arke_core::thumbs::{
-    PICTURE_HEAD, SOURCE_SIZES, THUMBNAIL_SIZE, Thumbnail, decode_thumbnail, exif_preview_unscaled,
+    PICTURE_HEAD, SOURCE_SIZES, Thumbnail, decode_thumbnail, exif_preview_unscaled,
     picture_thumbnail,
 };
 use gpui::{
@@ -300,6 +300,79 @@ fn asks_windows(path: &Path, entry: &Entry) -> bool {
 pub(crate) struct ShortcutTarget {
     path: PathBuf,
     entry: Entry,
+    /// Whether `entry` is what `stat` gave and the file may be read for its picture. A symbolic
+    /// link's target that is gone or may not be looked at is known by its name alone.
+    read: bool,
+}
+
+impl ShortcutTarget {
+    /// The key of the picture or icon a symbolic link to this shows, with thumbnails of `px`.
+    fn key(&self, px: Option<u32>) -> Option<MediaKey> {
+        if self.read {
+            MediaKey::at(self.path.clone(), &self.entry, px)
+        } else {
+            MediaKey::type_icon(&self.entry)
+        }
+    }
+}
+
+/// Symbolic links followed one after the other, at most: a loop of them ends there.
+const LINK_HOPS: usize = 8;
+
+/// Whether `entry` is a symbolic link to a file, which shows what it leads to (#1854).
+pub(crate) const fn is_file_link(entry: &Entry) -> bool {
+    matches!(entry.kind, arke_core::EntryKind::Link { is_dir: false })
+}
+
+/// The file the symbolic link at `link` leads to, if it may be read for its picture
+/// ([`read_link_target`]). Background thread.
+pub(crate) fn link_leads_to(
+    shell: &dyn crate::shell::Shell,
+    fs: &dyn arke_core::Fs,
+    link: &Path,
+) -> Option<(PathBuf, Entry)> {
+    read_link_target(shell, fs, link)
+        .filter(|target| target.read)
+        .map(|target| (target.path, target.entry))
+}
+
+/// What the symbolic link to a file at `link` leads to, through links to links, as File Explorer
+/// shows a link by its target's icon whatever the link is called (#1854). Like a shortcut's
+/// ([`read_shortcut_target`]), a target is only looked at on a fixed disk; one elsewhere, gone or
+/// online-only is told by its name, which gives its type's icon. Background thread.
+fn read_link_target(
+    shell: &dyn crate::shell::Shell,
+    fs: &dyn arke_core::Fs,
+    link: &Path,
+) -> Option<ShortcutTarget> {
+    use arke_core::EntryKind;
+    let mut path = fs.read_link(link).ok()?;
+    for _ in 0..LINK_HOPS {
+        if !shell.is_fixed_disk(&path) {
+            break;
+        }
+        let Ok(entry) = fs.stat(&path) else {
+            break;
+        };
+        match entry.kind {
+            EntryKind::File => {
+                let read = !entry.is_cloud_placeholder();
+                return Some(ShortcutTarget { path, entry, read });
+            }
+            EntryKind::Link { is_dir: false } => match fs.read_link(&path) {
+                Ok(next) => path = next,
+                Err(_) => break,
+            },
+            EntryKind::Dir | EntryKind::Link { is_dir: true } => return None,
+        }
+    }
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    let entry = Entry::new(name, EntryKind::File, 0, None, 0);
+    Some(ShortcutTarget {
+        path,
+        entry,
+        read: false,
+    })
 }
 
 /// A shortcut is read again, to see whether its target changed or came back, once its answer is
@@ -325,7 +398,11 @@ fn read_shortcut_target(
     }
     let entry = fs.stat(&path).ok()?;
     (entry.kind == arke_core::EntryKind::File && entry.size > 0 && !entry.is_cloud_placeholder())
-        .then_some(ShortcutTarget { path, entry })
+        .then_some(ShortcutTarget {
+            path,
+            entry,
+            read: true,
+        })
 }
 
 /// The network lane (#1606): what is read over the line for thumbnails goes through it, so a share
@@ -477,8 +554,13 @@ pub(crate) fn start_icon_probe(
 impl MediaKey {
     /// Whether (and which) media this item needs, with thumbnails at the default size. With
     /// `thumbnails` false (Details view) only system icons.
+    #[cfg(test)]
     pub(crate) fn for_entry(dir: &Path, entry: &Entry, thumbnails: bool) -> Option<Self> {
-        Self::sized(dir, entry, thumbnails.then_some(THUMBNAIL_SIZE))
+        Self::sized(
+            dir,
+            entry,
+            thumbnails.then_some(arke_core::thumbs::THUMBNAIL_SIZE),
+        )
     }
 
     /// Like [`Self::for_entry`], with thumbnails decoded at `thumbnail_px` (`None`: no
@@ -1626,7 +1708,13 @@ impl MediaStore {
             // One at a time: a read is the `.lnk` and one `stat` of a fixed disk's file, and only
             // the shortcuts on screen are asked for.
             Loader::new("shortcut-target", 1, move |version: &FileVersion| {
-                let target = read_shortcut_target(shell.as_ref(), fs.as_ref(), &version.0);
+                // A listing gives a symbolic link no size, and a shortcut of no bytes leads nowhere.
+                let read = if version.2 == 0 {
+                    read_link_target
+                } else {
+                    read_shortcut_target
+                };
+                let target = read(shell.as_ref(), fs.as_ref(), &version.0);
                 let _ = tx.send(MediaEvent::Shortcut(version.clone(), target));
             })
         };
@@ -2157,6 +2245,43 @@ impl MediaStore {
         {
             return None;
         }
+        let target = self.shortcut_leads_to(path, entry, cx)?;
+        MediaKey::at(target.path.clone(), &target.entry, Some(px))
+            .filter(|key| key.kind.is_picture() && key.kind != MediaKind::Cloud)
+    }
+
+    /// The key of the picture or icon the item at `path` (listed as `entry`) shows, with thumbnails
+    /// of `px`: a symbolic link to a file shows its target's (#1854), once that was read in the
+    /// background as a shortcut's is ([`Self::shortcut_key`]), and any other item its own.
+    pub(crate) fn shown_key(
+        &mut self,
+        path: PathBuf,
+        entry: &Entry,
+        px: Option<u32>,
+        cx: &mut Context<Self>,
+    ) -> Option<MediaKey> {
+        if !is_file_link(entry) {
+            return MediaKey::at(path, entry, px);
+        }
+        self.shortcut_leads_to(&path, entry, cx)?.key(px)
+    }
+
+    /// What the symbolic link to a file at `path` (listed as `entry`) leads to, once
+    /// [`Self::shown_key`] had it read: the one whose type's icon it shows.
+    pub(crate) fn link_target(&self, path: &Path, entry: &Entry) -> Option<&Entry> {
+        let version: FileVersion = (path.to_path_buf(), entry.modified, entry.size);
+        let (target, _) = self.shortcuts.get(&version)?;
+        target.as_ref().map(|target| &target.entry)
+    }
+
+    /// What the shortcut or symbolic link at `path`, listed as `entry`, leads to, as last read; asks
+    /// for it to be read when it wasn't or the answer is old.
+    fn shortcut_leads_to(
+        &mut self,
+        path: &Path,
+        entry: &Entry,
+        cx: &mut Context<Self>,
+    ) -> Option<&ShortcutTarget> {
         let version: FileVersion = (path.to_path_buf(), entry.modified, entry.size);
         let due = self
             .shortcuts
@@ -2166,10 +2291,7 @@ impl MediaStore {
             self.shortcut_asks.push(version.clone());
             self.open_frame(cx);
         }
-        let (target, _) = self.shortcuts.get(&version)?;
-        let target = target.as_ref()?;
-        MediaKey::at(target.path.clone(), &target.entry, Some(px))
-            .filter(|key| key.kind.is_picture() && key.kind != MediaKind::Cloud)
+        self.shortcuts.get(&version)?.0.as_ref()
     }
 
     /// The place on the network `path` is at, if it is: `\\server` for a share, the drive root or

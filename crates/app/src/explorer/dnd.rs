@@ -60,7 +60,6 @@ use super::{Explorer, spawn_thread, typed_icon};
 mod hold;
 mod shortcut;
 mod writable;
-use crate::media::MediaKey;
 use crate::recycle_bin::RecycleBin;
 use crate::shell::{DragImage, DragImageRequest, RecycledItem};
 use crate::theme::{self, UiFont as _};
@@ -2783,7 +2782,12 @@ impl Explorer {
         {
             job.request.own_icon = wants_system_icon(&entry);
             // The row's name may be a nested tree path: key on the dragged file itself.
-            job.ready = MediaKey::at(job.request.path.clone(), &entry, Some(THUMBNAIL_SIZE))
+            let path = job.request.path.clone();
+            job.ready = self
+                .media
+                .update(cx, |media, cx| {
+                    media.shown_key(path, &entry, Some(THUMBNAIL_SIZE), cx)
+                })
                 .and_then(|key| self.media.read(cx).get_or_nearby(&key))
                 .and_then(|image| thumbnail_of(&image));
             job.decode = job.ready.is_none() && can_thumbnail(&entry);

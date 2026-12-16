@@ -617,7 +617,11 @@ impl Explorer {
             crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
         let keys: Vec<Option<MediaKey>> = range
             .map(|ix| {
-                let key = MediaKey::for_entry(dir, entries.get(ix)?, false)?;
+                let entry = entries.get(ix)?;
+                let path = dir.join(&*entry.name);
+                let key = self
+                    .media
+                    .update(cx, |media, cx| media.shown_key(path, entry, None, cx))?;
                 Some(key.with_icon_px(icon_px))
             })
             .collect();
@@ -650,6 +654,7 @@ impl Explorer {
         let marks = Marks {
             shares: super::view::cells::lists_shares(Some(&dir)),
             images: self.level_images(&entries, &dir, range.clone(), cx),
+            targets: self.link_targets(Some(&dir), &entries, range.clone(), cx),
             known: self.known_folders(Some(&dir), &entries, range.clone(), cx),
             // Items cut from the level stay faded here after going into a folder beside them, as
             // in the list.
