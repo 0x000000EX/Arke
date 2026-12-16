@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use arke_core::format::format_count;
 use arke_core::search::MAX_HITS;
+use arke_remote::mtp::Access;
 use gpui::{
     AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels, SharedString,
     Window, div, prelude::*, px, svg,
@@ -236,9 +237,10 @@ impl Explorer {
     fn folder_buttons(&self) -> (bool, bool) {
         let here = self.current_path();
         let loaded = self.model.is_some() && !lists_shares(here) && !self.search.mode;
+        let takes = self.device_allows_here().is_none_or(|allows| allows.create);
         (
             loaded && self.can_paste_here(),
-            loaded && !self.in_fixed_archive(),
+            loaded && !self.in_fixed_archive() && takes,
         )
     }
 
@@ -246,6 +248,13 @@ impl Explorer {
     fn in_fixed_archive(&self) -> bool {
         self.current_path()
             .is_some_and(|here| self.fixed_archive(here).is_some())
+    }
+
+    /// What the device the folder shown is on said it allows there (#737); `None` off devices,
+    /// and before it was asked.
+    fn device_allows_here(&self) -> Option<Access> {
+        let here = self.current_path()?;
+        crate::remote_shell::device_allows(&self.services.remotes, here)
     }
 
     /// "Extract" in an archive, where File Explorer has "Extract all".
@@ -559,10 +568,12 @@ impl Explorer {
     /// archive that can't be changed, only the ones that leave it alone.
     fn selection_acts(&self) -> impl Iterator<Item = Act> + use<> {
         let fixed = self.in_fixed_archive();
+        let allows = self.device_allows_here();
         hide_order(self.peer_target().is_some(), self.selection.len())
             .iter()
             .copied()
             .filter(move |act| !fixed || !act.changes())
+            .filter(move |act| allows.is_none_or(|allows| act.allowed_by(allows)))
     }
 
     /// [`Self::selection_acts`] without the ones the user hid.
@@ -1054,6 +1065,15 @@ impl Act {
         match self {
             Self::Rename | Self::Cut | Self::MoveToPeer | Self::Delete => true,
             Self::Open | Self::Copy | Self::CopyToPeer => false,
+        }
+    }
+
+    /// A device that allows `allows` where the items are lets it be done (#737).
+    const fn allowed_by(self, allows: Access) -> bool {
+        match self {
+            Self::Rename => allows.rename,
+            Self::Cut | Self::MoveToPeer | Self::Delete => allows.delete,
+            Self::Open | Self::Copy | Self::CopyToPeer => true,
         }
     }
 

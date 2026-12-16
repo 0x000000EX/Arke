@@ -861,6 +861,10 @@ impl JobEnv {
         if let Some(barred) = crate::remote_shell::barred(op) {
             return (Err(barred), None, false, None, None);
         }
+        // Nor on a device that doesn't allow it (#737).
+        if let Some(refused) = self.shell.refuses(op) {
+            return (Err(refused), None, false, None, None);
+        }
         let paths = op_paths(op);
         // Servers (SFTP, WebDAV) are Arke's own: the external copy program and verify-after-copy
         // only see local and network-share paths.

@@ -988,10 +988,24 @@ pub(crate) fn common_volume(paths: &[PathBuf]) -> Option<String> {
         .then_some(shared)
 }
 
-/// What kind of place the folder at `path` is, for the drop policy.
+/// What kind of place the folder at `path` is, for the drop policy. A device's folder where it
+/// said nothing can go (a read-only storage, its top) takes nothing (#737); one it wasn't asked
+/// about yet is taken at its word when the operation asks it.
 pub(crate) fn dest_kind(path: &Path) -> DestKind {
+    kind_of(path, crate::remote_shell::phone_access)
+}
+
+/// [`dest_kind`], with what a device allows where `path` is from `allows`.
+fn kind_of(path: &Path, allows: impl Fn(&Path) -> Option<arke_remote::mtp::Access>) -> DestKind {
     match site_of(path) {
-        Site::Server(url) if url.scheme.is_mtp() => return DestKind::Phone,
+        Site::Server(url) if url.scheme.is_mtp() => {
+            let fixed = allows(path).is_some_and(|access| !access.create);
+            return if fixed {
+                DestKind::FixedPhone
+            } else {
+                DestKind::Phone
+            };
+        }
         Site::Server(_) => return DestKind::Remote,
         Site::Archive(place) if fixed_by_name(&place).is_none() => return DestKind::Archive,
         Site::Archive(_) | Site::Unknown => return DestKind::FixedArchive,
@@ -1145,9 +1159,13 @@ impl FileDrag {
             let all = dragged.folders(cx).is_some();
             (Source::Files, paths, volume, folders(all))
         };
-        // Out of an archive that can't be changed, items are only copied. (They come from one
-        // folder; on the shelf others may be among them, which the move then says.)
-        let fixed = |path: &PathBuf| super::facts::fixed_by_path(path).is_some();
+        // Out of an archive that can't be changed, or a device that keeps its items, items are
+        // only copied. (They come from one folder; on the shelf others may be among them, which
+        // the move then says.)
+        let fixed = |path: &PathBuf| {
+            super::facts::fixed_by_path(path).is_some()
+                || crate::remote_shell::phone_access(path).is_some_and(|access| !access.delete)
+        };
         let allowed = Allowed {
             moves: !paths.first().is_some_and(fixed),
             ..Allowed::ALL
@@ -2657,6 +2675,24 @@ mod tests {
             volume(Path::new("sftp://u@h/a/x.txt")),
             volume(Path::new("sftp://u@h/b"))
         );
+    }
+
+    /// A device's folder takes what the device said it takes there (#737): nothing on a
+    /// read-only storage or at its top, and what it wasn't asked about yet is offered, to be
+    /// asked as the drop runs.
+    #[test]
+    fn a_device_folder_takes_what_the_device_said() {
+        use arke_remote::mtp::Access;
+        let folder = Path::new("mtp://camera/Card/DCIM");
+        let said = |access: Option<Access>| kind_of(folder, move |_| access);
+        assert_eq!(said(None), DestKind::Phone);
+        assert_eq!(said(Some(Access::ALL)), DestKind::Phone);
+        assert_eq!(said(Some(Access::default())), DestKind::FixedPhone);
+        let deletes_only = Access {
+            delete: true,
+            ..Access::default()
+        };
+        assert_eq!(said(Some(deletes_only)), DestKind::FixedPhone);
     }
 
     #[test]

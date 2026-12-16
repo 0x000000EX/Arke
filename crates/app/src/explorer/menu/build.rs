@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use arke_core::archive::{archive_kind, folder_name_for};
 use arke_core::path::shown_name;
+use arke_remote::mtp::Access;
 use gpui::{App, Context, MouseDownEvent, Pixels, Point, Window, point};
 use rust_i18n::t;
 
@@ -315,7 +316,9 @@ impl Explorer {
             let fixed = place.is_some_and(|place| self.fixed_archive(place).is_some());
             archive_menu(entries, fixed)
         } else if off_disk {
-            remote_menu(entries)
+            let remotes = &self.services.remotes;
+            let allows = place.and_then(|place| crate::remote_shell::device_allows(remotes, place));
+            phone_menu(remote_menu(entries), allows)
         } else {
             self.without_empty_more_options(entries, &targets)
         };
@@ -1328,6 +1331,53 @@ const fn local_only(command: &MenuCommand) -> bool {
 /// Windows menu needs local files). Arke's own submenus lose theirs too ("New" › "Shortcut").
 pub(crate) fn remote_menu(entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
     menu_without(entries, local_only)
+}
+
+/// Commands that put something into the folder.
+const fn puts_in(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    matches!(
+        command,
+        C::Paste
+            | C::NewFolder
+            | C::NewTextFile
+            | C::NewFolderIn
+            | C::NewFileIn
+            | C::MoveToNewFolder
+    )
+}
+
+/// Commands that take items away from where they are.
+const fn takes_away(command: &MenuCommand) -> bool {
+    use MenuCommand as C;
+    matches!(
+        command,
+        C::Cut | C::Delete | C::DeleteForever | C::MoveToNewFolder | C::MoveToPeer
+    )
+}
+
+const fn renames(command: &MenuCommand) -> bool {
+    matches!(command, MenuCommand::Rename)
+}
+
+/// The menu for items on a phone or other device (`entries` as [`remote_menu`] made it): without
+/// the commands for what the device said it doesn't allow there (`allows`; #737), as File
+/// Explorer offers none of them. One not asked yet keeps them, refused as they start if need be.
+pub(crate) fn phone_menu(entries: Vec<MenuEntry>, allows: Option<Access>) -> Vec<MenuEntry> {
+    let Some(allows) = allows else {
+        return entries;
+    };
+    let mut entries = entries;
+    if !allows.create {
+        entries = menu_without(entries, puts_in);
+    }
+    if !allows.delete {
+        entries = menu_without(entries, takes_away);
+    }
+    if !allows.rename {
+        entries = menu_without(entries, renames);
+    }
+    entries
 }
 
 /// What no archive has.

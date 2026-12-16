@@ -11,15 +11,19 @@
 //!   uploaded back.
 //! - Shell-only features (context menu extensions, Explorer, terminals, shortcuts, icons read
 //!   from the file) answer "not available" for remote paths.
+//! - Phones and other portable devices go the same way, as far as each says it allows; what it
+//!   doesn't is refused before anything is asked or written (`phone`, #737).
 //!
 //! It is also where places in archives ([`arke_core::archive_path`]) stop: every call with a path
 //! asks whether that is one on this PC's file system before the Windows shell sees it. What comes
 //! out of an archive does so in `unpack`, and file operations with one are in `archive_ops`.
 
 mod archive_ops;
+mod phone;
 mod unpack;
 
 pub(crate) use archive_ops::barred;
+pub(crate) use phone::{device_allows, phone_access};
 pub(crate) use unpack::{Staged, start as start_archives};
 
 use std::collections::{HashMap, HashSet};
@@ -174,6 +178,32 @@ fn download_tree(
     local: &Path,
     sink: &Sink<'_>,
 ) -> Result<bool, RemoteError> {
+    fetch_tree(remotes, url, entry, local, sink, false)
+}
+
+/// [`download_tree`] for a move off a device: each file must come out of the size the device
+/// gives it, or it is removed and the move stops there, the original kept (#737). Only for a
+/// move: a device may hand a photo over in another format than it holds it in, which a copy
+/// takes as it comes.
+fn download_whole(
+    remotes: &Remotes,
+    url: &RemoteUrl,
+    entry: &Entry,
+    local: &Path,
+    sink: &Sink<'_>,
+) -> Result<bool, RemoteError> {
+    fetch_tree(remotes, url, entry, local, sink, true)
+}
+
+/// [`download_tree`], with each file's size `checked`.
+fn fetch_tree(
+    remotes: &Remotes,
+    url: &RemoteUrl,
+    entry: &Entry,
+    local: &Path,
+    sink: &Sink<'_>,
+    checked: bool,
+) -> Result<bool, RemoteError> {
     if sink.cancelled() {
         return Err(RemoteError::Cancelled);
     }
@@ -187,17 +217,30 @@ fn download_tree(
                     sink.add_total(child.size);
                 }
                 let place = own_place(&child, local, &mut taken);
-                whole &= download_tree(remotes, &url.join(&child.name), &child, &place, sink)?;
+                let inside = url.join(&child.name);
+                whole &= fetch_tree(remotes, &inside, &child, &place, sink, checked)?;
             }
         }
         // A folder link on the server is not followed (it may loop).
         EntryKind::Link { is_dir: true } => return Ok(false),
         EntryKind::File | EntryKind::Link { is_dir: false } => {
             remotes.download_file(url, local, sink)?;
+            if checked {
+                same_size(local, entry.size)?;
+            }
         }
     }
     sink.item_done();
     Ok(whole)
+}
+
+/// Removes the copy `local` that didn't come out of `size` bytes, and says so.
+fn same_size(local: &Path, size: u64) -> Result<(), RemoteError> {
+    if std::fs::metadata(local).is_ok_and(|meta| meta.len() == size) {
+        return Ok(());
+    }
+    let _ = std::fs::remove_file(local);
+    Err(RemoteError::Incomplete)
 }
 
 /// Where the server's `entry` goes in the local folder `dir`: under a Windows name that isn't in
@@ -220,7 +263,8 @@ fn own_place(entry: &Entry, dir: &Path, taken: &mut HashSet<String>) -> PathBuf 
 
 /// Copies a remote file or folder to `to` on a server (which must not exist yet), each file
 /// through the local folder `stage`, so every item keeps the name the server gave it. Whether
-/// nothing was left out, as for [`upload_tree`].
+/// nothing was left out, as for [`upload_tree`]. With `checked`, for a move off a device, each
+/// file must arrive in the stage whole first ([`download_whole`]).
 fn copy_between(
     remotes: &Remotes,
     from: &RemoteUrl,
@@ -228,6 +272,7 @@ fn copy_between(
     to: &RemoteUrl,
     stage: &Path,
     sink: &Sink<'_>,
+    checked: bool,
 ) -> Result<bool, RemoteError> {
     if sink.cancelled() {
         return Err(RemoteError::Cancelled);
@@ -244,7 +289,7 @@ fn copy_between(
                     sink.add_total(child.size);
                 }
                 let (from, to) = (from.join(&child.name), to.join(&child.name));
-                whole &= copy_between(remotes, &from, &child, &to, stage, sink)?;
+                whole &= copy_between(remotes, &from, &child, &to, stage, sink, checked)?;
             }
             sink.item_done();
             Ok(whole)
@@ -254,6 +299,9 @@ fn copy_between(
         EntryKind::File | EntryKind::Link { is_dir: false } => {
             let local = stage.join("file");
             remotes.download_file(from, &local, sink)?;
+            if checked {
+                same_size(&local, entry.size)?;
+            }
             let whole = upload_tree(remotes, &local, to, sink)?;
             std::fs::remove_file(&local)?;
             Ok(whole)
@@ -1087,6 +1135,7 @@ pub(crate) fn start(
         transport,
         portable: Arc::new(crate::platform::sys::SystemPortable::new()),
     });
+    phone::keep_book(&remotes);
     let mut places = Vec::new();
     for place in &store.read(cx).settings.remote_places {
         if let Some(url) = remote(&place.url) {
@@ -1421,19 +1470,26 @@ impl RemoteShell {
             .iter()
             .cloned()
             .partition(|item| remote(&item.source).is_none() && remote(&item.folder).is_none());
-        // Totals first, so the progress bar is right from the start.
+        // Totals first, so the progress bar is right from the start, and what goes onto a device
+        // is known to fit before anything is written.
+        let mut going = Vec::new();
         for item in &items {
-            match remote(&item.source) {
-                None => sink.add_total(local_size(&item.source)),
-                Some(url) => {
-                    if let Ok(e) = remotes.stat(&url)
-                        && e.kind == EntryKind::File
-                    {
-                        sink.add_total(e.size);
-                    }
+            let size = match remote(&item.source) {
+                None => Some(local_size(&item.source)),
+                Some(url) => remotes
+                    .stat(&url)
+                    .ok()
+                    .filter(|e| e.kind == EntryKind::File)
+                    .map(|e| e.size),
+            };
+            if let Some(size) = size {
+                sink.add_total(size);
+                if !(is_move && phone::moves_within(remotes, &item.source, &item.folder)) {
+                    going.push((item.folder.clone(), size));
                 }
             }
         }
+        phone::check_space(remotes, &going)?;
         let mut failed: Vec<ItemFailure> = Vec::new();
         let mut moved_local = Vec::new();
         // Names in the folders copies beside themselves go into, read once.
@@ -1496,7 +1552,8 @@ impl RemoteShell {
                 (Some(from), Some(folder), Some(entry)) => {
                     let url = folder.join(&name);
                     let replace = replacing && found.is_some();
-                    if is_move && from.same_origin(&folder) {
+                    // On one server, or on a device that moves between its folders itself.
+                    if is_move && from.same_origin(&folder) && remotes.moves_on_device(&from)? {
                         if replace {
                             swap_in(remotes, &from, &url)?;
                         } else {
@@ -1505,12 +1562,29 @@ impl RemoteShell {
                         sink.item_done();
                         continue;
                     }
-                    // Between servers (or a copy on one server: SFTP has no server-side copy):
-                    // through a local staging folder.
+                    // A copy into another folder of a device, under its name: the device's own,
+                    // where it has one (#737).
+                    let elsewhere = from.parent().is_some_and(|parent| parent.path != folder.path);
+                    if !is_move
+                        && found.is_none()
+                        && elsewhere
+                        && *entry.name == *name
+                        && remotes.copy_on_device(&from, &folder)?
+                    {
+                        if entry.kind == EntryKind::File {
+                            sink.add_bytes(entry.size);
+                        }
+                        sink.item_done();
+                        continue;
+                    }
+                    // Between servers (or a copy on one server: SFTP has no server-side copy, nor
+                    // has every device): through a local staging folder. A move off a device
+                    // checks each file on its way.
+                    let checked = is_move && from.scheme.is_mtp();
                     let stage = stage_dir(remotes)?;
                     let cleanup = StageGuard(Some(stage.clone()));
                     let result = put_remote(remotes, &url, replace, |to| {
-                        copy_between(remotes, &from, &entry, to, &stage, &sink)
+                        copy_between(remotes, &from, &entry, to, &stage, &sink, checked)
                     });
                     drop(cleanup);
                     let whole = result?;
@@ -1521,8 +1595,13 @@ impl RemoteShell {
                     }
                 }
                 (Some(from), None, Some(entry)) => {
-                    // A file here is replaced once the new one is complete (`download_file`).
-                    let whole = download_tree(remotes, &from, &entry, &target, &sink)?;
+                    // A file here is replaced once the new one is complete (`download_file`). One
+                    // moved off a device goes there only once its copy here is whole.
+                    let whole = if is_move && from.scheme.is_mtp() {
+                        download_whole(remotes, &from, &entry, &target, &sink)?
+                    } else {
+                        download_tree(remotes, &from, &entry, &target, &sink)?
+                    };
                     if is_move && whole {
                         remotes.delete(&from, &sink)?;
                     } else if is_move {
@@ -1716,6 +1795,13 @@ impl Shell for RemoteShell {
             return (outcome(self.transfer(op, owner, progress)), None);
         }
         self.inner.file_op_settled(op, owner, progress)
+    }
+    fn refuses(&self, op: &FileOp) -> Option<ShellError> {
+        // A phone's paths are off the disk and remote; what the system has, it answers for.
+        if !Self::touches(op, |path| off_disk(path) && remote(path).is_some()) {
+            return self.inner.refuses(op);
+        }
+        phone::refused(&self.remotes, op)
     }
     fn can_elevate(&self, paths: &[PathBuf]) -> bool {
         // Servers and phones have permissions of their own, and an archive has none.
