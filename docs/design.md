@@ -99,7 +99,7 @@ in the module that needs it.
 | `Link` | the text around it | `signal`, underlined under the pointer |
 | `Segmented` and `segment` | the caller's height | The chosen segment raised (`segment_thumb`, `elev_thumb`), in the regular weight |
 | `MenuRow` | 30 (`h_ctl_md`), inset `menu_inset`, `r_8` | Hover `wash`, the arrow keys' row and pressed `wash_strong`; a check in a command menu is muted |
-| `Dropdown` and `DropdownOption` | rows as `MenuRow` | The chosen option checked in the accent and bold |
+| `dropdown_button`, `Dropdown` and `DropdownOption` | button 32, at least 148 wide; rows as `MenuRow` | Button outlined in `line_strong`, `wash_strong` while its list is open; the chosen option checked in the accent and bold |
 | `Card` | rows `s_16` by `s_12` | A heading (card heading role) and description over a box on `card` with a hairline |
 | `Keycap` | 12 px text | `wash_strong` block, muted text |
 | `field_frame`, `search_frame` | 32 | Rest: `wash` and `line` (a search box hides its line until something is typed); focused: `surface` and `signal_line` |

@@ -1,14 +1,15 @@
-//! The list a dropdown (a select) opens: its options, the chosen one checked in the accent, and
-//! the row the arrow keys are on.
+//! A dropdown (a select): its button, and the list it opens, with the chosen option checked in the
+//! accent and the row the arrow keys are on.
 
 use gpui::{
-    AnimationExt as _, AnyElement, App, ClickEvent, Div, ElementId, Role, SharedString, Stateful,
-    StyleRefinement, Window, div, prelude::*, svg,
+    AnimationExt as _, AnyElement, App, ClickEvent, Div, ElementId, Keystroke, Pixels, Role,
+    SharedString, Stateful, StyleRefinement, Window, div, prelude::*, svg,
 };
 
 use super::ClickHandler;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::keynav::KeyStop as _;
 use crate::motion;
 use crate::theme::{self, UiFont as _};
 
@@ -128,6 +129,71 @@ impl RenderOnce for Dropdown {
                 .with_animation("dropdown-appear", motion::menu_enter(), motion::fade_in)
                 .into_any_element(),
         }
+    }
+}
+
+/// Narrowest a dropdown's button and its list are.
+pub fn min_w() -> Pixels {
+    theme::scaled_px(148.)
+}
+
+/// Tallest a dropdown's list is; a longer one scrolls.
+pub fn max_h() -> Pixels {
+    theme::scaled_px(340.)
+}
+
+/// The button of a dropdown in a row or a form, with the chosen option's text `value` on it (in
+/// `font` when that option has its own); `open` while its list is. A Tab stop, read as a combo box
+/// named by the row or the field's label ([`crate::a11y::label_scope`]). What opens the list is the
+/// caller's: a click, [`opens`]'s keys and a screen reader's "expand".
+pub fn dropdown_button(
+    id: &'static str,
+    value: impl Into<SharedString>,
+    font: Option<SharedString>,
+    open: bool,
+) -> Stateful<Div> {
+    let value = value.into();
+    div()
+        .id(id)
+        .debug_selector(move || id.to_owned())
+        .a11y_combo(value.clone(), open)
+        .key_stop()
+        .h(theme::h_ctl())
+        .min_w(min_w())
+        .pl(theme::s_12())
+        .pr(theme::s_8())
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(theme::s_12())
+        .rounded(theme::r_8())
+        .border_1()
+        .border_color(theme::line_strong())
+        .cursor_pointer()
+        .when(open, |d| d.bg(theme::wash_strong()))
+        .when(!open, |d| {
+            d.bg(theme::wash()).hover(|s| s.bg(theme::wash_strong()))
+        })
+        .child(div().when_some(font, Styled::font_family).child(value))
+        .child(
+            svg()
+                .path(Icon::ChevronRight.path())
+                .flex_none()
+                .size(theme::icon_sm())
+                .text_color(theme::text_subtle())
+                .with_transformation(gpui::Transformation::rotate(gpui::radians(
+                    std::f32::consts::FRAC_PI_2,
+                ))),
+        )
+}
+
+/// Whether `stroke` opens a closed dropdown's list: Alt+Down or F4, as a Windows combo box.
+pub fn opens(stroke: &Keystroke) -> bool {
+    let mods = stroke.modifiers;
+    match stroke.key.as_str() {
+        "down" => mods.alt && !mods.control && !mods.shift && !mods.platform,
+        "f4" => !mods.modified(),
+        _ => false,
     }
 }
 

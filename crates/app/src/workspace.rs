@@ -13,7 +13,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use arke_core::filetype::FileKind;
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, KeyBinding, SharedString, Subscription, Window,
     WindowControlArea, actions, div, prelude::*,
@@ -21,7 +20,7 @@ use gpui::{
 
 use crate::bench::Bench;
 use crate::chrome::ChromeExt as _;
-use crate::explorer::{Explorer, Services, StartClock, kind_icon};
+use crate::explorer::{Explorer, Services, StartClock};
 use crate::palette::LocationPalette;
 use crate::redraw::Stores;
 use crate::settings::{SettingsStore, TabLayout};
@@ -82,6 +81,7 @@ pub(crate) use settings_panel::SettingsPanel;
 pub(crate) use settings_panel::{OpenSettings, flyout_switch};
 pub(crate) use sidebar::{
     DraggedPin, leave_drive_everywhere, reload_places_everywhere, reload_remote_everywhere,
+    root_icon,
 };
 pub(crate) use tabmove::MovedTab;
 // Tests check that tooltips stay hidden while a menu is open.
@@ -291,6 +291,8 @@ pub(crate) fn pin_flash(path: &Path) -> Option<u32> {
 struct DraggedTab {
     ix: usize,
     title: SharedString,
+    /// The icon of the drive or server its active side is on.
+    root: Option<crate::assets::Icon>,
 }
 
 impl Render for DraggedTab {
@@ -328,7 +330,7 @@ impl Render for DraggedTab {
             .ui_font()
             .text_size(theme::fs_14())
             .text_color(theme::text())
-            .child(kind_icon(FileKind::Folder, theme::icon()))
+            .child(sidebar::folder_or_root(self.root))
             .child(self.title.clone())
             .children(pin)
             .into_any_element()

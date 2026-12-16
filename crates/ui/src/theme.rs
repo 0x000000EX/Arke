@@ -1748,6 +1748,19 @@ pub fn uac_blue() -> Rgba {
 pub fn uac_gold() -> Rgba {
     hex(0xf9c21b)
 }
+/// The shortcut arrow's plate. Its three colors are those of the shell's own overlay, the same in
+/// every theme and accent: it is drawn beside shortcuts whose icons have that overlay in them.
+pub fn link_plate() -> Rgba {
+    hex(0xffffff)
+}
+/// The shortcut arrow's edge.
+pub fn link_edge() -> Rgba {
+    hex(0xd6dce6)
+}
+/// The shortcut arrow itself.
+pub fn link_arrow() -> Rgba {
+    hex(0x0f8bdb)
+}
 /// Cloud file available on this device (status icon, always paired with an icon).
 pub fn synced() -> Rgba {
     p().synced

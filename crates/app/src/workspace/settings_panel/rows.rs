@@ -16,6 +16,7 @@ use rust_i18n::t;
 use super::{SettingsPanel, reset, search};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+pub(super) use crate::components::dropdown::{max_h as dropdown_max_h, min_w as dropdown_min_w};
 use crate::keynav::KeyStop as _;
 use crate::settings::{Settings, SettingsStore};
 use crate::text_input::TextInput;
@@ -64,13 +65,6 @@ pub(super) fn anim() -> Animation {
     crate::motion::enter()
 }
 
-/// Minimum width of dropdown buttons and lists.
-pub(super) fn dropdown_min_w() -> gpui::Pixels {
-    crate::theme::scaled_px(148.)
-}
-pub(super) fn dropdown_max_h() -> gpui::Pixels {
-    crate::theme::scaled_px(340.)
-}
 /// Lists longer than this only build the rows in view (hundreds of fonts, each in its own font).
 pub(super) const LONG_LIST: usize = 12;
 /// Width of the font list, which shows a sample next to each name.
@@ -460,42 +454,7 @@ fn choice_core<T: Copy + PartialEq + 'static>(
     let label_font = fonts.as_ref().and_then(|font| font(at));
     let view = ui.view.clone();
     let long = options.len() > LONG_LIST;
-    let button = div()
-        .id(id)
-        .debug_selector(move || id.to_owned())
-        .a11y_combo(label.clone(), open)
-        .key_stop()
-        .h(theme::h_ctl())
-        .min_w(dropdown_min_w())
-        .pl(theme::s_12())
-        .pr(theme::s_8())
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(theme::s_12())
-        .rounded(theme::r_8())
-        .border_1()
-        .border_color(theme::line_strong())
-        .cursor_pointer()
-        .when(open, |d| d.bg(theme::wash_strong()))
-        .when(!open, |d| {
-            d.bg(theme::wash()).hover(|s| s.bg(theme::wash_strong()))
-        })
-        .child(
-            div()
-                .when_some(label_font, gpui::Styled::font_family)
-                .child(label),
-        )
-        .child(
-            svg()
-                .path(Icon::ChevronRight.path())
-                .flex_none()
-                .size(theme::icon_sm())
-                .text_color(theme::text_subtle())
-                .with_transformation(gpui::Transformation::rotate(gpui::radians(
-                    std::f32::consts::FRAC_PI_2,
-                ))),
-        );
+    let button = crate::components::dropdown_button(id, label, label_font, open);
     // Hand the per-option actions to the keyboard handling: the open list's, and the closed
     // button's, whose arrow keys pick the neighbouring option as a Windows combo box does (#322).
     let appliers: std::rc::Rc<[Applier]> = options
@@ -544,18 +503,15 @@ fn choice_core<T: Copy + PartialEq + 'static>(
                 if open {
                     return;
                 }
-                let key = event.keystroke.key.as_str();
-                let mods = event.keystroke.modifiers;
-                if (mods.alt && key == "down" && !mods.control && !mods.shift && !mods.platform)
-                    || (key == "f4" && !mods.modified())
-                {
+                if crate::components::dropdown::opens(&event.keystroke) {
                     cx.stop_propagation();
                     open_list(true, cx);
                     return;
                 }
-                if mods.modified() {
+                if event.keystroke.modifiers.modified() {
                     return;
                 }
+                let key = event.keystroke.key.as_str();
                 let Some(to) = crate::components::dropdown::step(at, steps, key) else {
                     return;
                 };
