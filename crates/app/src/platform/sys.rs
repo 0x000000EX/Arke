@@ -222,6 +222,12 @@ pub(crate) use super::port::sys::dropped_with_right_button;
 pub(crate) use super::windows::dropped_with_right_button;
 #[cfg(all(windows, test))]
 pub(crate) use super::windows::set_right_button_drop;
+// Tests: what the drag from another program allows (copy, move, link)
+#[cfg(all(windows, test))]
+pub(crate) use super::windows::set_drop_allowed;
+// Tests: the copies of a program's placeholder folders through the shell, recorded instead of made
+#[cfg(all(windows, test))]
+pub(crate) use super::windows::placeholders::{record_placeholder_copies, take_placeholder_copies};
 // Tests: what the cursor of a drag from another program last showed
 #[cfg(all(windows, test))]
 pub(crate) use super::windows::take_shown_drop_effect;

@@ -7,6 +7,7 @@ pub(crate) mod folder_continue;
 pub(crate) mod folder_handler;
 pub(crate) mod machine_class;
 pub(crate) mod pipe;
+pub(crate) mod placeholders;
 mod remote_clip;
 mod remote_drop;
 
@@ -438,9 +439,30 @@ pub(crate) fn show_drop_effect(effect: Option<crate::platform::DropEffect>) {
     gpui_windows::set_drop_effect(effect.map(gpui_drop_effect));
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Tests: what the drags from other programs on this thread allow (copy, move, link), when set.
+    static DROP_ALLOWED: std::cell::Cell<Option<[bool; 3]>> = const { std::cell::Cell::new(None) };
+}
+
+/// Tests: the drags from other programs on this thread allow copy, move and link as `allowed`
+/// says, until told otherwise (`None`: as the drag under way says, everything without one).
+#[cfg(test)]
+pub(crate) fn set_drop_allowed(allowed: Option<[bool; 3]>) {
+    DROP_ALLOWED.with(|cell| cell.set(allowed));
+}
+
 /// Whether the source of the drag from another program under way allows `effect`; true when no
 /// such drag is under way.
 pub(crate) fn drop_allows(effect: crate::platform::DropEffect) -> bool {
+    #[cfg(test)]
+    if let Some([copy, moves, link]) = DROP_ALLOWED.with(std::cell::Cell::get) {
+        return match effect {
+            crate::platform::DropEffect::Copy => copy,
+            crate::platform::DropEffect::Move => moves,
+            crate::platform::DropEffect::Link => link,
+        };
+    }
     gpui_windows::drop_allows(gpui_drop_effect(effect))
 }
 
