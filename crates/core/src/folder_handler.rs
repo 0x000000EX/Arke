@@ -840,6 +840,97 @@ pub fn describe(reg: &dyn Registry, exe: &Path) -> Vec<String> {
         .collect()
 }
 
+/// Classes whose `open` verb Windows asks before `Folder`'s when a folder or a drive is opened.
+const OPEN_CLASSES: [&str; 2] = ["Directory", "Drive"];
+
+/// The text of a string value, `REG_EXPAND_SZ` too (a command often is one).
+fn command_text(reg: &dyn Registry, key: &str, value: &str) -> Option<String> {
+    let value = reg.read(key, value).ok().flatten()?;
+    RegValue {
+        kind: REG_SZ,
+        ..value
+    }
+    .as_sz()
+}
+
+/// The exe path a command line starts with: the quoted part, or up to the first `.exe`.
+fn command_path(text: &str) -> Option<&str> {
+    let text = text.trim();
+    if let Some(rest) = text.strip_prefix('"') {
+        return rest.split_once('"').map(|(path, _)| path);
+    }
+    let lower = text.to_ascii_lowercase();
+    let end = lower
+        .find(".exe")
+        .map(|at| at + 4)
+        .or_else(|| text.find(' '))
+        .unwrap_or(text.len());
+    Some(&text[..end]).filter(|path| !path.is_empty())
+}
+
+/// What the `open` verbs of `Directory` and `Drive` say, per hive, for problem reports: Windows asks
+/// them before `Folder`'s, so a program that left one pointing at an exe that is gone makes
+/// "Open" on a folder fail with "application not found" (0x800401F5) whatever `Folder` says (#1646).
+/// One line each: whether it is set, the exe's file name (never the path), whether that file
+/// exists (`exists` gets the path as stored, with `%VARIABLES%`), and `DelegateExecute`; then one
+/// line telling whether that is what makes it fail. Only reads.
+pub fn describe_open_commands(
+    user: &dyn Registry,
+    machine: &dyn Registry,
+    exists: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut failing = None;
+    for class in OPEN_CLASSES {
+        let key = classes_key(&format!(r"{class}\shell\open\command"));
+        for (hive, reg) in [("HKCU", user), ("HKLM", machine)] {
+            let command = command_text(reg, &key, "");
+            let delegate = command_text(reg, &key, "DelegateExecute");
+            let delegate_text = match delegate.as_deref() {
+                None => "no DelegateExecute",
+                Some("") => "DelegateExecute empty",
+                Some(id) if id.eq_ignore_ascii_case(ARKE_CLSID) => {
+                    "DelegateExecute Arke's COM class"
+                }
+                Some(_) => "DelegateExecute set",
+            };
+            let Some(command) = command else {
+                lines.push(if delegate.is_some() {
+                    format!("- {class} open ({hive}): no command, {delegate_text}")
+                } else {
+                    format!("- {class} open ({hive}): not set")
+                });
+                continue;
+            };
+            let Some(path) = command_path(&command) else {
+                lines.push(format!("- {class} open ({hive}): no exe, {delegate_text}"));
+                continue;
+            };
+            let name = path
+                .rsplit(['\\', '/'])
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            let there = exists(path);
+            lines.push(format!(
+                "- {class} open ({hive}): {name} ({}), {delegate_text}",
+                if there { "found" } else { "missing" }
+            ));
+            // With a `DelegateExecute` the shell doesn't run the command line at all.
+            if !there && delegate.as_deref().is_none_or(str::is_empty) && failing.is_none() {
+                failing = Some(format!("{class} {hive} names {name}"));
+            }
+        }
+    }
+    lines.push(match failing {
+        Some(who) => format!(
+            "- Opening a folder with \"Open\" fails with 0x800401F5 (application not found): {who}, which is missing"
+        ),
+        None => "- No Directory or Drive open command names a missing exe (a failure through Arke's COM class is \"class not registered\" or \"server execution failed\", not 0x800401F5)".to_owned(),
+    });
+    lines
+}
+
 /// A [`Registry`] in memory, for tests.
 #[derive(Default)]
 pub struct MemoryRegistry {
@@ -1068,6 +1159,42 @@ mod tests {
                 "- COM class: this Arke",
             ]
         );
+    }
+
+    /// The `Directory` and `Drive` open commands are told per hive by exe name, with whether the
+    /// file is there, and one line says whether a missing one is what makes "Open" fail (#1646).
+    #[test]
+    fn describes_the_directory_and_drive_open_commands() {
+        const DIR_OPEN: &str = r"Software\Classes\Directory\shell\open\command";
+        let user = MemoryRegistry::default();
+        let machine = MemoryRegistry::default();
+        let there = |path: &str| path.ends_with("here.exe");
+        let lines = describe_open_commands(&user, &machine, &there);
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[0], "- Directory open (HKCU): not set");
+        assert!(lines[4].contains("No Directory or Drive open command names a missing exe"));
+
+        user.put(DIR_OPEN, "", r#""C:\Gone\private\other.exe" "%1""#);
+        machine.put(DIR_OPEN, "", r#"%SystemRoot%\here.exe "%1""#);
+        machine.put(DIR_OPEN, "DelegateExecute", "");
+        let lines = describe_open_commands(&user, &machine, &there);
+        assert_eq!(
+            lines[..2],
+            [
+                "- Directory open (HKCU): other.exe (missing), no DelegateExecute",
+                "- Directory open (HKLM): here.exe (found), DelegateExecute empty",
+            ]
+        );
+        assert_eq!(
+            lines[4],
+            "- Opening a folder with \"Open\" fails with 0x800401F5 (application not found): Directory HKCU names other.exe, which is missing"
+        );
+        assert!(lines.iter().all(|l| !l.contains("private")), "no path");
+
+        // With a `DelegateExecute` the command line isn't run, so it isn't the cause.
+        user.put(DIR_OPEN, "DelegateExecute", ARKE_CLSID);
+        let lines = describe_open_commands(&user, &machine, &there);
+        assert!(lines[4].contains("No Directory or Drive open command"));
     }
 
     /// What the COM class starts is told with one read (for the startup log): this exe, another
