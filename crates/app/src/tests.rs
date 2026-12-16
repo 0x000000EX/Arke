@@ -107,6 +107,7 @@ mod search_columns;
 mod search_select;
 mod settings_reset;
 mod settings_search;
+mod shortcut_drop;
 mod side_menus;
 mod sidebar_keys;
 mod sidebar_sections;
