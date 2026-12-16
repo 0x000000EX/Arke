@@ -1534,8 +1534,7 @@ mod tests {
         std::fs::create_dir(fx.root.join("docs")).unwrap();
         std::fs::write(fx.root.join("docs").join("b.txt"), b"1").unwrap();
         std::fs::write(fx.root.join("a.txt"), b"12345").unwrap();
-        // 2024-01-15 07:45 UTC.
-        let moment = SystemTime::UNIX_EPOCH + Duration::from_secs(1_705_304_700);
+        let moment = listing::parse_fact_time("20240115074500").unwrap();
         let (root, docs) = fx
             .run(|s| Ok((s.list("/", &never)?, s.list("/docs", &never)?)))
             .unwrap();
