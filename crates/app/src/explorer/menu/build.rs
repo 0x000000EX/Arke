@@ -1552,7 +1552,7 @@ pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> V
         None => entries,
     };
     let hidden: &[String] = if extended { &[] } else { &settings.menu_hidden };
-    hide_entries(entries, hidden)
+    part_cloud_items(hide_entries(entries, hidden))
 }
 
 /// Removes entries disabled in settings, then tidies separators (none at the ends, no repeats).
@@ -1579,7 +1579,8 @@ pub(super) fn hide_entries(entries: Vec<MenuEntry>, hidden: &[String]) -> Vec<Me
 
 /// Items for cloud folders: "Always keep on this device" (checked when all are, click again to
 /// undo) and "Free up space", placed before the "Copy as path" section near the top like Windows
-/// 11.
+/// 11. The line between the two is theirs ([`part_cloud_items`]): a menu without them has none
+/// there, so the layout, which is for both, has none either.
 pub(super) fn add_cloud_items(entries: &mut Vec<MenuEntry>, kept: bool) {
     let at = entries
         .iter()
@@ -1602,7 +1603,24 @@ pub(super) fn add_cloud_items(entries: &mut Vec<MenuEntry>, kept: bool) {
     if let MenuEntry::Item(row) = &mut free {
         row.glyph = glyph_for(MenuCommand::FreeUpSpace);
     }
-    entries.splice(at..at, [keep, free, MenuEntry::Separator]);
+    entries.splice(at..at, [keep, free]);
+}
+
+/// `entries` with a line below the items for cloud folders where the paths' rows follow them, as
+/// the menu is built.
+fn part_cloud_items(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+    let has = |entry: &MenuEntry, key: &[&str]| pref_key(entry).is_some_and(|k| key.contains(&k));
+    let at = entries.windows(2).position(|pair| {
+        has(&pair[0], &["cloud"])
+            && has(
+                &pair[1],
+                &["copy_path", "relative_path", "reveal", "properties"],
+            )
+    });
+    if let Some(at) = at {
+        entries.insert(at + 1, MenuEntry::Separator);
+    }
+    entries
 }
 
 pub(super) fn more_options() -> MenuEntry {

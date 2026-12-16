@@ -123,7 +123,8 @@ pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
 pub(crate) use menu::{MenuCommand, PlaceMenu, SideMenu, SideRow, glyph_for, submenu_chevron};
 // The menus Settings › Context menu shows the order of (#1431).
 pub(crate) use menu::{
-    MenuKind, MenuOwner, Shown, ShownButton, ShownRow, menu_built_layout, menu_sample,
+    MenuKind, MenuOwner, Shown, ShownButton, ShownRow, action_label, action_side_room,
+    menu_built_layout, menu_sample, widest as widest_menu,
 };
 #[cfg(test)]
 pub(crate) use preview::VideoShown;

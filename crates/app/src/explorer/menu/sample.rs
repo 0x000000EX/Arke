@@ -627,7 +627,8 @@ fn background() -> Vec<MenuEntry> {
     ]
 }
 
-/// A folder's or a drive's menu in the sidebar or on Home: the window's own rows follow Arke's.
+/// A folder's or a drive's menu in the sidebar or on Home (`Workspace::folder_menu`): the window's
+/// own rows follow Arke's, a drive's in a group of their own.
 fn side() -> Vec<MenuEntry> {
     use MenuCommand as C;
     vec![
@@ -636,9 +637,16 @@ fn side() -> Vec<MenuEntry> {
             None,
             C::OpenInNewTab,
         ),
+        item(
+            lab("new_window", t!("menu.open_new_window")),
+            None,
+            C::OpenInNewWindow,
+        ),
+        item(t!("menu.open_in_split"), None, C::OpenInSplit),
         MenuEntry::Separator,
         item(pin_label(false), None, C::TogglePin),
         item(t!("sidebar.move_to_list"), None, C::Side(0)),
+        MenuEntry::Separator,
         item(t!("sidebar.eject"), None, C::Side(1)),
         item(t!("menu.format_drive"), None, C::Side(2)),
         item(t!("menu.disk_cleanup"), None, C::Side(3)),
@@ -659,16 +667,62 @@ fn side() -> Vec<MenuEntry> {
             Some("Alt+Enter"),
             C::Properties,
         ),
-        MenuEntry::Separator,
         more_options(),
     ]
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{MenuKind, Owner, Shown, sample};
-    use crate::menu_layout::ENTRIES;
+    use super::{
+        MenuEntry, MenuKind, Owner, Shown, built_layout, hide_entries, order_slot, sample,
+    };
+    use crate::menu_layout::{ENTRIES, Plan, Slot, arrange};
     use crate::settings::Settings;
+
+    /// A menu's rows by name, "—" for a line.
+    fn labels(entries: &[MenuEntry]) -> Vec<String> {
+        let label = |entry: &MenuEntry| match entry {
+            MenuEntry::Item(item) => item.label.to_string(),
+            MenuEntry::Submenu { label, .. } => label.to_string(),
+            MenuEntry::Actions(_) => "[]".to_owned(),
+            MenuEntry::Separator => "—".to_owned(),
+        };
+        entries.iter().map(label).collect()
+    }
+
+    /// The menu of `kind` as built where it has none of the rows of the entries `gone`.
+    fn without(kind: MenuKind, gone: [&str; 2]) -> Vec<MenuEntry> {
+        let mut entry = None;
+        let mut rows = kind.built();
+        rows.retain(|row| {
+            match order_slot(row) {
+                Slot::Entry(key) => entry = Some(key),
+                Slot::Line | Slot::Last => return true,
+                Slot::Follow => {}
+            }
+            entry.is_none_or(|key| !gone.contains(&key))
+        });
+        hide_entries(rows, &[])
+    }
+
+    /// A menu that has only some of the rows its kind can have, as nearly every one is, comes out
+    /// of the layout its kind starts from just as it is built, whichever one or two entries it
+    /// hasn't: no line is left over, and none is lost.
+    #[test]
+    fn a_menu_without_some_entries_is_as_built() {
+        for kind in MenuKind::ALL {
+            let plan = Plan::of(&built_layout(kind, &[]));
+            for (ix, first) in ENTRIES.into_iter().enumerate() {
+                for second in ENTRIES.into_iter().skip(ix) {
+                    let gone = [first, second];
+                    let built = without(kind, gone);
+                    let names = labels(&built);
+                    let arranged = arrange(built, &plan, order_slot, || MenuEntry::Separator);
+                    assert_eq!(labels(&arranged), names, "{kind:?} without {gone:?}");
+                }
+            }
+        }
+    }
 
     /// The owners of a sample's rows.
     fn owners(kind: MenuKind, settings: &Settings) -> Vec<Option<Owner>> {
