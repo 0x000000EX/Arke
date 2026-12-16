@@ -568,29 +568,40 @@ fn load_archive(
 ) -> PreviewData {
     let decode = |bytes: &[u8]| shell.decode_ansi(bytes);
     let remote = off_disk(path);
-    // The bytes say what the archive is; the name only when they say nothing.
-    let archive = fs
-        .read_head(path, arke_core::archive::HEAD_LEN as u64)
-        .ok()
-        .and_then(|head| arke_core::archive::kind_by_head(&head))
-        .unwrap_or(archive);
-    if archive.needs_path() || entry.name.ends_with(".001") {
-        // RAR and compressed tars are read by Windows' libarchive, which opens the file (and any
-        // further volumes) itself rather than through `Fs`, and a split set (`x.7z.001`) is
-        // several files, so neither can be read from a server or out of another archive.
-        if remote {
-            return PreviewData::Nothing;
-        }
-        return archive_preview(arke_core::archive::list_path(
+    let by_path = |archive| {
+        archive_preview(arke_core::archive::list_path(
             archive,
             path,
             ARCHIVE_ITEMS,
             &decode,
-        ));
+        ))
+    };
+    if archive.needs_path() || entry.name.ends_with(".001") {
+        // RAR and compressed tars are read by Windows' libarchive, which opens the file (and any
+        // further volumes) itself rather than through `Fs`, and a split set (`x.7z.001`) is
+        // several files, so neither can be read from a server or out of another archive.
+        // `list_path` goes by the file's first bytes itself.
+        if remote {
+            return PreviewData::Nothing;
+        }
+        return by_path(archive);
     }
     let Ok(reader) = fs.open(path) else {
         return PreviewData::Nothing;
     };
+    // The bytes say what the archive is, the name only when they say nothing: peeked from the
+    // stream being opened anyway, so no other request is made.
+    let mut reader = std::io::BufReader::with_capacity(8 << 10, reader);
+    let head = std::io::BufRead::fill_buf(&mut reader).unwrap_or_default();
+    let head = &head[..head.len().min(arke_core::archive::HEAD_LEN)];
+    let archive = arke_core::archive::kind_by_head(head).unwrap_or(archive);
+    if archive.needs_path() {
+        return if remote {
+            PreviewData::Nothing
+        } else {
+            by_path(archive)
+        };
+    }
     let listing = arke_core::archive::list(archive, reader, ARCHIVE_ITEMS, &decode);
     // A zip that spans disks isn't readable from this one file: read it from the disk.
     archive_preview(match listing {
