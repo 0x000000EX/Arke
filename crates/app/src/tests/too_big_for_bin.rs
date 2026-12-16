@@ -103,7 +103,57 @@ fn cancelling_the_too_big_question_keeps_the_item(cx: &mut TestAppContext) {
     });
 }
 
-/// Too big and in use in the same recycle: Arke asks about the big one, and the in-use one still
+/// `C:\tw` with twenty files, all deleted at once, of which the last eleven don't fit the Recycle
+/// Bin. Returns once Arke asks, with what doesn't fit.
+fn delete_twenty<'a>(
+    cx: &'a mut TestAppContext,
+    shell: &Arc<FakeShell>,
+) -> (Entity<Explorer>, Vec<PathBuf>, &'a mut VisualTestContext) {
+    let fs = FakeFs::new();
+    let dir = Path::new(r"C:\tw");
+    let name = |i: usize| format!("f{i:02}.bin");
+    fs.insert_dir(dir, (0..20).map(|i| file(&name(i), 1)).collect());
+    apply_to_fake_fs(&fs, shell);
+    let over: Vec<PathBuf> = (9..20).map(|i| dir.join(name(i))).collect();
+    shell.fail_delete.lock().extend(
+        over.iter()
+            .map(|path| (path.clone(), FailReason::TooBigForBin, Vec::new())),
+    );
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(shell), r"C:\tw");
+    wait_until(cx, &view, "load", loaded(r"C:\tw"));
+    wait_watcher(&fs, dir);
+
+    cx.simulate_keystrokes("ctrl-a delete");
+    wait_until(cx, &view, "Arke asks", |v| v.confirm_title().is_some());
+    (view, over, cx)
+}
+
+/// #1132: the nine that fit were in the bin before Arke asked about the rest, so whoever said no
+/// had half of them deleted. The question comes first, and Cancel leaves all twenty.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn cancelling_when_some_dont_fit_deletes_nothing(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let (view, _, cx) = delete_twenty(cx, &shell);
+    let ops = shell.ops();
+    assert!(
+        ops.is_empty(),
+        "nothing is deleted before the answer: {ops:?}"
+    );
+
+    cx.simulate_keystrokes("escape");
+    wait_until(cx, &view, "the delete is over", |v| {
+        v.running.count() == 0 && v.confirm_title().is_none()
+    });
+    let ops = shell.ops();
+    assert!(ops.is_empty(), "nor after a no: {ops:?}");
+    view.update(cx, |v, _| {
+        assert_eq!(names(v).len(), 20);
+        assert_eq!(v.error, None);
+    });
+}
+
+/// Too big and in use in the same recycle:Arke asks about the big one, and the in-use one still
 /// gets its error toast with Retry (for it alone).
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]

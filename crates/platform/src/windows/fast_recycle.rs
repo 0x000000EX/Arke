@@ -3161,6 +3161,77 @@ mod tests {
         assert_eq!(result, Ok(OpOutcome::Done));
     }
 
+    /// What a delete costs where everything fits the bin: one file, 1,000 files, a folder of 20,000
+    /// files on its own and with a file beside it (#1132: several items are sized before any of
+    /// them moves). Run alone, with fast recycle on and off, before and after a change:
+    /// `cargo nextest run -p arke-platform --run-ignored only --no-capture
+    /// -E "test(everything_fits_timing)"`.
+    #[test]
+    #[ignore = "benchmark: writes files to %TEMP% and uses the Recycle Bin"]
+    #[expect(
+        clippy::print_stderr,
+        reason = "a benchmark run by hand prints its timings"
+    )]
+    fn everything_fits_timing() {
+        const ROUNDS: usize = 5;
+        // Folders of 200 files each.
+        let tree = |sb: &Sandbox, name: &str| {
+            let top = sb.0.join(name);
+            for folder in 0..100 {
+                let dir = top.join(format!("d{folder:03}"));
+                fs::create_dir_all(&dir).unwrap();
+                for i in 0..200 {
+                    fs::write(dir.join(format!("f{i:03}.txt")), b"x").unwrap();
+                }
+            }
+            top
+        };
+        let timed =
+            |what: &str, rounds: usize, fast: bool, make: &dyn Fn(&Sandbox) -> Vec<PathBuf>| {
+                let mut took = Vec::new();
+                for _ in 0..rounds {
+                    let sb = Sandbox::new("fits");
+                    let paths = make(&sb);
+                    set_enabled(fast);
+                    let progress = std::sync::Arc::default();
+                    let started = std::time::Instant::now();
+                    let (result, _) = crate::windows::fileops::perform_tracked(
+                        &FileOp::Delete {
+                            paths,
+                            recycle: true,
+                        },
+                        None,
+                        &progress,
+                    );
+                    took.push(started.elapsed());
+                    assert!(matches!(result, Ok(OpOutcome::Done)));
+                    purge(&recycled_from(&sb.0));
+                }
+                took.sort();
+                eprintln!(
+                    "{what}, fast recycle {}: median {:?}, best {:?}",
+                    if fast { "on" } else { "off" },
+                    took[took.len() / 2],
+                    took[0]
+                );
+            };
+        for fast in [true, false] {
+            timed("1 file", ROUNDS, fast, &|sb| loose_files(sb, "fits", 1));
+            timed("1,000 files", ROUNDS, fast, &|sb| {
+                loose_files(sb, "fits", 1_000)
+            });
+        }
+        // The engine visits every file itself, which is what fast recycle is there to avoid.
+        timed("a folder of 20,000 files", 3, true, &|sb| {
+            vec![tree(sb, "arke-test-many")]
+        });
+        timed("that folder and a file", 3, true, &|sb| {
+            let mut paths = loose_files(sb, "fits", 1);
+            paths.push(tree(sb, "arke-test-many"));
+            paths
+        });
+    }
+
     /// The same kind of delete through the Windows engine, for comparison (fewer files: the
     /// engine is slower). Run alone, like `loose_files_timing`: it turns fast recycle off.
     #[test]
