@@ -301,6 +301,72 @@ fn a_shortcut_to_a_program_opens_the_files(cx: &mut TestAppContext) {
     assert!(shell.ops().is_empty(), "nothing moved or copied");
 }
 
+/// What the card says over a shortcut, by its target and by what the shortcut recorded of it
+/// (whether it is a folder, if anything). Only one to a folder that is gone is refused: one to a
+/// file is the system's to repair, and a file on a server isn't looked for at all.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_shortcut_counts_by_its_target_and_its_record(cx: &mut TestAppContext) {
+    let rows: [(&str, &str, Option<bool>, Label); 9] = [
+        ("0.lnk", r"C:\target", Some(true), Label::Move),
+        ("1.lnk", r"C:\gone", Some(true), Label::BrokenShortcut),
+        ("2.lnk", r"C:\gone\tool.exe", Some(false), Label::OpenWith),
+        ("3.lnk", r"C:\gone\plain", Some(false), Label::OpenWith),
+        ("4.lnk", r"C:\target", None, Label::Move),
+        ("5.lnk", r"C:\gone", None, Label::BrokenShortcut),
+        ("6.lnk", r"C:\gone\tool.exe", None, Label::OpenWith),
+        (
+            "7.lnk",
+            r"\\nas\share\gone",
+            Some(true),
+            Label::BrokenShortcut,
+        ),
+        (
+            "8.lnk",
+            r"\\nas\share\tool.exe",
+            Some(false),
+            Label::OpenWith,
+        ),
+    ];
+    let mut entries: Vec<Entry> = rows.iter().map(|(name, ..)| file(name, 1)).collect();
+    entries.push(file("x.txt", 1));
+    let (shell, fs, _view, cx) = with_files(cx, entries, r"C:\target");
+    for (name, target, recorded, _) in rows {
+        let link = Path::new(r"C:\d").join(name);
+        if recorded.is_none() {
+            shell.shortcuts_unrecorded.lock().push(link.clone());
+        }
+        let folder = recorded.unwrap_or(false);
+        shell
+            .shortcuts
+            .lock()
+            .push((link, PathBuf::from(target), folder));
+    }
+    // One drag over all of them.
+    let mut over = drag_x_over_shortcut(cx, Modifiers::none());
+    for (ix, (.., label)) in rows.into_iter().enumerate() {
+        let row: &'static str = format!("row-{ix}").leak();
+        over = middle(cx, row);
+        cx.simulate_mouse_move(over, MouseButton::Left, Modifiers::none());
+        wait_hint(cx, label);
+    }
+    let server = Path::new(r"\\nas\share\tool.exe");
+    assert!(
+        !fs.statted().iter().any(|p| p == server),
+        "a file on a server isn't touched"
+    );
+    // The last one: handed to the system, as before.
+    cx.simulate_mouse_up(over, MouseButton::Left, Modifiers::none());
+    wait_shell_in(cx, "the program", || !shell.programs_run.lock().is_empty());
+    assert_eq!(
+        *shell.programs_run.lock(),
+        [(
+            PathBuf::from(r"C:\d\8.lnk"),
+            vec![PathBuf::from(r"C:\d\x.txt")]
+        )]
+    );
+}
+
 /// A shortcut picked up and let go on its own row stays there: it doesn't go into the folder it
 /// leads to, and isn't even read.
 #[gpui::test]

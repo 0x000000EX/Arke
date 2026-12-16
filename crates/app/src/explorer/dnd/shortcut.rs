@@ -23,9 +23,10 @@ use crate::shell::Shell;
 pub(super) enum Lead {
     /// To this folder.
     Folder(PathBuf),
-    /// To a file, or to something that isn't on the disk: the shortcut opens what is dropped.
+    /// To a file, there or not, or to something that isn't on the disk: the shortcut opens what is
+    /// dropped.
     Elsewhere,
-    /// To nothing: the target is gone.
+    /// To a folder that is gone.
     Gone,
 }
 
@@ -142,16 +143,18 @@ pub(super) fn read(link: &Path, services: &Services) -> flume::Receiver<Lead> {
     rx
 }
 
-/// Tells `tell` where the shortcut at `link` leads. What the shortcut itself says of a folder
-/// counts at once where a look at the target could take long (a server that doesn't answer, a
-/// disk that has to spin up), and the look may put it right; on a fixed disk the look comes first.
-/// What it says of a file doesn't: it says the same of a target it knows nothing about.
+/// Tells `tell` where the shortcut at `link` leads. A shortcut records whether its target is a
+/// folder. That counts at once where a look at the target could take long (a server that doesn't
+/// answer, a disk that has to spin up): a folder is looked at all the same, which may put it right,
+/// and a file isn't touched. On a fixed disk the look comes first. A target that is gone is
+/// [`Lead::Gone`] only if it was a folder: the system finds a file that moved, or says it can't.
 /// Background thread.
 fn find_out(shell: &dyn Shell, fs: &dyn Fs, link: &Path, tell: impl Fn(Lead)) {
-    let Some((target, says_folder)) = shell.shortcut_target(link) else {
+    let Some((target, recorded)) = shell.shortcut_record(link) else {
         tell(Lead::Elsewhere);
         return;
     };
+    let says_folder = recorded.unwrap_or_else(|| ends_like_folder(&target));
     let fixed = shell.is_fixed_disk(&target);
     let is_root = fixed && target.parent().is_none();
     // A server is no folder on a disk, and a fixed disk's root is there with it.
@@ -159,17 +162,27 @@ fn find_out(shell: &dyn Shell, fs: &dyn Fs, link: &Path, tell: impl Fn(Lead)) {
         tell(Lead::Folder(target));
         return;
     }
-    if says_folder && !fixed {
+    if !fixed {
+        if !says_folder {
+            tell(Lead::Elsewhere);
+            return;
+        }
         tell(Lead::Folder(target.clone()));
     }
     tell(match fs.stat(&target) {
         Ok(entry) if entry.is_dir_like() => Lead::Folder(as_listed(fs, &target)),
         Ok(_) => Lead::Elsewhere,
+        Err(_) if !says_folder => Lead::Elsewhere,
         Err(error) if error.kind() == ErrorKind::NotFound => Lead::Gone,
         // It can't be looked at (no access, the server is away): the shortcut's word counts.
-        Err(_) if says_folder => Lead::Folder(target),
-        Err(_) => Lead::Elsewhere,
+        Err(_) => Lead::Folder(target),
     });
+}
+
+/// Whether `path`, of which the shortcut recorded nothing else, reads like a folder's: with a
+/// separator at its end, or no extension.
+fn ends_like_folder(path: &Path) -> bool {
+    path.extension().is_none() || path.to_string_lossy().ends_with(std::path::is_separator)
 }
 
 /// `path` as the folders above it list it. A shortcut keeps the spelling its target had when it

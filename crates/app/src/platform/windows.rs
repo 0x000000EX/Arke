@@ -2395,6 +2395,11 @@ impl Shell for WinShell {
         read_shortcut(path)
     }
 
+    fn shortcut_record(&self, path: &Path) -> Option<(PathBuf, Option<bool>)> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        read_shortcut_record(path)
+    }
+
     fn file_details(&self, path: &Path) -> crate::shell::FileDetails {
         use std::os::windows::fs::MetadataExt;
         debug_assert!(!arke_core::fs::is_ui_thread());
@@ -4064,6 +4069,12 @@ fn shortcut_server(link: &windows::Win32::UI::Shell::IShellLinkW) -> Option<Path
 
 /// What the shortcut at `path` points to, and whether that is a folder. Reads the `.lnk` only.
 pub(crate) fn read_shortcut(path: &Path) -> Option<(PathBuf, bool)> {
+    read_shortcut_record(path).map(|(target, folder)| (target, folder.unwrap_or(false)))
+}
+
+/// What the shortcut at `path` points to, and whether it recorded that as a folder: `None` when it
+/// has no attributes of its target. Reads the `.lnk` only.
+fn read_shortcut_record(path: &Path) -> Option<(PathBuf, Option<bool>)> {
     use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, WIN32_FIND_DATAW};
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READ,
@@ -4085,13 +4096,12 @@ pub(crate) fn read_shortcut(path: &Path) -> Option<(PathBuf, bool)> {
     unsafe { link.GetPath(&mut buf, &raw mut data, 0) }.ok()?;
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     if len == 0 {
-        return shortcut_server(&link).map(|server| (server, true));
+        return shortcut_server(&link).map(|server| (server, Some(true)));
     }
     let target = PathBuf::from(String::from_utf16_lossy(&buf[..len]));
-    Some((
-        target,
-        data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0,
-    ))
+    let attributes = data.dwFileAttributes;
+    let folder = (attributes != 0).then_some(attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0);
+    Some((target, folder))
 }
 
 #[cfg(test)]

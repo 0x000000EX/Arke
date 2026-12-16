@@ -164,11 +164,13 @@
 //!   ([`Op::WaitForShortcut`]). Drops that must be handed on before they return can't wait: a shell
 //!   drop, and files of a program that allows no shortcuts to them, which may be placeholders for
 //!   the shell's copy (#699). Nothing takes those until the answer is there.
-//! - The target is looked at too, but only a fixed disk is waited for: elsewhere (a server that
-//!   may not answer, a stick) what the shortcut says of a folder counts at once, and is put right
-//!   if the look finds otherwise.
-//! - If the target is gone ([`Target::BrokenShortcut`]) nothing is taken, and the card says the
-//!   shortcut leads nowhere.
+//! - A shortcut records whether its target is a folder. On a fixed disk the target is looked at
+//!   first. Elsewhere (a server that may not answer, a stick) the record counts at once: a file's
+//!   isn't touched, and a folder's is put right if a look finds otherwise.
+//! - If the folder it leads to is gone ([`Target::BrokenShortcut`]) nothing is taken, and the card
+//!   says the shortcut leads nowhere. One to a file that is gone stays a program: Windows looks for
+//!   the file where it moved to, or says that it is missing. Without a record, a path with no
+//!   extension or with a separator at its end was a folder's.
 //! - A shortcut among the dragged items isn't read: let go on itself it does nothing.
 //!
 //! # Spring-loading
@@ -330,7 +332,7 @@ pub(crate) enum Target {
     Program,
     /// A shortcut that isn't read yet: it may lead to a folder or to a file.
     UnreadShortcut,
-    /// A shortcut whose target is gone.
+    /// A shortcut to a folder that is gone.
     BrokenShortcut,
     /// The Recycle Bin: its sidebar row or rail icon.
     RecycleBin,
@@ -624,7 +626,7 @@ pub(crate) enum Label {
     FixedPhone,
     /// Over a shortcut it isn't known yet where leads.
     ReadingShortcut,
-    /// Over a shortcut whose target is gone.
+    /// Over a shortcut to a folder that is gone.
     BrokenShortcut,
     NoTarget,
 }
@@ -2201,7 +2203,7 @@ mod tests {
                 refuses(Some(READING)),
             ),
             (
-                "a shortcut whose target is gone takes nothing, and says so",
+                "a shortcut to a folder that is gone takes nothing, and says so",
                 drag(Files, Target::BrokenShortcut),
                 refuses(Some(BROKEN)),
             ),
