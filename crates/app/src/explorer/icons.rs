@@ -27,11 +27,11 @@ use crate::theme;
 pub(crate) struct IconSize(u16);
 
 /// Pixels of precise (touchpad) scrolling that count as one wheel notch.
-const PIXELS_PER_STEP: f32 = 48.;
+pub(crate) const PIXELS_PER_STEP: f32 = 48.;
 
 /// Scale change of a touchpad pinch (the sum of its `PinchEvent::delta`s, 0.2 is 20 %) that
 /// counts as one wheel notch: doubling the spread of the fingers is about three steps.
-const PINCH_PER_STEP: f32 = 0.2;
+pub(crate) const PINCH_PER_STEP: f32 = 0.2;
 
 /// What one Ctrl+wheel step lands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

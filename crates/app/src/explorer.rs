@@ -106,6 +106,8 @@ pub(crate) use dnd::{
 pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
 pub(crate) use facts::fixed_by_path;
 pub(crate) use icons::IconSize;
+// The icon sizes' Ctrl+wheel and pinch steps, which the Recycle Bin's views take too (#1042).
+pub(crate) use icons::{PINCH_PER_STEP, PIXELS_PER_STEP, ZoomTarget, zoom as icon_zoom};
 pub(crate) use layout::{SharedPreview, shared_preview};
 pub(crate) use menu::{app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
 // The keys of a menu, which the window's own menus (`workspace/sidebar/menu.rs`) answer too.
@@ -144,7 +146,7 @@ pub(crate) use ops::{
 };
 #[cfg(test)]
 pub(crate) use ops::{changes_share_list, typing_problem};
-pub(crate) use view::buttons::{caption_buttons, ghost_button, ghost_button_signal};
+pub(crate) use view::buttons::{caption_buttons, ghost_button, ghost_button_signal, view_segment};
 pub(crate) use view::cells::RENAME_MAX_LINES;
 pub(crate) use view::cells::date_cell;
 pub(crate) use view::cells::location_box;
@@ -152,7 +154,6 @@ pub(crate) use view::cells::shown_file_name;
 pub(crate) use view::cells::{entry_icon, entry_visual, kind_icon, path_icon, typed_icon};
 #[cfg(test)]
 pub(crate) use view::decor::drawn;
-#[cfg(test)]
 pub(crate) use view::list::grid_columns;
 pub(crate) use view::toasts::{error_toast_keyed, toast_width};
 
