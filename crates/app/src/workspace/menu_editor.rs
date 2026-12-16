@@ -30,7 +30,7 @@ use super::settings_panel::{SettingsPanel, Ui, choice_with};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::{
-    Cues, MenuKind, MenuOwner, Shown, ShownButton, ShownRow, action_label, action_side_room,
+    Cues, MenuKind, MenuOwner, Shown, ShownButton, ShownRow, action_label, action_room,
     menu_built_layout, menu_sample, widest_menu,
 };
 use crate::key_reorder::{KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
@@ -1110,7 +1110,7 @@ fn icon_row(
             .a11y(gpui::Role::ListItem, button.label.clone())
             .relative()
             .flex_1()
-            .px(action_side_room(ix, count))
+            .px(action_room())
             .py(theme::s_6())
             .flex()
             .flex_col()
@@ -1170,6 +1170,7 @@ fn icon_row(
         .mx(theme::s_4())
         .mb(theme::s_4())
         .pb(theme::s_4())
+        .pl(action_room())
         .border_b_1()
         .border_color(theme::line())
         .flex()

@@ -53,16 +53,12 @@ pub(crate) fn widest() -> Pixels {
     crate::theme::scaled_px(420.)
 }
 
-/// The room at each side of the label of icon button `ix` of `count`: at the ends of the row what
-/// the other rows have (the row is inset as they are), so a label never touches the menu's edge.
-/// The buttons share the row evenly while the labels fit; when they don't, they take what they
-/// need, and the menu is as wide as that.
-pub(crate) fn action_side_room(ix: usize, count: usize) -> Pixels {
-    if ix == 0 || ix + 1 == count {
-        theme::s_8()
-    } else {
-        theme::s_4()
-    }
+/// The room at each side of an icon button's label, and at each end of their row inside its margin:
+/// at the menu's edges a label has what the other rows' text has, and never touches the edge. The
+/// buttons share the row evenly while the labels fit; when they don't, they take what they need,
+/// and the menu is as wide as that.
+pub(crate) fn action_room() -> Pixels {
+    theme::s_4()
 }
 
 /// The label `label` of one of `count` icon buttons, drawn as `text`; their labels have `letters`
@@ -74,8 +70,9 @@ pub(crate) fn action_label(
     letters: usize,
     count: usize,
 ) -> gpui::Div {
-    let rooms: Pixels = (0..count).map(|ix| action_side_room(ix, count) * 2.).sum();
-    let gaps = theme::s_4() * 2. + theme::s_2() * count.saturating_sub(1) as f32;
+    // Each label's room, and the row's margin and room at its ends.
+    let rooms = action_room() * 2. * count as f32 + (theme::s_4() + action_room()) * 2.;
+    let gaps = theme::s_2() * count.saturating_sub(1) as f32;
     let share = label.chars().count() as f32 / letters.max(1) as f32;
     div()
         .max_w((widest() - rooms - gaps) * share)
@@ -486,6 +483,7 @@ impl Explorer {
         let letters: usize = items.iter().map(|item| item.label.chars().count()).sum();
         div()
             .mx(theme::s_4())
+            .px(action_room())
             .flex()
             .gap(theme::s_2())
             .children(items.iter().enumerate().map(|(ix, item)| {
@@ -496,7 +494,7 @@ impl Explorer {
                     .debug_selector(move || format!("menu-action-{command:?}"))
                     .a11y_menu_item(item.label.clone(), enabled, false, lit == Some(ix))
                     .flex_1()
-                    .px(action_side_room(ix, count))
+                    .px(action_room())
                     .py(theme::s_6())
                     .flex()
                     .flex_col()

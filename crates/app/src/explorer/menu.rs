@@ -68,7 +68,7 @@ pub(super) use keys::SUBMENU_DELAY;
 pub(crate) use parts::ShellMenuEvent;
 use render::footer_start;
 pub(crate) use render::{
-    access_key_text, access_text, action_label, action_side_room, submenu_chevron, widest,
+    access_key_text, access_text, action_label, action_room, submenu_chevron, widest,
 };
 pub(crate) use sample::sample as menu_sample;
 pub(crate) use sample::{

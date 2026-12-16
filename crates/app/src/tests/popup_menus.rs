@@ -1090,9 +1090,9 @@ fn drawn_in(
     popup_cx.debug_bounds(selector)
 }
 
-/// The five icon buttons of a folder have room for their labels in every language: the first and the
-/// last as much as the other rows have at the menu's edges, the others some between them. The menu
-/// is as wide as that takes, within its widest; a file's four in Chinese share it evenly.
+/// The five icon buttons of a folder have room for their labels in every language: at the menu's
+/// edges as much as the other rows have, and some between them. The menu is as wide as that takes,
+/// within its widest; a file's four share it evenly.
 #[gpui::test]
 fn icon_buttons_have_room_for_their_labels(cx: &mut TestAppContext) {
     use crate::theme;
