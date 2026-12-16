@@ -134,6 +134,49 @@ fn ctrl_wheel_zooms_text_in_quick_look(cx: &mut TestAppContext) {
     assert!(!view.update(cx, |v, _| v.quick_look.open));
 }
 
+/// The key repeating while it is held down (what the keyboard sends after its delay).
+fn repeat_of(cx: &mut VisualTestContext, key: &str) {
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: gpui::Keystroke::parse(key).unwrap(),
+        is_held: true,
+        prefer_character_input: false,
+    });
+    cx.run_until_parked();
+}
+
+/// Space held down repeats: only the press itself opens or closes Quick Look, not the repeats
+/// after it, and the next press works at once (#1801).
+#[gpui::test]
+fn a_held_space_toggles_quick_look_once(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        long_text_folder(),
+        Arc::new(FakeShell::default()),
+        r"C:\q",
+    );
+    wait_until(cx, &view, "load", loaded(r"C:\q"));
+    cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+    cx.simulate_keystrokes("down");
+    let open = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.quick_look.open);
+
+    cx.simulate_keystrokes("space");
+    assert!(open(cx), "the press opens it");
+    for _ in 0..3 {
+        repeat_of(cx, "space");
+    }
+    assert!(open(cx), "the repeats don't close it");
+
+    cx.simulate_keystrokes("space");
+    assert!(!open(cx), "the next press closes it");
+    for _ in 0..3 {
+        repeat_of(cx, "space");
+    }
+    assert!(!open(cx), "the repeats don't open it again");
+
+    cx.simulate_keystrokes("space");
+    assert!(open(cx), "and the next press opens it");
+}
+
 /// Page and page count of the PDF on screen.
 fn pdf_page(v: &Explorer, cx: &App) -> Option<u32> {
     match v.preview.read(cx).shown().map(|p| &p.body) {
