@@ -1111,6 +1111,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "memo of the regions' stored orders, which come from the settings",
     ),
     (
+        "menu_layout.rs PLAN",
+        "memo of the plan of the stored layout, which comes from the settings",
+    ),
+    (
         "menu_order.rs RANKS",
         "memo of the ranks of the stored order, which comes from the settings",
     ),

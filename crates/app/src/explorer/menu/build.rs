@@ -1283,17 +1283,17 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
     }
 }
 
-/// Where an entry goes in the order set in Settings › Context menu (`menu_order.rs`): its key
+/// Where an entry goes in the layout set in Settings › Context menu (`menu_layout.rs`): its key
 /// there, or staying with the entry before it.
-fn order_slot(entry: &MenuEntry) -> crate::menu_order::Slot {
-    use crate::menu_order::Slot;
+pub(super) fn order_slot(entry: &MenuEntry) -> crate::menu_layout::Slot {
+    use crate::menu_layout::Slot;
     match entry {
-        MenuEntry::Separator => Slot::Separator,
+        MenuEntry::Separator => Slot::Line,
         MenuEntry::Actions(_) => Slot::Last,
-        MenuEntry::Submenu { shell: true, .. } => Slot::Key("more_options"),
-        MenuEntry::Submenu { key: Some(key), .. } => Slot::Key(key),
-        MenuEntry::Item(item) if item.command == MenuCommand::Open => Slot::Key("open"),
-        entry => pref_key(entry).map_or(Slot::Follow, Slot::Key),
+        MenuEntry::Submenu { shell: true, .. } => Slot::Entry("more_options"),
+        MenuEntry::Submenu { key: Some(key), .. } => Slot::Entry(key),
+        MenuEntry::Item(item) if item.command == MenuCommand::Open => Slot::Entry("open"),
+        entry => pref_key(entry).map_or(Slot::Follow, Slot::Entry),
     }
 }
 
@@ -1409,16 +1409,16 @@ fn menu_without(entries: Vec<MenuEntry>, left_out: fn(&MenuCommand) -> bool) -> 
     hide_entries(kept, &[])
 }
 
-/// `entries` as Settings › Context menu has them: in the order dragged to there (#263; as built
-/// while it is the built-in one), without the rows turned off. `extended`: Shift asks for the
-/// whole menu (#885), as File Explorer shows more with it, so what the settings turned off comes
-/// back, "More options" included.
+/// `entries` as Settings › Context menu has them: in the layout arranged there, with its lines
+/// (#263, #1431, #823; as built while it is the built-in one), without the rows turned off.
+/// `extended`: Shift asks for the whole menu (#885), as File Explorer shows more with it, so what
+/// the settings turned off comes back, "More options" included.
 pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> Vec<MenuEntry> {
     let store = SettingsStore::global(cx);
     let settings = &store.read(cx).settings;
-    let entries = match crate::menu_order::ranks(&settings.menu_order) {
-        Some(ranks) => {
-            crate::menu_order::arrange(entries, ranks, order_slot, || MenuEntry::Separator)
+    let entries = match crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned) {
+        Some(plan) => {
+            crate::menu_layout::arrange(entries, &plan, order_slot, || MenuEntry::Separator)
         }
         None => entries,
     };

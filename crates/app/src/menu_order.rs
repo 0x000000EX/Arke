@@ -115,7 +115,7 @@ pub(crate) fn ranks(stored: &[String]) -> Option<Ranks> {
     })
 }
 
-fn ranks_of(order: &[&'static str]) -> Option<Ranks> {
+pub(crate) fn ranks_of(order: &[&'static str]) -> Option<Ranks> {
     if order == DEFAULT.as_slice() {
         return None;
     }

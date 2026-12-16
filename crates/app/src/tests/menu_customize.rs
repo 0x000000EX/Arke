@@ -52,6 +52,19 @@ fn first(key: &str) -> Vec<String> {
         .collect()
 }
 
+/// The built-in layout with entry `key` moved to the top, into Open's group, as stored.
+fn layout_first(key: &str) -> Vec<String> {
+    let mut layout: Vec<String> = crate::menu_layout::DEFAULT
+        .iter()
+        .copied()
+        .filter(|t| *t != key)
+        .map(ToString::to_string)
+        .collect();
+    let open = layout.iter().position(|t| t == "open").unwrap();
+    layout.insert(open, key.to_owned());
+    layout
+}
+
 /// Highlights the row labelled `label` in the level the keys move in, as the keyboard does.
 fn highlight(cx: &mut VisualTestContext, label: &str) {
     super::popup_menus::highlight_row(cx, label);
@@ -258,9 +271,9 @@ fn menu_rows_reorder_live_with_the_shared_drag(cx: &mut TestAppContext) {
     );
 }
 
-/// The menus follow the order set in Settings: an entry moved to the top comes first in a
-/// folder's and a file's menu, joining Open's group. Unknown keys are ignored and entries
-/// turned off stay off (#263).
+/// The menus follow the layout set in Settings: an entry moved to the top comes first in a
+/// folder's and a file's menu, in Open's group, and the lines are the layout's. Unknown tokens
+/// are ignored and entries turned off stay off (#263, #1431).
 #[gpui::test]
 fn the_menu_follows_the_order_set_in_settings(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
@@ -269,7 +282,7 @@ fn the_menu_follows_the_order_set_in_settings(cx: &mut TestAppContext) {
     wait_until(cx, &view, "load", loaded(r"C:\m"));
     let properties = t!("menu.properties").into_owned();
     let open = t!("menu.open").into_owned();
-    change(cx, |st| st.menu_order = first("properties"));
+    change(cx, |st| st.menu_layout = layout_first("properties"));
 
     right_click(&view, cx, Some(0));
     let labels = menu_labels(&view, cx).unwrap();
@@ -295,19 +308,20 @@ fn the_menu_follows_the_order_set_in_settings(cx: &mut TestAppContext) {
 
     right_click(&view, cx, Some(1));
     let labels = menu_labels(&view, cx).unwrap();
-    // A file can be a favorite too (#348), with Open's rows.
+    // A file can be a favorite too (#348), in the layout's group of its own.
     assert_eq!(
-        labels[..3],
+        labels[..4],
         [
             properties.clone(),
             open.clone(),
+            "—".to_owned(),
             t!("sidebar.add_favorite").into_owned()
         ]
     );
     cx.simulate_keystrokes("escape");
 
     change(cx, |st| {
-        st.menu_order.insert(0, "from a later version".into());
+        st.menu_layout.insert(0, "from a later version".into());
         st.menu_hidden = vec!["properties".into()];
     });
     right_click(&view, cx, Some(1));
