@@ -367,8 +367,8 @@ const OTHER: Spot = Spot::Drawn("sidebar other");
 
 /// Paste is in the menu of every place of the sidebar and Home that files can go into, a folder or
 /// not: drives, the user's own folders, favorites, shares and saved servers' folders. It isn't in
-/// that of a server, which only lists its shares, a disc, a phone, which Arke only reads, a file,
-/// or a folder of the path bar. With nothing to paste no menu has it, as in the list.
+/// that of a server, which only lists its shares, a disc, a phone's top, which holds only its
+/// storages, a file, or a folder of the path bar. With nothing to paste no menu has it, as in the list.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn paste_is_offered_wherever_files_can_go(cx: &mut TestAppContext) {

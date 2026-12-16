@@ -1215,6 +1215,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         owner: Option<WindowRef>,
         progress: &std::sync::Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>);
+    /// Why `op` can't be done at all where its items are, said before anything is asked or done:
+    /// a phone or other device that doesn't allow it (#737). `None` when nothing stands in the
+    /// way. Background thread.
+    fn refuses(&self, op: &FileOp) -> Option<ShellError> {
+        let _ = op;
+        None
+    }
     /// Whether an operation on `paths` that was refused for lack of permission could go through
     /// as administrator (#586): Arke doesn't run as administrator already, and they are all on
     /// this computer (a network share or server has permissions of its own, and programs run as

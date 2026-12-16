@@ -1344,6 +1344,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "number of the last read of the phones asked for; never drawn",
     ),
     (
+        "remote_shell/phone.rs PHONE_ACCESS",
+        "what the devices allow, set once; the drop policy reads it as a drag moves, never drawn",
+    ),
+    (
         "remote_shell/unpack.rs NEXT",
         "counter for the names of files on their way; never drawn",
     ),

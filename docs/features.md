@@ -178,8 +178,11 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   Explorer, browsers, VS Code) get them straight from there; for the others Arke downloads the files
   (up to 4 GB) as you let go, with progress and Cancel.
 - OneDrive and other cloud folders with sync status. Previews never download online-only files.
-- Phones and other devices connected by USB show under This PC: browse them, open files and copy them
-  to the PC (read-only for now, so nothing on the device changes).
+- Phones, e-book readers, cameras and other devices connected by USB show under This PC: browse
+  them, open files, copy and move to and from them, and rename, delete (for good, after asking) and
+  make folders on them, as far as each device allows. What a device can't do (an iPhone or camera
+  that is read-only, a locked card) isn't offered, and a copy that doesn't fit is refused before it
+  starts. A file cut off partway is removed from the device, or named when it can't be.
 - A BitLocker drive that is locked has an Unlock button where its contents would be, which shows
   Windows' own dialog and opens the drive once it is unlocked.
 - A drive Windows can't read (an unformatted or damaged stick) is listed like File Explorer lists
