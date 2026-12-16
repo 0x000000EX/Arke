@@ -870,7 +870,7 @@ filter.type_folder:
   vi: Thư mục
   it: Cartelle
   pl: Foldery
-  uk: Теки
+  uk: Папки
 filter.type_document:
   en: Documents
   zh-TW: 文件

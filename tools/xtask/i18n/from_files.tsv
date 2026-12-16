@@ -628,7 +628,6 @@ uk	filter.size
 uk	filter.type
 uk	filter.type_audio
 uk	filter.type_document
-uk	filter.type_folder
 uk	filter.type_video
 uk	group.last_month
 uk	group.last_week
@@ -757,7 +756,6 @@ uk	settings.custom
 uk	settings.dates
 uk	settings.descending
 uk	settings.folder_sizes
-uk	settings.folders
 uk	settings.font
 uk	settings.font_default
 uk	settings.group_desktop_linux
@@ -802,7 +800,6 @@ uk	sidebar.close_tab
 uk	sidebar.close_tabs_right
 uk	sidebar.duplicate_tab
 uk	sidebar.eject
-uk	sidebar.favorites
 uk	sidebar.network
 uk	sidebar.new_tab
 uk	sidebar.open_in_new_tab
