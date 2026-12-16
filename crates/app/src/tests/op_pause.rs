@@ -143,7 +143,9 @@ fn the_toast_leaves_a_finished_paste_while_an_earlier_one_runs(cx: &mut TestAppC
     wait_until(cx, &view, "the second finished", |v| v.running.count() == 1);
 
     let shown = view
-        .update(cx, |v, _| v.running.progress.as_ref().map(|(p, _)| Arc::clone(p)))
+        .update(cx, |v, _| {
+            v.running.progress.as_ref().map(|(p, _)| Arc::clone(p))
+        })
         .expect("the pane still shows a paste");
     let shown_runs = cx.update(|_, cx| {
         OpCenter::jobs(cx)

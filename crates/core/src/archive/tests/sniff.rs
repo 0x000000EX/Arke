@@ -48,7 +48,10 @@ fn the_first_bytes_name_the_format() {
         (&[0x28, 0xb5, 0x2f, 0xfd, 0], Some(ArchiveKind::TarZst)),
         (b"PK\x03\x04", Some(ArchiveKind::Zip)),
         (b"PK\x05\x06", Some(ArchiveKind::Zip)),
-        (&[b'7', b'z', 0xbc, 0xaf, 0x27, 0x1c, 0], Some(ArchiveKind::SevenZip)),
+        (
+            &[b'7', b'z', 0xbc, 0xaf, 0x27, 0x1c, 0],
+            Some(ArchiveKind::SevenZip),
+        ),
         (b"Rar!\x1a\x07\x00", Some(ArchiveKind::Rar)),
         (b"Rar!\x1a\x07\x01\x00", Some(ArchiveKind::Rar)),
         (&ustar, Some(ArchiveKind::Tar)),

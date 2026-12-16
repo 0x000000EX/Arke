@@ -592,7 +592,11 @@ pub fn kind_by_head(head: &[u8]) -> Option<ArchiveKind> {
         Some(ArchiveKind::TarGz)
     } else if starts(&[0xfd, b'7', b'z', b'X', b'Z', 0]) {
         Some(ArchiveKind::TarXz)
-    } else if starts(b"BZh") && head.get(3).is_some_and(|level| (b'1'..=b'9').contains(level)) {
+    } else if starts(b"BZh")
+        && head
+            .get(3)
+            .is_some_and(|level| (b'1'..=b'9').contains(level))
+    {
         Some(ArchiveKind::TarBz2)
     } else if starts(&[0x28, 0xb5, 0x2f, 0xfd]) {
         Some(ArchiveKind::TarZst)

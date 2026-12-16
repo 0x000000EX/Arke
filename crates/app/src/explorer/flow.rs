@@ -708,7 +708,7 @@ impl FlowState {
                 while widths.known() < shown.end {
                     let items = column_items(list, rows, widths.known());
                     if let Some(cell) = column_known(items, key.chrome, bounds, &mut known) {
-                        widths.push(cell)
+                        widths.push(cell);
                     } else {
                         let cell = column_estimate(items, key.chrome, bounds, per_byte);
                         widths.push_estimate(cell);
