@@ -242,12 +242,11 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
     );
     assert_eq!(name_tips(cx, 2), [false, true], "only the cut-off name");
 
-    // Parent: the border, the margins beside the row (the list's inset and 32 px on the right),
-    // the row's padding, the icon and its gap, the name, the folder arrow with its gap, and a
-    // little air.
+    // Parent: the border, the margins beside the row (the list's inset on both sides), the row's
+    // padding, the icon and its gap, the name, the folder arrow with its gap, and a little air.
     let at = parent_divider(&view, cx);
     double_click(cx, at);
-    let before = crate::theme::list_inset() + px(1. + 32. + 16. + 16. + 8.);
+    let before = crate::theme::list_inset() * 2. + px(1. + 16. + 16. + 8.);
     let want = (before + text_w(LONG) + px(8. + 12. + 4.)).ceil();
     assert_eq!(
         crate::prefs::view_column_width(ViewColumn::Parent),
@@ -1407,9 +1406,9 @@ fn the_rows_of_all_columns_line_up(cx: &mut TestAppContext) {
                     (left - crate::theme::list_inset()).abs() < px(1.),
                     "{left:?}"
                 );
-                // The blank right of the current column's rows, and the column's border.
-                let right = column.right() - row.right();
-                assert!((right - px(33.)).abs() < px(1.), "{selector}: {right:?}");
+                // As much on the right, and the column's border.
+                let right = column.right() - row.right() - px(1.);
+                assert!((right - left).abs() < px(1.), "{selector}: {right:?}");
             }
         }
     }

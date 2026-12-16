@@ -934,9 +934,9 @@ impl Explorer {
                 .track_scroll(&shown.scroll)
                 // Sideways moves the strip, not this list.
                 .map(super::view::list::sideways_is_not_down)
-                // The margins of the current column's rows.
-                .pl(theme::list_inset())
-                .pr(theme::s_8() + layout::list_gutter())
+                // The left margin of the current column's rows on both sides: the blank strip right of
+                // those is there to start a marquee on, which there is none of here.
+                .px(theme::list_inset())
                 .flex_1(),
             )
             // A drag resting near its top or bottom scrolls it, as it does the current column.
@@ -1318,7 +1318,7 @@ fn level_empty(column: Stateful<Div>, dir: &Path) -> AnyElement {
 /// Room a level's row takes besides its name: the column's border, the margins beside the row,
 /// its padding, the icon, and the folder arrow (`chevron`).
 fn parent_row_chrome(chevron: bool) -> Pixels {
-    let margins = theme::list_inset() + theme::s_8() + layout::list_gutter();
+    let margins = theme::list_inset() * 2.;
     let mut w = px(1.) + margins + theme::s_8() * 2. + theme::icon() + theme::s_8();
     if chevron {
         w += theme::s_8() + theme::icon_sm();
