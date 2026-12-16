@@ -8,7 +8,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 
 ## Browse
 
-- Details, List, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In
+- Details, List, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views; the
+  size icons and pictures open at in folders without one of their own is a slider beside the
+  default view in Settings › Browsing. In
   Details, folders can expand in place, and you can sort by several columns, reorder columns and
   show link targets, the dimensions of pictures and videos (a video filmed upright as you see it)
   or the length of videos and audio files (read in the background for the rows on screen, once
@@ -29,9 +31,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   cropped, with the month on top and the years along the scrollbar.
 - The List view (Ctrl+Shift+5), as in File Explorer: small icons and names running down a column
   and on into the next, so a folder of hundreds of files fits on a few screens side by side. It
-  scrolls sideways, the mouse wheel too; Left and Right move between the columns. Every column is
-  as wide as the folder's longest name needs, up to a limit; a longer name is cut off and shows
-  whole when you point at it.
+  scrolls sideways, the mouse wheel too; Left and Right move between the columns. Each column is
+  as wide as its own longest name needs, up to the width of the list; a longer name is cut off
+  and shows whole when you point at it.
 - Each folder remembers its view, sort, grouping, where its folders go and its Details columns
   (which ones, their order and widths). A folder you never set takes its view, sort, folder order
   and columns from the nearest folder above it that you did, but not its grouping: that is its

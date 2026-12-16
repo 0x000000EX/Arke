@@ -819,24 +819,32 @@ pub(super) static ROWS: &[Row] = &[
     )
     .words(&[
         "details",
+        "list",
         "icons",
         "columns",
-        "extra large",
-        "medium",
-        "small",
+        "photos",
+        "icon size",
+        "picture size",
     ])
     .holds(Holds::Value(Value {
-        // The size only counts with icons: Details leaves it where it was.
-        differs: |s, d| sorting::DefaultView::of(s) != sorting::DefaultView::of(d),
+        // The size only counts with icons and photos: Details leaves it where it was.
+        differs: |s, d| {
+            let view = sorting::DefaultView::of(s);
+            view != sorting::DefaultView::of(d)
+                || (view.sized() && s.default_icon_size != d.default_icon_size)
+        },
         copy: |to, from| {
             to.default_view = from.default_view;
             to.default_icon_size = from.default_icon_size;
         },
         words: |s| {
-            label_of(
-                &sorting::default_view_options(),
-                &sorting::DefaultView::of(s),
-            )
+            let view = sorting::DefaultView::of(s);
+            let words = label_of(&sorting::default_view_options(), &view);
+            if view.sized() {
+                Cow::Owned(format!("{words}, {}", sorting::default_size_label(s)))
+            } else {
+                words
+            }
         },
     })),
     Row::new(

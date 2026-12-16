@@ -1724,13 +1724,18 @@ impl Explorer {
             };
             let follow_view = match policy {
                 DefaultsPolicy::Follow | DefaultsPolicy::KeepSort => true,
-                // Icons picked at another size by hand are the tab's own.
+                // Icons or pictures picked at another size by hand are the tab's own.
                 DefaultsPolicy::FollowUnchanged => {
                     self.view_mode == old_view
-                        && (old_view != ViewMode::Icons || self.icons.size == old_icons)
+                        && (!matches!(old_view, ViewMode::Icons | ViewMode::Photos)
+                            || self.icons.size == old_icons)
                 }
                 DefaultsPolicy::Keep | DefaultsPolicy::KeepView => false,
             };
+            // In icons for its pictures (#916), the folder has no size of its own (#1287).
+            if policy == DefaultsPolicy::KeepView {
+                self.set_icon_size(defaults.2);
+            }
             let mut sort = if follow_sort { defaults.0 } else { self.sort };
             if self.folder_view.folders_follow_setting() {
                 sort.mixed = defaults.0.mixed;
