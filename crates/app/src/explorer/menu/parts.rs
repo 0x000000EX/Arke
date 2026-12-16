@@ -124,6 +124,7 @@ impl Explorer {
         let owned: Vec<(String, String)> = settings
             .menu_pinned
             .iter()
+            .filter(|key| !menu.hides_name(key))
             .filter_map(|key| {
                 settings
                     .menu_pin_owners
@@ -420,7 +421,8 @@ impl Explorer {
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let mut unknown: Vec<(String, Option<String>)> = Vec::new();
         let mut packaged: Vec<String> = Vec::new();
-        for key in &settings.menu_pinned {
+        let shown = settings.menu_pinned.iter();
+        for key in shown.filter(|key| !menu.hides_name(key)) {
             let Some(entry) = menu.find_read(key) else {
                 continue;
             };

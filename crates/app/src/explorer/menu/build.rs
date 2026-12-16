@@ -359,6 +359,12 @@ impl Explorer {
         // The pinned commands go where the layout puts them among Arke's rows (#1431).
         if let Some(slot) = menu.shell_slot {
             let settings = &SettingsStore::global(cx).read(cx).settings;
+            // With Shift held what was turned off is there, as Arke's rows are (`as_set`).
+            if !menu.extended {
+                let hidden = settings.menu_hidden.iter();
+                let names = hidden.filter_map(|hidden| crate::menu_layout::item_of(hidden));
+                menu.hidden_items = names.map(str::to_owned).collect();
+            }
             if let Some(plan) =
                 crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned)
             {

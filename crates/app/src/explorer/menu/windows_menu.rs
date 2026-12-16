@@ -200,7 +200,9 @@ impl ContextMenu {
         for (ix, entry) in self.source.iter().enumerate() {
             // One pinned to the top and not there this time is greyed up there, not here as well.
             let key = entry_pin(entry).or_else(|| self.gone_item(ix));
-            if key.is_some_and(|key| self.pinned_keys.iter().any(|k| k == key)) {
+            if key.is_some_and(|key| self.pinned_keys.iter().any(|k| k == key))
+                || self.hides_item(ix, entry)
+            {
                 continue;
             }
             // No leading line, and no two in a row.
@@ -424,7 +426,8 @@ impl ContextMenu {
         if self.shell_children().is_none() {
             return found;
         }
-        for key in keys.iter().filter(|key| pinned.contains(*key)) {
+        let shown = |key: &&String| pinned.contains(*key) && !self.hides_name(key);
+        for key in keys.iter().filter(shown) {
             let row = if let Some(entry) = self.read_pin(key) {
                 remember_pin(key, entry);
                 Some(entry.clone())
@@ -723,14 +726,23 @@ impl Explorer {
     }
 
     /// Pins or unpins a Windows command (pin icon on rows in "Show more options"); an open menu
-    /// updates immediately.
+    /// updates immediately. Pinning one that Settings left out of the main menu shows it again.
     pub(crate) fn toggle_shell_pin(&mut self, key: &str, cx: &mut Context<Self>) {
         let key = key.to_string();
+        if let Some(menu) = self.context_menu.open.as_mut() {
+            menu.hidden_items.retain(|hidden| *hidden != key);
+        }
         let mut added = true;
         let pinned = SettingsStore::global(cx).update(cx, |store, cx| {
             store.update(
                 |s| {
-                    if let Some(at) = s.menu_pinned.iter().position(|k| *k == key) {
+                    let hidden = crate::menu_layout::hidden_item(&key);
+                    if let Some(at) = s.menu_hidden.iter().position(|k| *k == hidden) {
+                        s.menu_hidden.remove(at);
+                        if !s.menu_pinned.contains(&key) {
+                            s.menu_pinned.push(key);
+                        }
+                    } else if let Some(at) = s.menu_pinned.iter().position(|k| *k == key) {
                         added = false;
                         s.menu_pinned.remove(at);
                         s.menu_pin_seen.remove(&key);

@@ -253,6 +253,19 @@ pub(crate) fn known_items(of: impl Fn(&str) -> bool) -> Vec<Row> {
     rows
 }
 
+/// The icon the item known by `text` had in the last menu with it.
+pub(crate) fn icon(text: &str) -> Option<Arc<RenderImage>> {
+    let memory = MEMORY.lock();
+    let found = memory
+        .kinds
+        .iter()
+        .flat_map(|(_, layout)| layout.rows())
+        .filter(|(_, row)| row.text == text)
+        .find_map(|(_, row)| row.icon.clone());
+    drop(memory);
+    found
+}
+
 /// A menu of `kind` had the items `now`; `before` was known as it opened (see [`Layout::after`]).
 /// May be told again of the same menu as more of it comes in.
 pub(crate) fn remember(kind: &str, before: Option<&Layout>, now: Vec<Place>, all_in: bool) {

@@ -71,6 +71,20 @@ const ICON: &str = "icon:";
 /// Before a pinned command's key.
 const PIN: &str = "pin:";
 
+/// Before the name of another program's item in `Settings::menu_hidden`, beside the entries' keys.
+const ITEM: &str = "item:";
+
+/// How `Settings::menu_hidden` has the item of another program known by `name`, its pin key: the
+/// same for every kind of file. Older versions know no such entry, and leave it as it is.
+pub(crate) fn hidden_item(name: &str) -> String {
+    format!("{ITEM}{name}")
+}
+
+/// The name of the other program's item that `hidden`, one of `Settings::menu_hidden`, stands for.
+pub(crate) fn item_of(hidden: &str) -> Option<&str> {
+    hidden.strip_prefix(ITEM).filter(|name| !name.is_empty())
+}
+
 /// The built-in layout: a folder's menu, top to bottom, with the entries other menus have where
 /// they fit, in groups as there. It draws none of the others just as built; what a layout lacks is
 /// added by it. Only lines every menu with the rows around them has are in it: the one below the
