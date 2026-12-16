@@ -16,7 +16,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   grouped by the sort column or another one ("Group by" under Sort), with folders as a group of
   their own if you like (the same choices in Settings › Browsing set the default for every
   folder that has none of its own); a click on a group's header collapses it, and its
-  right-click menu collapses or expands them all.
+  right-click menu collapses or expands them all. The Sort button's panel is one column: the
+  columns, Ascending and Descending side by side, then "Group by" and "Folders", each showing its
+  current choice and opening the rest beside it.
 - Shortcuts (`.lnk`, `.url`) are shown by their name alone, even with file extensions shown, as in
   File Explorer.
 - File icons of Arke's own that tell about 40 kinds of file apart by shape; source code, PDF and

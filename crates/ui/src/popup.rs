@@ -179,6 +179,37 @@ pub(crate) fn place_beside(
     (ScreenRect::new(x, y, width, height), goes_left)
 }
 
+/// [`place_beside`] for a submenu drawn in its own window's content rather than in a popup (a
+/// flyout's): beside the panel `parent`, its first row at `top`, the whole of it `size`, inside
+/// `room`; all in the window's logical pixels. Returns its top-left corner and whether it opens
+/// to the left.
+pub fn place_in_window(
+    parent: Bounds<Pixels>,
+    top: Pixels,
+    size: Size<Pixels>,
+    room: Bounds<Pixels>,
+) -> (Point<Pixels>, bool) {
+    let rect = |b: Bounds<Pixels>| ScreenRect {
+        left: phys(f32::from(b.left()), 1.),
+        top: phys(f32::from(b.top()), 1.),
+        right: phys(f32::from(b.right()), 1.),
+        bottom: phys(f32::from(b.bottom()), 1.),
+    };
+    let size = (
+        f32::from(size.width).ceil() as i32,
+        f32::from(size.height).ceil() as i32,
+    );
+    let (place, left) = place_beside(
+        rect(parent),
+        phys(f32::from(top), 1.),
+        size,
+        rect(room),
+        false,
+        phys(OVERLAP, 1.),
+    );
+    (point(px(place.left as f32), px(place.top as f32)), left)
+}
+
 /// A dropdown under `control`, `gap` below it; above when it doesn't fit below but does above.
 /// Left edges line up, or right edges with `align_right`; kept inside `work`.
 pub(crate) fn place_below(
@@ -1286,6 +1317,22 @@ mod tests {
             rect.left >= work.left && rect.right <= work.right,
             "{rect:?}"
         );
+    }
+
+    /// A flyout's submenu, drawn in the window: to the right where it fits, else to the left, and
+    /// shifted up to stay in the window.
+    #[test]
+    fn a_submenu_in_the_window_takes_the_side_with_room() {
+        use gpui::{Bounds, point, px, size};
+        let room = Bounds::new(point(px(8.), px(8.)), size(px(1184.), px(784.)));
+        let flyout = Bounds::new(point(px(600.), px(100.)), size(px(260.), px(500.)));
+        let (at, left) = super::place_in_window(flyout, px(400.), size(px(200.), px(300.)), room);
+        assert!(!left);
+        assert_eq!(at, point(px(858.), px(400.)), "overlapping it by 2 px");
+        let flyout = Bounds::new(point(px(1000.), px(100.)), size(px(260.), px(500.)));
+        let (at, left) = super::place_in_window(flyout, px(600.), size(px(200.), px(300.)), room);
+        assert!(left);
+        assert_eq!(at, point(px(802.), px(492.)), "left of it, its bottom on the room's");
     }
 
     #[test]

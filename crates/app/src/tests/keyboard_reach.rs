@@ -832,6 +832,19 @@ fn check_dialog(
         }
     }
     drop(screen);
+    // A flyout a press leaves open on the same choices: Enter and Space press them all in one
+    // window each.
+    if STAYS_OPEN.contains(&surface.name) {
+        close_all(cx);
+        close_windows(&mut cx.cx);
+        for key in ["enter", "space"] {
+            let (ws, cx) = fixture(&mut cx.cx);
+            problems.extend(press_along(surface, &ws, cx, key));
+            close_all(cx);
+            close_windows(&mut cx.cx);
+        }
+        return problems;
+    }
     // Enter and Space press what Tab lands on, each in a window of its own (a press may change
     // what the dialog opens on: Empty the Recycle Bin leaves it empty).
     let pressable: Vec<String> = controls
@@ -914,6 +927,125 @@ fn press_in(
         cx.run_until_parked();
     }
     Err(format!("Tab doesn't come to {target} again"))
+}
+
+/// Flyouts a press leaves open on the same choices: their choices are pressed one after the other
+/// in one window for each key ([`press_along`]), not each in a window of its own.
+const STAYS_OPEN: &[&str] = &["sort flyout"];
+
+/// What the keyboard is on: its description, whether it is the choice made already (which a
+/// press leaves as it is, and a screen reader reads as chosen) and whether it opens a submenu.
+fn focused_choice(cx: &mut VisualTestContext) -> Option<(String, bool, bool)> {
+    let screen = Screen::read(cx);
+    let node = screen.focused()?;
+    let chosen = node.role() == "RadioButton" && node.toggled() == Some("True");
+    Some((desc(&node), chosen, node.expanded() == Some(false)))
+}
+
+/// Presses `key` on what the keyboard is on, `target`: a problem when that does nothing, or
+/// nothing a screen reader hears ([`Heard`]).
+fn press_heard(cx: &mut VisualTestContext, key: &'static str, target: &str) -> Option<String> {
+    let before = (signature(cx), Heard::now(cx));
+    press(cx, key);
+    if before.1.changed(&Heard::now(cx)) {
+        None
+    } else if signature(cx) != before.0 {
+        Some(format!("a screen reader hears nothing when {key} presses {target}"))
+    } else {
+        Some(format!("{key} does nothing on {target}"))
+    }
+}
+
+/// Opens a flyout of [`STAYS_OPEN`] and presses `key` on its choices one after the other, as Tab
+/// comes to them; each press is heard, as [`press_in`] checks one. A choice made already is left,
+/// and pressed on the way round again, once another was made. A row that opens a submenu is
+/// pressed into it, the first time round ([`press_submenu`]).
+fn press_along(
+    surface: &Surface,
+    ws: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    key: &'static str,
+) -> Vec<String> {
+    let controls = match open_dialog(surface, ws, cx) {
+        Ok((_, controls)) => controls,
+        Err(problem) => return vec![format!("{problem} again to press its choices")],
+    };
+    let mut problems = Vec::new();
+    let mut pressed = BTreeSet::new();
+    let mut left = BTreeSet::new();
+    for round in 0..2 {
+        let first = round == 0;
+        for _ in 0..controls.len() {
+            let Some((target, chosen, opens)) = focused_choice(cx) else {
+                problems.push(format!("{key}: Tab leaves nothing focused"));
+                return problems;
+            };
+            if chosen {
+                left.insert(target);
+            } else if opens && first {
+                problems.extend(press_heard(cx, key, &target));
+                problems.extend(press_submenu(cx, key, &target));
+                pressed.insert(target);
+            } else if first || left.contains(&target) {
+                problems.extend(press_heard(cx, key, &target));
+                pressed.insert(target);
+            }
+            cx.simulate_keystrokes("tab");
+            cx.run_until_parked();
+        }
+    }
+    for (target, within) in &controls {
+        let presses = PRESSED.iter().any(|r| target.starts_with(&format!("{r} ")));
+        if within.is_none() && presses && !pressed.contains(target) {
+            problems.push(format!("{key} never presses {target}"));
+        }
+    }
+    problems
+}
+
+/// In the submenu the keyboard just went into from its row `row`: Tab goes round all its
+/// choices, `key` presses each, heard, the one in use (where the keyboard came in) last; then Esc
+/// goes back to the row.
+fn press_submenu(cx: &mut VisualTestContext, key: &'static str, row: &str) -> Vec<String> {
+    let (first, want) = {
+        let screen = Screen::read(cx);
+        let Some(node) = screen.focused() else {
+            return vec![format!("{key} on {row} leaves nothing focused")];
+        };
+        let want: BTreeSet<String> = node.parent().map_or_default(|submenu| {
+            controls_of(&submenu)
+                .iter()
+                .map(|(control, _)| desc(control))
+                .collect()
+        });
+        (desc(&node), want)
+    };
+    let mut problems = Vec::new();
+    let mut reached = BTreeSet::from([first.clone()]);
+    for _ in 0..want.len() + 2 {
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        let Some((target, chosen, _)) = focused_choice(cx) else {
+            problems.push(format!("Tab in the submenu of {row} leaves nothing focused"));
+            break;
+        };
+        if !chosen {
+            problems.extend(press_heard(cx, key, &target));
+        }
+        if target == first {
+            break;
+        }
+        reached.insert(target);
+    }
+    for missed in want.difference(&reached) {
+        problems.push(format!("Tab in the submenu of {row} never reaches {missed}"));
+    }
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    if focus_now(cx).map(|f| f.1).as_deref() != Some(row) {
+        problems.push(format!("Esc in the submenu of {row} doesn't go back to it"));
+    }
+    problems
 }
 
 fn check_menu(
