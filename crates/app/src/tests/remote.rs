@@ -90,19 +90,26 @@ fn wait(cx: &mut VisualTestContext, what: &str, done: &dyn Fn(&mut VisualTestCon
 }
 
 /// The app's shell is the local one wrapped for remote locations: what Windows says about Quick
-/// Access pins and recent files must come through it, not the trait's defaults.
+/// Access pins, recent files and the drives must come through it, not the trait's defaults.
 #[test]
 fn the_wrapped_shell_answers_like_the_local_one() {
     let local = Arc::new(FakeShell::default());
     *local.quick_access.lock() = Some(vec![PathBuf::from(r"C:\w\pinned")]);
     local.recent_off.store(true, Ordering::Relaxed);
+    *local.drives.lock() = Some(vec![(PathBuf::from(r"C:\"), 3)]);
     let shell = crate::remote_shell::RemoteShell::new(local, crate::remote_shell::test_remotes());
-    let (pins, recent) =
-        std::thread::spawn(move || (shell.quick_access_pinned(), shell.recent_files_enabled()))
-            .join()
-            .unwrap();
+    let (pins, recent, drives) = std::thread::spawn(move || {
+        (
+            shell.quick_access_pinned(),
+            shell.recent_files_enabled(),
+            shell.drives_now(),
+        )
+    })
+    .join()
+    .unwrap();
     assert_eq!(pins, Some(vec![PathBuf::from(r"C:\w\pinned")]));
     assert!(!recent);
+    assert_eq!(drives, Some(vec![(PathBuf::from(r"C:\"), 3)]));
 }
 
 #[gpui::test]

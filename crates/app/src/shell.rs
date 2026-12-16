@@ -1128,6 +1128,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
     }
     /// Known folders and drive letters. Background thread; must not probe network drives.
     fn load_places(&self) -> Vec<Place>;
+    /// The drives there are now, each with its kind as the system numbers it, to see whether one
+    /// came or went (`drive_check.rs`): what the system has noted about them, no drive is read.
+    /// `None` when that isn't known, or where the system always says when one does (Linux).
+    /// Background thread.
+    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
+        None
+    }
     /// Requeries (free, total) bytes for these drives (sidebar usage bars). Only asks for volume info, reads no files;
     /// drives that fail are omitted. Background thread.
     fn disk_spaces(&self, roots: &[PathBuf]) -> Vec<(PathBuf, (u64, u64))> {

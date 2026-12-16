@@ -1668,6 +1668,9 @@ impl Shell for RemoteShell {
     fn quick_access_pinned(&self) -> Option<Vec<PathBuf>> {
         self.inner.quick_access_pinned()
     }
+    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
+        self.inner.drives_now()
+    }
     fn recent_files_enabled(&self) -> bool {
         self.inner.recent_files_enabled()
     }

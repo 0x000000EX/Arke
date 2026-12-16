@@ -85,6 +85,7 @@ mod cloud_places;
 mod commands;
 mod crashlog;
 mod disk_turns;
+mod drive_check;
 mod explorer;
 mod external;
 mod file_icons;
@@ -602,7 +603,7 @@ fn app_main(mut args: Args) {
         // The integration API (`api.rs`): `WM_COPYDATA` to any window, and the resident pipe.
         let api_queue = start_api(cx, &services);
         if bench.is_none() {
-            follow_drive_removals(cx, Arc::clone(&services.remotes));
+            follow_drive_removals(cx, &services);
         }
         if resident && bench.is_none() {
             install_tray(cx, &services, &store);

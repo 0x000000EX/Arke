@@ -44,6 +44,7 @@ mod conflicts;
 mod dialog_keys;
 mod dividers;
 mod drag_threshold;
+mod drive_check;
 mod edit_layout;
 mod elevate;
 mod expanded_more_options;
@@ -476,6 +477,9 @@ struct FakeShell {
     dragged_out_after_lost_press: Mutex<Vec<bool>>,
     /// Extra places (e.g. Downloads pointing at a temp folder).
     extra_places: Mutex<Vec<Place>>,
+    /// The drives there are (`drives_now`; not known by default), and how often that was read.
+    drives: Mutex<Option<Vec<(PathBuf, u32)>>>,
+    drives_read: std::sync::atomic::AtomicUsize,
     /// Drag images built (request, whether a cached thumbnail existed).
     drag_image_requests: Mutex<Vec<(crate::shell::DragImageRequest, bool)>>,
     /// Current disk (free, total).
@@ -663,6 +667,15 @@ impl FakeShell {
 impl Shell for FakeShell {
     fn quick_access_pinned(&self) -> Option<Vec<PathBuf>> {
         self.quick_access.lock().clone()
+    }
+
+    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
+        assert!(
+            !arke_core::fs::is_ui_thread(),
+            "drives_now called on the UI thread"
+        );
+        self.drives_read.fetch_add(1, Ordering::SeqCst);
+        self.drives.lock().clone()
     }
 
     fn load_places(&self) -> Vec<Place> {
