@@ -426,7 +426,17 @@ fn files_made_after_the_drop_are_taken_like_virtual_ones() {
     );
 }
 
-/// Live: the data object File Explorer itself makes for items inside a zip folder (what a drag
+/// A drag whose source lists files on disk and hands them over, but says it has none when only
+/// asked (a file transfer program), drops those files (#699).
+#[test]
+fn files_a_source_denies_having_are_dropped() {
+    let _com = crate::platform::windows::virtual_drop::ComThread::init();
+    let held = PathBuf::from(r"C:\Temp\transfer-1");
+    let source = FakeSource::denying(held.clone());
+    assert_eq!(gpui_windows::drop_paths(&source.data()), Some(vec![held]));
+}
+
+/// Live:the data object File Explorer itself makes for items inside a zip folder (what a drag
 /// out of a zip hands over), read on a single-threaded apartment like Arke's window thread,
 /// which keeps handling messages while the worker reads through it; and the one a paste of them
 /// reads, made again from their shell items (the clipboard's copy refuses their contents). Only

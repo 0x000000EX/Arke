@@ -344,6 +344,10 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
 - `src/window.rs` `listed_paths`: a source that answers `QueryGetData` for `CF_HDROP` but refuses
   `GetData` with `DV_E_FORMATETC` while the drag passes over (WeChat hands it over only on the drop)
   is logged at debug level, not as an error (#482).
+- `src/window.rs` `listed_paths` and `src/virtual_drop.rs` `lists_files`: a source whose
+  `QueryGetData` says it has no `CF_HDROP`, though it lists that format and hands it over (WinSCP),
+  is asked for it anyway. Upstream refused the drag, so a remote file dragged out of it did nothing
+  (#699, #1373).
 - `src/events.rs` `WM_MOUSEACTIVATE` (`mouse_activate_answer`, `handle_mouse_activate_msg`,
   `handle_mouse_down_msg`, `handle_mouse_up_msg`) and `src/window.rs` `activate_on_release`: a left
   press in the client area of an inactive window answers `MA_NOACTIVATE`, and the window is

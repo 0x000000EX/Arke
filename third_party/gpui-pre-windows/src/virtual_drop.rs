@@ -133,15 +133,23 @@ pub(crate) fn makes_files_later(data: &IDataObject) -> bool {
     finishes_later && unsafe { data.QueryGetData(&query) } == S_OK
 }
 
-/// The formats `data` offers, by name, at most 64 (for a log line).
-fn format_names(data: &IDataObject) -> Vec<String> {
+/// Whether `CF_HDROP` is among the formats `data` lists. Some sources (WinSCP) list it and hand it
+/// over, while `QueryGetData` says they don't have it.
+pub(crate) fn lists_files(data: &IDataObject) -> bool {
+    listed_formats(data)
+        .iter()
+        .any(|&(format, _)| format == CF_HDROP.0)
+}
+
+/// The formats `data` lists and their media, at most 64.
+fn listed_formats(data: &IDataObject) -> Vec<(u16, u32)> {
     // SAFETY: enumerating is read-only; each FORMATETC's target device is freed as documented.
     unsafe {
         let Ok(list) = data.EnumFormatEtc(DATADIR_GET.0 as u32) else {
             return Vec::new();
         };
         let mut formats = Vec::new();
-        loop {
+        while formats.len() < 64 {
             let mut one = [FORMATETC::default()];
             let mut fetched = 0;
             if list.Next(&mut one, Some(&mut fetched)) != S_OK || fetched == 0 {
@@ -151,20 +159,28 @@ fn format_names(data: &IDataObject) -> Vec<String> {
             if !format.ptd.is_null() {
                 CoTaskMemFree(Some(format.ptd as _));
             }
-            let mut name = [0u16; 128];
-            let len = GetClipboardFormatNameW(u32::from(format.cfFormat), &mut name);
-            let name = if len > 0 {
-                String::from_utf16_lossy(&name[..len as usize])
-            } else {
-                standard_format_name(format.cfFormat)
-            };
-            formats.push(format!("{name} (tymed {})", format.tymed));
-            if formats.len() >= 64 {
-                break;
-            }
+            formats.push((format.cfFormat, format.tymed));
         }
         formats
     }
+}
+
+/// The formats `data` offers, by name, at most 64 (for a log line).
+fn format_names(data: &IDataObject) -> Vec<String> {
+    let name = |format: u16| {
+        let mut name = [0u16; 128];
+        // SAFETY: `name` is valid for the call, which writes at most its length.
+        let len = unsafe { GetClipboardFormatNameW(u32::from(format), &mut name) };
+        if len > 0 {
+            String::from_utf16_lossy(&name[..len as usize])
+        } else {
+            standard_format_name(format)
+        }
+    };
+    listed_formats(data)
+        .into_iter()
+        .map(|(format, tymed)| format!("{} (tymed {tymed})", name(format)))
+        .collect()
 }
 
 /// The name of a predefined clipboard format, which `GetClipboardFormatNameW` doesn't know.

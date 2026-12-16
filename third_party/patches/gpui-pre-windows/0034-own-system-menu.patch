@@ -398,7 +398,7 @@ index 0000000000000000000000000000000000000000..c99accd51e530f3739ed44f62d89ca8e
 +    }
 +}
 diff --git a/src/window.rs b/src/window.rs
-index 6971699e550fc503a4f568f12d88c80e99ecd2de..b3e1e4222da0aee1564016c351004f29d4bd785f 100644
+index b77eb0ac866373fb4115fd402e00c164fcf62ed4..bb9c1fabd49a737ce472e537881adfe5fbe90066 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -134,6 +134,9 @@ pub(crate) struct WindowsWindowInner {

@@ -263,6 +263,8 @@ pub struct FakeSource {
     bound: Option<ThreadId>,
     /// Lists a file on disk only once the drop finishes later ([`FakeSource::downloading`]).
     made_later: Option<MadeLater>,
+    /// Says no when asked whether it has the file it lists ([`FakeSource::denying`]).
+    denies: bool,
 }
 
 impl FakeSource {
@@ -278,7 +280,17 @@ impl FakeSource {
             pace: Pace::Instant,
             bound: None,
             made_later: None,
+            denies: false,
         }
+    }
+
+    /// Like a file transfer program: `file` is in its list of formats (`CF_HDROP`) and handed
+    /// over when asked for, but `QueryGetData` says there is none.
+    pub fn denying(file: PathBuf) -> Self {
+        let mut source = Self::new(Vec::new());
+        source.on_disk = Some(file);
+        source.denies = true;
+        source
     }
 
     /// Like a browser handing over what a web page drags out (a mail's attachment): `file` is
@@ -295,7 +307,7 @@ impl FakeSource {
 
     /// Whether it offers the descriptor of virtual files.
     fn describes(&self) -> bool {
-        self.made_later.is_none() || !self.items.is_empty()
+        (self.made_later.is_none() && !self.denies) || !self.items.is_empty()
     }
 
     /// `CF_HDROP` of a source that makes its file later: refused until the drop was told it
@@ -567,6 +579,7 @@ impl IDataObject_Impl for FakeSource_Impl {
         let offered = (format.cfFormat == self.descriptor_format() && self.describes())
             || format.cfFormat == registered(windows::core::w!("FileContents"))
             || (format.cfFormat == CF_HDROP.0
+                && !self.denies
                 && (self.on_disk.is_some() || self.made_later.is_some()));
         if offered { S_OK } else { DV_E_FORMATETC }
     }
@@ -584,10 +597,10 @@ impl IDataObject_Impl for FakeSource_Impl {
         Err(E_NOTIMPL.into())
     }
 
-    /// A source that makes its file later lists its formats, that file first, as a browser does;
-    /// the others don't list theirs.
+    /// A source that makes its file later, or denies having it, lists its formats, that file
+    /// first; the others don't list theirs.
     fn EnumFormatEtc(&self, _: u32) -> windows::core::Result<IEnumFORMATETC> {
-        if self.made_later.is_none() {
+        if self.made_later.is_none() && !self.denies {
             return Err(E_NOTIMPL.into());
         }
         let format = |cf_format: u16| FORMATETC {

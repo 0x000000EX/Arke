@@ -2,7 +2,7 @@ Arke's changes to src/virtual_drop.rs. (First export: one patch per file. Regrou
 
 diff --git a/src/virtual_drop.rs b/src/virtual_drop.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3b125348f8aa90eeb255f14bb91e5b771e866cfb
+index 0000000000000000000000000000000000000000..897b48561ae69e77919c469e87d831e789255f7a
 --- /dev/null
 +++ b/src/virtual_drop.rs
 @@ -0,0 +1,241 @@

@@ -1,7 +1,7 @@
 Arke's changes to src/window.rs. (First export: one patch per file. Regroup them by change, see third_party/README.md.)
 
 diff --git a/src/window.rs b/src/window.rs
-index 5d8415af72d0a36a35606c6a5c65f1cc0f16751a..f7256ce2ba0f26d602f4ca93b74e6c1ddc510d2e 100644
+index 5d8415af72d0a36a35606c6a5c65f1cc0f16751a..4875f6837551f0ad907b94685102738b0e58764c 100644
 --- a/src/window.rs
 +++ b/src/window.rs
 @@ -50,11 +50,17 @@ pub struct WindowsWindowState {

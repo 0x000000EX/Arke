@@ -1576,7 +1576,11 @@ unsafe fn listed_paths(idata_obj: &IDataObject) -> Option<SmallVec<[PathBuf; 2]>
         tymed: TYMED_HGLOBAL.0 as _,
     };
     unsafe {
-        if idata_obj.QueryGetData(&config as _) != S_OK {
+        // Arke: a source can say it has no CF_HDROP here and still list it and hand it over
+        // (WinSCP, #699), so its list of formats is asked before giving up.
+        if idata_obj.QueryGetData(&config as _) != S_OK
+            && !crate::virtual_drop::lists_files(idata_obj)
+        {
             return None;
         }
         // Arke: some sources (WeChat) say they have CF_HDROP while the drag passes over but only
