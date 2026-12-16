@@ -3893,6 +3893,29 @@ fn a_page_over_a_pinned_tab_opens_folders_beside_it(cx: &mut TestAppContext) {
     });
 }
 
+/// Home from a pinned tab opens in a new tab, as any other place does from there; the pinned tab
+/// keeps showing its folder (#1558).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn home_from_a_pinned_tab_opens_in_a_new_tab(cx: &mut TestAppContext) {
+    let fs = folders(&[r"C:\p"]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\p");
+    let pinned = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &pinned, "p", loaded(r"C:\p"));
+    ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
+    cx.run_until_parked();
+
+    open_home(cx, false);
+    cx.run_until_parked();
+    assert_eq!(tab_count(&ws, cx), 2, "Home has a tab of its own");
+    assert_eq!(active(&ws, cx), 1);
+    assert_eq!(shown_page(cx), Some(t!("home.title").into_owned()));
+    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
+    cx.run_until_parked();
+    assert_eq!(shown_page(cx), None, "the pinned tab shows its folder");
+    assert_eq!(at(&pinned, cx), Some(p(r"C:\p")));
+}
+
 /// Up from a pinned tab opens the parent in a new tab with the folder it came from selected.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
