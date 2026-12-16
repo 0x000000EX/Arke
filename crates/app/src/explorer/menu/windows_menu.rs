@@ -700,15 +700,25 @@ impl Explorer {
         let tx = self.events_tx.clone();
         let owner = self.owner;
         spawn_thread("shell-command", move || {
-            if let Err(e) = shell.invoke_shell_menu(session, id, client, owner) {
-                let _ = tx.send(AppEvent::Notice(Err(t!(
-                    "error.system_menu_failed",
-                    error = e
-                )
-                .into_owned())));
-            }
+            let ran = shell.invoke_shell_menu(session, id, client, owner);
             for other in others {
                 shell.release_shell_menu(other);
+            }
+            match ran {
+                Err(e) => {
+                    let _ = tx.send(AppEvent::Notice(Err(t!(
+                        "error.system_menu_failed",
+                        error = e
+                    )
+                    .into_owned())));
+                }
+                Ok(()) => {
+                    // "Pin to Quick Access" is one of these commands (#1735): read the pins now
+                    // and once more a moment later, not only when the window is activated.
+                    let _ = tx.send(AppEvent::ShellCommandDone);
+                    std::thread::sleep(crate::quick_access::AFTER_COMMAND_AGAIN);
+                    let _ = tx.send(AppEvent::ShellCommandDone);
+                }
             }
         });
     }

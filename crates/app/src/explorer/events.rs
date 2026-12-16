@@ -56,6 +56,10 @@ impl Explorer {
                 self.folder_view_on_places(cx);
                 cx.notify();
             }
+            AppEvent::ShellCommandDone => {
+                let places = self.places.to_vec();
+                crate::quick_access::refresh_after_command(&self.services.shell, places, cx);
+            }
             AppEvent::DiskSpace(spaces) => {
                 // A drive's new space, where it changed.
                 let news = |place: &Place| match place.kind {
