@@ -208,6 +208,59 @@ fn a_drive_plugged_in_shows_in_the_sidebar(cx: &mut TestAppContext) {
     wait_until(cx, &view, "the drive gone", |v| !has_usb(v));
 }
 
+/// #1713: Home's drives list the phones too, after the drives as This PC does, and a phone
+/// plugged in or pulled out while Home is open comes and goes with the same reload the sidebar
+/// takes (no polling).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn home_lists_phones_with_the_drives_and_follows_them(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (_ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\t");
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1600.)));
+    screen::connect(cx);
+    open_home(cx, false);
+    // The drive cards as Home lists them, by name.
+    let cards = |cx: &mut VisualTestContext| -> Vec<String> {
+        screen::Screen::read(cx)
+            .in_order()
+            .into_iter()
+            .filter(|n| n.role() == "Button" && n.element().contains("\"home-drive\""))
+            .map(|n| n.label().split(", ").next().unwrap_or_default().to_owned())
+            .collect()
+    };
+    let wait = |cx: &mut VisualTestContext, what: &str, want: &dyn Fn(&[String]) -> bool| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            let now = cards(cx);
+            if want(&now) {
+                return now;
+            }
+            assert!(Instant::now() < deadline, "{what}: Home lists {now:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let drives = wait(cx, "the drives", &|now| !now.is_empty());
+    assert!(!drives.iter().any(|name| name == "Pixel 9"), "{drives:?}");
+
+    shell.extra_places.lock().push(Place {
+        label: "Pixel 9".into(),
+        path: PathBuf::from("mtp://pixel"),
+        kind: PlaceKind::Phone,
+    });
+    cx.cx.update(crate::workspace::reload_places_everywhere);
+    let with = wait(cx, "the phone", &|now| now.iter().any(|n| n == "Pixel 9"));
+    assert_eq!(with.last().map(String::as_str), Some("Pixel 9"), "{with:?}");
+    assert_eq!(with[..with.len() - 1], drives[..], "the drives stay as they were");
+
+    shell.extra_places.lock().clear();
+    cx.cx.update(crate::workspace::reload_places_everywhere);
+    wait(cx, "the phone gone", &|now| !now.iter().any(|n| n == "Pixel 9"));
+}
+
 fn change_settings(
     cx: &mut VisualTestContext,
     f: impl FnOnce(&mut crate::settings::Settings) + 'static,
