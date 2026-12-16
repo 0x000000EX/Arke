@@ -682,7 +682,8 @@ fn flyout_misaligned(cx: &mut VisualTestContext) -> Vec<String> {
         }
         // Overlapping the flyout by as much as a menu's submenu does its menu, no more.
         let overlap = px(2.5);
-        let beside = sub.left() >= flyout.right() - overlap || sub.right() <= flyout.left() + overlap;
+        let beside =
+            sub.left() >= flyout.right() - overlap || sub.right() <= flyout.left() + overlap;
         if !beside || !inside(sub) {
             wrong.push(format!(
                 "{row}'s submenu {sub:?} isn't beside the flyout {flyout:?} in {window:?}"

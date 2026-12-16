@@ -12,8 +12,8 @@ use super::{
 use crate::explorer::Explorer;
 
 /// Hover delay before a submenu opens or switches, so moving diagonally into a submenu doesn't
-/// close it.
-const SUBMENU_DELAY: Duration = Duration::from_millis(180);
+/// close it. The sort flyout's submenus wait as long (`explorer/sortopts.rs`).
+pub(in crate::explorer) const SUBMENU_DELAY: Duration = Duration::from_millis(180);
 
 /// How far (physical pixels) the pointer may drift from where a menu opened and still count as
 /// resting there.

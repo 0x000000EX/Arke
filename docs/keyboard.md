@@ -159,7 +159,9 @@ keyboard starts on its first button, which a screen reader announces.
 | Home, End | First or last button |
 | Space or Enter | Press the button |
 | Tab, Shift+Tab | In an open Sort or View options panel: the next or previous choice, round the ends |
-| Esc | Close the Sort or View options panel if it is open, otherwise go back to the file list |
+| Up, Down | In the Sort panel: the next or previous row (Ascending and Descending are one row) |
+| Left, Right | In the Sort panel: between Ascending and Descending; Right (or Enter) opens "Group by" or "Folders" on its current choice, Left goes back |
+| Esc | Close the Sort panel's "Group by" or "Folders", then the Sort or View options panel, otherwise go back to the file list |
 
 ## Layout editor
 

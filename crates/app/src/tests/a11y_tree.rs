@@ -1873,16 +1873,10 @@ fn the_sort_flyouts_submenus_work_from_the_keyboard(cx: &mut TestAppContext) {
 
     let folders = t!("settings.folders").into_owned();
     cx.simulate_keystrokes("down");
-    assert_eq!(
-        read_focused(cx),
-        combo(&folders, &t!("settings.folders_first"))
-    );
+    let first = t!("settings.folders_first").into_owned();
+    assert_eq!(read_focused(cx), combo(&folders, &first));
     press(cx, "enter");
-    assert_eq!(
-        read_focused(cx),
-        radio(&t!("settings.folders_first"), true),
-        "Enter opens it too"
-    );
+    assert_eq!(read_focused(cx), radio(&first, true), "Enter opens it too");
     cx.simulate_keystrokes("left");
     assert_eq!(read_focused(cx).1, folders, "Left: back");
     cx.simulate_keystrokes("escape");
