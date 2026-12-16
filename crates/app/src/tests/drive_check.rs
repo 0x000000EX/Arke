@@ -85,6 +85,96 @@ fn a_drive_gone_without_a_notice_leaves_with_its_tabs_on_coming_back(cx: &mut Te
     wait_until(cx, &view, "its tab is off the drive", loaded(&home));
 }
 
+/// A drive that can't be read now (slow, or its server is away) still has its letter: it and its
+/// tabs stay.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_drive_that_only_fails_to_answer_stays(cx: &mut TestAppContext) {
+    let (shell, _ws, view, cx) = window_with_z(cx, r"Z:\films");
+    // Not listed by anything that reads it; the letter is still there.
+    shell
+        .extra_places
+        .lock()
+        .retain(|p| p.path != Path::new(r"Z:\"));
+    let read = shell.drives_read.load(Ordering::SeqCst);
+    come_back(cx, &shell);
+    assert!(shell.drives_read.load(Ordering::SeqCst) > read, "looked");
+    cx.run_until_parked();
+    assert!(
+        view.update(cx, |v, _| lists(r"Z:\")(v)),
+        "nothing changed, so nothing was read again"
+    );
+    assert!(view.update(cx, |v, _| loaded(r"Z:\films")(v)));
+}
+
+/// Asked for again and again, the drives are read once more a second later, not each time.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn the_drives_are_read_at_most_once_a_second(cx: &mut TestAppContext) {
+    let (shell, _ws, view, cx) = window_with_z(cx, r"C:\t");
+    let dynamic: Arc<dyn Shell> = Arc::<FakeShell>::clone(&shell);
+    let wait_for = |cx: &mut VisualTestContext, reads: usize| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while shell.drives_read.load(Ordering::SeqCst) < reads {
+            cx.run_until_parked();
+            assert!(Instant::now() < deadline, "not read for the time {reads}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Its answer.
+        std::thread::sleep(Duration::from_millis(100));
+        cx.run_until_parked();
+    };
+    // One still wanted from opening the window runs first.
+    for _ in 0..2 {
+        cx.executor().advance_clock(Duration::from_secs(5));
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(100));
+        cx.run_until_parked();
+    }
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    let before = shell.drives_read.load(Ordering::SeqCst);
+    for _ in 0..20 {
+        cx.update(|_, cx| crate::drive_check::check(&dynamic, cx));
+    }
+    wait_for(cx, before + 1);
+    for _ in 0..20 {
+        cx.update(|_, cx| crate::drive_check::check(&dynamic, cx));
+    }
+    cx.executor().advance_clock(Duration::from_millis(500));
+    cx.run_until_parked();
+    assert_eq!(shell.drives_read.load(Ordering::SeqCst), before + 1);
+
+    // The one that waited sees what happened meanwhile.
+    set_drives(&shell, &['C']);
+    cx.executor().advance_clock(Duration::from_secs(1));
+    wait_for(cx, before + 2);
+    wait_until(cx, &view, "Z: no longer listed", |v| !lists(r"Z:\")(v));
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    assert_eq!(
+        shell.drives_read.load(Ordering::SeqCst),
+        before + 2,
+        "and no more after it"
+    );
+}
+
+/// An image another program ejects says only that it is being dismounted; its letter goes a
+/// moment later.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "Windows drive letters")]
+fn a_dismounted_drive_is_looked_for_once_its_letter_had_time_to_go(cx: &mut TestAppContext) {
+    let (shell, _ws, view, cx) = window_with_z(cx, r"C:\t");
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    let dynamic: Arc<dyn Shell> = Arc::<FakeShell>::clone(&shell);
+    cx.update(|_, cx| crate::drive_check::dismounted(&dynamic, cx));
+    cx.run_until_parked();
+    set_drives(&shell, &['C']);
+    cx.executor().advance_clock(Duration::from_secs(2));
+    wait_until(cx, &view, "Z: no longer listed", |v| !lists(r"Z:\")(v));
+}
+
 /// Without leaving Arke: Home reads the drives as it is shown.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "Windows drive letters")]

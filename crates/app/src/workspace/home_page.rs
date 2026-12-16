@@ -338,6 +338,8 @@ impl Workspace {
     /// history is the caller's: this only draws the page.
     pub(super) fn show_home(&mut self, new_tab: bool, window: &mut Window, cx: &mut Context<Self>) {
         let shell = Arc::clone(&self.services.shell);
+        // Its drives are those read last: one may have gone since without a notice (#1782).
+        crate::drive_check::check(&shell, cx);
         let places = Arc::clone(&self.active_view().read(cx).places);
         let shares = SettingsStore::global(cx)
             .read(cx)

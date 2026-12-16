@@ -594,6 +594,10 @@ impl Explorer {
         if kind == FailKind::Other && !drive_failed {
             self.ask_folder_access(path.clone());
         }
+        // Perhaps its drive is gone and no notice said so: then it is listed no longer (#1782).
+        if kind != FailKind::Declined && arke_core::watches::volume_key(&path).is_some() {
+            crate::drive_check::check(&self.services.shell, cx);
+        }
         // Server unreachable: reopen automatically when it comes back (e.g. VPN connects).
         if offline {
             self.schedule_auto_retry(path, cx);

@@ -589,6 +589,23 @@ pub fn listed_drives() -> u32 {
     drives & !unsafe { SHRestricted(REST_NODRIVES) }
 }
 
+/// The drives to list ([`listed_drives`]), each root (`C:\`) with its `GetDriveTypeW` number: what
+/// Windows records about them, no disk access. `None` when Windows lists none (it can't say).
+pub fn drives_now() -> Option<Vec<(PathBuf, u32)>> {
+    let mask = listed_drives();
+    let drives: Vec<(PathBuf, u32)> = (0..26u8)
+        .filter(|i| mask & (1 << i) != 0)
+        .map(|i| {
+            let root = format!("{}:\\", char::from(b'A' + i));
+            let w = wide(&root);
+            // SAFETY: w is a NUL-terminated "X:\" wide string; reads the recorded drive type only.
+            let kind = unsafe { GetDriveTypeW(PCWSTR(w.as_ptr())) };
+            (PathBuf::from(root), kind)
+        })
+        .collect();
+    (!drives.is_empty()).then_some(drives)
+}
+
 /// Fixed drive roots (`C:\`). Only asks for the drive type, no disk access; fine on the UI thread.
 pub fn fixed_drive_roots() -> Vec<PathBuf> {
     let mask = listed_drives();

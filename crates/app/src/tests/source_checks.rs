@@ -1602,6 +1602,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
          same picture",
     ),
     (
+        "drive_check.rs State",
+        "the drives as last read, to see whether one came or went; never drawn",
+    ),
+    (
         "quick_access.rs DefaultFolders",
         "set as the places are read and read by the Favorites heading's menu as it opens",
     ),
