@@ -55,22 +55,24 @@ impl Remotes {
     }
 
     /// After a listing of `url`: what the storages listed allow (at the device's top), or the
-    /// storage of the folder listed when that isn't known yet. One question per storage the first
-    /// time; nothing after. A failure is only logged: the listing stands.
+    /// storage of the folder listed, where that isn't known yet. One question per storage the
+    /// first time; nothing after, until the device goes away. A failure is only logged: the
+    /// listing stands.
     pub(super) fn learn_access(&self, url: &RemoteUrl, objects: &[Object]) {
-        let storages: Vec<String> = if storage_of(&url.path).is_none() {
+        let storages: Vec<RemoteUrl> = if storage_of(&url.path).is_none() {
             objects
                 .iter()
                 .filter(|o| o.is_folder)
-                .map(|o| child_path("/", &o.name))
+                .map(|o| url.with_path(&child_path("/", &o.name)))
                 .collect()
-        } else if self.phone_access(url).is_none() {
-            vec![url.path.clone()]
         } else {
-            Vec::new()
+            vec![url.clone()]
         };
-        for path in storages {
-            if let Err(err) = self.ask_phone_access(&url.with_path(&path)) {
+        for storage in storages {
+            if self.phone_access(&storage).is_some() {
+                continue;
+            }
+            if let Err(err) = self.ask_phone_access(&storage) {
                 log::info!("portable device: what it allows isn't known: {err}");
             }
         }
