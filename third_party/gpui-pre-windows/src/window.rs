@@ -66,6 +66,9 @@ pub struct WindowsWindowState {
     pub pending_surrogate: Cell<Option<u16>>,
     pub last_reported_modifiers: Cell<Option<Modifiers>>,
     pub last_reported_capslock: Cell<Option<Capslock>>,
+    /// Arke: whether the last `WM_KEYDOWN` or `WM_SYSKEYDOWN` was the keyboard repeating a held
+    /// key. An input method that took the key (`VK_PROCESSKEY`) gives no key event, only its text.
+    pub last_key_down_repeated: Cell<bool>,
     pub hovered: Cell<bool>,
     pub last_visibility: Cell<Option<WindowVisibility>>,
     pub direct_manipulation: DirectManipulationHandler,
@@ -213,6 +216,7 @@ impl WindowsWindowState {
             pending_surrogate: Cell::new(pending_surrogate),
             last_reported_modifiers: Cell::new(last_reported_modifiers),
             last_reported_capslock: Cell::new(last_reported_capslock),
+            last_key_down_repeated: Cell::new(false),
             hovered: Cell::new(hovered),
             last_visibility: Cell::new(None),
             renderer: RefCell::new(renderer),
@@ -857,6 +861,10 @@ impl PlatformWindow for WindowsWindow {
 
     fn is_maximized(&self) -> bool {
         self.state.is_maximized()
+    }
+
+    fn last_key_down_repeated(&self) -> bool {
+        self.state.last_key_down_repeated.get()
     }
 
     fn window_bounds(&self) -> WindowBounds {

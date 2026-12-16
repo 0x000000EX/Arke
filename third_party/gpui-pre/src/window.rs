@@ -3940,6 +3940,13 @@ impl Window {
         self.key_held
     }
 
+    /// Arke: whether the last key message of the window was the keyboard repeating a held key,
+    /// whether or not it became a key event: for the text an input method hands over instead
+    /// (`InputHandler::replace_text_in_range`), which has no [`Self::key_event_is_held`] of its own.
+    pub fn last_key_down_repeated(&self) -> bool {
+        self.platform_window.last_key_down_repeated()
+    }
+
     /// The current state of the keyboard's capslock
     pub fn capslock(&self) -> Capslock {
         self.capslock

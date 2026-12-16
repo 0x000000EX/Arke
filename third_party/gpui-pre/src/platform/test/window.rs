@@ -67,6 +67,7 @@ pub(crate) struct TestWindowState {
     external_drag_files: Vec<(PathBuf, bool)>,
     start_external_drag_result: bool,
     window_moves: usize,
+    key_down_repeated: bool,
     a11y: Option<A11yCallbacks>,
 }
 
@@ -151,6 +152,7 @@ impl TestWindow {
             external_drag_files: Vec::new(),
             start_external_drag_result: false,
             window_moves: 0,
+            key_down_repeated: false,
             a11y: None,
         })))
     }
@@ -401,6 +403,11 @@ impl TestWindow {
 
     pub fn external_drag_files(&self) -> Vec<(PathBuf, bool)> {
         self.0.lock().external_drag_files.clone()
+    }
+
+    /// Arke: what [`Window::last_key_down_repeated`] answers from now on.
+    pub fn set_key_down_repeated(&self, repeated: bool) {
+        self.0.lock().key_down_repeated = repeated;
     }
 
     /// How many times the window asked the platform to start moving it ([`Window::start_window_move`]).
@@ -763,6 +770,10 @@ impl PlatformWindow for TestWindow {
 
     fn start_window_move(&self) {
         self.0.lock().window_moves += 1;
+    }
+
+    fn last_key_down_repeated(&self) -> bool {
+        self.0.lock().key_down_repeated
     }
 
     fn can_start_external_drag(&self) -> bool {

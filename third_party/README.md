@@ -641,6 +641,11 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
   The faces are now held, and a face from another file is drawn with itself.
 - `src/directx_renderer.rs`, `src/util.rs`: the tests import the standard `test` attribute, which
   `gpui::test` hid, so the crate's tests build (`cargo test -p gpui-pre-windows --lib`).
+- `src/events.rs` `handle_keydown_msg`, `src/window.rs` `WindowsWindowState::last_key_down_repeated`
+  and `PlatformWindow::last_key_down_repeated`: every `WM_KEYDOWN` and `WM_SYSKEYDOWN` notes
+  whether it repeats a held key (bit 30 of `lparam`; never `VK_PACKET`) before any key is dropped.
+  A key an input method takes (`VK_PROCESSKEY`) gives no key event, only text after it, so
+  nothing told that text a held Space from a press (#1801).
 
 ## accesskit_windows 0.34.0
 
@@ -881,6 +886,11 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
 - `src/window.rs` `Window::key_event_is_held` (`dispatch_key_event` sets it from
   `KeyDownEvent::is_held` for the length of the press's dispatch): the handler of an action can't
   see the key event, so it couldn't tell a repeat of a held key from a press (#1801).
+- `src/window.rs` `Window::last_key_down_repeated` and `src/platform.rs`
+  `PlatformWindow::last_key_down_repeated` (default `false`; gpui-pre-windows answers it): the
+  same for the text an input method hands over in place of a key event. The test window answers
+  what `TestWindow::set_key_down_repeated` set, and `VisualTestContext::simulate_input_method_text`
+  hands text to the input handler.
 
 The `examples`, `tests` and `benches` folders and their
 `Cargo.toml` entries are left out. Offered upstream; drop this copy once a gpui-pre has it.

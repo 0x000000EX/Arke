@@ -954,6 +954,26 @@ impl VisualTestContext {
         self.cx.test_window(self.window).0.lock().title.clone()
     }
 
+    /// Arke: text arrives from an input method as if it were typed, with no key event: the
+    /// window's input handler gets it, as it does on Windows when a method took the key.
+    /// `repeated`: the key message before it was the keyboard repeating a held key. Runs until
+    /// parked.
+    pub fn simulate_input_method_text(&mut self, text: &str, repeated: bool) {
+        self.cx
+            .test_window(self.window)
+            .set_key_down_repeated(repeated);
+        let window = self.window;
+        self.cx
+            .update_window(window, |_, window, cx| {
+                if let Some(mut handler) = window.platform_window.take_input_handler() {
+                    handler.dispatch_input(text, window, cx);
+                    window.platform_window.set_input_handler(handler);
+                }
+            })
+            .ok();
+        self.run_until_parked();
+    }
+
     /// Read the document path off the window (set by `Window#set_document_path`)
     pub fn document_path(&mut self) -> Option<std::path::PathBuf> {
         self.cx

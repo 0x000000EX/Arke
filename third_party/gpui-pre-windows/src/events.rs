@@ -535,6 +535,12 @@ impl WindowsWindowInner {
     // It's a known bug that you can't trigger `ctrl-shift-0`. See:
     // https://superuser.com/questions/1455762/ctrl-shift-number-key-combination-has-stopped-working-for-a-few-numbers
     pub(crate) fn handle_keydown_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+        // Arke: before anything is dropped (the key an input method takes, `VK_PROCESSKEY`,
+        // gives no key event, and its text arrives later): bit 30 is set when the key was down
+        // already. Text a program sends as keys (`VK_PACKET`) is never a repeat.
+        self.state.last_key_down_repeated.set(
+            VIRTUAL_KEY(wparam.loword()) != VK_PACKET && lparam.0 & (0x1 << 30) != 0,
+        );
         let Some(input) = handle_key_event(
             wparam,
             lparam,

@@ -212,6 +212,34 @@ fn a_held_space_toggles_quick_look_once(cx: &mut TestAppContext) {
     }
 }
 
+/// With a Chinese input method on, Space isn't a key event: the method takes the key and hands the
+/// list a " " as text, after a key message the window knows to be a repeat or not. A repeat is not a
+/// new press (#1801).
+#[gpui::test]
+fn a_held_space_an_input_method_took_is_one_press(cx: &mut TestAppContext) {
+    let (view, cx) = setup(
+        cx,
+        held_keys_folder(),
+        Arc::new(FakeShell::default()),
+        r"C:\q",
+    );
+    wait_until(cx, &view, "load", loaded(r"C:\q"));
+    view.update(cx, |v, cx| v.select_index(1, cx));
+    let open = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.quick_look.open);
+    cx.simulate_input_method_text(" ", false);
+    assert!(open(cx), "the press opens it");
+    for _ in 0..3 {
+        cx.simulate_input_method_text(" ", true);
+    }
+    assert!(open(cx), "the repeats don't close it");
+    cx.simulate_input_method_text(" ", false);
+    assert!(!open(cx), "the next press closes it");
+    for _ in 0..3 {
+        cx.simulate_input_method_text(" ", true);
+    }
+    assert!(!open(cx), "the repeats don't open it again");
+}
+
 /// Run from the command list or a menu there is no key, so nothing is a repeat.
 #[gpui::test]
 fn quick_look_from_the_command_list_toggles(cx: &mut TestAppContext) {
