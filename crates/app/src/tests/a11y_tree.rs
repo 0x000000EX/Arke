@@ -2714,10 +2714,12 @@ fn the_page_of_a_folder_that_cant_be_opened_has_the_keyboard(cx: &mut TestAppCon
     wait_until(cx, &view, "the failure", |v| v.failed.is_some());
     cx.simulate_a11y_activation();
     let retry = t!("toast.retry").into_owned();
-    let (up, edit) = (
-        t!("nav.up").into_owned(),
-        t!("list.failed_edit").into_owned(),
-    );
+    let (up, edit) = cx.update(|_, cx| {
+        (
+            crate::commands::with_key(t!("nav.up"), "go_up", cx),
+            crate::commands::with_key(t!("list.failed_edit"), "focus_path_bar", cx),
+        )
+    });
     assert_eq!(focused(&tree(cx)), ("Button".to_owned(), retry.clone()));
     cx.simulate_keystrokes("tab");
     assert_eq!(focused(&tree(cx)), ("Button".to_owned(), up.clone()));

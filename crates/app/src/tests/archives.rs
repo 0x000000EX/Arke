@@ -1266,15 +1266,15 @@ fn an_archive_with_nothing_to_list_says_why(cx: &mut TestAppContext) {
     world.archives.set_facts(links, facts);
     world.archives.insert(links, Vec::new());
     let (_ws, view, cx) = world.window(cx, &format!("{root}/in"));
-    let texts = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.empty_archive_texts());
+    let texts = |cx: &mut VisualTestContext| view.update(cx, |v, cx| v.empty_archive_texts(cx));
     assert_eq!(texts(cx), (t!("list.empty").into_owned(), None));
 
     go(&view, cx, links);
     let title = t!("list.empty_archive").into_owned();
     let hint = t!("list.archive_left_out").into_owned();
     let said = (title, Some(hint));
-    wait_until(cx, &view, "what is left out is said", |v| {
-        v.empty_archive_texts() == said
+    wait_until_app(cx, &view, "what is left out is said", |v, cx| {
+        v.empty_archive_texts(cx) == said
     });
 
     let broken = Path::new(ROOTS[0]);

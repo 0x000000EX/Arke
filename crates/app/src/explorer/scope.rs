@@ -981,7 +981,7 @@ impl Explorer {
     /// The search box's placeholder for the scope in use, always starting with the same verb:
     /// "Search <folder> (Ctrl+F)", "Search subfolders of <folder>", "Search this PC". `short`
     /// drops the folder's name, for a box too narrow for it.
-    pub(crate) fn filter_placeholder(&self, locale: &str, short: bool) -> String {
+    pub(crate) fn filter_placeholder(&self, locale: &str, short: bool, cx: &App) -> String {
         let name = if short {
             None
         } else if self.scope() == Scope::Subfolders {
@@ -990,9 +990,22 @@ impl Explorer {
             self.folder_label()
         };
         match (self.scope(), name) {
-            (Scope::Here, None) => t!("filter.placeholder", locale = locale),
+            // Ctrl+F, or what the user gave "Find in this folder" instead.
+            (Scope::Here, None) => {
+                return crate::commands::with_key_in(
+                    t!("filter.placeholder", locale = locale),
+                    "focus_filter",
+                    locale,
+                    cx,
+                );
+            }
             (Scope::Here, Some(folder)) => {
-                t!("filter.placeholder_in", folder = folder, locale = locale)
+                return crate::commands::with_key_in(
+                    t!("filter.placeholder_in", folder = folder, locale = locale),
+                    "focus_filter",
+                    locale,
+                    cx,
+                );
             }
             (Scope::Subfolders, None) => t!("filter.search_placeholder", locale = locale),
             (Scope::Subfolders, Some(name)) => {
@@ -1303,8 +1316,9 @@ impl crate::page_filter::FilterPage for Explorer {
         (self.scope().icon(), self.scope_chip_label().into())
     }
 
-    fn search_placeholder(&self) -> SharedString {
-        self.filter_placeholder(&rust_i18n::locale(), false).into()
+    fn search_placeholder(&self, cx: &App) -> SharedString {
+        self.filter_placeholder(&rust_i18n::locale(), false, cx)
+            .into()
     }
 
     fn search_box(&self) -> Option<gpui::Entity<crate::page_filter::SearchBox>> {

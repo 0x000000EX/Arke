@@ -20,6 +20,15 @@ use rust_i18n::t;
 
 use super::{AppEvent, Explorer, spawn_thread};
 
+/// What an empty folder says to do: drag files in, or press the key that makes a folder, when it
+/// has one (it can be changed or cleared in Settings).
+pub(crate) fn empty_hint(cx: &gpui::App) -> String {
+    match crate::commands::key_now("new_folder", cx) {
+        Some(shortcut) => t!("list.empty_hint", shortcut = shortcut).into_owned(),
+        None => t!("list.empty_drop").into_owned(),
+    }
+}
+
 /// What is known of the folder shown and of those expanded in it.
 #[derive(Default)]
 pub(super) struct Facts {
@@ -173,10 +182,10 @@ impl Explorer {
 
     /// What an archive without items to show says instead: its title, and at the top of one whether
     /// there is something Arke leaves out; else, in a zip, how to put something in, as any folder.
-    pub(crate) fn empty_archive_texts(&self) -> (String, Option<String>) {
+    pub(crate) fn empty_archive_texts(&self, cx: &gpui::App) -> (String, Option<String>) {
         let here = self.current_path();
         let fixed = here.is_some_and(|here| self.fixed_archive(here).is_some());
-        let fill = (!fixed).then(|| t!("list.empty_hint").into_owned());
+        let fill = (!fixed).then(|| empty_hint(cx));
         if !here.is_some_and(is_archive_root) {
             return (t!("list.empty").into_owned(), fill);
         }

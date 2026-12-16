@@ -383,7 +383,7 @@ impl LocationPalette {
 
 impl LocationPalette {
     /// Footer: key hints, plus a pointer to where file search lives.
-    fn render_footer(commands: bool) -> impl IntoElement {
+    fn render_footer(commands: bool, cx: &App) -> impl IntoElement {
         let hint = |key: &'static str, text: String| {
             div()
                 .flex_none()
@@ -424,7 +424,11 @@ impl LocationPalette {
                         .min_w_0()
                         .truncate()
                         .text_right()
-                        .child(t!("palette.find_files_hint").to_string()),
+                        .child(crate::commands::with_key(
+                            t!("palette.find_files_hint"),
+                            "focus_filter",
+                            cx,
+                        )),
                 )
             })
     }
@@ -581,7 +585,7 @@ impl Render for LocationPalette {
                     })
                     .children(rows),
             )
-            .child(Self::render_footer(self.command_mode))
+            .child(Self::render_footer(self.command_mode, cx))
     }
 }
 

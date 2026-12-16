@@ -546,6 +546,33 @@ pub(crate) fn key_now(id: &str, cx: &App) -> Option<String> {
     }
 }
 
+/// `label` followed by the key command `id` has now, in the brackets the language uses ("Back
+/// (Alt+Left)"); the label alone when the user cleared its keys.
+pub(crate) fn with_key(label: impl std::fmt::Display, id: &str, cx: &App) -> String {
+    with_key_in(label, id, &rust_i18n::locale(), cx)
+}
+
+/// [`with_key`] with the brackets of `locale`, for a text made in another language than the one
+/// shown.
+pub(crate) fn with_key_in(
+    label: impl std::fmt::Display,
+    id: &str,
+    locale: &str,
+    cx: &App,
+) -> String {
+    let label = label.to_string();
+    match key_now(id, cx) {
+        Some(shortcut) => t!(
+            "key.with",
+            locale = locale,
+            label = label,
+            shortcut = shortcut
+        )
+        .into_owned(),
+        None => label,
+    }
+}
+
 /// `ctrl-shift-p` as `Ctrl+Shift+P`. A key Windows reports as the shifted symbol (`ctrl-_`, which
 /// is what recording Ctrl+Shift+- stores and what older settings hold) is shown as the keys
 /// pressed, `Ctrl+Shift+-`, using the current keyboard layout (#883).

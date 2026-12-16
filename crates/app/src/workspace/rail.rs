@@ -500,7 +500,7 @@ impl Sidebar {
                         Icon::Refresh,
                         refreshed,
                         can_refresh,
-                        t!("nav.refresh"),
+                        crate::commands::with_key(t!("nav.refresh"), "refresh", cx),
                         nav(|e, w, cx| e.refresh(&Refresh, w, cx)),
                     ))
                     .into_any_element(),
@@ -601,7 +601,7 @@ impl Sidebar {
                 "back",
                 Icon::ArrowLeft,
                 true,
-                t!("nav.back"),
+                crate::commands::with_key(t!("nav.back"), "go_back", cx),
                 self.on_window(|this, _: &ClickEvent, window, cx| {
                     // The welcome page alone: the tab it was opened from
                     // (What's new, Settings) comes back and stays.

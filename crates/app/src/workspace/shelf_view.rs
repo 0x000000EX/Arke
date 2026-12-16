@@ -27,6 +27,17 @@ use crate::settings::SidebarSection;
 use crate::shelf::{ShelfItem, ShelfStore};
 use crate::theme;
 
+/// The empty shelf's tooltip: what it is for, and the key that adds the selection to it when it
+/// has one (it can be changed or cleared in Settings).
+fn shelf_tip(cx: &gpui::App) -> String {
+    let gap = t!("fail.sentence_gap");
+    let tip = t!("shelf.tip");
+    match crate::commands::key_now("add_to_shelf", cx) {
+        Some(shortcut) => format!("{tip}{gap}{}", t!("shelf.tip_key", shortcut = shortcut)),
+        None => format!("{tip}{}", gap.trim_end()),
+    }
+}
+
 /// Icon kind for a shelf item, from what the shelf recorded (no disk access).
 fn item_kind(item: &ShelfItem) -> FileKind {
     if item.is_dir {
@@ -293,7 +304,7 @@ impl Sidebar {
             })
             // Explains itself until it's in use.
             .when(held.is_empty(), |d| {
-                d.tooltip(crate::workspace::tooltip(t!("shelf.tip").into_owned()))
+                d.tooltip(crate::workspace::tooltip(shelf_tip(cx)))
             })
             .on_click(self.on_window(|this, _: &ClickEvent, _, cx| this.toggle_shelf(cx)))
             .on_mouse_down(

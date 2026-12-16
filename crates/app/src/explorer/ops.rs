@@ -4479,7 +4479,8 @@ mod tests {
         assert!(!text.contains(&*t!("fail.hint_close")), "{text}");
 
         let bin = [failure(r"\\server\share\x.txt", FailReason::NoRecycleBin)];
-        assert!(items_failed(&bin).ends_with(&*t!("fail.hint_permanent")));
+        let hint = t!("fail.hint_permanent", action = t!("cmd.delete_permanently"));
+        assert!(items_failed(&bin).ends_with(&*hint));
     }
 
     /// Hundreds of failures inside one picked folder read as one line naming that folder and

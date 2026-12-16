@@ -1074,7 +1074,11 @@ fn the_bin_shows_icons_and_keeps_its_view(cx: &mut TestAppContext) {
         "Details at first"
     );
 
-    press_in_bin(cx, "RadioButton", &t!("ctx.view_icons"));
+    press_in_bin(
+        cx,
+        "RadioButton",
+        &format!("{} (Ctrl+Shift+2)", t!("ctx.view_icons")),
+    );
     let tile = |cx: &mut VisualTestContext, selector| {
         cx.debug_bounds(selector).expect("the tile is drawn")
     };
