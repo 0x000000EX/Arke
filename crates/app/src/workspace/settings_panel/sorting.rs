@@ -484,6 +484,28 @@ mod default_view_tests {
         assert_eq!(DefaultView::of(&s), DefaultView::Columns);
     }
 
+    /// Icons at a size of their own (#1287), and pictures at one (#1737): the dropdown still shows
+    /// the view, and picking it again keeps the size.
+    #[test]
+    fn a_default_size_of_its_own_still_shows_its_view() {
+        let options = default_view_options();
+        for view in [ViewMode::Icons, ViewMode::Photos] {
+            let mut s = Settings::default();
+            s.default_view = view;
+            s.default_icon_size = IconSize::from_px(120.);
+            let shown = DefaultView::of(&s);
+            assert!(
+                options.iter().any(|(v, _)| *v == shown),
+                "{view:?} at 120 px is one of the choices"
+            );
+            shown.store(&mut s);
+            assert_eq!(
+                (s.default_view, s.default_icon_size),
+                (view, IconSize::from_px(120.))
+            );
+        }
+    }
+
     /// A settings file from before the sizes were offered holds the view only: icons open at the
     /// size they always had.
     #[test]
