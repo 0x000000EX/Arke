@@ -75,9 +75,10 @@ pub(crate) struct DraggedFiles {
     pub(crate) ix: usize,
     /// Dragged from the shelf: these paths, with `source` (the active tab) running the drop.
     pub(crate) shelf: Option<ShelfDrag>,
-    /// Dragged from the column view's parent column (#525): `ix` is its row there, and the drag
-    /// carries that one item.
-    pub(crate) parent_column: bool,
+    /// Dragged from a column left of the current folder's in the column view (#525): the level of
+    /// the path it shows, counted from the topmost. `ix` is its row there, and the drag carries
+    /// that one item.
+    pub(crate) level: Option<usize>,
     /// Dragged out of the Recycle Bin page (#739): `ix` is its row there. `source` (the tab the
     /// page is in) runs nothing for it; the page restores the items where they are let go.
     pub(crate) recycled: Option<RecycledDrag>,
@@ -123,18 +124,18 @@ impl DraggedFiles {
             source,
             ix,
             shelf: None,
-            parent_column: false,
+            level: None,
             recycled: None,
         }
     }
 
-    /// A drag from row `ix` of the column view's parent column in `source` (#525).
-    pub(crate) const fn from_parent_column(source: WeakEntity<Explorer>, ix: usize) -> Self {
+    /// A drag from row `ix` of `level`'s column in the column view of `source` (#525).
+    pub(crate) const fn from_level(source: WeakEntity<Explorer>, level: usize, ix: usize) -> Self {
         Self {
             source,
             ix,
             shelf: None,
-            parent_column: true,
+            level: Some(level),
             recycled: None,
         }
     }
@@ -145,7 +146,7 @@ impl DraggedFiles {
             source,
             ix: 0,
             shelf: Some(items),
-            parent_column: false,
+            level: None,
             recycled: None,
         }
     }
@@ -156,7 +157,7 @@ impl DraggedFiles {
             source,
             ix: drag.ix,
             shelf: None,
-            parent_column: false,
+            level: None,
             recycled: Some(drag),
         }
     }
@@ -197,7 +198,7 @@ impl DraggedFiles {
         }
         self.source
             .upgrade()
-            .map_or_default(|e| e.read(cx).dragged(self.ix, self.parent_column).paths)
+            .map_or_default(|e| e.read(cx).dragged(self.ix, self.level).paths)
     }
 
     /// The dragged paths if they are all folders (they can go on the sidebar), else `None`.
@@ -209,7 +210,7 @@ impl DraggedFiles {
             return start.folders.clone();
         }
         let list = self.source.upgrade()?;
-        list.read(cx).dragged(self.ix, self.parent_column).folders
+        list.read(cx).dragged(self.ix, self.level).folders
     }
 
     /// The dragged paths, each with whether it is a folder (for the shelf).
@@ -227,7 +228,7 @@ impl DraggedFiles {
         }
         self.source
             .upgrade()
-            .map_or_default(|e| e.read(cx).dragged(self.ix, self.parent_column).items)
+            .map_or_default(|e| e.read(cx).dragged(self.ix, self.level).items)
     }
 
     /// What this list drag carried when it started, if it is the drag in progress.
@@ -238,7 +239,7 @@ impl DraggedFiles {
         cx.try_global::<ListDragStart>().filter(|start| {
             start.source == self.source.entity_id()
                 && start.ix == self.ix
-                && start.parent_column == self.parent_column
+                && start.level == self.level
         })
     }
 }
@@ -330,8 +331,8 @@ pub(crate) struct ListDragStart {
     source: gpui::EntityId,
     /// The item it started on.
     ix: usize,
-    /// It started in the column view's parent column ([`DraggedFiles::parent_column`]).
-    parent_column: bool,
+    /// The column view's level it started in, if in one ([`DraggedFiles::level`]).
+    level: Option<usize>,
     paths: Arc<Vec<PathBuf>>,
     /// The volume they are all on, if one ([`common_volume`]).
     volume: Option<String>,
@@ -353,11 +354,11 @@ impl ListDragStart {
             paths,
             folders,
             items,
-        } = list.read(cx).dragged(dragged.ix, dragged.parent_column);
+        } = list.read(cx).dragged(dragged.ix, dragged.level);
         let start = Self {
             source: dragged.source.entity_id(),
             ix: dragged.ix,
-            parent_column: dragged.parent_column,
+            level: dragged.level,
             volume: common_volume(&paths),
             paths: Arc::new(paths),
             folders,
@@ -485,8 +486,8 @@ impl DragPreview {
                 id,
             });
         }
-        if dragged.shelf.is_some() || dragged.parent_column {
-            // Shelf items and a parent column's row: Windows' own icon for the first one, nothing
+        if dragged.shelf.is_some() || dragged.level.is_some() {
+            // Shelf items and a row of a level above: Windows' own icon for the first one, nothing
             // read from disk here.
             if let (Some(path), Some(source)) = (first, dragged.source.upgrade()) {
                 let is_dir = preview.kind == FileKind::Folder;
@@ -684,9 +685,9 @@ impl DragPreview {
                 || (Vec::new(), FileKind::Other),
                 |e| {
                     let e = e.read(cx);
-                    if dragged.parent_column {
-                        let kind = e.parent_column_kind(dragged.ix);
-                        (e.dragged(dragged.ix, true).paths, kind)
+                    if let Some(level) = dragged.level {
+                        let kind = e.level_kind(level, dragged.ix);
+                        (e.dragged(dragged.ix, dragged.level).paths, kind)
                     } else {
                         (e.drag_paths(dragged.ix), e.drag_kind(dragged.ix))
                     }
@@ -2427,10 +2428,10 @@ fn drop_for_shell_into(dest: &Path, transfer: Transfer, target: &Entity<Explorer
 
 impl Explorer {
     /// What a drag starting on item `ix` carries: from the list ([`Self::drag_paths`]), or for a
-    /// drag from the column view's parent column (`parent_column`, #525), that row's item.
-    pub(crate) fn dragged(&self, ix: usize, parent_column: bool) -> Dragged {
-        if parent_column {
-            let Some((path, is_dir)) = self.parent_column_item(ix) else {
+    /// drag from one of the column view's levels above the folder (`level`, #525), that row's item.
+    pub(crate) fn dragged(&self, ix: usize, level: Option<usize>) -> Dragged {
+        if let Some(level) = level {
+            let Some((path, is_dir)) = self.level_item(level, ix) else {
                 return Dragged::default();
             };
             return Dragged {

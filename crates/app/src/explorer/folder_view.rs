@@ -13,8 +13,9 @@
 //! - Picking a view, sort, grouping, folder order or columns records it for the folder shown.
 //!   Leaving a folder records nothing.
 //! - Search results neither record nor apply: they aren't a folder.
-//! - Columns view is a way of browsing: moving to the parent, a subfolder or a sibling (what the
-//!   columns themselves do) keeps the columns and the sort instead of switching per folder.
+//! - Columns view is a way of browsing: moving to the parent, a subfolder, a sibling or a folder in
+//!   a level above that was on screen (what the columns themselves do) keeps the columns and the
+//!   sort instead of switching per folder.
 //! - Downloads, with no view of its own remembered, opens by Date modified, newest first, as in
 //!   File Explorer (found by its known folder, not its name). A view the user picked there always
 //!   wins.
@@ -344,6 +345,8 @@ impl Explorer {
             || (target_parent.is_some() && target_parent == here_parent)
             // From one drive to another in the parent column's drives (#523).
             || (super::columns::is_drive_root(here) && super::columns::is_drive_root(target))
+            // In a level above, scrolled to (#247).
+            || self.columns_show(target)
     }
 
     /// The navigation opened its folder.

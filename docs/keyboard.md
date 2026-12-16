@@ -127,6 +127,9 @@ In the List view, Up and Down move to the previous and next item (on into the ne
 and Right to the item beside in the column before or after, and Page Up and Page Down a screen of
 columns. The mouse wheel scrolls the columns sideways.
 
+In the columns view, Left goes up and Right into the selected folder, and any key that moves the
+selection brings the current column back into view. Shift+mouse wheel scrolls to the levels above.
+
 Columns view, "Expand folders in the list", "Collapse all groups" and "Expand all groups" have no
 key by default; use the command palette or assign a key in Settings.
 

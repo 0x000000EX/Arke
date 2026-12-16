@@ -127,7 +127,7 @@ impl Explorer {
     pub(super) fn apply_sort(&mut self, sort: SortSpec, cx: &mut Context<Self>) {
         self.sort = sort;
         self.tree_resort();
-        self.parent_resort();
+        self.levels_resort();
         self.ensure_sorted(cx);
         cx.notify();
     }

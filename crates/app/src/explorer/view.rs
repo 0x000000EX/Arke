@@ -271,7 +271,7 @@ impl Explorer {
         self.schedule_notice_dismiss(cx);
         self.sync_preview(cx);
         self.sync_video(window, cx);
-        self.sync_parent_column();
+        self.sync_levels(window);
         self.sync_link_targets();
         self.sync_reads(cx);
         self.sync_folder_sizes(cx);

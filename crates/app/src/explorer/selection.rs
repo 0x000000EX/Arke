@@ -105,6 +105,7 @@ impl Explorer {
             self.selection.select_only(&view, ix);
             self.cursor = Some(ix);
             self.scroll_to_cursor = None;
+            self.follow_current();
             self.scroll_to_index(ix, ScrollStrategy::Nearest);
         }
         cx.notify();
@@ -128,6 +129,7 @@ impl Explorer {
         self.selection.extend_to(&view, ix, false);
         self.drop_hidden_selection();
         self.cursor = Some(ix);
+        self.follow_current();
         self.scroll_to_index(ix, ScrollStrategy::Nearest);
         cx.notify();
     }
@@ -190,8 +192,8 @@ impl Explorer {
             self.tree_clear();
         }
         if mode != ViewMode::Columns {
-            // Stops the parent column's watch, also in a tab not drawn right now.
-            self.column_view.close_parent();
+            // Stops the columns' watches, also in a tab not drawn right now.
+            self.column_view.close();
         }
         if let Some(ix) = self.cursor {
             self.scroll_to_index(ix, ScrollStrategy::Center);
@@ -511,6 +513,7 @@ impl Explorer {
             self.selection.move_cursor(&view, ix);
             self.cursor = Some(ix);
             self.scroll_to_cursor = None;
+            self.follow_current();
             self.scroll_to_index(ix, ScrollStrategy::Nearest);
         }
         cx.notify();
