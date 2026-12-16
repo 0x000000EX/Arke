@@ -260,11 +260,26 @@ fn rows_of(shown: &[Shown]) -> Vec<&Shown> {
         .collect()
 }
 
+/// Whether row `at` of `rows` goes with the one above it: rows of one entry ("Open" and "Open as
+/// folder") move as one.
+fn goes_along(rows: &[&Shown], at: usize) -> bool {
+    let owner = |ix: usize| rows.get(ix).and_then(|row| owner_of(row));
+    at > 0 && owner(at).is_some() && owner(at) == owner(at - 1)
+}
+
+/// Where a row let go before row `at` of `rows` lands, and the line is drawn: between two rows of
+/// one entry there is no place, so below the last of them.
+fn landing(rows: &[&Shown], at: usize) -> usize {
+    (at..rows.len())
+        .find(|&ix| !goes_along(rows, ix))
+        .unwrap_or(rows.len())
+}
+
 /// `dragged` let go before row `at` of the menu `shown`: right after the row above it in the one
 /// order, or right before the one below when nothing is above it (#1431).
 fn drop_row(s: &mut Settings, shown: &[Shown], dragged: &DraggedRow, at: usize) {
     let rows = rows_of(shown);
-    let at = at.min(rows.len());
+    let at = landing(&rows, at);
     let above = rows[..at].iter().rev().find_map(|row| owner_of(row));
     let below = rows[at..].iter().find_map(|row| owner_of(row));
     let mut change = Change::of(s);
@@ -508,10 +523,7 @@ pub(super) fn draw(
         .track_focus(&editor.page)
         .a11y(gpui::Role::Group, t!("menuorder.title"))
         .a11y_announce(move || said)
-        .on_action({
-            let weak = weak.clone();
-            move |_: &UndoMenuChange, _, cx| undo(&weak, cx)
-        })
+        .on_action(move |_: &UndoMenuChange, _, cx| undo(&weak, cx))
         .flex()
         .flex_col()
         .gap(theme::s_16())
@@ -596,13 +608,20 @@ fn menu_panel(
     if !icons.is_empty() {
         children.push(icon_row(icons, target, lifted, weak));
     }
-    for (ix, row) in rows.into_iter().enumerate() {
+    let target = match target {
+        Some(Target::Row(at)) => Some(Target::Row(landing(&rows, at))),
+        other => other,
+    };
+    for (ix, row) in rows.iter().enumerate() {
         if target == Some(Target::Row(ix)) {
             children.push(drop_line());
         }
         let away = lifted.is_some() && owner_of(row).as_ref() == lifted;
         children.push(match row {
-            Shown::Row(row) => shown_row(editor, ix, row, away, weak, cx),
+            Shown::Row(row) => {
+                let place = (ix, goes_along(&rows, ix));
+                shown_row(editor, place, row, away, weak, cx)
+            }
             Shown::Line(owner) => line_row(editor, ix, owner.as_ref(), away, weak, cx),
             Shown::Icons(_) => continue,
         });
@@ -770,10 +789,11 @@ fn focus_of(editor: &Editor, owner: &MenuOwner, cx: &mut App) -> FocusHandle {
         .clone()
 }
 
-/// A row of the menu: drawn as the menu draws it; dragged by the whole row.
+/// Row `ix` of the menu: drawn as the menu draws it; dragged by the whole row. `along`: it goes
+/// with the one above it ([`goes_along`]), whose name for tests it doesn't take.
 fn shown_row(
     editor: &Editor,
-    ix: usize,
+    (ix, along): (usize, bool),
     row: &ShownRow,
     away: bool,
     weak: &WeakEntity<SettingsPanel>,
@@ -783,6 +803,7 @@ fn shown_row(
     let name = row
         .owner
         .as_ref()
+        .filter(|_| !along)
         .map_or_else(|| format!("row {ix}"), owner_key);
     let tail = div()
         .flex_none()
@@ -1193,6 +1214,22 @@ mod tests {
         let open = at(MenuKind::Folder, &s, &open);
         assert_eq!(folder[open + 1], Some(copy_path));
         assert!(!s.menu_layout.is_empty());
+    }
+
+    /// Let go between "Open" and "Open as folder", which move as one, a row lands below both, where
+    /// the line is drawn.
+    #[test]
+    fn a_row_lands_below_rows_that_move_as_one() {
+        let mut s = Settings::default();
+        let shown = menu_sample(MenuKind::File, &s);
+        let rows = super::rows_of(&shown);
+        assert_eq!(super::landing(&rows, 0), 0, "above Open");
+        assert_eq!(super::landing(&rows, 1), 2);
+        assert_eq!(super::landing(&rows, 2), 2);
+        assert_eq!(super::landing(&rows, rows.len()), rows.len());
+        let properties = MenuOwner::Entry("properties");
+        drop_row(&mut s, &shown, &dragged(properties.clone()), 1);
+        assert_eq!(at(MenuKind::File, &s, &properties), 2);
     }
 
     /// Dropped into the box, an entry is turned off and a pinned command unpinned; one that
