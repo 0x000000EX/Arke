@@ -4904,3 +4904,51 @@ fn new_tabs_go_to_the_end_and_tabs_from_content_follow_their_opener(cx: &mut Tes
     assert_eq!(ws.update(cx, |ws, _| ws.tab_views().count()), 10);
     assert_eq!(active(&ws, cx), 1);
 }
+
+/// A tab on a folder with a custom icon (#274) shows it, as the folder's favorite does (#1176):
+/// the tab asks the favorites' cache for it at the size it draws it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "desktop.ini folder icons")]
+fn a_tab_shows_its_folders_custom_icon(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\w",
+        vec![Entry::new("a", EntryKind::Dir, 0, None, 0x11), dir("b")],
+    );
+    fs.insert_dir(r"C:\w\a", Vec::new());
+    fs.insert_dir(r"C:\w\b", Vec::new());
+    // As File Explorer writes it: UTF-16 with a byte order mark.
+    let mut ini = vec![0xFF, 0xFE];
+    ini.extend(
+        "[.ShellClassInfo]\r\nIconResource=cover.ico,0\r\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes),
+    );
+    fs.set_content(r"C:\w\a\desktop.ini", ini);
+    let shell = Arc::new(FakeShell::default());
+    // In the folder itself: no list shows it as an item, which would ask for its icon.
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\w\a");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\w\a"));
+    let scale = cx.update(|window, _| window.scale_factor());
+    let size = crate::media::icon_source_px(f32::from(crate::theme::icon()), scale);
+    let cover = PathBuf::from(r"C:\w\a\cover.ico");
+    let asked = |shell: &FakeShell| {
+        shell
+            .resource_icons
+            .lock()
+            .iter()
+            .any(|(file, _, px)| *file == cover && *px == size)
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !asked(&shell) {
+        assert!(
+            Instant::now() < deadline,
+            "the tab never asked for the icon at its size {size}: {:?}",
+            shell.resource_icons.lock()
+        );
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
