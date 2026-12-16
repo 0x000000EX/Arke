@@ -68,11 +68,19 @@ pub(super) fn grouped_sort(
     {
         return sort;
     }
+    sectioned_sort(sort, grouping, groups::day_buckets(shell))
+}
+
+/// `sort` with the sections `grouping` asks for, dates counted from `days`.
+pub(super) fn sectioned_sort(
+    sort: SortSpec,
+    grouping: groups::Grouping,
+    days: groups::Today,
+) -> SortSpec {
     let mut spec = sort;
     if grouping.folders_own {
         spec.mixed = false;
     }
-    let days = groups::day_buckets(shell);
     if let Some(column) = grouping.by.filter(|c| *c != sort.column) {
         spec.group = Some(GroupKey {
             column,
@@ -112,7 +120,8 @@ impl Explorer {
 
     /// The order the list is kept in: the chosen sort, plus what grouping needs of it. Grouped by
     /// the sort's own date column with folders kept apart, the date sections, so folders go into
-    /// their date's section (#286); grouped by another column, the groups (#402). Folders as a
+    /// their date's section (#286); grouped by name or another column, the groups (#402), by name
+    /// with the folders in those of their letters (#1814). Folders as a
     /// group of their own keep them apart from files (#995). Not grouped, the sort as it is.
     pub(crate) fn list_sort(&self) -> SortSpec {
         grouped_sort(

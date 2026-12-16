@@ -7,7 +7,9 @@ use std::rc::Rc;
 use gpui::{AnyElement, App, ClickEvent, Context, SharedString, Window, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, choice_flagged, set, sub_row, switch, text_button, wrapping_card};
+use super::rows::{
+    Flag, card, choice, choice_flagged, set, sub_row, switch, text_button, two_controls,
+};
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -82,23 +84,22 @@ pub(in crate::workspace) fn default_size_label(s: &Settings) -> Cow<'static, str
 
 pub(super) fn default_view(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     let view = DefaultView::of(p.s);
+    let pick = choice(
+        "default-view",
+        &default_view_options(),
+        view,
+        |st, v| v.store(st),
+        p.ui,
+    );
     card(
         Icon::ViewList,
         t!("settings.default_view"),
         None,
-        div()
-            .flex()
-            .items_center()
-            .gap(theme::s_12())
-            .children(view.sized().then(|| default_size(p)))
-            .child(choice(
-                "default-view",
-                &default_view_options(),
-                view,
-                |st, v| v.store(st),
-                p.ui,
-            ))
-            .into_any_element(),
+        if view.sized() {
+            two_controls(default_size(p), theme::s_12(), pick)
+        } else {
+            pick
+        },
     )
 }
 
@@ -125,7 +126,8 @@ fn default_size(p: &Page<'_>) -> AnyElement {
             set_default_size(IconSize::from_fraction(fraction), cx);
         }),
     )
-    .w(default_size_w());
+    .w(default_size_w())
+    .max_w_full();
     // A tab stop of its own: Left and Right step through the sizes Ctrl+wheel stops at, Home and
     // End to either end, as the view options' slider.
     let slider = div()
@@ -152,18 +154,11 @@ fn default_size(p: &Page<'_>) -> AnyElement {
             }
         })
         .child(track);
-    div()
-        .flex()
-        .items_center()
-        .gap(theme::s_8())
-        .child(
-            div()
-                .text_size(theme::fs_12())
-                .text_color(theme::text_muted())
-                .child(value.into_owned()),
-        )
-        .child(slider)
-        .into_any_element()
+    let value = div()
+        .text_size(theme::fs_12())
+        .text_color(theme::text_muted())
+        .child(value.into_owned());
+    two_controls(value, theme::s_8(), slider)
 }
 
 /// Sets the default size, only when it changes: the slider reports every move.
@@ -283,26 +278,26 @@ pub(super) fn folder_views(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Any
         Icon::Folder,
         t!("settings.folder_views"),
         Some(t!("settings.folder_views_desc")),
-        div()
-            .flex()
-            .items_center()
-            .gap(theme::s_12())
-            .child(reset)
-            .child(switch("folder-views", p.s.remember_folder_views, |st| {
+        two_controls(
+            reset,
+            theme::s_12(),
+            switch("folder-views", p.s.remember_folder_views, |st| {
                 st.remember_folder_views = !st.remember_folder_views;
-            }))
-            .into_any_element(),
+            }),
+        ),
     )
 }
 
 pub(super) fn columns(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
-    wrapping_card(
-        "columns-card",
-        Icon::ViewColumns,
-        t!("settings.columns"),
-        Some(t!("settings.columns_desc")),
-        column_toggles(p.s),
-    )
+    div()
+        .debug_selector(|| "columns-card".to_owned())
+        .child(card(
+            Icon::ViewColumns,
+            t!("settings.columns"),
+            Some(t!("settings.columns_desc")),
+            column_toggles(p.s),
+        ))
+        .into_any_element()
 }
 
 /// Short or full dates, each with the time now written that way.
@@ -397,6 +392,14 @@ pub(in crate::workspace) const fn store_group_pick(s: &mut Settings, pick: Group
     }
 }
 
+/// Whether folders as a group of their own changes anything while folders are grouped as `s` says
+/// (#1814): by the toolbar's own rule, for a folder in the default sort. Grouped by the sort's
+/// column it always may, as a folder can be sorted by name or a date while the default isn't.
+fn folders_own_counts(s: &Settings) -> bool {
+    let grouping = s.default_grouping();
+    grouping.on && (grouping.by.is_none() || grouping.folders_own_counts(&s.default_sort()))
+}
+
 pub(super) fn group_rows(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::ViewList,
@@ -407,7 +410,11 @@ pub(super) fn group_rows(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
             &group_options(),
             (
                 group_pick_of(p.s),
-                &[(GroupPick::FoldersOwn, p.s.group_folders_own)],
+                &[Flag {
+                    value: GroupPick::FoldersOwn,
+                    on: p.s.group_folders_own,
+                    usable: folders_own_counts(p.s),
+                }],
             ),
             |pick, cx| set(cx, move |st| store_group_pick(st, pick)),
             p.ui,
@@ -667,6 +674,37 @@ mod group_tests {
         );
         store_group_pick(&mut s, GroupPick::FoldersOwn);
         assert!(!s.group_folders_own);
+    }
+
+    /// #1814: folders as a group of their own can be picked in Settings where the toolbar offers
+    /// it for a folder with the same sort and grouping: by name or a date, not by size or type,
+    /// and not while not grouped. By the sort's column it stays, whatever the default sort is.
+    #[test]
+    fn folders_as_their_own_group_is_offered_where_it_counts() {
+        let mut s = Settings::default();
+        assert!(!folders_own_counts(&s), "not grouped");
+        for column in SORT_COLUMNS {
+            store_group_pick(&mut s, GroupPick::By(column));
+            let joins = matches!(
+                column,
+                SortColumn::Name | SortColumn::Modified | SortColumn::Created
+            );
+            assert_eq!(folders_own_counts(&s), joins, "{column:?}");
+            assert_eq!(
+                folders_own_counts(&s),
+                s.default_grouping().folders_own_counts(&s.default_sort()),
+                "{column:?}: as the toolbar"
+            );
+        }
+        store_group_pick(&mut s, GroupPick::BySort);
+        assert!(folders_own_counts(&s));
+        s.sort_by = SortBy::Size;
+        assert!(
+            folders_own_counts(&s),
+            "a folder may be sorted by something else"
+        );
+        store_group_pick(&mut s, GroupPick::Off);
+        assert!(!folders_own_counts(&s));
     }
 
     /// The row is marked as changed by any of its three settings, not by the column left behind

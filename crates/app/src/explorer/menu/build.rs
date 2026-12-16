@@ -15,8 +15,8 @@ use super::archive::{is_archive, zip_stem_for_targets};
 use super::new_types::{NewList, new_rows};
 use super::{
     ContextMenu, EarlyMenu, KEYED, Label, MenuCommand, MenuEntry, MenuItem, OpenContextMenu,
-    OpenExtendedContextMenu, OpenWithApp, ShellMenuEvent, action, checked_item, decorate,
-    glyph_for, item, item_if, lab, lab_with, open_with_list, placeholder,
+    OpenExtendedContextMenu, OpenWithApp, ShellMenuEvent, action, checked_item, checked_item_if,
+    decorate, glyph_for, item, item_if, lab, lab_with, open_with_list, placeholder,
 };
 use crate::assets::Icon;
 use crate::explorer::drop_policy::{Choice, Offers, Transfer};
@@ -627,11 +627,12 @@ impl Explorer {
         }));
         children.extend([
             MenuEntry::Separator,
-            checked_item(
+            // Greyed out where it changes nothing, as in the Sort panel and in Settings.
+            checked_item_if(
                 t!("menu.folders_own_group"),
-                None,
                 C::FoldersOwnGroup,
                 grouping.folders_own,
+                grouping.folders_own_counts(&self.sort),
             ),
         ]);
         MenuEntry::Submenu {

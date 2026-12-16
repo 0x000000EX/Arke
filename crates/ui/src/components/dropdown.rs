@@ -145,7 +145,8 @@ pub fn max_h() -> Pixels {
 /// The button of a dropdown in a row or a form, with the chosen option's text `value` on it (in
 /// `font` when that option has its own); `open` while its list is. A Tab stop, read as a combo box
 /// named by the row or the field's label ([`crate::a11y::label_scope`]). What opens the list is the
-/// caller's: a click, [`opens`]'s keys and a screen reader's "expand".
+/// caller's: a click, [`opens`]'s keys and a screen reader's "expand". Made narrower than its text,
+/// the text ends in "…"; a screen reader still reads it whole.
 pub fn dropdown_button(
     id: &'static str,
     value: impl Into<SharedString>,
@@ -174,7 +175,13 @@ pub fn dropdown_button(
         .when(!open, |d| {
             d.bg(theme::wash()).hover(|s| s.bg(theme::wash_strong()))
         })
-        .child(div().when_some(font, Styled::font_family).child(value))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .when_some(font, Styled::font_family)
+                .child(value),
+        )
         .child(
             svg()
                 .path(Icon::ChevronRight.path())
@@ -219,6 +226,10 @@ pub fn step(at: usize, count: usize, key: &str) -> Option<usize> {
 /// list.
 #[derive(IntoElement)]
 #[must_use]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent states a row may be in"
+)]
 pub struct DropdownOption {
     id: ElementId,
     label: SharedString,
@@ -226,6 +237,7 @@ pub struct DropdownOption {
     selected: bool,
     highlighted: bool,
     focused: bool,
+    disabled: bool,
     position: Option<(usize, usize)>,
     selector: Option<String>,
     on_click: Option<ClickHandler>,
@@ -243,6 +255,7 @@ impl DropdownOption {
             selected: false,
             highlighted: false,
             focused: false,
+            disabled: false,
             position: None,
             selector: None,
             on_click: None,
@@ -265,6 +278,12 @@ impl DropdownOption {
     /// The row the arrow keys are on while the list has the keyboard: read as the focused one.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// It can't be chosen now: grey, its check too, and a click does nothing.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -312,16 +331,19 @@ impl RenderOnce for DropdownOption {
             selected,
             highlighted,
             focused,
+            disabled,
             position,
             selector,
             on_click,
             refine,
         } = self;
+        let on_click = on_click.filter(|_| !disabled);
         let selector = selector.unwrap_or_else(|| id.to_string());
         let mut el = div()
             .id(id)
             .debug_selector(move || selector)
             .a11y(Role::ListBoxOption, label.clone())
+            .a11y_disabled(disabled)
             .aria_selected(selected)
             .when_some(position, |d, (ix, count)| {
                 d.aria_position_in_set(ix).aria_size_of_set(count)
@@ -338,21 +360,27 @@ impl RenderOnce for DropdownOption {
             .gap(theme::s_8())
             .rounded(theme::r_8())
             .whitespace_nowrap()
-            .cursor_pointer()
             .when(selected, |d| d.font_weight(theme::FW_STRONG))
             .when(highlighted, |d| d.bg(theme::wash_strong()))
-            .hover(|s| s.bg(theme::wash()))
-            .active(|s| s.bg(theme::wash_strong()))
+            .map(|d| {
+                if disabled {
+                    d.text_color(theme::text_disabled())
+                } else {
+                    d.cursor_pointer()
+                        .hover(|s| s.bg(theme::wash()))
+                        .active(|s| s.bg(theme::wash_strong()))
+                }
+            })
             .child(
                 // The column is kept on every row, so the labels line up.
                 svg()
                     .path(Icon::Check.path())
                     .flex_none()
                     .size(theme::icon())
-                    .text_color(if selected {
-                        theme::signal()
-                    } else {
-                        theme::clear()
+                    .text_color(match (selected, disabled) {
+                        (true, false) => theme::signal(),
+                        (true, true) => theme::text_disabled(),
+                        (false, _) => theme::clear(),
                     }),
             )
             .map(|d| match content {
@@ -422,6 +450,27 @@ mod tests {
         assert!(light.contains("\"selected\": true"), "{light}");
         let list = aria(cx, "Theme");
         assert!(list.contains("\"role\": \"ListBox\""), "{list}");
+    }
+
+    /// A greyed out option is still read, as disabled, and a click on it does nothing.
+    #[gpui::test]
+    fn a_disabled_option_cant_be_chosen(cx: &mut TestAppContext) {
+        let count = Count::default();
+        let clicked = count.clone();
+        let cx = open(cx, move || {
+            let clicked = clicked.clone();
+            Dropdown::new("theme-list", 1)
+                .child(
+                    DropdownOption::new("theme-dark", "Dark")
+                        .disabled(true)
+                        .on_click(move |_, _, _| clicked.hit()),
+                )
+                .into_any_element()
+        });
+        click(cx, "theme-dark");
+        assert_eq!(count.get(), 0);
+        let dark = aria(cx, "Dark");
+        assert!(dark.contains("\"disabled\": true"), "{dark}");
     }
 
     /// Options are a menu row's height, whatever they show.

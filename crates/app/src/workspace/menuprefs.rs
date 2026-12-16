@@ -337,7 +337,7 @@ fn app_row(name: String, path: Option<String>, control: AnyElement) -> AnyElemen
                     .into_any_element()
             }),
         ))
-        .child(div().flex_none().child(control))
+        .child(super::settings_panel::row_control(control))
         .when(crate::a11y::active(), |d| {
             d.child(crate::a11y::end_label_scope())
         })

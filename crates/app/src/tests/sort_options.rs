@@ -447,6 +447,107 @@ fn the_default_grouping_can_keep_folders_apart(cx: &mut TestAppContext) {
     assert!(!view.update(cx, |v, _| v.group_choice().folders_own));
 }
 
+/// The sections' labels, in order.
+fn section_names(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> Vec<String> {
+    use crate::explorer::groups::Row;
+    view.update(cx, |v, _| {
+        v.groups().map_or_default(|g| {
+            g.rows
+                .iter()
+                .filter_map(|r| match r {
+                    Row::Header { label, .. } => Some(label.to_string()),
+                    Row::Item(_) => None,
+                })
+                .collect()
+        })
+    })
+}
+
+/// #1814: grouped by name, a folder goes into the group of its letter, and "Folders as their own
+/// group" keeps it apart, from the Sort panel as from Settings. Within the group it goes where
+/// "Folders" puts it.
+#[gpui::test]
+fn grouped_by_name_folders_join_their_letters(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\n",
+        vec![
+            file("a.txt", 1),
+            file("b1.txt", 1),
+            dir("beta"),
+            file("z.txt", 1),
+        ],
+    );
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\n");
+    wait_until(cx, &view, "load", loaded(r"C:\n"));
+    click(cx, "sort-options");
+    click(cx, "sort-submenu-group");
+    click(cx, "group-by-name");
+    wait_until(cx, &view, "in its letter, before the files", |v| {
+        names(v) == ["a.txt", "beta", "b1.txt", "z.txt"]
+    });
+    assert_eq!(section_names(&view, cx), ["A", "B", "Z"]);
+
+    click(cx, "folders-own-group");
+    wait_until(cx, &view, "apart", |v| {
+        names(v) == ["beta", "a.txt", "b1.txt", "z.txt"]
+    });
+    assert_eq!(
+        section_names(&view, cx).len(),
+        4,
+        "the folders' and A, B, Z"
+    );
+    click(cx, "folders-own-group");
+    wait_until(cx, &view, "in its letter again", |v| {
+        names(v) == ["a.txt", "beta", "b1.txt", "z.txt"]
+    });
+
+    click(cx, "sort-submenu-folders");
+    click(cx, "folder-order-mixed");
+    wait_until(cx, &view, "among the files of its letter", |v| {
+        names(v) == ["a.txt", "b1.txt", "beta", "z.txt"]
+    });
+    assert_eq!(section_names(&view, cx), ["A", "B", "Z"]);
+}
+
+/// #1814: the default grouping by name in Settings takes the folders in too, and keeps them apart
+/// with its own "Folders as their own group".
+#[gpui::test]
+fn the_default_grouping_by_name_takes_folders_in(cx: &mut TestAppContext) {
+    let (view, cx) = folder_with_dirs(cx);
+    change_settings(cx, |s| s.group_rows = true);
+    wait_until(cx, &view, "in its letter", |v| {
+        names(v) == ["a.jpg", "b.txt", "c.txt", "zeta"]
+    });
+    assert_eq!(section_names(&view, cx), ["A", "B", "C", "Z"]);
+    change_settings(cx, |s| s.group_folders_own = true);
+    wait_until(cx, &view, "apart", |v| {
+        names(v) == ["zeta", "a.jpg", "b.txt", "c.txt"]
+    });
+}
+
+/// #1814: "Folders as their own group" is greyed out where it changes nothing (not grouped, or
+/// grouped by type with folders before files): a click on it in the Sort panel does nothing, and
+/// what was picked is kept for a grouping it counts in.
+#[gpui::test]
+fn folders_as_their_own_group_is_grey_where_it_does_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = folder_with_dirs(cx);
+    let own = |cx: &mut VisualTestContext| view.update(cx, |v, _| v.group_choice().folders_own);
+    click(cx, "sort-options");
+    click(cx, "sort-submenu-group");
+    click(cx, "folders-own-group");
+    assert!(!own(cx), "not grouped");
+    click(cx, "group-by-type");
+    click(cx, "folders-own-group");
+    assert!(!own(cx), "by type, folders are a group anyway");
+    click(cx, "group-by-modified");
+    click(cx, "folders-own-group");
+    assert!(own(cx), "by a date it counts");
+    click(cx, "group-by-type");
+    click(cx, "folders-own-group");
+    assert!(own(cx), "kept as it was, for a grouping it counts in");
+}
+
 /// #1748, #1749, #478: a folder that picked its own grouping keeps it when the default changes,
 /// and the folders that didn't follow the default.
 #[gpui::test]

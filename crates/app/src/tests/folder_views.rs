@@ -751,7 +751,7 @@ fn every_group_collapses_and_expands_at_once(cx: &mut TestAppContext) {
     };
     cx.dispatch_action(crate::explorer::CollapseAllGroups);
     cx.run_until_parked();
-    assert_eq!(collapsed(&view, cx), 3, "the folder, A and B");
+    assert_eq!(collapsed(&view, cx), 3, "A, B and the folder's D");
 
     cx.update(|window, cx| {
         view.update(cx, |v, cx| {

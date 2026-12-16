@@ -598,6 +598,12 @@ impl Explorer {
         }
     }
 
+    /// Whether picking `choice` can change the list: folders as a group of their own only where the
+    /// grouping would put them elsewhere (#1814). Greyed out otherwise.
+    pub(super) fn sort_choice_usable(&self, choice: Choice) -> bool {
+        choice != Choice::FoldersOwnGroup || self.group_choice().folders_own_counts(&self.sort)
+    }
+
     /// What submenu `of`'s row shows as its current choice.
     fn sort_submenu_value(&self, of: SortSubmenu) -> Cow<'static, str> {
         match of {
@@ -865,7 +871,8 @@ impl Explorer {
     /// A choice in the flyout or a submenu: a check when it is the one in use, then its name,
     /// read as one of a group of choices, or as a check box for folders as a group of their own.
     /// `(claim, ring)`: the keyboard is on it (see `explorer/toolbar.rs`). A name longer than
-    /// `room` ends in "…" and shows whole in a tooltip.
+    /// `room` ends in "…" and shows whole in a tooltip. One that would change nothing is grey
+    /// ([`Self::sort_choice_usable`]).
     fn choice_row(
         &self,
         row: ChoiceRow,
@@ -881,6 +888,7 @@ impl Explorer {
             choice,
         } = row;
         let checked = self.sort_choice_on(choice);
+        let usable = self.sort_choice_usable(choice);
         // On or off, not one of a group of choices.
         let role = if choice == Choice::FoldersOwnGroup {
             gpui::Role::CheckBox
@@ -901,6 +909,7 @@ impl Explorer {
             .debug_selector(move || selector)
             .a11y(role, label.clone())
             .aria_toggled(crate::a11y::toggled(checked))
+            .a11y_disabled(!usable)
             .when(
                 claim,
                 gpui::StatefulInteractiveElement::aria_active_descendant,
@@ -915,17 +924,16 @@ impl Explorer {
             .h(theme::h_ctl_md())
             .px(theme::s_8())
             .rounded(theme::r_8())
-            .cursor_pointer()
-            .hover(|s| s.bg(theme::wash()))
+            .when(!usable, |d| d.text_color(theme::text_disabled()))
             .child(
                 div().debug_selector(move || check_id).flex_none().child(
                     svg()
                         .path(Icon::Check.path())
                         .size(theme::icon())
-                        .text_color(if checked {
-                            theme::signal()
-                        } else {
-                            theme::clear()
+                        .text_color(match (checked, usable) {
+                            (true, true) => theme::signal(),
+                            (true, false) => theme::text_disabled(),
+                            (false, _) => theme::clear(),
                         }),
                 ),
             )
@@ -938,9 +946,13 @@ impl Explorer {
                     .when(checked, |d| d.font_weight(theme::FW_STRONG))
                     .child(label),
             )
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                this.pick_choice(choice, window, cx);
-            }))
+            .when(usable, |d| {
+                d.cursor_pointer()
+                    .hover(|s| s.bg(theme::wash()))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.pick_choice(choice, window, cx);
+                    }))
+            })
     }
 
     /// Ascending and Descending side by side, in a segmented control as wide as the names'

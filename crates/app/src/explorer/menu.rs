@@ -748,6 +748,19 @@ fn checked_item(
     }
 }
 
+/// [`checked_item`], greyed out unless `enabled`.
+fn checked_item_if(
+    label: impl Into<Label>,
+    command: MenuCommand,
+    checked: bool,
+    enabled: bool,
+) -> MenuEntry {
+    match checked_item(label, None, command, checked) {
+        MenuEntry::Item(item) => MenuEntry::Item(MenuItem { enabled, ..item }),
+        other => other,
+    }
+}
+
 /// Disabled text-only row ("Loading...", "No other options").
 fn placeholder(label: impl Into<SharedString>) -> MenuEntry {
     MenuEntry::Item(text_row(
