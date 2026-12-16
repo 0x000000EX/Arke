@@ -611,6 +611,7 @@ impl Sidebar {
             DraggedTab {
                 ix,
                 title: drag_title,
+                root: tab.root(tab.active_pane),
             },
             move |dragged, grab, _, cx| {
                 let _ = workspace.update(cx, |ws, cx| {
