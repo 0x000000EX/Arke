@@ -12,6 +12,10 @@ type.folder:
   fr: "Dossier de fichiers"
   ko: "파일 폴더"
   th: "โฟลเดอร์"
+  vi: Thư mục
+  it: Cartella
+  pl: Folder
+  uk: Папка
 type.folder_link:
   en: Folder shortcut
   zh-TW: 資料夾捷徑
@@ -36,6 +40,10 @@ type.file:
   fr: "Fichier"
   ko: "파일"
   th: "ไฟล์"
+  vi: Tệp
+  it: File
+  pl: Plik
+  uk: Файл
 type.ext_file:
   en: "%{ext} File"
   zh-TW: "%{ext} 檔案"
@@ -84,6 +92,10 @@ type.exe:
   fr: "Application"
   ko: "응용 프로그램"
   th: "แอปพลิเคชัน"
+  vi: Ứng dụng
+  it: Applicazione
+  pl: Aplikacja
+  uk: За замовчуванням
 type.msi:
   en: Windows Installer
   zh-TW: Windows 安裝程式
@@ -120,6 +132,10 @@ type.lnk:
   fr: "Raccourci"
   ko: "바로 가기"
   th: "ทางลัด"
+  vi: Lối tắt
+  it: Collegamento
+  pl: Skrót
+  uk: Ярлик
 type.url:
   en: Internet Shortcut
   zh-TW: 網際網路捷徑
@@ -264,6 +280,10 @@ type.ico:
   fr: "Icône"
   ko: "아이콘"
   th: "ไอคอน"
+  vi: Biểu tượng
+  it: Icona
+  pl: Ikona
+  uk: Значок
 type.mp3:
   en: MP3 Audio
   zh-TW: MP3 音訊

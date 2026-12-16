@@ -569,6 +569,10 @@ update.badge:
   fr: "Mise à jour"
   ko: "업데이트"
   th: "อัปเดต"
+  vi: Cập nhật
+  it: Aggiorna
+  pl: Aktualizuj
+  uk: Оновити
 update.notice_body:
   en: "Nothing changes until you choose to update; the new version starts when Arke restarts"
   zh-TW: "按下更新之前不會有任何變動；Arke 重新啟動後才會換成新版本"
@@ -677,6 +681,10 @@ whats_new.not_installed_tag:
   fr: "Disponible"
   ko: "사용 가능"
   th: "พร้อมใช้งาน"
+  vi: Khả dụng
+  it: Disponibile
+  pl: Dostępne
+  uk: Доступно
 whats_new.testing:
   en: "In testing"
   zh-TW: "測試中"
@@ -1331,6 +1339,10 @@ welcome.sum_pins:
   fr: "Accès rapide"
   ko: "빠른 실행"
   th: "เข้าถึงด่วน"
+  vi: Truy cập nhanh
+  it: Accesso rapido
+  pl: Szybki dostęp
+  uk: Швидкий доступ
 welcome.source_arke:
   en: "Arke as it is"
   zh-TW: "維持 Arke 的設定"

@@ -41,6 +41,10 @@ drive.network:
   fr: "Lecteur réseau"
   ko: "네트워크 드라이브"
   th: "ไดรฟ์เครือข่าย"
+  vi: Ổ đĩa mạng
+  it: Disco di Rete
+  pl: Dysk sieciowy
+  uk: Мережевий диск
 drive.removable:
   en: Removable Disk
   zh-TW: 卸除式磁碟
@@ -65,6 +69,10 @@ drive.floppy:
   fr: "Lecteur de disquette"
   ko: "플로피 디스크 드라이브"
   th: "ไดรฟ์ฟลอปปีดิสก์"
+  vi: Ổ đĩa mềm
+  it: Disco Floppy
+  pl: Stacja dyskietek
+  uk: Дисковод гнучких дисків
 drive.cdrom:
   en: CD Drive
   zh-TW: 光碟機
@@ -125,6 +133,10 @@ confirm.cancel:
   fr: "Annuler"
   ko: "취소"
   th: "ยกเลิก"
+  vi: Hủy bỏ
+  it: Annulla
+  pl: Anuluj
+  uk: Скасувати
 confirm.recycle_title:
   en: "Move to the Recycle Bin?"
   zh-TW: "移到資源回收筒？"
@@ -209,6 +221,10 @@ confirm.ext_ok:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
+  vi: Đổi tên
+  it: Rinomina
+  pl: Zmień nazwę
+  uk: Перейменувати
 error.terminal_failed:
   en: "Couldn't open a terminal: %{error}"
   zh-TW: "無法開啟終端機：%{error}"
@@ -246,6 +262,10 @@ toast.cancel:
   fr: "Annuler"
   ko: "취소"
   th: "ยกเลิก"
+  vi: Hủy bỏ
+  it: Annulla
+  pl: Anuluj
+  uk: Скасувати
 toast.op_detail:
   en: "%{op}: %{detail}"
   zh-TW: "%{op}：%{detail}"
@@ -318,6 +338,10 @@ toast.close:
   fr: "Fermer"
   ko: "닫기"
   th: "ปิด"
+  vi: Đóng
+  it: Chiudi
+  pl: Zamknij
+  uk: Закрити
 toast.undo:
   en: "Undo"
   zh-TW: "復原"
@@ -330,6 +354,10 @@ toast.undo:
   fr: "Annuler"
   ko: "실행 취소"
   th: "เลิกทำ"
+  vi: Hoàn tác
+  it: Annulla
+  pl: Cofnij
+  uk: Скасувати
 error.link_no_target:
   en: "Couldn't read where this link points: %{error}"
   zh-TW: "無法讀取這個連結指向的位置：%{error}"
@@ -415,6 +443,10 @@ archive_password.ok:
   fr: "Extraire"
   ko: "압축 풀기"
   th: "แตกไฟล์"
+  vi: Giải nén
+  it: Estrai
+  pl: Wypakuj
+  uk: Видобути
 archive_password.wrong:
   en: The password is incorrect. Try again.
   zh-TW: 密碼不正確，請再試一次。
@@ -427,6 +459,10 @@ archive_password.wrong:
   fr: "Le mot de passe est incorrect. Réessayez."
   ko: "암호가 올바르지 않습니다. 다시 시도하세요."
   th: "รหัสผ่านไม่ถูกต้อง ลองอีกครั้ง"
+  vi: Mật khẩu không đúng. Vui lòng thử lại.
+  it: La password non è corretta. Riprova.
+  pl: Nieprawidłowe hasło. Spróbuj ponownie.
+  uk: Неправильний пароль. Спробуйте ще раз.
 archive.opened_copy:
   en: This is a copy. Changes to it aren't saved in the archive.
   zh-TW: 開啟的是副本，對它的變更不會存回壓縮檔。
@@ -1582,6 +1618,10 @@ ops.new_folder_name:
   fr: "Nouveau dossier"
   ko: "새 폴더"
   th: "โฟลเดอร์ใหม่"
+  vi: Thư mục mới
+  it: Nuova cartella
+  pl: Nowy folder
+  uk: Нова тека
 ops.new_text_file_name:
   en: New Text Document
   zh-TW: 新增文字文件
@@ -1728,6 +1768,10 @@ op.undo:
   fr: "Annuler"
   ko: "실행 취소"
   th: "เลิกทำ"
+  vi: Hoàn tác
+  it: Annulla
+  pl: Cofnij
+  uk: Скасувати
 toast.compressing:
   en: "Compressing %{name}"
   zh-TW: "正在壓縮 %{name}"
@@ -1812,6 +1856,10 @@ op.extract:
   fr: "Extraire"
   ko: "압축 풀기"
   th: "แตกไฟล์"
+  vi: Giải nén
+  it: Estrai
+  pl: Wypakuj
+  uk: Видобути
 op.compress:
   en: "Compress"
   zh-TW: "壓縮"
@@ -1824,6 +1872,10 @@ op.compress:
   fr: "Compresser"
   ko: "압축"
   th: "บีบอัด"
+  vi: Nén
+  it: Comprimi
+  pl: Skompresuj
+  uk: Стиснути
 op.copy:
   en: Copy
   zh-TW: 複製
@@ -1836,6 +1888,10 @@ op.copy:
   fr: "Copier"
   ko: "복사"
   th: "คัดลอก"
+  vi: Sao chép
+  it: Copia
+  pl: Kopiuj
+  uk: Копіювати
 op.move:
   en: Move
   zh-TW: 移動
@@ -1848,6 +1904,10 @@ op.move:
   fr: "Déplacer"
   ko: "이동"
   th: "ย้าย"
+  vi: Di chuyển
+  it: Sposta
+  pl: Przenieś
+  uk: Перемістити
 op.recycle:
   en: "Move to Recycle Bin"
   zh-TW: "移到資源回收筒"
@@ -1884,6 +1944,10 @@ op.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
+  vi: Đổi tên
+  it: Rinomina
+  pl: Zmień nazwę
+  uk: Перейменувати
 op.new_folder:
   en: New folder
   zh-TW: 新增資料夾
@@ -1896,6 +1960,10 @@ op.new_folder:
   fr: "Nouveau dossier"
   ko: "새 폴더"
   th: "โฟลเดอร์ใหม่"
+  vi: Thư mục mới
+  it: Nuova cartella
+  pl: Nowy folder
+  uk: Нова тека
 op.new_file:
   en: New file
   zh-TW: 新增檔案
@@ -1908,6 +1976,10 @@ op.new_file:
   fr: "Nouveau fichier"
   ko: "새 파일"
   th: "ไฟล์ใหม่"
+  vi: Tệp mới
+  it: Nuovo file
+  pl: Nowy plik
+  uk: Новий файл
 op.paste:
   en: Paste
   zh-TW: 貼上
@@ -1920,6 +1992,10 @@ op.paste:
   fr: "Coller"
   ko: "붙여넣기"
   th: "วาง"
+  vi: Dán
+  it: Incolla
+  pl: Wklej
+  uk: Вставити
 eject.done:
   en: "%{name} can be safely removed"
   zh-TW: 可以安全地移除 %{name} 了
@@ -2016,6 +2092,10 @@ toast.retry:
   fr: "Réessayer"
   ko: "다시 시도"
   th: "ลองอีกครั้ง"
+  vi: Thử lại
+  it: Riprova
+  pl: Spróbuj ponownie
+  uk: Повторити
 toast.failures_show:
   en: "Show all %{count}"
   zh-TW: "顯示全部 %{count} 項"
@@ -2164,6 +2244,10 @@ recycle.title:
   fr: "Corbeille"
   ko: "휴지통"
   th: "ถังรีไซเคิล"
+  vi: Thùng rác
+  it: Cestino
+  pl: Kosz
+  uk: Кошик
 recycle.search_placeholder:
   en: "Search Recycle Bin"
   zh-TW: "搜尋資源回收筒"
@@ -2284,6 +2368,10 @@ recycle.restore:
   fr: "Restaurer"
   ko: "복원"
   th: "กู้คืน"
+  vi: Khôi phục
+  it: Ripristina
+  pl: Przywróć
+  uk: Відновити
 recycle.purge:
   en: "Delete permanently"
   zh-TW: "永久刪除"
@@ -2296,6 +2384,10 @@ recycle.purge:
   fr: "Supprimer définitivement"
   ko: "영구 삭제"
   th: "ลบถาวร"
+  vi: Xóa vĩnh viễn
+  it: Elimina permanentemente
+  pl: Usuń na stałe
+  uk: Видалити безповоротно
 recycle.restore_all:
   en: "Restore all"
   zh-TW: "全部還原"
@@ -2320,6 +2412,10 @@ recycle.empty_bin:
   fr: "Vider la Corbeille"
   ko: "휴지통 비우기"
   th: "ล้างถังรีไซเคิล"
+  vi: Dọn sạch thùng rác
+  it: Svuota il Cestino
+  pl: Opróżnij Kosz
+  uk: Очистити кошик
 recycle.open_from:
   en: "Open original location"
   zh-TW: "開啟原來的位置"
@@ -2356,6 +2452,10 @@ recycle.col_deleted:
   fr: "Date de suppression"
   ko: "삭제한 날짜"
   th: "วันที่ลบ"
+  vi: Ngày xóa
+  it: Data di eliminazione
+  pl: Data usunięcia
+  uk: Дата видалення
 recycle.restoring:
   en: "Restoring…"
   zh-TW: "正在還原…"
@@ -2933,6 +3033,10 @@ toast.redo:
   fr: "Rétablir"
   ko: "다시 실행"
   th: "ทำซ้ำ"
+  vi: Làm lại
+  it: Ripeti
+  pl: Przywróć
+  uk: Повторити
 redo.nothing:
   en: "Nothing to redo"
   zh-TW: "沒有可以重做的操作"
@@ -3101,6 +3205,10 @@ ops.pause:
   fr: "Suspendre"
   ko: "일시 중지"
   th: "หยุดชั่วคราว"
+  vi: Tạm dừng
+  it: Pausa
+  pl: Wstrzymaj
+  uk: Pause
 ops.resume:
   en: "Resume"
   zh-TW: "繼續"
@@ -3258,6 +3366,10 @@ cloud.syncing:
   fr: "Synchronisation"
   ko: "동기화하는 중"
   th: "กำลังซิงค์"
+  vi: Đang đồng bộ hóa
+  it: In sincronizzazione
+  pl: Synchronizowanie
+  uk: Синхронізація…
 cloud.not_synced:
   en: "Not synced yet, or the sync client reported a problem"
   zh-TW: "尚未同步，或同步用戶端回報了問題"
@@ -3282,6 +3394,10 @@ shelf.title:
   fr: "Étagère"
   ko: "임시 보관함"
   th: "ชั้นวาง"
+  vi: Ngăn tạm
+  it: Scaffale
+  pl: Półka
+  uk: Полиця
 shelf.tip:
   en: "Collect files from different folders here, then copy or move them together. Drop files here"
   zh-TW: "把不同資料夾的檔案先收集到這裡，再一起複製或移動。把檔案拖到這裡"
@@ -3342,6 +3458,10 @@ shelf.move_here:
   fr: "Déplacer ici"
   ko: "여기로 이동"
   th: "ย้ายมาที่นี่"
+  vi: Di chuyển đến đây
+  it: Sposta qui
+  pl: Przenieś tutaj
+  uk: Перемістити
 shelf.copy_to:
   en: "Copy the items to %{name}"
   zh-TW: "把項目複製到 %{name}"
@@ -3402,6 +3522,10 @@ shelf.clear_short:
   fr: "Vider"
   ko: "비우기"
   th: "ล้าง"
+  vi: Xóa
+  it: Cancella
+  pl: Wyczyść
+  uk: Очистити
 shelf.remove:
   en: Remove from shelf
   zh-TW: 從暫存架移除
@@ -3414,6 +3538,10 @@ shelf.remove:
   fr: "Retirer de l'étagère"
   ko: "임시 보관함에서 제거"
   th: "นำออกจากชั้นวาง"
+  vi: Loại bỏ khỏi ngăn tạm
+  it: Rimuovi dallo scaffale
+  pl: Usuń z półki
+  uk: Вилучити з полиці
 shelf.show_in_folder:
   en: Show in folder
   zh-TW: 在資料夾中顯示
@@ -3642,6 +3770,10 @@ conflict.skip:
   fr: "Ignorer"
   ko: "건너뛰기"
   th: "ข้าม"
+  vi: Bỏ qua
+  it: Salta
+  pl: Pomiń
+  uk: Пропустити
 conflict.go:
   en: "Continue"
   zh-TW: "繼續"
@@ -3654,6 +3786,10 @@ conflict.go:
   fr: "Continuer"
   ko: "계속"
   th: "ดำเนินการต่อ"
+  vi: Tiếp tục
+  it: Continua
+  pl: Kontynuuj
+  uk: Продовжити
 conflict.said_all:
   en: "Set to %{choice}: %{count}. Press %{go} to start"
   zh-TW: "%{count} 項已設為「%{choice}」，按「%{go}」開始"
@@ -3714,6 +3850,10 @@ conflict.folder:
   fr: "Dossier"
   ko: "폴더"
   th: "โฟลเดอร์"
+  vi: Thư mục
+  it: Cartella
+  pl: Folder
+  uk: Папка
 conflict.newer:
   en: "Newer"
   zh-TW: "較新"
@@ -3894,6 +4034,10 @@ elevate.skip:
   fr: "Ignorer"
   ko: "건너뛰기"
   th: "ข้าม"
+  vi: Bỏ qua
+  it: Salta
+  pl: Pomiń
+  uk: Пропустити
 elevate.continue:
   en: "Continue"
   zh-TW: "繼續"
@@ -3906,6 +4050,10 @@ elevate.continue:
   fr: "Continuer"
   ko: "계속"
   th: "ดำเนินการต่อ"
+  vi: Tiếp tục
+  it: Continua
+  pl: Kontynuuj
+  uk: Продовжити
 elevate.no_prompt:
   en: "This system can't ask for administrator permission (pkexec or a polkit authentication agent is missing)"
   zh-TW: "這個系統無法要求系統管理員權限（缺少 pkexec 或 polkit 驗證代理程式）"

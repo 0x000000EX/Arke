@@ -30,6 +30,10 @@ place.desktop:
   fr: "Bureau"
   ko: "바탕 화면"
   th: "เดสก์ท็อป"
+  vi: Màn hình chính
+  it: Desktop
+  pl: Pulpit
+  uk: Робочий стіл
 place.downloads:
   en: Downloads
   zh-TW: 下載
@@ -42,6 +46,10 @@ place.downloads:
   fr: "Téléchargements"
   ko: "다운로드"
   th: "ดาวน์โหลด"
+  vi: Tải xuống
+  it: Download
+  pl: Pobrane
+  uk: Завантаження
 place.documents:
   en: Documents
   zh-TW: 文件
@@ -54,6 +62,10 @@ place.documents:
   fr: "Documents"
   ko: "문서"
   th: "เอกสาร"
+  vi: Tài liệu
+  it: Documenti
+  pl: Dokumenty
+  uk: Документи
 place.pictures:
   en: Pictures
   zh-TW: 圖片
@@ -66,6 +78,10 @@ place.pictures:
   fr: "Images"
   ko: "사진"
   th: "รูปภาพ"
+  vi: Hình ảnh
+  it: Immagini
+  pl: Obrazy
+  uk: Зображення
 place.music:
   en: Music
   zh-TW: 音樂
@@ -78,6 +94,10 @@ place.music:
   fr: "Musique"
   ko: "음악"
   th: "เพลง"
+  vi: Nhạc
+  it: Musica
+  pl: Muzyka
+  uk: Музика
 place.videos:
   en: Videos
   zh-TW: 影片
@@ -90,6 +110,10 @@ place.videos:
   fr: "Vidéos"
   ko: "동영상"
   th: "วิดีโอ"
+  vi: Video
+  it: Video
+  pl: Wideo
+  uk: Відео
 # ─── Top bar
 nav.back:
   en: Back
@@ -103,6 +127,10 @@ nav.back:
   fr: "Précédent"
   ko: "뒤로"
   th: "ย้อนกลับ"
+  vi: Quay lại
+  it: Indietro
+  pl: Wstecz
+  uk: Назад
 nav.forward:
   en: Forward
   zh-TW: 前進
@@ -115,6 +143,10 @@ nav.forward:
   fr: "Suivant"
   ko: "앞으로"
   th: "ไปข้างหน้า"
+  vi: Chuyển tiếp
+  it: Avanti
+  pl: Naprzód
+  uk: Вперед
 nav.back_to:
   en: "Back to %{folder}"
   zh-TW: "返回「%{folder}」"
@@ -151,6 +183,8 @@ nav.up:
   fr: "Monter d'un niveau"
   ko: "위로"
   th: "ขึ้นไปหนึ่งระดับ"
+  it: Su
+  uk: Вгору
 nav.refresh:
   en: Refresh
   zh-TW: 重新整理
@@ -163,6 +197,10 @@ nav.refresh:
   fr: "Actualiser"
   ko: "새로 고침"
   th: "รีเฟรช"
+  vi: Làm mới
+  it: Aggiorna
+  pl: Odśwież
+  uk: Оновити
 path.placeholder:
   en: Type a path, e.g. C:\Windows or %USERPROFILE%
   zh-TW: 輸入路徑，例如 C:\Windows 或 %USERPROFILE%
@@ -187,6 +225,10 @@ filter.placeholder:
   fr: "Rechercher"
   ko: "검색"
   th: "ค้นหา"
+  vi: Tìm kiếm
+  it: Cerca
+  pl: Szukaj
+  uk: Пошук
 filter.placeholder_in:
   en: "Search %{folder}"
   zh-TW: "搜尋「%{folder}」"
@@ -295,6 +337,10 @@ scope.computer:
   fr: "Ce PC"
   ko: "내 PC"
   th: "พีซีเครื่องนี้"
+  vi: PC này
+  it: Questo PC
+  pl: Ten komputer
+  uk: Цей ПК
 scope.here_hint:
   en: Filters as you type
   zh-TW: 邊打邊篩選
@@ -559,6 +605,10 @@ filter.type:
   fr: "Type"
   ko: "종류"
   th: "ชนิด"
+  vi: Loại
+  it: Tipo
+  pl: Typ
+  uk: Тип
 filter.size:
   en: Size
   zh-TW: 大小
@@ -571,6 +621,10 @@ filter.size:
   fr: "Taille"
   ko: "크기"
   th: "ขนาด"
+  vi: Kích cỡ
+  it: Dimensione
+  pl: Rozmiar
+  uk: Розмір
 filter.date:
   en: Date modified
   zh-TW: 修改日期
@@ -583,6 +637,10 @@ filter.date:
   fr: "Date de modification"
   ko: "수정한 날짜"
   th: "วันที่แก้ไข"
+  vi: Ngày sửa đổi
+  it: Data modifica
+  pl: Data modyfikacji
+  uk: Дата змінення
 filter.contents:
   en: Contents
   zh-TW: 內容
@@ -655,6 +713,10 @@ filter.type_folder:
   fr: "Dossiers"
   ko: "폴더"
   th: "โฟลเดอร์"
+  vi: Thư mục
+  it: Cartelle
+  pl: Foldery
+  uk: Теки
 filter.type_document:
   en: Documents
   zh-TW: 文件
@@ -667,6 +729,10 @@ filter.type_document:
   fr: "Documents"
   ko: "문서"
   th: "เอกสาร"
+  vi: Tài liệu
+  it: Documenti
+  pl: Dokumenty
+  uk: Документи
 filter.type_image:
   en: Images
   zh-TW: 圖片
@@ -691,6 +757,10 @@ filter.type_audio:
   fr: "Audio"
   ko: "오디오"
   th: "เสียง"
+  vi: Âm thanh
+  it: Audio
+  pl: Dźwięk
+  uk: Аудіо
 filter.type_video:
   en: Video
   zh-TW: 影片
@@ -703,6 +773,10 @@ filter.type_video:
   fr: "Vidéo"
   ko: "비디오"
   th: "วิดีโอ"
+  vi: Video
+  it: Video
+  pl: Wideo
+  uk: Відео
 filter.type_archive:
   en: Archives
   zh-TW: 壓縮檔
@@ -775,6 +849,10 @@ filter.date_today:
   fr: "Aujourd'hui"
   ko: "오늘"
   th: "วันนี้"
+  vi: Hôm nay
+  it: Oggi
+  pl: Dzisiaj
+  uk: Сьогодні
 filter.date_week:
   en: This week
   zh-TW: 本週
@@ -967,6 +1045,10 @@ view.sort:
   fr: "Trier"
   ko: "정렬"
   th: "เรียงลำดับ"
+  vi: Sắp xếp
+  it: Ordina
+  pl: Sortuj
+  uk: Сортувати
 view.layout:
   en: Layout
   zh-TW: 版面配置
@@ -979,6 +1061,10 @@ view.layout:
   fr: "Disposition"
   ko: "레이아웃"
   th: "เค้าโครง"
+  vi: Bố cục
+  it: Layout
+  pl: Układ
+  uk: Макет
 view.icons:
   en: Icons
   zh-TW: 圖示
@@ -1054,6 +1140,10 @@ view.list:
   fr: "Liste"
   ko: "목록"
   th: "รายการ"
+  vi: D.sách
+  it: Elenco
+  pl: Lista
+  uk: Список
 # A month on the photo wall's timeline: %{month} from photos.months.
 photos.month_year:
   en: "%{month} %{year}"
@@ -1311,6 +1401,10 @@ sel.open:
   fr: "Ouvrir"
   ko: "열기"
   th: "เปิด"
+  vi: Mở
+  it: Apri
+  pl: Otwórz
+  uk: Відкрити
 sel.cut:
   en: Cut
   zh-TW: 剪下
@@ -1323,6 +1417,10 @@ sel.cut:
   fr: "Couper"
   ko: "잘라내기"
   th: "ตัด"
+  vi: Cắt
+  it: Taglia
+  pl: Wytnij
+  uk: Вирізати
 sel.copy:
   en: Copy
   zh-TW: 複製
@@ -1335,6 +1433,10 @@ sel.copy:
   fr: "Copier"
   ko: "복사"
   th: "คัดลอก"
+  vi: Sao chép
+  it: Copia
+  pl: Kopiuj
+  uk: Копіювати
 sel.rename:
   en: Rename
   zh-TW: 重新命名
@@ -1347,6 +1449,10 @@ sel.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
+  vi: Đổi tên
+  it: Rinomina
+  pl: Zmień nazwę
+  uk: Перейменувати
 sel.more:
   en: More actions
   zh-TW: 更多動作
@@ -1371,6 +1477,10 @@ sel.delete:
   fr: "Supprimer"
   ko: "삭제"
   th: "ลบ"
+  vi: Xóa bỏ
+  it: Elimina
+  pl: Usuń
+  uk: Видалити
 info.matched_one:
   en: "1 match"
   zh-TW: "符合 %{count} 個"
@@ -1659,6 +1769,10 @@ group.today:
   fr: "Aujourd'hui"
   ko: "오늘"
   th: "วันนี้"
+  vi: Hôm nay
+  it: Oggi
+  pl: Dzisiaj
+  uk: Сьогодні
 group.yesterday:
   en: Yesterday
   zh-TW: 昨天
@@ -1671,6 +1785,10 @@ group.yesterday:
   fr: "Hier"
   ko: "어제"
   th: "เมื่อวาน"
+  vi: Hôm qua
+  it: Ieri
+  pl: Wczoraj
+  uk: Учора
 group.this_week:
   en: Earlier this week
   zh-TW: 本週稍早
@@ -1683,6 +1801,10 @@ group.this_week:
   fr: "Plus tôt cette semaine"
   ko: "이번 주 초"
   th: "ก่อนหน้านี้ในสัปดาห์นี้"
+  vi: Đầu tuần này
+  it: Questa settimana
+  pl: Wcześniej w tym tygodniu
+  uk: Раніше цього тижня
 group.last_week:
   en: Last week
   zh-TW: 上週
@@ -1695,6 +1817,10 @@ group.last_week:
   fr: "La semaine dernière"
   ko: "지난주"
   th: "สัปดาห์ที่แล้ว"
+  vi: Tuần trước
+  it: La settimana scorsa
+  pl: Ostatni tydzień
+  uk: Минулого тижня
 group.this_month:
   en: Earlier this month
   zh-TW: 本月稍早
@@ -1707,6 +1833,10 @@ group.this_month:
   fr: "Plus tôt ce mois-ci"
   ko: "이번 달 초"
   th: "ก่อนหน้านี้ในเดือนนี้"
+  vi: Đầu tháng này
+  it: Questo mese
+  pl: Wcześniej w tym miesiącu
+  uk: Раніше цього місяця
 group.last_month:
   en: Last month
   zh-TW: 上個月
@@ -1719,6 +1849,10 @@ group.last_month:
   fr: "Le mois dernier"
   ko: "지난달"
   th: "เดือนที่แล้ว"
+  vi: Tháng trước
+  it: Il mese scorso
+  pl: Ostatni miesiąc
+  uk: Минулого місяця
 group.this_year:
   en: Earlier this year
   zh-TW: 今年稍早
@@ -1731,6 +1865,10 @@ group.this_year:
   fr: "Plus tôt cette année"
   ko: "올해 초"
   th: "ก่อนหน้านี้ในปีนี้"
+  vi: Đầu năm nay
+  it: "Quest'anno"
+  pl: Wcześniej w tym roku
+  uk: Раніше цього року
 group.year:
   en: "%{year}"
   zh-TW: "%{year} 年"
@@ -1767,6 +1905,10 @@ group.unknown:
   fr: "Inconnu"
   ko: "알 수 없음"
   th: "ไม่ทราบ"
+  vi: Không xác định
+  it: Sconosciuto
+  pl: Nieznany
+  uk: Невідомо
 group.other:
   en: Other
   zh-TW: 其他
@@ -1779,6 +1921,10 @@ group.other:
   fr: "Autre"
   ko: "기타"
   th: "อื่นๆ"
+  vi: Khác
+  it: Other
+  pl: Other
+  uk: Other
 group.no_extension:
   en: No extension
   zh-TW: 沒有副檔名
@@ -1996,6 +2142,10 @@ col.name:
   fr: "Nom"
   ko: "이름"
   th: "ชื่อ"
+  vi: Tên
+  it: Nome
+  pl: Nazwa
+  uk: Ім’я
 col.location:
   en: Location
   zh-TW: 位置
@@ -2020,6 +2170,10 @@ col.created:
   fr: "Date de création"
   ko: "만든 날짜"
   th: "วันที่สร้าง"
+  vi: Ngày tạo
+  it: Data creazione
+  pl: Data utworzenia
+  uk: Дата створення
 col.modified:
   en: Date modified
   zh-TW: 修改日期
@@ -2032,6 +2186,10 @@ col.modified:
   fr: "Modifié le"
   ko: "수정한 날짜"
   th: "วันที่แก้ไข"
+  vi: Ngày sửa đổi
+  it: Data modifica
+  pl: Data modyfikacji
+  uk: Дата змінення
 col.type:
   en: Type
   zh-TW: 類型
@@ -2044,6 +2202,10 @@ col.type:
   fr: "Type"
   ko: "종류"
   th: "ชนิด"
+  vi: Loại
+  it: Tipo
+  pl: Typ
+  uk: Тип
 col.size:
   en: Size
   zh-TW: 大小
@@ -2056,6 +2218,10 @@ col.size:
   fr: "Taille"
   ko: "크기"
   th: "ขนาด"
+  vi: Kích cỡ
+  it: Dimensione
+  pl: Rozmiar
+  uk: Розмір
 col.extension:
   en: Extension
   zh-TW: 副檔名
@@ -2080,6 +2246,10 @@ col.attributes:
   fr: "Attributs"
   ko: "특성"
   th: "แอตทริบิวต์"
+  vi: Thuộc tính
+  it: Attributi
+  pl: Atrybuty
+  uk: "Атрибути:"
 # The same column on Linux, where it shows the Unix permissions (rwxr-xr-x).
 col.permissions:
   en: Permissions
@@ -2093,6 +2263,10 @@ col.permissions:
   fr: "Permissions"
   ko: "권한"
   th: "สิทธิ์"
+  vi: Quyền truy cập
+  it: Permessi
+  pl: Uprawnienia
+  uk: Дозволи
 col.link_target:
   en: Link target
   zh-TW: 連結目標
@@ -2117,6 +2291,10 @@ col.dimensions:
   fr: "Dimensions"
   ko: "치수"
   th: "ขนาดภาพ"
+  vi: Kích thước
+  it: Dimensioni
+  pl: Wymiary
+  uk: Розміри
 col.packed:
   en: Compressed size
   zh-TW: 壓縮後大小
@@ -2153,6 +2331,10 @@ ctx.extract:
   fr: "Extraire"
   ko: "압축 풀기"
   th: "แตกไฟล์"
+  vi: Giải nén
+  it: Estrai
+  pl: Wypakuj
+  uk: Видобути
 props.method:
   en: Compression method
   zh-TW: 壓縮方法
@@ -2441,6 +2623,10 @@ list.failed_edit:
   fr: "Modifier le chemin"
   ko: "경로 편집"
   th: "แก้ไขพาธ"
+  vi: Chỉnh sửa đường dẫn
+  it: Modifica percorso
+  pl: Edytuj ścieżkę
+  uk: Редагувати шлях
 # A folder whose permissions refuse the user: adds the user to them for good, after the system's
 # permission prompt, as File Explorer's Continue does (#1085). Also the error toast's button.
 list.get_access:
@@ -2479,6 +2665,10 @@ list.access_continue:
   fr: Continuer
   ko: 계속
   th: ดำเนินการต่อ
+  vi: Tiếp tục
+  it: Continua
+  pl: Kontynuuj
+  uk: Продовжити
 list.access_body:
   en: "You don't have access to this folder yet. Continue to get access to it permanently; Windows asks for administrator approval first."
   zh-TW: 你目前沒有這個資料夾的存取權限。按「繼續」可以永久取得存取權，Windows 會先要求系統管理員確認。
@@ -2515,6 +2705,10 @@ preview.encoding:
   fr: "Encodage"
   ko: "인코딩"
   th: "การเข้ารหัส"
+  vi: Mã hóa
+  it: Codifica
+  pl: Kodowanie
+  uk: Кодування
 preview.encoding_legacy:
   en: System default (ANSI)
   zh-TW: 系統預設（Big5 等）
@@ -2731,6 +2925,10 @@ preview.modified_range:
   fr: "Modifié"
   ko: "수정한 날짜"
   th: "แก้ไขเมื่อ"
+  vi: Đã sửa đổi
+  it: Modificato
+  pl: Zmodyfikowano
+  uk: Змінено
 preview.by_type:
   en: By type
   zh-TW: 類型
@@ -3139,6 +3337,10 @@ props.read_only:
   fr: "Lecture seule"
   ko: "읽기 전용"
   th: "อ่านอย่างเดียว"
+  vi: Chỉ đọc
+  it: Sola lettura
+  pl: Tylko do odczytu
+  uk: Лише для читання
 props.hidden:
   en: Hidden
   zh-TW: 隱藏
@@ -3151,6 +3353,10 @@ props.hidden:
   fr: "Masqué"
   ko: "숨김"
   th: "ซ่อน"
+  vi: Ẩn
+  it: Nascosto
+  pl: Ukryte
+  uk: Прихований
 props.attr_failed:
   en: "Could not change the attribute: %{error}"
   zh-TW: "無法變更屬性：%{error}"
@@ -3223,6 +3429,10 @@ props.shortcut_target:
   fr: "Cible"
   ko: "대상"
   th: "เป้าหมาย"
+  vi: Đích
+  it: Destinazione
+  pl: Cel
+  uk: Ціль
 props.used:
   en: Used
   zh-TW: 已使用
@@ -3271,6 +3481,10 @@ props.file_system:
   fr: "Système de fichiers"
   ko: "파일 시스템"
   th: "ระบบไฟล์"
+  vi: Hệ thống tệp
+  it: File system
+  pl: System plików
+  uk: Файлова система
 props.windows_properties:
   en: Windows properties…
   zh-TW: Windows 內容…
@@ -3319,6 +3533,10 @@ props.act_open:
   fr: "Ouvrir"
   ko: "열기"
   th: "เปิด"
+  vi: Mở
+  it: Apri
+  pl: Otwórz
+  uk: Відкрити
 props.act_open_with:
   en: Open with…
   zh-TW: 開啟方式…
@@ -3379,6 +3597,10 @@ props.general:
   fr: "Général"
   ko: "일반"
   th: "ทั่วไป"
+  vi: Chung
+  it: Generale
+  pl: Ogólne
+  uk: Основні
 props.times:
   en: Time
   zh-TW: 時間
@@ -3463,6 +3685,10 @@ props.hash_copy:
   fr: "Copier"
   ko: "복사"
   th: "คัดลอก"
+  vi: Sao chép
+  it: Copia
+  pl: Kopiuj
+  uk: Копіювати
 props.cancel:
   en: Cancel
   zh-TW: 取消
@@ -3475,6 +3701,10 @@ props.cancel:
   fr: "Annuler"
   ko: "취소"
   th: "ยกเลิก"
+  vi: Hủy bỏ
+  it: Annulla
+  pl: Anuluj
+  uk: Скасувати
 props.space:
   en: Where the space goes
   zh-TW: 空間用在哪裡
@@ -3511,6 +3741,10 @@ props.cat_video:
   fr: "Vidéo"
   ko: "비디오"
   th: "วิดีโอ"
+  vi: Video
+  it: Video
+  pl: Wideo
+  uk: Відео
 props.cat_images:
   en: Images
   zh-TW: 圖片
@@ -3535,6 +3769,10 @@ props.cat_documents:
   fr: "Documents"
   ko: "문서"
   th: "เอกสาร"
+  vi: Tài liệu
+  it: Documenti
+  pl: Dokumenty
+  uk: Документи
 props.cat_audio:
   en: Audio
   zh-TW: 音訊
@@ -3547,6 +3785,10 @@ props.cat_audio:
   fr: "Audio"
   ko: "오디오"
   th: "เสียง"
+  vi: Âm thanh
+  it: Audio
+  pl: Dźwięk
+  uk: Аудіо
 props.cat_archives:
   en: Archives
   zh-TW: 壓縮檔
@@ -3571,6 +3813,10 @@ props.cat_other:
   fr: "Autre"
   ko: "기타"
   th: "อื่น ๆ"
+  vi: Khác
+  it: Other
+  pl: Other
+  uk: Other
 props.close:
   en: Close
   zh-TW: 關閉
@@ -3583,6 +3829,10 @@ props.close:
   fr: "Fermer"
   ko: "닫기"
   th: "ปิด"
+  vi: Đóng
+  it: Chiudi
+  pl: Zamknij
+  uk: Закрити
 # ─── Tab dragging
 split.drop_here:
   en: Drop to open “%{name}” side by side
@@ -3608,6 +3858,10 @@ preview.dimensions:
   fr: "Dimensions"
   ko: "크기"
   th: "ขนาดภาพ"
+  vi: Kích thước
+  it: Dimensioni
+  pl: Wymiary
+  uk: Розміри
 preview.duration:
   en: Length
   zh-TW: 長度
@@ -4017,6 +4271,10 @@ compare.select:
   fr: "Sélectionner"
   ko: "선택"
   th: "เลือก"
+  vi: Chọn
+  it: Seleziona
+  pl: Wybierz
+  uk: Виділити
 compare.select_tip:
   en: Select the differences in both panes
   zh-TW: 在兩個窗格選取不同的項目
@@ -4235,6 +4493,10 @@ preview.office_image:
   fr: "Image"
   ko: "이미지"
   th: "รูปภาพ"
+  vi: Hình ảnh
+  it: Immagine
+  pl: Obraz
+  uk: Зображення
 preview.sheet_partial:
   en: "Showing the first %{rows} rows and %{cols} columns"
   zh-TW: "只顯示前 %{rows} 列、%{cols} 欄"
@@ -4427,6 +4689,10 @@ preview.ql_key_fullscreen:
   fr: "Plein écran"
   ko: "전체 화면"
   th: "เต็มหน้าจอ"
+  vi: Toàn màn hình
+  it: Schermo intero
+  pl: Pełny ekran
+  uk: На весь екран
 preview.video_fullscreen:
   en: Full screen
   zh-TW: 全螢幕
@@ -4439,6 +4705,10 @@ preview.video_fullscreen:
   fr: "Plein écran"
   ko: "전체 화면"
   th: "เต็มหน้าจอ"
+  vi: Toàn màn hình
+  it: Schermo intero
+  pl: Pełny ekran
+  uk: На весь екран
 preview.video_exit_fullscreen:
   en: Exit full screen
   zh-TW: 結束全螢幕
@@ -4463,6 +4733,10 @@ preview.video_play:
   fr: "Lire"
   ko: "재생"
   th: "เล่น"
+  vi: Phát
+  it: Riproduci
+  pl: Odtwórz
+  uk: Відтворити
 preview.video_pause:
   en: Pause
   zh-TW: 暫停
@@ -4475,6 +4749,10 @@ preview.video_pause:
   fr: "Pause"
   ko: "일시 중지"
   th: "หยุดชั่วคราว"
+  vi: Tạm dừng
+  it: Pausa
+  pl: Wstrzymaj
+  uk: Pause
 preview.video_mute:
   en: Mute
   zh-TW: 靜音
@@ -4487,6 +4765,10 @@ preview.video_mute:
   fr: "Muet"
   ko: "음소거"
   th: "ปิดเสียง"
+  vi: Tắt tiếng
+  it: Muto
+  pl: Wycisz
+  uk: Вимкнути звук
 preview.video_unmute:
   en: Unmute
   zh-TW: 取消靜音
@@ -4523,6 +4805,10 @@ preview.no_preview:
   fr: "Aucun aperçu disponible"
   ko: "미리 보기를 사용할 수 없습니다"
   th: "ไม่มีตัวอย่าง"
+  vi: Không có bản xem trước
+  it: Anteprima non disponibile
+  pl: Podgląd niedostępny
+  uk: Попередній перегляд недоступний
 preview.position:
   en: "%{index} of %{total}"
   zh-TW: "%{index} / %{total}"

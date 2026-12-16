@@ -18,6 +18,10 @@ sidebar.this_pc:
   fr: "Ce PC"
   ko: "내 PC"
   th: "พีซีเครื่องนี้"
+  vi: PC này
+  it: Questo PC
+  pl: Ten komputer
+  uk: Цей ПК
 sidebar.collapse:
   en: Collapse sidebar
   zh-TW: 收合側邊欄
@@ -90,6 +94,10 @@ sidebar.new_tab:
   fr: "Nouvel onglet"
   ko: "새 탭"
   th: "แท็บใหม่"
+  vi: Thẻ mới
+  it: Nuova scheda
+  pl: Nowa karta
+  uk: Нова вкладка
 sidebar.tile_tooltip:
   en: "%{path} (middle-click opens a new tab)"
   zh-TW: "%{path}（中鍵在新分頁開啟）"
@@ -199,6 +207,10 @@ palette.recent:
   fr: "Récents"
   ko: "최근 항목"
   th: "ล่าสุด"
+  vi: Gần đây
+  it: Recenti
+  pl: Ostatnio używane
+  uk: Недавні
 palette.place:
   en: Place
   zh-TW: 常用位置
@@ -235,6 +247,10 @@ palette.hint_open:
   fr: "Ouvrir dans un nouvel onglet"
   ko: "새 탭에서 열기"
   th: "เปิดในแท็บใหม่"
+  vi: Mở trong thẻ mới
+  it: Apri in una nuova scheda
+  pl: Otwórz w nowej karcie
+  uk: Відкрити в новій вкладці
 palette.hint_split:
   en: "Open side by side"
   zh-TW: "並排開啟"
@@ -271,6 +287,10 @@ palette.hint_close:
   fr: "Fermer"
   ko: "닫기"
   th: "ปิด"
+  vi: Đóng
+  it: Chiudi
+  pl: Zamknij
+  uk: Закрити
 # ─── Sidebar：釘選、最愛、右鍵選單
 sidebar.favorites:
   en: Favorites
@@ -284,6 +304,10 @@ sidebar.favorites:
   fr: "Favoris"
   ko: "즐겨찾기"
   th: "รายการโปรด"
+  vi: Mục yêu thích
+  it: Preferiti
+  pl: Ulubione
+  uk: Уподобання
 sidebar.hide_section:
   en: Hide
   zh-TW: 隱藏
@@ -334,6 +358,10 @@ sidebar.open_in_new_tab:
   fr: "Ouvrir dans un nouvel onglet"
   ko: "새 탭에서 열기"
   th: "เปิดในแท็บใหม่"
+  vi: Mở trong thẻ mới
+  it: Apri in una nuova scheda
+  pl: Otwórz w nowej karcie
+  uk: Відкрити в новій вкладці
 sidebar.move_to_list:
   en: Move to the list below
   zh-TW: 移到下面的清單
@@ -418,6 +446,10 @@ sidebar.duplicate_tab:
   fr: "Dupliquer l'onglet"
   ko: "탭 복제"
   th: "ทำซ้ำแท็บ"
+  vi: Nhân đôi thẻ
+  it: Duplica scheda
+  pl: Duplikuj kartę
+  uk: Дублювати вкладку
 sidebar.close_other_tabs:
   en: Close other tabs
   zh-TW: 關閉其他分頁
@@ -430,6 +462,10 @@ sidebar.close_other_tabs:
   fr: "Fermer les autres onglets"
   ko: "다른 탭 닫기"
   th: "ปิดแท็บอื่น"
+  vi: Đóng các thẻ khác
+  it: Chiudi le altre schede
+  pl: Zamknij inne karty
+  uk: Закрити інші вкладки
 sidebar.close_tabs_right:
   en: Close tabs to the right
   zh-TW: 關閉右側分頁
@@ -442,6 +478,10 @@ sidebar.close_tabs_right:
   fr: "Fermer les onglets à droite"
   ko: "오른쪽 탭 닫기"
   th: "ปิดแท็บทางขวา"
+  vi: Đóng các thẻ bên phải
+  it: Chiudi schede a destra
+  pl: Zamknij karty po prawej
+  uk: Закрити вкладки праворуч
 sidebar.close_tabs_below:
   en: Close tabs below
   zh-TW: 關閉下方分頁
@@ -502,6 +542,10 @@ sidebar.eject:
   fr: "Éjecter"
   ko: "꺼내기"
   th: "ถอดออก"
+  vi: Gỡ bỏ
+  it: Espelli
+  pl: Wysuń
+  uk: Вилучити
 home.title:
   en: Home
   zh-TW: 首頁
@@ -514,6 +558,9 @@ home.title:
   fr: "Accueil"
   ko: "홈"
   th: "หน้าแรก"
+  vi: Trang chủ
+  it: Home
+  pl: Strona główna
 home.move_to_sidebar_list:
   en: Move to the list in the sidebar
   zh-TW: 移到側邊欄的清單
@@ -538,6 +585,10 @@ home.recent:
   fr: "Fichiers récents"
   ko: "최근 파일"
   th: "ไฟล์ล่าสุด"
+  vi: Tệp gần đây
+  it: File recenti
+  pl: Ostatnie pliki
+  uk: Нещодавні файли
 home.drives:
   en: Drives
   zh-TW: 磁碟
@@ -550,6 +601,10 @@ home.drives:
   fr: "Lecteurs"
   ko: "드라이브"
   th: "ไดรฟ์"
+  vi: Ổ lưu trữ
+  it: Dischi
+  pl: Dyski
+  uk: Диски
 home.network:
   en: Network locations
   zh-TW: 網路位置
@@ -562,6 +617,10 @@ home.network:
   fr: "Emplacements réseau"
   ko: "네트워크 위치"
   th: "ตำแหน่งเครือข่าย"
+  vi: Vị trí mạng
+  it: Posizioni di rete
+  pl: Lokalizacje sieci
+  uk: Мережеві розташування
 home.just_now:
   en: Just now
   zh-TW: 剛剛
@@ -634,6 +693,10 @@ home.yesterday:
   fr: "Hier"
   ko: "어제"
   th: "เมื่อวานนี้"
+  vi: Hôm qua
+  it: Ieri
+  pl: Wczoraj
+  uk: Учора
 home.days_ago_one:
   en: "%{count} day ago"
   zh-TW: "%{count} 天前"
@@ -730,6 +793,10 @@ sidebar.close_tab:
   fr: "Fermer l'onglet"
   ko: "탭 닫기"
   th: "ปิดแท็บ"
+  vi: Đóng thẻ
+  it: Chiudi scheda
+  pl: Zamknij kartę
+  uk: Закрити вкладку
 sidebar.scroll_tabs_left:
   en: Scroll tabs left
   zh-TW: 向左捲動分頁
@@ -815,6 +882,10 @@ sidebar.network:
   fr: "Réseau"
   ko: "네트워크"
   th: "เครือข่าย"
+  vi: Mạng
+  it: Rete
+  pl: Sieć
+  uk: Мережа
 sidebar.network_hint:
   en: Shared folders you open show up here
   zh-TW: "開啟過的共用資料夾會顯示在這裡"
@@ -935,6 +1006,10 @@ sidebar.tab_pinned:
   fr: "Épinglé"
   ko: "고정됨"
   th: "ปักหมุดแล้ว"
+  vi: Đã ghim
+  it: Fissato
+  pl: Przypięte
+  uk: Закріплені
 sidebar.add_favorite:
   en: Add to favorites
   zh-TW: 加入最愛
@@ -1009,6 +1084,10 @@ sidebar.close_all_tabs:
   fr: "Fermer tous les onglets"
   ko: "모든 탭 닫기"
   th: "ปิดแท็บทั้งหมด"
+  vi: Đóng tất cả các thẻ
+  it: Chiudi tutte le schede
+  pl: Zamknij wszystkie karty
+  uk: Закрити всі вкладки
 workspaces.title:
   en: Workspaces
   zh-TW: 工作區
@@ -1045,6 +1124,10 @@ workspaces.name_hint:
   fr: "Nom"
   ko: "이름"
   th: "ชื่อ"
+  vi: Tên
+  it: Nome
+  pl: Nazwa
+  uk: Ім’я
 workspaces.default_name:
   en: Workspace
   zh-TW: 工作區
@@ -1069,6 +1152,10 @@ workspaces.save:
   fr: "Enregistrer"
   ko: "저장"
   th: "บันทึก"
+  vi: Lưu
+  it: Salva
+  pl: Zapisz
+  uk: Зберегти
 workspaces.replace:
   en: Replace
   zh-TW: 取代
@@ -1117,6 +1204,10 @@ workspaces.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
+  vi: Đổi tên
+  it: Rinomina
+  pl: Zmień nazwę
+  uk: Перейменувати
 workspaces.delete:
   en: Delete
   zh-TW: 刪除
@@ -1129,6 +1220,10 @@ workspaces.delete:
   fr: "Supprimer"
   ko: "삭제"
   th: "ลบ"
+  vi: Xóa bỏ
+  it: Elimina
+  pl: Usuń
+  uk: Видалити
 workspaces.deleted:
   en: Deleted workspace “%{name}”
   zh-TW: 已刪除工作區「%{name}」
@@ -1300,6 +1395,10 @@ a11y.address:
   fr: "Adresse"
   ko: "주소"
   th: "ที่อยู่"
+  vi: Địa chỉ
+  it: Indirizzo
+  pl: Adres
+  uk: Адреса
 a11y.toolbar:
   en: Command bar
   zh-TW: 命令列
@@ -1408,6 +1507,10 @@ a11y.clear_filter:
   fr: "Effacer"
   ko: "지우기"
   th: "ล้าง"
+  vi: Xóa
+  it: Cancella
+  pl: Wyczyść
+  uk: Очистити
 a11y.select_item:
   en: Select
   zh-TW: 選取
@@ -1420,6 +1523,10 @@ a11y.select_item:
   fr: "Sélectionner"
   ko: "선택"
   th: "เลือก"
+  vi: Chọn
+  it: Seleziona
+  pl: Wybierz
+  uk: Виділити
 # ─── Command palette (Ctrl+Shift+P) and Settings > Keyboard shortcuts
 palette.hint_run:
   en: Run
@@ -1433,6 +1540,10 @@ palette.hint_run:
   fr: "Exécuter"
   ko: "실행"
   th: "เรียกใช้"
+  vi: Chạy
+  it: Esegui
+  pl: Uruchom
+  uk: Запустити
 cmd.command_palette:
   en: Show all commands
   zh-TW: 顯示所有命令
@@ -1469,6 +1580,10 @@ cmd.new_tab:
   fr: "Nouvel onglet"
   ko: "새 탭"
   th: "แท็บใหม่"
+  vi: Thẻ mới
+  it: Nuova scheda
+  pl: Nowa karta
+  uk: Нова вкладка
 cmd.duplicate_tab:
   en: Duplicate tab
   zh-TW: 複製分頁
@@ -1481,6 +1596,10 @@ cmd.duplicate_tab:
   fr: "Dupliquer l'onglet"
   ko: "탭 복제"
   th: "ทำซ้ำแท็บ"
+  vi: Nhân đôi thẻ
+  it: Duplica scheda
+  pl: Duplikuj kartę
+  uk: Дублювати вкладку
 cmd.open_terminal:
   en: Open in Terminal
   zh-TW: 在終端機開啟
@@ -1505,6 +1624,10 @@ cmd.new_window:
   fr: "Nouvelle fenêtre"
   ko: "새 창"
   th: "หน้าต่างใหม่"
+  vi: Cửa sổ mới
+  it: Nuova finestra
+  pl: Nowe okno
+  uk: Створити вікно
 cmd.close_tab:
   en: Close tab
   zh-TW: 關閉分頁
@@ -1517,6 +1640,10 @@ cmd.close_tab:
   fr: "Fermer l'onglet"
   ko: "탭 닫기"
   th: "ปิดแท็บ"
+  vi: Đóng thẻ
+  it: Chiudi scheda
+  pl: Zamknij kartę
+  uk: Закрити вкладку
 cmd.reopen_closed_tab:
   en: Reopen closed tab
   zh-TW: 重新開啟已關閉的分頁
@@ -1541,6 +1668,10 @@ cmd.next_tab:
   fr: "Onglet suivant"
   ko: "다음 탭"
   th: "แท็บถัดไป"
+  vi: Thẻ tiếp theo
+  it: Scheda successiva
+  pl: Następna zakładka
+  uk: Наступна вкладка
 cmd.prev_tab:
   en: Previous tab
   zh-TW: 上一個分頁
@@ -1553,6 +1684,10 @@ cmd.prev_tab:
   fr: "Onglet précédent"
   ko: "이전 탭"
   th: "แท็บก่อนหน้า"
+  vi: Thẻ trước đó
+  it: Scheda precedente
+  pl: Poprzednia karta
+  uk: Попередня вкладка
 cmd.toggle_sync_browsing:
   en: Synchronized browsing
   zh-TW: 同步瀏覽
@@ -1637,6 +1772,10 @@ cmd.open_settings:
   fr: "Paramètres"
   ko: "설정"
   th: "การตั้งค่า"
+  vi: Cài đặt
+  it: Impostazioni
+  pl: Ustawienia
+  uk: Налаштування
 cmd.open_setup_guide:
   en: Welcome page
   zh-TW: 歡迎頁
@@ -1697,6 +1836,10 @@ cmd.go_back:
   fr: "Précédent"
   ko: "뒤로"
   th: "ย้อนกลับ"
+  vi: Quay lại
+  it: Indietro
+  pl: Wstecz
+  uk: Назад
 cmd.go_forward:
   en: Forward
   zh-TW: 下一頁
@@ -1709,6 +1852,10 @@ cmd.go_forward:
   fr: "Suivant"
   ko: "앞으로"
   th: "ไปข้างหน้า"
+  vi: Chuyển tiếp
+  it: Avanti
+  pl: Naprzód
+  uk: Вперед
 cmd.focus_path_bar:
   en: Edit the path
   zh-TW: 編輯路徑
@@ -1781,6 +1928,10 @@ cmd.refresh:
   fr: "Actualiser"
   ko: "새로 고침"
   th: "รีเฟรช"
+  vi: Làm mới
+  it: Aggiorna
+  pl: Odśwież
+  uk: Оновити
 cmd.toggle_search_mode:
   en: Switch search mode
   zh-TW: 切換搜尋模式
@@ -1877,6 +2028,10 @@ cmd.add_to_shelf:
   fr: "Ajouter à l'étagère"
   ko: "임시 보관함에 추가"
   th: "เพิ่มในชั้นวาง"
+  vi: Thêm vào ngăn tạm
+  it: Aggiungi allo scaffale
+  pl: Dodaj do półki
+  uk: Додати на полицю
 cmd.copy:
   en: Copy
   zh-TW: 複製
@@ -1889,6 +2044,10 @@ cmd.copy:
   fr: "Copier"
   ko: "복사"
   th: "คัดลอก"
+  vi: Sao chép
+  it: Copia
+  pl: Kopiuj
+  uk: Копіювати
 cmd.cut:
   en: Cut
   zh-TW: 剪下
@@ -1901,6 +2060,10 @@ cmd.cut:
   fr: "Couper"
   ko: "잘라내기"
   th: "ตัด"
+  vi: Cắt
+  it: Taglia
+  pl: Wytnij
+  uk: Вирізати
 cmd.paste:
   en: Paste
   zh-TW: 貼上
@@ -1913,6 +2076,10 @@ cmd.paste:
   fr: "Coller"
   ko: "붙여넣기"
   th: "วาง"
+  vi: Dán
+  it: Incolla
+  pl: Wklej
+  uk: Вставити
 cmd.delete:
   en: Delete
   zh-TW: 刪除
@@ -1925,6 +2092,10 @@ cmd.delete:
   fr: "Supprimer"
   ko: "삭제"
   th: "ลบ"
+  vi: Xóa bỏ
+  it: Elimina
+  pl: Usuń
+  uk: Видалити
 cmd.delete_permanently:
   en: Delete permanently
   zh-TW: 永久刪除
@@ -1937,6 +2108,10 @@ cmd.delete_permanently:
   fr: "Supprimer définitivement"
   ko: "영구 삭제"
   th: "ลบถาวร"
+  vi: Xóa vĩnh viễn
+  it: Elimina permanentemente
+  pl: Usuń na stałe
+  uk: Видалити безповоротно
 cmd.rename:
   en: Rename
   zh-TW: 重新命名
@@ -1949,6 +2124,10 @@ cmd.rename:
   fr: "Renommer"
   ko: "이름 바꾸기"
   th: "เปลี่ยนชื่อ"
+  vi: Đổi tên
+  it: Rinomina
+  pl: Zmień nazwę
+  uk: Перейменувати
 cmd.new_folder:
   en: New folder
   zh-TW: 新增資料夾
@@ -1961,6 +2140,10 @@ cmd.new_folder:
   fr: "Nouveau dossier"
   ko: "새 폴더"
   th: "โฟลเดอร์ใหม่"
+  vi: Thư mục mới
+  it: Nuova cartella
+  pl: Nowy folder
+  uk: Нова тека
 cmd.undo:
   en: Undo
   zh-TW: 復原
@@ -1973,6 +2156,10 @@ cmd.undo:
   fr: "Annuler"
   ko: "실행 취소"
   th: "เลิกทำ"
+  vi: Hoàn tác
+  it: Annulla
+  pl: Cofnij
+  uk: Скасувати
 cmd.redo:
   en: Redo
   zh-TW: 重做
@@ -1985,6 +2172,10 @@ cmd.redo:
   fr: "Rétablir"
   ko: "다시 실행"
   th: "ทำซ้ำ"
+  vi: Làm lại
+  it: Ripeti
+  pl: Przywróć
+  uk: Повторити
 cmd.view_details:
   en: Details view
   zh-TW: 詳細資料檢視
@@ -1997,6 +2188,10 @@ cmd.view_details:
   fr: "Affichage Détails"
   ko: "자세히 보기"
   th: "มุมมองรายละเอียด"
+  vi: Bố cục chi tiết
+  it: Visualizzazione Dettagli
+  pl: Widok szczegółów
+  uk: Докладне подання
 cmd.view_icons_extra_large:
   en: Extra large icons view
   zh-TW: 超大圖示檢視
@@ -2117,6 +2312,10 @@ cmd.select_all:
   fr: "Tout sélectionner"
   ko: "모두 선택"
   th: "เลือกทั้งหมด"
+  vi: Chọn tất cả
+  it: Seleziona tutti
+  pl: Zaznacz wszystko
+  uk: Вибрати все
 cmd.fit_columns:
   en: Size all columns to fit
   zh-TW: 調整所有欄位寬度以符合內容
@@ -2129,6 +2328,10 @@ cmd.fit_columns:
   fr: "Ajuster toutes les colonnes au contenu"
   ko: "모든 열 너비를 내용에 맞추기"
   th: "ปรับขนาดทุกคอลัมน์ให้พอดี"
+  vi: Căn chỉnh lại chiều rộng cột
+  it: Adatta tutte le colonne
+  pl: Dopasuj rozmiar wszystkich kolumn
+  uk: Стовпці по розміру вмісту
 cmd.invert_selection:
   en: Invert selection
   zh-TW: 反向選取
@@ -2141,6 +2344,10 @@ cmd.invert_selection:
   fr: "Inverser la sélection"
   ko: "선택 영역 반전"
   th: "สลับการเลือก"
+  vi: Đảo lựa chọn
+  it: Inverti selezione
+  pl: Odwróć zaznaczenie
+  uk: Інвертувати виділення
 cmd.open_in_split:
   en: Open folder in split pane
   zh-TW: 在分割窗格開啟資料夾
@@ -2165,6 +2372,10 @@ cmd.open_in_new_tab:
   fr: "Ouvrir dans un nouvel onglet"
   ko: "새 탭에서 열기"
   th: "เปิดในแท็บใหม่"
+  vi: Mở trong thẻ mới
+  it: Apri in una nuova scheda
+  pl: Otwórz w nowej karcie
+  uk: Відкрити в новій вкладці
 cmd.open_location:
   en: Open file location
   zh-TW: 開啟檔案位置
@@ -2177,6 +2388,10 @@ cmd.open_location:
   fr: "Ouvrir l'emplacement du fichier"
   ko: "파일 위치 열기"
   th: "เปิดตำแหน่งไฟล์"
+  vi: Mở vị trí tệp
+  it: Apri percorso file
+  pl: Otwórz lokalizację pliku
+  uk: Відкрити розташування файлу
 cmd.focus_next_stop:
   en: Move to the next control
   zh-TW: 移到下一個控制項
@@ -2250,6 +2465,10 @@ layout.back:
   fr: "Précédent"
   ko: "뒤로"
   th: "ย้อนกลับ"
+  vi: Quay lại
+  it: Indietro
+  pl: Wstecz
+  uk: Назад
 layout.forward:
   en: "Forward"
   zh-TW: "前進"
@@ -2262,6 +2481,10 @@ layout.forward:
   fr: "Suivant"
   ko: "앞으로"
   th: "ไปข้างหน้า"
+  vi: Chuyển tiếp
+  it: Avanti
+  pl: Naprzód
+  uk: Вперед
 layout.refresh:
   en: "Refresh"
   zh-TW: "重新整理"
@@ -2274,6 +2497,10 @@ layout.refresh:
   fr: "Actualiser"
   ko: "새로 고침"
   th: "รีเฟรช"
+  vi: Làm mới
+  it: Aggiorna
+  pl: Odśwież
+  uk: Оновити
 layout.edit:
   en: "Edit layout"
   zh-TW: "編輯版面"
@@ -2419,6 +2646,10 @@ layout.tray:
   fr: "Éléments masqués"
   ko: "숨긴 항목"
   th: "รายการที่ซ่อน"
+  vi: Khoản mục bị ẩn
+  it: Elementi nascosti
+  pl: Ukryte elementy
+  uk: Приховані елементи
 layout.tray_empty:
   en: "Drag an item here to hide it"
   zh-TW: "把項目拖到這裡就會隱藏"
@@ -2515,6 +2746,10 @@ layout.path_box:
   fr: "Chemin"
   ko: "경로"
   th: "พาธ"
+  vi: Đường dẫn
+  it: Percorso
+  pl: Ścieżka
+  uk: Шлях
 layout.drop_here:
   en: "Drop here"
   zh-TW: "放到這裡"

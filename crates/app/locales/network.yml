@@ -52,6 +52,10 @@ net.map_title:
   fr: "Connecter un lecteur réseau"
   ko: "네트워크 드라이브 연결"
   th: "แมปไดรฟ์เครือข่าย"
+  vi: Ánh xạ ổ đĩa mạng
+  it: Connetti disco di rete
+  pl: Mapuj dysk sieciowy
+  uk: Під’єднати мережевий диск
 net.map_intro:
   en: "Add a shared folder, with its own drive letter or without one"
   zh-TW: "新增共用資料夾，可指派磁碟機代號，也可以不指派"
@@ -76,6 +80,8 @@ net.no_letter:
   fr: "Aucune"
   ko: "없음"
   th: "ไม่มี"
+  it: Nessuno
+  pl: Brak
 # A shared folder kept as a network location, named like File Explorer names it (#1291).
 net.location_name:
   en: "%{share} on %{server}"
@@ -113,6 +119,10 @@ net.folder:
   fr: "Dossier"
   ko: "폴더"
   th: "โฟลเดอร์"
+  vi: Thư mục
+  it: Cartella
+  pl: Folder
+  uk: Папка
 net.protocol:
   en: Connection type
   zh-TW: 連線類型
@@ -185,6 +195,10 @@ net.password:
   fr: "Mot de passe"
   ko: "암호"
   th: "รหัสผ่าน"
+  vi: Mật khẩu
+  it: Password
+  pl: Hasło
+  uk: Пароль
 net.remember:
   en: "Remember my credentials (kept by Windows)"
   zh-TW: "記住我的認證（由 Windows 保存）"

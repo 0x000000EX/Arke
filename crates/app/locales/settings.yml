@@ -17,6 +17,10 @@ settings.title:
   fr: "Paramètres"
   ko: "설정"
   th: "การตั้งค่า"
+  vi: Cài đặt
+  it: Impostazioni
+  pl: Ustawienia
+  uk: Налаштування
 settings.find_setting:
   en: Find a setting
   zh-TW: 尋找設定
@@ -41,6 +45,10 @@ settings.menu:
   fr: "Paramètres"
   ko: "설정"
   th: "การตั้งค่า"
+  vi: Cài đặt
+  it: Impostazioni
+  pl: Ustawienia
+  uk: Налаштування
 settings.appearance:
   en: Appearance
   zh-TW: 外觀
@@ -53,6 +61,10 @@ settings.appearance:
   fr: "Apparence"
   ko: "모양"
   th: "รูปลักษณ์"
+  vi: Giao diện
+  it: Aspetto
+  pl: Wygląd
+  uk: Оформлення
 settings.theme:
   en: Theme
   zh-TW: 主題
@@ -65,6 +77,10 @@ settings.theme:
   fr: "Thème"
   ko: "테마"
   th: "ธีม"
+  vi: Chủ đề
+  it: Tema
+  pl: Motyw
+  uk: Тема
 settings.theme_desc:
   en: "Light, dark, or follow Windows"
   zh-TW: "淺色、深色，或跟隨 Windows"
@@ -89,6 +105,9 @@ settings.theme_system:
   fr: "Système"
   ko: "시스템"
   th: "ระบบ"
+  vi: Hệ thống
+  it: Sistema
+  uk: Система
 settings.theme_light:
   en: Light
   zh-TW: 淺色
@@ -101,6 +120,10 @@ settings.theme_light:
   fr: "Clair"
   ko: "밝게"
   th: "สว่าง"
+  vi: Sáng
+  it: Chiaro
+  pl: Jasny
+  uk: Світла
 settings.theme_dark:
   en: Dark
   zh-TW: 深色
@@ -113,6 +136,10 @@ settings.theme_dark:
   fr: "Sombre"
   ko: "어둡게"
   th: "มืด"
+  vi: Tối
+  it: Scuro
+  pl: Ciemny
+  uk: Темна
 settings.group_colors:
   en: "Theme and color"
   zh-TW: "主題與顏色"
@@ -137,6 +164,10 @@ settings.group_details:
   fr: "Affichage Détails"
   ko: "자세히 보기"
   th: "มุมมองรายละเอียด"
+  vi: Bố cục chi tiết
+  it: Visualizzazione Dettagli
+  pl: Widok szczegółów
+  uk: Докладне подання
 settings.accent:
   en: Accent color
   zh-TW: 強調色
@@ -185,6 +216,10 @@ settings.custom:
   fr: "Personnalisée"
   ko: "사용자 지정"
   th: "กำหนดเอง"
+  vi: Tùy chỉnh
+  it: Personalizzato
+  pl: Niestandardowy
+  uk: Користувацький
 settings.tint:
   en: "Background tint"
   zh-TW: "背景色調"
@@ -221,6 +256,10 @@ tint.none:
   fr: "Par défaut"
   ko: "기본값"
   th: "ค่าเริ่มต้น"
+  vi: Mặc định
+  it: Predefinito
+  pl: Domyślny
+  uk: За замовчуванням
 tint.accent:
   en: Match accent
   zh-TW: "跟隨強調色"
@@ -353,6 +392,10 @@ material.mica:
   fr: "Mica"
   ko: "Mica"
   th: "Mica"
+  vi: Mica
+  it: Mica
+  pl: Mica
+  uk: Mica
 material.mica_alt:
   en: Mica Alt
   zh-TW: Mica Alt
@@ -365,6 +408,10 @@ material.mica_alt:
   fr: "Mica Alt"
   ko: "Mica Alt"
   th: "Mica Alt"
+  vi: Mica Alt
+  it: Mica Alt
+  pl: Mica Alt
+  uk: Mica Alt
 material.acrylic:
   en: Acrylic
   zh-TW: 壓克力（半透明）
@@ -377,6 +424,10 @@ material.acrylic:
   fr: "Acrylique"
   ko: "아크릴"
   th: "Acrylic"
+  vi: Acrylic
+  it: Acrilico
+  pl: Acrylic
+  uk: Акрил
 material.solid:
   en: Solid
   zh-TW: 實色
@@ -389,6 +440,10 @@ material.solid:
   fr: "Uni"
   ko: "단색"
   th: "ทึบ"
+  vi: Màu đơn
+  it: Pieno
+  pl: Jednolity
+  uk: Цільний
 accent.arke:
   en: Arke orange
   zh-TW: Arke 橘
@@ -413,6 +468,10 @@ accent.blue:
   fr: "Bleu"
   ko: "파랑"
   th: "น้ำเงิน"
+  vi: Xanh dương
+  it: Blu
+  pl: Niebieski
+  uk: Синій
 accent.indigo:
   en: Indigo
   zh-TW: "靛藍色"
@@ -461,6 +520,10 @@ accent.red:
   fr: "Rouge"
   ko: "빨강"
   th: "แดง"
+  vi: Đỏ
+  it: Rosso
+  pl: Czerwony
+  uk: Червоний
 accent.amber:
   en: Amber
   zh-TW: "琥珀色"
@@ -485,6 +548,10 @@ accent.green:
   fr: "Vert"
   ko: "초록"
   th: "เขียว"
+  vi: Xanh lục
+  it: Verde
+  pl: Zielony
+  uk: Зелений
 accent.teal:
   en: Teal
   zh-TW: "青色"
@@ -521,6 +588,10 @@ settings.font:
   fr: "Police"
   ko: "글꼴"
   th: "แบบอักษร"
+  vi: Phông chữ
+  it: Carattere
+  pl: Czcionka
+  uk: Шрифт
 settings.font_sample:
   en: "Arke File Explorer Aa 123"
   zh-TW: "Arke 檔案總管 Aa 123"
@@ -545,6 +616,10 @@ settings.font_default:
   fr: "Par défaut"
   ko: "기본값"
   th: "ค่าเริ่มต้น"
+  vi: Mặc định
+  it: Predefinito
+  pl: Domyślny
+  uk: За замовчуванням
 settings.background:
   en: Background image
   zh-TW: 背景圖片
@@ -557,6 +632,10 @@ settings.background:
   fr: "Image d'arrière-plan"
   ko: "배경 이미지"
   th: "รูปภาพพื้นหลัง"
+  vi: Hình nền
+  it: Immagine di sfondo
+  pl: Obraz tła
+  uk: Фонове зображення
 settings.background_desc:
   en: "Shown behind the file list"
   zh-TW: "顯示在檔案清單後面"
@@ -581,6 +660,8 @@ settings.background_none:
   fr: "Aucune"
   ko: "없음"
   th: "ไม่มี"
+  it: Nessuno
+  pl: Brak
 settings.background_path:
   en: "Paste an image path and press Enter"
   zh-TW: "貼上圖片路徑後按 Enter"
@@ -605,6 +686,10 @@ settings.background_clear:
   fr: "Effacer"
   ko: "지우기"
   th: "ล้าง"
+  vi: Xóa
+  it: Cancella
+  pl: Wyczyść
+  uk: Очистити
 settings.background_opacity:
   en: "Opacity"
   zh-TW: "不透明度"
@@ -617,6 +702,10 @@ settings.background_opacity:
   fr: "Opacité"
   ko: "불투명도"
   th: "ความทึบ"
+  vi: Độ trong suốt
+  it: Opacità
+  pl: Przezroczystość
+  uk: Прозорість
 settings.browse:
   en: "Browse…"
   zh-TW: "瀏覽…"
@@ -737,6 +826,10 @@ checks.select_all:
   fr: "Tout sélectionner"
   ko: "모두 선택"
   th: "เลือกทั้งหมด"
+  vi: Chọn tất cả
+  it: Seleziona tutti
+  pl: Zaznacz wszystko
+  uk: Вибрати все
 settings.group_rows:
   en: "Group items"
   zh-TW: "分組顯示"
@@ -905,6 +998,10 @@ menuorder.hidden:
   fr: "Éléments masqués"
   ko: "숨긴 항목"
   th: "รายการที่ซ่อน"
+  vi: Khoản mục bị ẩn
+  it: Elementi nascosti
+  pl: Ukryte elementy
+  uk: Приховані елементи
 menuorder.shown:
   en: "Shown in the menu again"
   zh-TW: "已放回選單"
@@ -941,6 +1038,10 @@ menuorder.line:
   fr: "Séparateur"
   ko: "구분선"
   th: "เส้นคั่น"
+  vi: Dấu phân cách
+  it: Separatore
+  pl: Separator
+  uk: Роздільник
 menuorder.kind_file:
   en: "When right-clicking a file"
   zh-TW: "在檔案上按右鍵時"
@@ -1289,6 +1390,10 @@ report.settings:
   fr: "Paramètres"
   ko: "설정"
   th: "การตั้งค่า"
+  vi: Cài đặt
+  it: Impostazioni
+  pl: Ustawienia
+  uk: Налаштування
 report.shell:
   en: "Open folders in Arke and Win+E"
   zh-TW: "用 Arke 開啟資料夾與 Win+E"
@@ -1601,6 +1706,10 @@ backup.undo:
   fr: "Annuler"
   ko: "실행 취소"
   th: "เลิกทำ"
+  vi: Hoàn tác
+  it: Annulla
+  pl: Cofnij
+  uk: Скасувати
 backup.undone:
   en: "Restored the settings from before the import"
   zh-TW: "已還原成匯入前的設定"
@@ -1733,6 +1842,10 @@ settings.layout:
   fr: "Disposition"
   ko: "레이아웃"
   th: "เลย์เอาต์"
+  vi: Bố cục
+  it: Layout
+  pl: Układ
+  uk: Макет
 settings.layout_reset:
   en: "Reset layout"
   zh-TW: "重設版面"
@@ -1769,6 +1882,10 @@ settings.layout_show:
   fr: "Afficher"
   ko: "표시"
   th: "แสดง"
+  vi: Hiển thị
+  it: Mostra
+  pl: Pokaż
+  uk: Показати
 settings.tabs:
   en: "Tab position"
   zh-TW: "分頁位置"
@@ -1793,6 +1910,10 @@ settings.tabs_side:
   fr: "Barre latérale"
   ko: "사이드바"
   th: "แถบด้านข้าง"
+  vi: Thanh bên
+  it: Barra laterale
+  pl: Pasek boczny
+  uk: Бічна панель
 settings.tabs_top:
   en: Top
   zh-TW: 上方
@@ -1805,6 +1926,10 @@ settings.tabs_top:
   fr: "Haut"
   ko: "위쪽"
   th: "ด้านบน"
+  vi: Bên trên
+  it: In alto
+  pl: Góra
+  uk: Верх
 settings.one_tab_per_folder:
   en: One tab per folder
   zh-TW: 每個資料夾只開一個分頁
@@ -1961,6 +2086,10 @@ settings.list:
   fr: "Liste"
   ko: "목록"
   th: "รายการ"
+  vi: D.sách
+  it: Elenco
+  pl: Lista
+  uk: Список
 settings.show_hidden:
   en: Show hidden items
   zh-TW: 顯示隱藏的項目
@@ -1985,6 +2114,10 @@ settings.show_protected:
   fr: "Afficher les fichiers système protégés"
   ko: "보호된 운영 체제 파일 표시"
   th: "แสดงไฟล์ระบบที่ได้รับการป้องกัน"
+  vi: Hiện tệp hệ thống được bảo vệ
+  it: Mostra file di sistema protetti
+  pl: Pokaż chronione pliki systemu
+  uk: Показати захищені системні файли
 settings.show_protected_desc:
   en: "Such as pagefile.sys and $Recycle.Bin"
   zh-TW: "例如 pagefile.sys、$Recycle.Bin"
@@ -2033,6 +2166,10 @@ settings.single_click:
   fr: "Ouvrir les éléments d'un seul clic"
   ko: "한 번 클릭하여 항목 열기"
   th: "เปิดรายการด้วยการคลิกครั้งเดียว"
+  vi: Mở khoản mục bằng một lần nhấp
+  it: Apri gli elementi con un solo click
+  pl: Otwórz elementy jednym kliknięciem
+  uk: Відкривати елементи одним клацанням
 settings.single_click_desc:
   en: "Ctrl+click or Shift+click to select"
   zh-TW: "按住 Ctrl 或 Shift 再按一下即可選取"
@@ -2201,6 +2338,10 @@ settings.search:
   fr: "Recherche"
   ko: "검색"
   th: "ค้นหา"
+  vi: Tìm kiếm
+  it: Cerca
+  pl: Szukaj
+  uk: Пошук
 settings.global_search:
   en: "Search this PC"
   zh-TW: "搜尋整台電腦"
@@ -2249,6 +2390,10 @@ settings.show_thumbnails:
   fr: "Afficher les miniatures"
   ko: "미리 보기 그림 표시"
   th: "แสดงภาพขนาดย่อ"
+  vi: Hiện hình xem trước
+  it: Mostra anteprime
+  pl: Pokaż miniatury
+  uk: Відображати ескізи
 settings.show_thumbnails_desc:
   en: "For pictures in Large icons view"
   zh-TW: "大圖示檢視中的圖片"
@@ -2333,6 +2478,10 @@ settings.view_details:
   fr: "Détails"
   ko: "자세히"
   th: "รายละเอียด"
+  vi: Chi tiết
+  it: Dettagli
+  pl: Szczegóły
+  uk: Подробиці
 settings.view_icons:
   en: "Large icons"
   zh-TW: "大圖示"
@@ -2357,6 +2506,10 @@ settings.view_columns:
   fr: "Colonnes"
   ko: "열"
   th: "คอลัมน์"
+  vi: Cột
+  it: Colonne
+  pl: Kolumny
+  uk: Стовпці
 settings.view_photos:
   en: "Photos"
   zh-TW: "相片"
@@ -2381,6 +2534,10 @@ settings.sort_by:
   fr: "Trier par"
   ko: "정렬 기준"
   th: "เรียงลำดับตาม"
+  vi: Sắp xếp theo
+  it: Ordina per
+  pl: Sortuj według
+  uk: Сортування
 settings.sort_by_desc:
   en: "For tabs you haven't sorted yourself"
   zh-TW: "套用到未手動排序的分頁"
@@ -2609,6 +2766,10 @@ settings.ascending:
   fr: "Croissant"
   ko: "오름차순"
   th: "จากน้อยไปมาก"
+  vi: Tăng dần
+  it: Crescente
+  pl: Rosnąco
+  uk: За зростанням
 settings.descending:
   en: "Descending"
   zh-TW: "遞減"
@@ -2621,6 +2782,10 @@ settings.descending:
   fr: "Décroissant"
   ko: "내림차순"
   th: "จากมากไปน้อย"
+  vi: Giảm dần
+  it: Decrescente
+  pl: Malejąco
+  uk: За спаданням
 settings.folders:
   en: "Folders"
   zh-TW: "資料夾"
@@ -2633,6 +2798,10 @@ settings.folders:
   fr: "Dossiers"
   ko: "폴더"
   th: "โฟลเดอร์"
+  vi: Thư mục
+  it: Cartelle
+  pl: Foldery
+  uk: Теки
 settings.folders_first:
   en: "Before files"
   zh-TW: "排在檔案前面"
@@ -2681,6 +2850,10 @@ settings.language:
   fr: "Langue"
   ko: "언어"
   th: "ภาษา"
+  vi: Ngôn ngữ
+  it: Lingua
+  pl: Język
+  uk: Мова
 settings.language_system:
   en: "System"
   zh-TW: "跟隨系統"
@@ -2693,6 +2866,9 @@ settings.language_system:
   fr: "Système"
   ko: "시스템"
   th: "ระบบ"
+  vi: Hệ thống
+  it: Sistema
+  uk: Система
 settings.columns:
   en: "Visible columns"
   zh-TW: 顯示的欄位
@@ -2729,6 +2905,10 @@ settings.dates:
   fr: "Format de date"
   ko: "날짜 형식"
   th: "รูปแบบวันที่"
+  vi: Định dạng thời gian
+  it: Formato data
+  pl: Format daty
+  uk: Формат дати
 settings.dates_short:
   en: "Short (%{example})"
   zh-TW: "簡短（%{example}）"
@@ -3295,6 +3475,10 @@ settings.folder_sizes:
   fr: "Calculer la taille des dossiers"
   ko: "폴더 크기 계산"
   th: "คำนวณขนาดโฟลเดอร์"
+  vi: Tính toán kích cỡ thư mục
+  it: Calcola le dimensioni delle cartelle
+  pl: Oblicz rozmiar folderu
+  uk: Обчислити розмір папки
 settings.folder_sizes_desc:
   en: "Local drives only"
   zh-TW: "只計算本機磁碟"
@@ -3512,6 +3696,10 @@ settings.service_update:
   fr: "Mettre à jour"
   ko: "업데이트"
   th: "อัปเดต"
+  vi: Cập nhật
+  it: Aggiorna
+  pl: Aktualizuj
+  uk: Оновити
 settings.service_install:
   en: Install
   zh-TW: 安裝
@@ -3524,6 +3712,10 @@ settings.service_install:
   fr: "Installer"
   ko: "설치"
   th: "ติดตั้ง"
+  vi: Cài đặt
+  it: Installa
+  pl: Zainstaluj
+  uk: Інсталювати
 settings.service_remove:
   en: Remove
   zh-TW: 移除
@@ -3536,6 +3728,10 @@ settings.service_remove:
   fr: "Supprimer"
   ko: "제거"
   th: "ถอดออก"
+  vi: Loại bỏ
+  it: Rimuovi
+  pl: Usuń
+  uk: Вилучити
 settings.skip_build_dirs:
   en: "Skip build folders"
   zh-TW: "略過建置資料夾"
@@ -3572,6 +3768,10 @@ settings.search_network:
   fr: "Emplacements réseau"
   ko: "네트워크 위치"
   th: "ตำแหน่งเครือข่าย"
+  vi: Vị trí mạng
+  it: Posizioni di rete
+  pl: Lokalizacje sieci
+  uk: Мережеві розташування
 settings.search_network_desc:
   en: "Only updated after you open a location, so idle NAS drives aren't woken up"
   zh-TW: "開啟過的位置才會在背景更新，不會喚醒閒置的 NAS"
@@ -3788,6 +3988,10 @@ settings.search_scope:
   fr: "Lecteurs"
   ko: "드라이브"
   th: "ไดรฟ์"
+  vi: Ổ lưu trữ
+  it: Dischi
+  pl: Dyski
+  uk: Диски
 settings.search_exclude:
   en: "Exclude a folder"
   zh-TW: "排除資料夾"
@@ -3885,6 +4089,10 @@ density.compact:
   fr: "Compacte"
   ko: "간단히"
   th: "กะทัดรัด"
+  vi: Thu gọn
+  it: Compatta
+  pl: Kompaktowy
+  uk: Компактний
 density.standard:
   en: Standard
   zh-TW: 標準
@@ -4584,6 +4792,10 @@ report.refresh:
   fr: "Actualiser"
   ko: "새로 고침"
   th: "รีเฟรช"
+  vi: Làm mới
+  it: Aggiorna
+  pl: Odśwież
+  uk: Оновити
 report.email:
   en: "Problems can also be sent to %{address}"
   zh-TW: "也可以把問題寄到 %{address}"
@@ -4620,6 +4832,10 @@ settings.shortcuts:
   fr: "Raccourcis clavier"
   ko: "키보드 바로 가기"
   th: "แป้นพิมพ์ลัด"
+  vi: Lối tắt bàn phím
+  it: Scorciatoie da tastiera
+  pl: Skróty klawiszowe
+  uk: Комбінації клавіш
 shortcuts.search:
   en: Search commands or keys
   zh-TW: 搜尋命令或按鍵
@@ -4752,6 +4968,10 @@ shortcuts.cancel:
   fr: "Annuler"
   ko: "취소"
   th: "ยกเลิก"
+  vi: Hủy bỏ
+  it: Annulla
+  pl: Anuluj
+  uk: Скасувати
 shortcuts.reset_all:
   en: Reset all
   zh-TW: 全部還原
@@ -4777,6 +4997,10 @@ settings.page_general:
   fr: "Général"
   ko: "일반"
   th: "ทั่วไป"
+  vi: Chung
+  it: Generale
+  pl: Ogólne
+  uk: Основні
 settings.page_browsing:
   en: "Browsing"
   zh-TW: "瀏覽"
@@ -4969,6 +5193,10 @@ settings.group_sidebar:
   fr: "Barre latérale"
   ko: "사이드바"
   th: "แถบด้านข้าง"
+  vi: Thanh bên
+  it: Barra laterale
+  pl: Pasek boczny
+  uk: Бічна панель
 settings.group_delete:
   en: "Delete and rename"
   zh-TW: "刪除與重新命名"
@@ -5006,6 +5234,10 @@ settings.group_desktop_linux:
   fr: "Bureau"
   ko: "데스크톱"
   th: "เดสก์ท็อป"
+  vi: Màn hình chính
+  it: Desktop
+  pl: Pulpit
+  uk: Робочий стіл
 settings.group_programs:
   en: "Other programs"
   zh-TW: "其他程式"
@@ -5042,6 +5274,8 @@ settings.value_none:
   fr: "Aucun"
   ko: "없음"
   th: "ไม่มี"
+  it: Nessuno
+  pl: Brak
 settings.reset_row:
   en: "Reset %{name} to default"
   zh-TW: "將「%{name}」重設為預設值"
@@ -5318,3 +5552,7 @@ settings.reset_undo:
   fr: "Annuler"
   ko: "실행 취소"
   th: "เลิกทำ"
+  vi: Hoàn tác
+  it: Annulla
+  pl: Cofnij
+  uk: Скасувати
