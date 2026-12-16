@@ -238,6 +238,25 @@ fn rows_are_dragged_to_their_place_and_into_the_box(cx: &mut TestAppContext) {
     assert!(settings(cx).menu_hidden.is_empty(), "Open stays");
 }
 
+/// The rows of one entry ("Open" and "Open as folder", "Extract here" and "Compress") move as one:
+/// the keyboard is on the first of them, and a screen reader is told that one only (#1431).
+#[gpui::test]
+fn rows_that_move_as_one_have_the_keyboard_once(cx: &mut TestAppContext) {
+    let cx = menu_order_page(cx);
+    on_row(cx, "menu-editor entry open");
+    assert_eq!(reads(cx).as_deref(), Some(&*t!("menu.open")));
+    on_row(cx, "menu-editor entry archive");
+    assert!(reads(cx).is_some());
+    cx.simulate_keystrokes("delete");
+    refresh(cx);
+    assert_eq!(settings(cx).menu_hidden, ["archive"]);
+    on_row(cx, "menu-editor hidden archive");
+    cx.simulate_keystrokes("delete");
+    refresh(cx);
+    assert!(settings(cx).menu_hidden.is_empty(), "shown again");
+    assert!(cx.debug_bounds("menu-editor entry archive").is_some());
+}
+
 /// #836 on the menu order's page: a row is a Tab stop, Shift+Alt with the arrows moves it as a
 /// drag does and screen readers are told where it went; Delete puts it into the box, and Ctrl+Z
 /// takes that back.

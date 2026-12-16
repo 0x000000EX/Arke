@@ -18,7 +18,7 @@
 //! - Every change is saved at once, as every setting is; Esc goes back to the Context menu page.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, DragMoveEvent, FocusHandle, KeyBinding, SharedString,
@@ -73,6 +73,9 @@ pub(in crate::workspace) struct Editor {
     /// Each row's keyboard focus, by what it moves ([`owner_key`]), so the keyboard stays on a
     /// row that moves.
     focus: RefCell<HashMap<String, FocusHandle>>,
+    /// The ones a row drawn this time has: several rows may move as one ("Open" and "Open as
+    /// folder"), and the keyboard can only be on one of them.
+    taken: RefCell<HashSet<String>>,
     /// What screen readers were told of the last change.
     said: Option<String>,
     /// The page's own focus, which the keys of the page are on until a row has them.
@@ -87,6 +90,7 @@ impl Editor {
             dragging: None,
             undo: Vec::new(),
             focus: RefCell::default(),
+            taken: RefCell::default(),
             said: None,
             page: cx.focus_handle(),
         }
@@ -484,6 +488,7 @@ pub(super) fn draw(
     cx: &mut Context<SettingsPanel>,
 ) -> Vec<AnyElement> {
     let weak = cx.entity().downgrade();
+    editor.taken.borrow_mut().clear();
     let shown = menu_sample(editor.kind, s);
     let dragging = cx.has_active_drag();
     let target = editor.target.filter(|_| dragging);
@@ -618,10 +623,7 @@ fn menu_panel(
         }
         let away = lifted.is_some() && owner_of(row).as_ref() == lifted;
         children.push(match row {
-            Shown::Row(row) => {
-                let place = (ix, goes_along(&rows, ix));
-                shown_row(editor, place, row, away, weak, cx)
-            }
+            Shown::Row(row) => shown_row(editor, ix, row, away, weak, cx),
             Shown::Line(owner) => line_row(editor, ix, owner.as_ref(), away, weak, cx),
             Shown::Icons(_) => continue,
         });
@@ -721,13 +723,17 @@ fn mark(glyph: Option<Icon>, image: Option<std::sync::Arc<gpui::RenderImage>>) -
 
 /// The row's keyboard: a Tab stop of its own, moved by Shift+Alt with the arrows, Home or End,
 /// into the box (or out of it) with Delete, after which the keyboard is on the page (`page`), as
-/// the row went. `focus` is its focus, `hidden` whether it is in the box.
+/// the row went. `focus` is its focus ([`focus_of`]; without one, `el` as it is), `hidden` whether
+/// it is in the box.
 fn keyed(
     el: Stateful<gpui::Div>,
     owner: &MenuOwner,
-    (focus, hidden, page): (&FocusHandle, bool, &FocusHandle),
+    (focus, hidden, page): (Option<&FocusHandle>, bool, &FocusHandle),
     weak: &WeakEntity<SettingsPanel>,
 ) -> Stateful<gpui::Div> {
+    let Some(focus) = focus else {
+        return el;
+    };
     let mover = |to: KeyMove| {
         let (weak, owner) = (weak.clone(), owner.clone());
         move |cx: &mut App| {
@@ -779,31 +785,36 @@ fn keyed(
         .on_action(move |_: &MoveLast, _, cx| last(cx))
 }
 
-/// The focus of the row moving `owner`: the one it had, or a new Tab stop.
-fn focus_of(editor: &Editor, owner: &MenuOwner, cx: &mut App) -> FocusHandle {
-    editor
-        .focus
-        .borrow_mut()
-        .entry(owner_key(owner))
-        .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true))
-        .clone()
+/// The focus of the row moving `owner`: the one it had, or a new Tab stop. `None` when a row drawn
+/// before it this time moves the same and has it: one drawn row per focus, as the keyboard (and a
+/// screen reader) can only be on one.
+fn focus_of(editor: &Editor, owner: &MenuOwner, cx: &mut App) -> Option<FocusHandle> {
+    let key = owner_key(owner);
+    if !editor.taken.borrow_mut().insert(key.clone()) {
+        return None;
+    }
+    let mut handles = editor.focus.borrow_mut();
+    let handle = handles
+        .entry(key)
+        .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true));
+    Some(handle.clone())
 }
 
-/// Row `ix` of the menu: drawn as the menu draws it; dragged by the whole row. `along`: it goes
-/// with the one above it ([`goes_along`]), whose name for tests it doesn't take.
+/// Row `ix` of the menu: drawn as the menu draws it; dragged by the whole row. The first of the
+/// rows that move as one has the keyboard, and the name for tests.
 fn shown_row(
     editor: &Editor,
-    (ix, along): (usize, bool),
+    ix: usize,
     row: &ShownRow,
     away: bool,
     weak: &WeakEntity<SettingsPanel>,
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
     let group = SharedString::from(format!("menu-editor-row-{ix}"));
-    let name = row
-        .owner
-        .as_ref()
-        .filter(|_| !along)
+    let owner = row.owner.as_ref();
+    let focus = owner.and_then(|owner| focus_of(editor, owner, cx));
+    let name = owner
+        .filter(|_| focus.is_some())
         .map_or_else(|| format!("row {ix}"), owner_key);
     let tail = div()
         .flex_none()
@@ -846,7 +857,7 @@ fn shown_row(
                     Cues::opened(false, false),
                 )),
         );
-    let Some(owner) = row.owner.clone() else {
+    let Some(owner) = owner else {
         return el.child(tail).into_any_element();
     };
     let drag = DraggedRow {
@@ -855,10 +866,9 @@ fn shown_row(
         glyph: row.glyph,
         hidden: false,
     };
-    let focus = focus_of(editor, &owner, cx);
     let tail = tail.group_hover(group.clone(), gpui::Styled::invisible);
     let el = draggable(el.child(tail), group, drag, Some(Target::Row(ix)), weak);
-    keyed(el, &owner, (&focus, false, &editor.page), weak).into_any_element()
+    keyed(el, owner, (focus.as_ref(), false, &editor.page), weak).into_any_element()
 }
 
 /// A line of the menu, which moves and goes as a row does.
@@ -897,7 +907,7 @@ fn line_row(
     };
     let focus = focus_of(editor, &owner, cx);
     let el = draggable(el, group, drag, Some(Target::Row(ix)), weak);
-    keyed(el, &owner, (&focus, false, &editor.page), weak).into_any_element()
+    keyed(el, &owner, (focus.as_ref(), false, &editor.page), weak).into_any_element()
 }
 
 /// `el`, the row at `place` of the menu (`None`: in the box), dragged as `drag`: the whole row is
@@ -1080,7 +1090,7 @@ fn hidden_box(
             };
             let focus = focus_of(editor, &owner, cx);
             let el = draggable(el, group, drag, None, weak);
-            keyed(el, &owner, (&focus, true, &editor.page), weak).into_any_element()
+            keyed(el, &owner, (focus.as_ref(), true, &editor.page), weak).into_any_element()
         })
         .collect();
     let weak = weak.clone();
