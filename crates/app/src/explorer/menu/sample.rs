@@ -92,14 +92,11 @@ impl MenuKind {
         match self {
             Self::File => file(false),
             Self::Folder => folder(),
-            Self::Background => background(false),
+            Self::Background => background(),
             Self::Several => several(),
-            Self::Archive => {
-                let mut rows = archive_menu(file(false), false);
-                rows.push(MenuEntry::Separator);
-                rows.extend(archive_menu(background(true), false));
-                rows
-            }
+            // Of the items in it, as a right click on one opens; its empty space has the rows of
+            // a folder's.
+            Self::Archive => archive_menu(file(false), false),
             Self::Remote => remote_menu(file(false)),
             Self::Search => file(true),
             Self::Side => side(),
@@ -149,13 +146,23 @@ pub(crate) enum Shown {
     Icons(Vec<ShownButton>),
 }
 
+/// The layout that draws the menu of `kind` as it is built, with the commands `pinned`: where the
+/// first change made to it starts from.
+pub(crate) fn built_layout(kind: MenuKind, pinned: &[String]) -> Vec<Token> {
+    menu_layout::of_menu(kind.built().iter().map(order_slot), pinned)
+}
+
 /// The menu of `kind` as the settings `settings` make it: the rows turned off left out (they are
 /// in Settings' box), the icon row first, as the menu opening down from the pointer has it.
 pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
     let pinned = &settings.menu_pinned;
-    let layout = menu_layout::resolve(&settings.menu_layout, pinned);
     let plan = menu_layout::plan(&settings.menu_layout, pinned);
     let built = kind.built();
+    let layout = if plan.is_some() {
+        menu_layout::resolve(&settings.menu_layout, pinned)
+    } else {
+        menu_layout::of_menu(built.iter().map(order_slot), pinned)
+    };
     let mut entries = match &plan {
         Some(plan) => menu_layout::arrange(buttons_as_rows(built, plan), plan, order_slot, || {
             MenuEntry::Separator
@@ -585,10 +592,10 @@ fn several() -> Vec<MenuEntry> {
     rows
 }
 
-/// A folder's empty space (`archive`: in an archive), every row it can have.
-fn background(archive: bool) -> Vec<MenuEntry> {
+/// A folder's empty space, every row it can have.
+fn background() -> Vec<MenuEntry> {
     use MenuCommand as C;
-    let mut rows = vec![
+    vec![
         submenu("new", t!("menu.new"), Some(Icon::Plus), "new"),
         item(lab("paste", t!("menu.paste")), Some("Ctrl+V"), C::Paste),
         item(lab("undo", t!("menu.undo")), Some("Ctrl+Z"), C::Undo),
@@ -597,14 +604,6 @@ fn background(archive: bool) -> Vec<MenuEntry> {
         submenu("sort_by", t!("settings.sort_by"), Some(Icon::Sort), "view"),
         item(lab("refresh", t!("menu.refresh")), Some("F5"), C::Refresh),
         MenuEntry::Separator,
-    ];
-    if archive {
-        rows.extend([
-            item(t!("menu.extract_to", name = NAME), None, C::ExtractAll),
-            MenuEntry::Separator,
-        ]);
-    }
-    rows.extend([
         item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
         item(
             lab("open_explorer", super::open_in_file_manager_label()),
@@ -625,8 +624,7 @@ fn background(archive: bool) -> Vec<MenuEntry> {
         ),
         MenuEntry::Separator,
         more_options(),
-    ]);
-    rows
+    ]
 }
 
 /// A folder's or a drive's menu in the sidebar or on Home: the window's own rows follow Arke's.

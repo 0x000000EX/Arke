@@ -1262,7 +1262,13 @@ fn pref_key(entry: &MenuEntry) -> Option<&'static str> {
             C::OpenInNewWindow => Some("new_window"),
             C::TogglePin => Some("pin"),
             C::OpenTerminal => Some("terminal"),
-            C::Compress | C::ExtractToFolder | C::ExtractHere | C::ExtractAll => Some("archive"),
+            C::ExtractToFolder | C::ExtractHere | C::ExtractAll => Some("extract"),
+            C::Compress => Some("archive"),
+            C::CopyToPeer | C::MoveToPeer => Some("panes"),
+            C::GoToLinkTarget
+            | C::OpenFileLocation
+            | C::OpenHitLocation
+            | C::OpenHitLocationInNewTab => Some("target"),
             C::OpenWith(_) | C::OpenWithType(_) | C::ChooseApp => Some("open_with"),
             C::CopyPath => Some("copy_path"),
             C::CopyRelativePath => Some("relative_path"),

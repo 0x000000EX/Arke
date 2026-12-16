@@ -29,7 +29,9 @@ use rust_i18n::t;
 use super::settings_panel::{SettingsPanel, Ui, choice_with};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
-use crate::explorer::{Cues, MenuKind, MenuOwner, Shown, ShownButton, ShownRow, menu_sample};
+use crate::explorer::{
+    Cues, MenuKind, MenuOwner, Shown, ShownButton, ShownRow, menu_built_layout, menu_sample,
+};
 use crate::key_reorder::{KeyMove, MoveEarlier, MoveFirst, MoveLast, MoveLater};
 use crate::keynav::KeyStop as _;
 use crate::menu_layout::{self, BUTTONS, CORE, Token};
@@ -134,14 +136,17 @@ impl DraggedRow {
     }
 }
 
-/// What follows the pointer: the row, lifted off the menu.
+/// What follows the pointer: the row, lifted off the menu. Below and to the right of the pointer,
+/// so that the line where it lands is in view: that is half a row from the pointer at most.
 struct Lifted {
     row: DraggedRow,
+    /// Where in the row it was taken. What follows the pointer is drawn this far up and left of it.
+    grabbed: gpui::Point<gpui::Pixels>,
 }
 
 impl Render for Lifted {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let row = div()
             .w(menu_w())
             .h(row_h())
             .px(theme::s_8())
@@ -162,7 +167,11 @@ impl Render for Lifted {
                     .truncate()
                     .child(self.row.label.clone()),
             )
-            .child(grip(theme::text_muted()))
+            .child(grip(theme::text_muted()));
+        div()
+            .pl(self.grabbed.x + theme::s_12())
+            .pt(self.grabbed.y + row_h() / 2. + theme::s_4())
+            .child(row)
     }
 }
 
@@ -179,18 +188,49 @@ fn row_h() -> gpui::Pixels {
 /// The menu settings as one change makes them: the whole layout, the hidden entries and the
 /// pinned commands.
 struct Change {
+    kind: MenuKind,
     layout: Vec<Token>,
     hidden: Vec<String>,
     pinned: Vec<String>,
 }
 
 impl Change {
-    fn of(s: &Settings) -> Self {
+    /// The settings before a change made to the menu of `kind`: while the menus are as built, the
+    /// layout is the one that draws this menu as it is, so nothing else in it changes.
+    fn of(s: &Settings, kind: MenuKind) -> Self {
+        let layout = if s.menu_layout.is_empty() {
+            menu_built_layout(kind, &s.menu_pinned)
+        } else {
+            menu_layout::resolve(&s.menu_layout, &s.menu_pinned)
+        };
         Self {
-            layout: menu_layout::resolve(&s.menu_layout, &s.menu_pinned),
+            kind,
+            layout,
             hidden: s.menu_hidden.clone(),
             pinned: s.menu_pinned.clone(),
         }
+    }
+
+    /// Takes away the line at `line` of the layout, as the menu `shown` has it.
+    fn drop_line(&mut self, shown: &[Shown], line: usize) {
+        let owners: Vec<MenuOwner> = rows_of(shown).into_iter().filter_map(owner_of).collect();
+        let items = owners.iter().any(|o| matches!(o, MenuOwner::Item(_)));
+        self.layout = menu_layout::without_line(&self.layout, line, |token| match token {
+            // In its place are the other programs' items.
+            Token::Entry("more_options") if items => true,
+            Token::Entry(key) => owners.contains(&MenuOwner::Entry(key)),
+            Token::Pin(key) => owners.contains(&MenuOwner::Pin(key.clone())),
+            Token::Icon(_) | Token::Line => false,
+        });
+    }
+
+    /// The line at `line` of the layout, as the menu `shown` has it, put right below the rows of
+    /// `above`: where it is now.
+    fn move_line(&mut self, shown: &[Shown], line: usize, above: &MenuOwner) -> Option<usize> {
+        self.drop_line(shown, line);
+        let at = self.index(above)? + 1;
+        self.layout.insert(at, Token::Line);
+        Some(at)
     }
 
     /// Where `owner` is in the layout.
@@ -202,7 +242,8 @@ impl Change {
                 .iter()
                 .position(|t| matches!(t, Token::Pin(k) if k == key)),
             MenuOwner::Line(at) => (self.layout.get(*at) == Some(&Token::Line)).then_some(*at),
-            MenuOwner::Item(_) => None,
+            // Not in it: it comes where "More options" is.
+            MenuOwner::Item(_) => self.index(&MenuOwner::Entry("more_options")),
         }
     }
 
@@ -231,7 +272,8 @@ impl Change {
     }
 
     fn save(self, s: &mut Settings) {
-        s.menu_layout = menu_layout::stored(&self.layout, &self.pinned);
+        let built = menu_built_layout(self.kind, &self.pinned);
+        s.menu_layout = menu_layout::stored(&self.layout, &built);
         s.menu_hidden = self.hidden;
         s.menu_pinned = self.pinned;
     }
@@ -279,14 +321,25 @@ fn landing(rows: &[&Shown], at: usize) -> usize {
         .unwrap_or(rows.len())
 }
 
-/// `dragged` let go before row `at` of the menu `shown`: right after the row above it in the one
-/// order, or right before the one below when nothing is above it (#1431).
-fn drop_row(s: &mut Settings, shown: &[Shown], dragged: &DraggedRow, at: usize) {
-    let rows = rows_of(shown);
+/// `dragged` let go before row `at` of the menu of `kind`: right after the row above it in the one
+/// order, or right before the one below when nothing is above it (#1431). A line only goes between
+/// two rows: anywhere else it wouldn't be seen, and it stays where it was.
+fn drop_row(s: &mut Settings, kind: MenuKind, dragged: &DraggedRow, at: usize) {
+    let shown = menu_sample(kind, s);
+    let rows = rows_of(&shown);
     let at = landing(&rows, at);
     let above = rows[..at].iter().rev().find_map(|row| owner_of(row));
     let below = rows[at..].iter().find_map(|row| owner_of(row));
-    let mut change = Change::of(s);
+    let mut change = Change::of(s, kind);
+    if let MenuOwner::Line(line) = dragged.owner {
+        if let (Some(above), Some(below)) = (&above, &below)
+            && line_fits(above, below)
+            && change.move_line(&shown, line, above).is_some()
+        {
+            change.save(s);
+        }
+        return;
+    }
     let Some(from) = change.take(&dragged.owner) else {
         return;
     };
@@ -296,16 +349,30 @@ fn drop_row(s: &mut Settings, shown: &[Shown], dragged: &DraggedRow, at: usize) 
     change.save(s);
 }
 
-/// `dragged`, one of the buttons, let go before button `at` of the icon row `icons`: a button
-/// there, in that place.
-fn drop_button(s: &mut Settings, icons: &[ShownButton], dragged: &DraggedRow, at: usize) {
+/// Whether a line between `above` and `below` is seen: they are rows, not lines, and not both other
+/// programs' items, whose order and lines are theirs.
+fn line_fits(above: &MenuOwner, below: &MenuOwner) -> bool {
+    let line = |owner: &MenuOwner| matches!(owner, MenuOwner::Line(_));
+    !line(above) && !line(below) && !matches!(above, MenuOwner::Item(_))
+}
+
+/// `dragged`, one of the buttons, let go before button `at` of the icon row in the menu of `kind`:
+/// a button there, in that place.
+fn drop_button(s: &mut Settings, kind: MenuKind, dragged: &DraggedRow, at: usize) {
     let MenuOwner::Entry(key) = &dragged.owner else {
         return;
     };
     if !BUTTONS.contains(key) {
         return;
     }
-    let mut change = Change::of(s);
+    let icons: Vec<ShownButton> = menu_sample(kind, s)
+        .into_iter()
+        .find_map(|place| match place {
+            Shown::Icons(buttons) => Some(buttons),
+            Shown::Row(_) | Shown::Line(_) => None,
+        })
+        .unwrap_or_default();
+    let mut change = Change::of(s, kind);
     let Some(from) = change.index(&dragged.owner) else {
         return;
     };
@@ -322,11 +389,11 @@ fn drop_button(s: &mut Settings, icons: &[ShownButton], dragged: &DraggedRow, at
 
 /// `dragged` put into the box: an entry turned off, a pinned command unpinned, a line taken away.
 /// What can't be turned off stays.
-fn drop_hidden(s: &mut Settings, dragged: &DraggedRow) {
+fn drop_hidden(s: &mut Settings, kind: MenuKind, dragged: &DraggedRow) {
     if !dragged.hideable() {
         return;
     }
-    let mut change = Change::of(s);
+    let mut change = Change::of(s, kind);
     match &dragged.owner {
         MenuOwner::Entry(key) => {
             if !change.hidden.iter().any(|k| k == *key) {
@@ -342,7 +409,7 @@ fn drop_hidden(s: &mut Settings, dragged: &DraggedRow) {
         }
         MenuOwner::Line(_) => {
             if let Some(at) = change.index(&dragged.owner) {
-                change.layout.remove(at);
+                change.drop_line(&menu_sample(kind, s), at);
             }
         }
         MenuOwner::Item(_) => {}
@@ -355,12 +422,12 @@ fn show_hidden(s: &mut Settings, key: &str) {
     s.menu_hidden.retain(|k| k != key);
 }
 
-/// A line put into the menu `shown`: below its first row that has another right under it in its
+/// A line put into the menu of `kind`: below its first row that has another right under it in its
 /// group, where it shows at once. Dragged from there to where it belongs.
-fn add_line(s: &mut Settings, shown: &[Shown]) {
-    let mut change = Change::of(s);
+fn add_line(s: &mut Settings, kind: MenuKind) {
+    let mut change = Change::of(s, kind);
     let mut above: Option<MenuOwner> = None;
-    for row in rows_of(shown) {
+    for row in rows_of(&menu_sample(kind, s)) {
         match row {
             Shown::Line(_) => above = None,
             Shown::Row(row) => {
@@ -379,23 +446,51 @@ fn add_line(s: &mut Settings, shown: &[Shown]) {
     }
 }
 
+/// What a row moved by the keyboard is now.
+struct Moved {
+    place: usize,
+    /// How many places there are.
+    count: usize,
+    owner: MenuOwner,
+}
+
 /// Shift+Alt with an arrow, Home or End on the row moving `owner`: it moves one place (or to an
-/// end) among the menu's rows, as a drag to there does. Its new place and how many there are.
-fn move_by_key(
-    s: &mut Settings,
-    shown: &[Shown],
-    owner: &MenuOwner,
-    to: KeyMove,
-) -> Option<(usize, usize)> {
+/// end) among the rows of the menu of `kind`, as a drag to there does.
+fn move_by_key(s: &mut Settings, kind: MenuKind, owner: &MenuOwner, to: KeyMove) -> Option<Moved> {
+    let shown = menu_sample(kind, s);
     let mut owners: Vec<MenuOwner> = Vec::new();
     for o in shown.iter().filter_map(owner_of) {
         if !owners.contains(&o) {
             owners.push(o);
         }
     }
+    let count = owners.len();
     let at = owners.iter().position(|o| o == owner)?;
-    let place = crate::key_reorder::target(at, owners.len(), to)?;
-    let mut change = Change::of(s);
+    let place = crate::key_reorder::target(at, count, to)?;
+    let mut change = Change::of(s, kind);
+    if let MenuOwner::Line(line) = owner {
+        // To the nearest place between two rows that way.
+        owners.remove(at);
+        let fits = |place: &usize| {
+            let above = place.checked_sub(1).and_then(|up| owners.get(up));
+            above
+                .zip(owners.get(*place))
+                .is_some_and(|(above, below)| line_fits(above, below))
+        };
+        let place = match to {
+            KeyMove::Earlier | KeyMove::Above => (0..at).rev().find(fits),
+            KeyMove::Later | KeyMove::Below => (at + 1..count).find(fits),
+            KeyMove::First => (0..at).find(fits),
+            KeyMove::Last => (at + 1..count).rev().find(fits),
+        }?;
+        let line = change.move_line(&shown, *line, &owners[place - 1])?;
+        change.save(s);
+        return Some(Moved {
+            place,
+            count,
+            owner: MenuOwner::Line(line),
+        });
+    }
     let from = change.take(owner)?;
     let (after, before) = if place < at {
         let after = place.checked_sub(1).and_then(|p| change.index(&owners[p]));
@@ -405,7 +500,27 @@ fn move_by_key(
     };
     change.layout = menu_layout::dropped(&change.layout, from, after, before);
     change.save(s);
-    Some((place, owners.len()))
+    let owner = match owner {
+        MenuOwner::Item(text) => MenuOwner::Pin(text.clone()),
+        owner => owner.clone(),
+    };
+    Some(Moved {
+        place,
+        count,
+        owner,
+    })
+}
+
+/// The keyboard stays on the row that moved `from` and moves `to` now.
+fn keep_focus(weak: &WeakEntity<SettingsPanel>, from: &MenuOwner, to: &MenuOwner, cx: &mut App) {
+    let _ = weak.update(cx, |panel, _| {
+        if let Some(editor) = panel.menu_editor.as_mut() {
+            let handles = editor.focus.get_mut();
+            if let Some(handle) = handles.remove(&owner_key(from)) {
+                handles.insert(owner_key(to), handle);
+            }
+        }
+    });
 }
 
 /// Makes a change to the menu settings with `f`, given them and the kind of menu shown, which
@@ -654,19 +769,9 @@ fn menu_panel(
                 .and_then(|p| p.read(cx).menu_editor.as_ref().and_then(|e| e.target));
             let row = row.clone();
             edit(&weak, cx, move |s, kind| {
-                let shown = menu_sample(kind, s);
                 match target {
-                    Some(Target::Row(at)) => drop_row(s, &shown, &row, at),
-                    Some(Target::Icon(at)) => {
-                        let icons: Vec<ShownButton> = shown
-                            .into_iter()
-                            .find_map(|place| match place {
-                                Shown::Icons(buttons) => Some(buttons),
-                                Shown::Row(_) | Shown::Line(_) => None,
-                            })
-                            .unwrap_or_default();
-                        drop_button(s, &icons, &row, at);
-                    }
+                    Some(Target::Row(at)) => drop_row(s, kind, &row, at),
+                    Some(Target::Icon(at)) => drop_button(s, kind, &row, at),
                     None => {}
                 }
                 None
@@ -737,11 +842,15 @@ fn keyed(
     let mover = |to: KeyMove| {
         let (weak, owner) = (weak.clone(), owner.clone());
         move |cx: &mut App| {
+            let mut now = None;
             edit(&weak, cx, |s, kind| {
-                let shown = menu_sample(kind, s);
-                move_by_key(s, &shown, &owner, to)
-                    .map(|(at, count)| crate::key_reorder::position_text(at, count))
+                let moved = move_by_key(s, kind, &owner, to)?;
+                now = Some(moved.owner);
+                Some(crate::key_reorder::position_text(moved.place, moved.count))
             });
+            if let Some(now) = now.filter(|now| *now != owner) {
+                keep_focus(&weak, &owner, &now, cx);
+            }
         }
     };
     let (earlier, later, first, last) = (
@@ -755,7 +864,7 @@ fn keyed(
         move |_: &HideOrShow, window: &mut Window, cx: &mut App| {
             window.focus(&page, cx);
             let owner = owner.clone();
-            edit(&weak, cx, move |s, _| match &owner {
+            edit(&weak, cx, move |s, kind| match &owner {
                 MenuOwner::Entry(key) if hidden => {
                     show_hidden(s, key);
                     Some(t!("menuorder.shown").into_owned())
@@ -768,7 +877,7 @@ fn keyed(
                         hidden,
                     };
                     row.hideable().then(|| {
-                        drop_hidden(s, &row);
+                        drop_hidden(s, kind, &row);
                         t!("menuorder.hidden").into_owned()
                     })
                 }
@@ -936,14 +1045,14 @@ fn draggable(
                 .group_hover(group, gpui::Styled::visible)
                 .child(grip(theme::text_subtle())),
         )
-        .on_drag(drag, move |row, _, _, cx| {
+        .on_drag(drag, move |row, grabbed, _, cx| {
             let _ = start.update(cx, |panel, _| {
                 if let Some(editor) = panel.menu_editor.as_mut() {
                     editor.dragging = Some(row.owner.clone());
                 }
             });
             let row = row.clone();
-            cx.new(|_| Lifted { row })
+            cx.new(|_| Lifted { row, grabbed })
         })
         .on_drag_move(move |e: &DragMoveEvent<DraggedRow>, _, cx| {
             let Some(place) = place else {
@@ -1127,9 +1236,9 @@ fn hidden_box(
         })
         .on_drop(move |row: &DraggedRow, _, cx| {
             let row = row.clone();
-            edit(&weak, cx, move |s, _| {
+            edit(&weak, cx, move |s, kind| {
                 row.hideable().then(|| {
-                    drop_hidden(s, &row);
+                    drop_hidden(s, kind, &row);
                     t!("menuorder.hidden").into_owned()
                 })
             });
@@ -1146,8 +1255,7 @@ fn footer(weak: &WeakEntity<SettingsPanel>) -> AnyElement {
             .into_div()
             .on_click(move |_: &ClickEvent, _, cx: &mut App| {
                 edit(&weak, cx, |s, kind| {
-                    let shown = menu_sample(kind, s);
-                    add_line(s, &shown);
+                    add_line(s, kind);
                     None
                 });
             })
@@ -1175,9 +1283,12 @@ fn footer(weak: &WeakEntity<SettingsPanel>) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
-    use super::{DraggedRow, MenuOwner, add_line, drop_hidden, drop_row, move_by_key};
-    use crate::explorer::{MenuKind, Shown, menu_sample};
+    use super::{
+        DraggedRow, MenuOwner, add_line, drop_hidden, drop_row, landing, move_by_key, rows_of,
+    };
+    use crate::explorer::{MenuKind, Shown, menu_built_layout, menu_sample};
     use crate::key_reorder::KeyMove;
+    use crate::menu_layout::Token;
     use crate::settings::Settings;
 
     fn dragged(owner: MenuOwner) -> DraggedRow {
@@ -1213,8 +1324,8 @@ mod tests {
         let copy_path = MenuOwner::Entry("copy_path");
         let open = MenuOwner::Entry("open");
         let below_open = at(MenuKind::File, &s, &open) + 1;
-        let shown = menu_sample(MenuKind::File, &s);
-        drop_row(&mut s, &shown, &dragged(copy_path.clone()), below_open);
+        let dragged = dragged(copy_path.clone());
+        drop_row(&mut s, MenuKind::File, &dragged, below_open);
         // Right after Open's rows ("Open as folder" goes with Open).
         let file = owners(MenuKind::File, &s);
         let moved = at(MenuKind::File, &s, &copy_path);
@@ -1232,14 +1343,372 @@ mod tests {
     fn a_row_lands_below_rows_that_move_as_one() {
         let mut s = Settings::default();
         let shown = menu_sample(MenuKind::File, &s);
-        let rows = super::rows_of(&shown);
-        assert_eq!(super::landing(&rows, 0), 0, "above Open");
-        assert_eq!(super::landing(&rows, 1), 2);
-        assert_eq!(super::landing(&rows, 2), 2);
-        assert_eq!(super::landing(&rows, rows.len()), rows.len());
+        let rows = rows_of(&shown);
+        assert_eq!(landing(&rows, 0), 0, "above Open");
+        assert_eq!(landing(&rows, 1), 2);
+        assert_eq!(landing(&rows, 2), 2);
+        assert_eq!(landing(&rows, rows.len()), rows.len());
         let properties = MenuOwner::Entry("properties");
-        drop_row(&mut s, &shown, &dragged(properties.clone()), 1);
+        drop_row(&mut s, MenuKind::File, &dragged(properties.clone()), 1);
         assert_eq!(at(MenuKind::File, &s, &properties), 2);
+    }
+
+    /// What the menu of `kind` shows, the icon row aside: each row's label, "—" for a line.
+    fn labels(kind: MenuKind, s: &Settings) -> Vec<String> {
+        rows_of(&menu_sample(kind, s))
+            .into_iter()
+            .map(|shown| match shown {
+                Shown::Row(row) => row.label.to_string(),
+                Shown::Line(_) | Shown::Icons(_) => "—".to_owned(),
+            })
+            .collect()
+    }
+
+    /// `rows` as a menu draws them: no line at either end, nor two in a row.
+    fn tidy(rows: impl IntoIterator<Item = String>) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for row in rows {
+            if row != "—" || out.last().is_some_and(|last| last != "—") {
+                out.push(row);
+            }
+        }
+        if out.last().is_some_and(|last| last == "—") {
+            out.pop();
+        }
+        out
+    }
+
+    /// The entries of the menu of `kind` as built, each once.
+    fn entries(kind: MenuKind) -> Vec<MenuOwner> {
+        let mut entries: Vec<MenuOwner> = Vec::new();
+        for owner in owners(kind, &Settings::default()).into_iter().flatten() {
+            if matches!(owner, MenuOwner::Entry(_)) && !entries.contains(&owner) {
+                entries.push(owner);
+            }
+        }
+        entries
+    }
+
+    /// The first row moved in a menu as built is the only thing that changes in that menu, in
+    /// every kind of menu, wherever it goes (#1431).
+    #[test]
+    fn the_first_move_changes_nothing_else() {
+        let built = Settings::default();
+        for kind in MenuKind::ALL {
+            let (before, owners) = (labels(kind, &built), owners(kind, &built));
+            let end = before.len();
+            for (ix, owner) in entries(kind).into_iter().enumerate() {
+                let places: Vec<usize> = if ix == 0 {
+                    (0..=end).collect()
+                } else {
+                    vec![0, end / 3, end / 2, end]
+                };
+                for at in places {
+                    let mut s = Settings::default();
+                    drop_row(&mut s, kind, &dragged(owner.clone()), at);
+                    let to = landing(&rows_of(&menu_sample(kind, &built)), at);
+                    let its = |ix: &usize| owners[*ix].as_ref() == Some(&owner);
+                    let first = (0..end).find(its).unwrap();
+                    let last = (0..end).rfind(its).unwrap();
+                    let expected = if (first..=last + 1).contains(&to) {
+                        before.clone()
+                    } else {
+                        let rest = |from: usize, until: usize| -> Vec<String> {
+                            let others = (from..until).filter(|ix| !its(ix));
+                            others.map(|ix| before[ix].clone()).collect()
+                        };
+                        let moved = before[first..=last].to_vec();
+                        tidy([rest(0, to), moved, rest(to, end)].concat())
+                    };
+                    assert_eq!(labels(kind, &s), expected, "{kind:?}: {owner:?} to {at}");
+                }
+            }
+        }
+    }
+
+    /// An entry turned off first leaves the others as they are, in this kind of menu and in the
+    /// others: there is no layout yet.
+    #[test]
+    fn the_first_entry_turned_off_changes_nothing_else() {
+        let built = Settings::default();
+        for kind in MenuKind::ALL {
+            let before = labels(kind, &built);
+            let owners = owners(kind, &built);
+            for owner in entries(kind) {
+                let row = dragged(owner.clone());
+                if !row.hideable() {
+                    continue;
+                }
+                let mut s = Settings::default();
+                drop_hidden(&mut s, kind, &row);
+                assert!(s.menu_layout.is_empty(), "{kind:?}: {owner:?}");
+                let after = labels(kind, &s);
+                let its = |ix: usize| owners[ix].as_ref() == Some(&owner);
+                let first = (0..before.len()).find(|&ix| its(ix)).unwrap();
+                assert!(!after.contains(&before[first]), "{kind:?}: {owner:?}");
+                // Rows without an entry of their own that come after it stay.
+                let left = (0..before.len())
+                    .filter(|&ix| !its(ix) || after.contains(&before[ix]))
+                    .map(|ix| before[ix].clone());
+                assert_eq!(after, tidy(left), "{kind:?}: {owner:?}");
+            }
+        }
+    }
+
+    /// The first line added, taken away or moved is the only thing that changes in that menu, in
+    /// every kind of menu.
+    #[test]
+    fn the_first_line_changed_changes_nothing_else() {
+        let built = Settings::default();
+        for kind in MenuKind::ALL {
+            let before = labels(kind, &built);
+            let without = |rows: &[String], at: usize| {
+                let mut rows = rows.to_vec();
+                assert_eq!(rows.remove(at), "—");
+                rows
+            };
+            let mut s = Settings::default();
+            add_line(&mut s, kind);
+            let after = labels(kind, &s);
+            let lines = (0..after.len()).filter(|&ix| after[ix] == "—");
+            let added = lines.filter(|&ix| without(&after, ix) == before).count();
+            assert_eq!(added, 1, "{kind:?}: {after:?}");
+
+            let owners = owners(kind, &built);
+            let mut first = true;
+            for (ix, owner) in owners.iter().enumerate() {
+                let Some(line @ MenuOwner::Line(_)) = owner else {
+                    assert_ne!(before[ix], "—", "{kind:?}: every line can be dragged");
+                    continue;
+                };
+                let mut s = Settings::default();
+                drop_hidden(&mut s, kind, &dragged(line.clone()));
+                assert_eq!(
+                    labels(kind, &s),
+                    without(&before, ix),
+                    "{kind:?}: line {ix}"
+                );
+                if !std::mem::take(&mut first) {
+                    continue;
+                }
+                for at in 0..=before.len() {
+                    let mut s = Settings::default();
+                    drop_row(&mut s, kind, &dragged(line.clone()), at);
+                    let to = landing(&rows_of(&menu_sample(kind, &built)), at);
+                    let row = |ix: usize| before.get(ix).is_some_and(|label| label != "—");
+                    let mut expected = before.clone();
+                    if to > 0 && row(to - 1) && row(to) {
+                        expected.insert(to, "—".to_owned());
+                        expected = without(&expected, if ix < to { ix } else { ix + 1 });
+                    }
+                    assert_eq!(labels(kind, &s), expected, "{kind:?}: line {ix} to {at}");
+                }
+            }
+        }
+    }
+
+    /// The entries of the menu of `kind`, in order, "-" for a line.
+    fn keys(kind: MenuKind, s: &Settings) -> String {
+        let mut keys: Vec<&str> = Vec::new();
+        for owner in owners(kind, s) {
+            let key = match owner {
+                Some(MenuOwner::Entry(key)) => key,
+                Some(MenuOwner::Line(_)) => "-",
+                other => panic!("{other:?}"),
+            };
+            if keys.last() != Some(&key) {
+                keys.push(key);
+            }
+        }
+        keys.join(" ")
+    }
+
+    /// What the other kinds of menu look like once one kind was changed first, where that isn't as
+    /// built (before the change itself): there is one order for all, so the ones built in another
+    /// order follow the one that was changed.
+    fn followers(changed: MenuKind) -> &'static [(MenuKind, &'static str)] {
+        match changed {
+            MenuKind::File
+            | MenuKind::Several
+            | MenuKind::Archive
+            | MenuKind::Remote
+            | MenuKind::Search => AFTER_A_FILE,
+            MenuKind::Folder => AFTER_A_FOLDER,
+            MenuKind::Background => AFTER_THE_SPACE,
+            MenuKind::Side => AFTER_THE_SIDEBAR,
+        }
+    }
+
+    /// A file's menu and the ones like it: a folder's "Add to favorites" goes down to where a file
+    /// has it, with "Open terminal".
+    const AFTER_A_FILE: &[(MenuKind, &str)] = {
+        use MenuKind as K;
+        &[
+            (
+                K::Folder,
+                "open new_tab - new search_folder - archive move_new_folder - panes \
+                 - new_window target pin terminal shelf cloud \
+                 - copy_path relative_path reveal properties - more_options",
+            ),
+            (
+                K::Background,
+                "new - view - pin terminal - copy_path reveal properties - more_options",
+            ),
+            (
+                K::Side,
+                "new_tab - pin terminal - copy_path reveal properties - more_options",
+            ),
+        ]
+    };
+
+    /// A folder's: a file's "Add to favorites" goes up.
+    const AFTER_A_FOLDER: &[(MenuKind, &str)] = {
+        use MenuKind as K;
+        &[
+            (
+                K::File,
+                "open - extract - set_background - import_settings - pin \
+                 - archive move_new_folder - panes - target open_with shelf cloud \
+                 - copy_path relative_path reveal properties - more_options",
+            ),
+            (
+                K::Background,
+                "new - view - pin terminal - copy_path reveal properties - more_options",
+            ),
+            (
+                K::Archive,
+                "open - pin - archive move_new_folder - panes - open_with shelf \
+                 - copy_path relative_path properties",
+            ),
+            (
+                K::Remote,
+                "open - pin - move_new_folder - panes - target shelf - copy_path relative_path",
+            ),
+            (
+                K::Search,
+                "open - extract - set_background - import_settings - pin - panes \
+                 - target open_with shelf cloud \
+                 - copy_path relative_path reveal properties - more_options",
+            ),
+            (
+                K::Side,
+                "new_tab - pin terminal - copy_path reveal properties - more_options",
+            ),
+        ]
+    };
+
+    /// The empty space's: "Add to favorites" goes down to Properties, below the paths.
+    const AFTER_THE_SPACE: &[(MenuKind, &str)] = {
+        use MenuKind as K;
+        &[
+            (
+                K::File,
+                "open - extract - set_background - import_settings - archive move_new_folder \
+                 - panes - target open_with shelf cloud - copy_path relative_path reveal \
+                 - pin properties - more_options",
+            ),
+            (
+                K::Folder,
+                "open new_tab - new search_folder - archive move_new_folder - panes \
+                 - new_window target shelf cloud - copy_path relative_path reveal terminal \
+                 - pin properties - more_options",
+            ),
+            (
+                K::Several,
+                "open new_tab - extract - archive move_new_folder - panes \
+                 - new_window shelf cloud - copy_path relative_path reveal - properties \
+                 - more_options",
+            ),
+            (
+                K::Archive,
+                "open - archive move_new_folder - panes - open_with shelf \
+                 - copy_path relative_path - pin properties",
+            ),
+            (
+                K::Remote,
+                "open - move_new_folder - panes - target shelf - copy_path relative_path - pin",
+            ),
+            (
+                K::Search,
+                "open - extract - set_background - import_settings - panes \
+                 - target open_with shelf cloud - copy_path relative_path reveal \
+                 - pin properties - more_options",
+            ),
+            (
+                K::Side,
+                "new_tab - copy_path reveal terminal - pin properties - more_options",
+            ),
+        ]
+    };
+
+    /// The sidebar's: "Add to favorites" in a group of its own, the paths after "Show in File
+    /// Explorer".
+    const AFTER_THE_SIDEBAR: &[(MenuKind, &str)] = {
+        use MenuKind as K;
+        &[
+            (
+                K::File,
+                "open - extract - set_background - import_settings - archive move_new_folder \
+                 - panes - target open_with shelf cloud - pin \
+                 - reveal copy_path relative_path properties - more_options",
+            ),
+            (
+                K::Folder,
+                "open new_tab - new search_folder - archive move_new_folder - panes \
+                 - new_window target shelf cloud - pin \
+                 - terminal reveal copy_path relative_path properties - more_options",
+            ),
+            (
+                K::Background,
+                "new - view - pin - terminal reveal copy_path properties - more_options",
+            ),
+            (
+                K::Several,
+                "open new_tab - extract - archive move_new_folder - panes \
+                 - new_window shelf cloud - reveal copy_path relative_path properties \
+                 - more_options",
+            ),
+            (
+                K::Archive,
+                "open - archive move_new_folder - panes - open_with shelf - pin \
+                 - copy_path relative_path properties",
+            ),
+            (
+                K::Remote,
+                "open - move_new_folder - panes - target shelf - pin - copy_path relative_path",
+            ),
+            (
+                K::Search,
+                "open - extract - set_background - import_settings - panes \
+                 - target open_with shelf cloud - pin \
+                 - reveal copy_path relative_path properties - more_options",
+            ),
+        ]
+    };
+
+    /// The menu changed first is as it was, and what the others are then is [`followers`]: a
+    /// decision, not an accident.
+    #[test]
+    fn the_other_menus_follow_the_one_changed_first() {
+        let built = Settings::default();
+        for changed in MenuKind::ALL {
+            let layout = menu_built_layout(changed, &[]);
+            let s = Settings {
+                menu_layout: layout.iter().map(Token::text).collect(),
+                ..Settings::default()
+            };
+            assert_eq!(labels(changed, &s), labels(changed, &built), "{changed:?}");
+            let differ: Vec<(MenuKind, String)> = MenuKind::ALL
+                .into_iter()
+                .filter(|kind| labels(*kind, &s) != labels(*kind, &built))
+                .map(|kind| (kind, keys(kind, &s)))
+                .collect();
+            let differ: Vec<(MenuKind, &str)> = differ
+                .iter()
+                .map(|(kind, keys)| (*kind, keys.as_str()))
+                .collect();
+            assert_eq!(differ, followers(changed), "{changed:?} changed first");
+        }
     }
 
     /// Dropped into the box, an entry is turned off and a pinned command unpinned; one that
@@ -1250,12 +1719,14 @@ mod tests {
             menu_pinned: vec!["Alpha".into()],
             ..Settings::default()
         };
-        drop_hidden(&mut s, &dragged(MenuOwner::Entry("shelf")));
+        let file = MenuKind::File;
+        drop_hidden(&mut s, file, &dragged(MenuOwner::Entry("shelf")));
         assert_eq!(s.menu_hidden, ["shelf"]);
-        drop_hidden(&mut s, &dragged(MenuOwner::Entry("open")));
+        drop_hidden(&mut s, file, &dragged(MenuOwner::Entry("open")));
         assert_eq!(s.menu_hidden, ["shelf"], "Open can't be turned off");
-        drop_hidden(&mut s, &dragged(MenuOwner::Pin("Alpha".into())));
+        drop_hidden(&mut s, file, &dragged(MenuOwner::Pin("Alpha".into())));
         assert!(s.menu_pinned.is_empty());
+        assert!(s.menu_layout.is_empty(), "the order as built");
     }
 
     /// Shift+Alt with the arrows moves a row one place among the menu's rows; a line added shows
@@ -1265,9 +1736,8 @@ mod tests {
         let mut s = Settings::default();
         let shelf = MenuOwner::Entry("shelf");
         let was = at(MenuKind::File, &s, &shelf);
-        let shown = menu_sample(MenuKind::File, &s);
-        let (place, _) = move_by_key(&mut s, &shown, &shelf, KeyMove::First).unwrap();
-        assert_eq!(place, 0);
+        let moved = move_by_key(&mut s, MenuKind::File, &shelf, KeyMove::First).unwrap();
+        assert_eq!(moved.place, 0);
         assert_eq!(at(MenuKind::File, &s, &shelf), 0);
         assert_ne!(was, 0);
         let lines = |s: &Settings| {
@@ -1277,8 +1747,7 @@ mod tests {
                 .count()
         };
         let before = lines(&s);
-        let shown = menu_sample(MenuKind::File, &s);
-        add_line(&mut s, &shown);
+        add_line(&mut s, MenuKind::File);
         assert_eq!(lines(&s), before + 1);
     }
 }

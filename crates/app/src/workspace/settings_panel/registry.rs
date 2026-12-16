@@ -138,6 +138,7 @@ pub(super) enum GroupId {
     Network,
     Ranking,
     Menu,
+    OpenWith,
     Keys,
     IntegrationNote,
     WindowsShell,
@@ -152,8 +153,8 @@ pub(super) enum GroupId {
 pub(super) enum Look {
     /// Its rows in one box with hairlines between them, under its heading.
     Boxed,
-    /// Its rows as they are, one under the other: a page that draws its own boxes (the context
-    /// menu, the shortcuts), a header, a note.
+    /// Its rows as they are, one under the other: one that draws its own boxes (the "Open with"
+    /// programs, the shortcuts), a header, a note.
     Bare,
 }
 
@@ -301,7 +302,8 @@ pub(super) static GROUPS: &[GroupDef] = &[
         PageId::Search,
         Some("settings.search_ranking"),
     ),
-    GroupDef::bare(GroupId::Menu, PageId::ContextMenu),
+    GroupDef::boxed(GroupId::Menu, PageId::ContextMenu, None),
+    GroupDef::bare(GroupId::OpenWith, PageId::ContextMenu),
     GroupDef::bare(GroupId::Keys, PageId::Shortcuts),
     GroupDef::bare(GroupId::IntegrationNote, PageId::Integration),
     GroupDef::boxed(
@@ -1306,7 +1308,7 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["order", "separator", "hide", "reorder", "icons"])
     .holds(Holds::UserData),
     Row::new(
-        (P::ContextMenu, G::Menu, 10),
+        (P::ContextMenu, G::OpenWith, 10),
         "context-menu",
         "settings.context_menu",
         context_menu::draw,
