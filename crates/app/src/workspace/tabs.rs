@@ -211,6 +211,40 @@ impl Workspace {
             .is_some_and(|g| g.0.read(cx).settings.one_tab_per_folder)
     }
 
+    fn double_click_closes_tab(cx: &App) -> bool {
+        cx.try_global::<crate::settings::GlobalSettings>()
+            .is_some_and(|g| g.0.read(cx).settings.double_click_closes_tab)
+    }
+
+    /// A click on tab `ix` (on side `pane` of a split tab): it comes to the front. The second
+    /// click of a double click closes it instead with "Double-click closes a tab" on (#471),
+    /// when both clicks were on this tab, the first not on its close button, and it isn't pinned.
+    pub(super) fn tab_clicked(
+        &mut self,
+        ix: usize,
+        pane: Option<usize>,
+        clicks: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.tabs.get(ix) else {
+            return;
+        };
+        let (id, pinned) = (tab.id, tab.pinned);
+        let first = self.tab_drag.clicked.take();
+        if clicks == 1 {
+            self.tab_drag.clicked = Some(id);
+        }
+        if clicks == 2 && first == Some(id) && !pinned && Self::double_click_closes_tab(cx) {
+            self.close_tab_with_mouse(ix, window, cx);
+            return;
+        }
+        match pane {
+            Some(pane) => self.activate_pane(ix, pane, window, cx),
+            None => self.activate(ix, window, cx),
+        }
+    }
+
     /// The tab (and side of it) showing `path`, with no page over it.
     pub(crate) fn tab_showing(&self, path: &Path, cx: &App) -> Option<(usize, usize)> {
         self.tabs.iter().enumerate().find_map(|(t, tab)| {

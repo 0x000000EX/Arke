@@ -416,9 +416,9 @@ impl Sidebar {
                     .when(active_pane == Some(pane), |d| d.bg(theme::signal_wash()))
                     .child(icon)
                     .child(div().min_w_0().truncate().child(title))
-                    .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
+                    .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                         cx.stop_propagation();
-                        this.activate_pane(ix, pane, window, cx);
+                        this.tab_clicked(ix, Some(pane), e.click_count(), window, cx);
                     }))
                     .into_any_element()
             })
@@ -452,6 +452,9 @@ impl Sidebar {
             ))
             .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
+                // The next tab comes under the pointer: a second click there isn't a double
+                // click on it (#471).
+                this.tab_drag.clicked = None;
                 this.close_tab_with_mouse(ix, window, cx);
             }))
     }
@@ -553,8 +556,8 @@ impl Sidebar {
                 d.children(place.spring_bar(cx)).drop_target(place)
             })
             // A tab let go over the tabs: its slot takes it (`Self::tab_drag_shell`).
-            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
-                this.activate(ix, window, cx);
+            .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
+                this.tab_clicked(ix, None, e.click_count(), window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Middle,
