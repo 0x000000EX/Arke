@@ -206,7 +206,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Archives: preview and extract zip and 7z (password-protected ones too), tar (.gz, .xz, .bz2, .zst)
   and RAR, compress to zip. Files out of a downloaded archive keep its mark of the web, as in
   File Explorer, whichever way they come out. RAR and the xz / bzip2 / zstd tars need Windows 11 (they use the
-  libarchive built into it; 23H2 and later reads them all).
+  libarchive built into it; 23H2 and later reads them all). The format is told by the file's first
+  bytes, the extension only when they say nothing, so a compressed tar called `.tar` opens too.
 
 ## Windows
 

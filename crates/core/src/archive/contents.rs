@@ -662,8 +662,10 @@ pub fn read_tree(
         path: archive.to_path_buf(),
         source,
     };
-    let file = File::open(archive).map_err(open_error)?;
+    let mut file = File::open(archive).map_err(open_error)?;
     let stamp = ArchiveStamp::of_metadata(&file.metadata().map_err(open_error)?);
+    // `kind` is the name's; the bytes decide (a compressed tar called `x.tar`).
+    let kind = super::kind_of_file(&mut file, archive, kind)?;
     let total = system::size(kind, archive).unwrap_or(stamp.len);
     let count = Cell::new(0);
     let tick = |done: u64| {
