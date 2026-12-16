@@ -366,6 +366,66 @@ fn files_on_disk_win_over_virtual_ones() {
     )]));
 }
 
+/// A file a web page drags out of a browser (a mail's attachment) lands as that file, downloaded
+/// by the browser, not as a shortcut to its link: as in File Explorer.
+#[gpui::test]
+fn a_file_dragged_out_of_a_browser_lands_as_that_file(cx: &mut TestAppContext) {
+    let _com = crate::platform::windows::virtual_drop::ComThread::init();
+    let (downloads, _downloads) =
+        crate::platform::windows::virtual_drop::tests::scratch("browser-download");
+    let file = downloads.join("report.pdf");
+    std::fs::write(&file, b"report").unwrap();
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\a", vec![]);
+    let shell = Arc::new(FakeShell::default());
+    let moved: Arc<Mutex<Vec<Moved>>> = Arc::default();
+    {
+        let moved = Arc::clone(&moved);
+        *shell.on_op.lock() = Some(Box::new(move |op| {
+            if let FileOp::Move { sources, .. } = op {
+                for source in sources {
+                    let name = source.file_name().unwrap().to_string_lossy().into_owned();
+                    moved.lock().push((name, std::fs::read(source).unwrap()));
+                }
+            }
+        }));
+    }
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\a");
+    wait_until(cx, &view, "load", loaded(r"C:\a"));
+    cx.run_until_parked();
+
+    let shortcut = FakeItem::memory(
+        "report.pdf.url",
+        b"[InternetShortcut]\r\nURL=https://mail.example/attachment/1\r\n",
+    );
+    let source = FakeSource::downloading(vec![shortcut], Some(file));
+    drop_virtual(cx, &view, source.data());
+    wait_until(cx, &view, "drop done", |v| {
+        v.running.count() == 0 && !shell.ops().is_empty()
+    });
+    assert_eq!(
+        *moved.lock(),
+        [("report.pdf".to_owned(), b"report".to_vec())]
+    );
+    view.update(cx, |v, _| assert_eq!(v.error, None));
+}
+
+/// A drag that hands over its files only once the drop has returned (a browser downloading what
+/// a web page dragged out, with no link to offer besides) is taken like virtual files, not
+/// turned away.
+#[test]
+fn files_made_after_the_drop_are_taken_like_virtual_ones() {
+    let _com = crate::platform::windows::virtual_drop::ComThread::init();
+    let source = FakeSource::downloading(Vec::new(), Some(PathBuf::from(r"C:\t\report.pdf")));
+    let paths = gpui_windows::drop_paths(&source.data());
+    assert!(
+        paths
+            .as_deref()
+            .is_some_and(crate::platform::sys::is_virtual_drop),
+        "{paths:?}"
+    );
+}
+
 /// Live: the data object File Explorer itself makes for items inside a zip folder (what a drag
 /// out of a zip hands over), read on a single-threaded apartment like Arke's window thread,
 /// which keeps handling messages while the worker reads through it; and the one a paste of them

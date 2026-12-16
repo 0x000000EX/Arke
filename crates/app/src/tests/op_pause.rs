@@ -106,9 +106,10 @@ fn the_toast_leaves_a_finished_paste_while_an_earlier_one_runs(cx: &mut TestAppC
         }
     }));
     let fs = FakeFs::new();
-    // Large enough to count as a transfer that waits for the other one on the same disk.
-    fs.insert_dir(r"C:\pa", vec![file("a.txt", 200 << 20)]);
-    fs.insert_dir(r"C:\pb", vec![file("b.txt", 200 << 20)]);
+    // Small, so neither waits for the other on the disk: the later one ends first, as it does
+    // when the earlier one is paused (the fake copy is one call, which a pause can't stop inside).
+    fs.insert_dir(r"C:\pa", vec![file("a.txt", 1)]);
+    fs.insert_dir(r"C:\pb", vec![file("b.txt", 1)]);
     fs.insert_dir(r"C:\pd", vec![]);
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\pa");
     wait_until(cx, &view, "load", loaded(r"C:\pa"));
@@ -137,9 +138,11 @@ fn the_toast_leaves_a_finished_paste_while_an_earlier_one_runs(cx: &mut TestAppC
     wait_shell("b.txt on the clipboard", || copies("b.txt"));
     go(cx, r"C:\pd");
     cx.simulate_keystrokes("ctrl-v");
-    wait_until(cx, &view, "both pastes running", |v| v.running.count() == 2);
-    // The second waits for the first on the disk; pausing the first lets it start.
-    cx.update(|_, cx| OpCenter::set_paused(cx, &first, true));
+    wait_shell("second copy ran", || {
+        shell.ops().iter().any(|op| {
+            matches!(op, FileOp::Copy { sources, .. } if sources.iter().any(|s| s.ends_with("b.txt")))
+        })
+    });
     wait_until(cx, &view, "the second finished", |v| v.running.count() == 1);
 
     let shown = view
@@ -162,10 +165,13 @@ fn the_toast_leaves_a_finished_paste_while_an_earlier_one_runs(cx: &mut TestAppC
     cx.run_until_parked();
     assert!(
         cx.debug_bounds("toast-ops-pause").is_some(),
-        "the card is the paused first paste's, with Resume"
+        "the card is the first paste's, with Pause"
+    );
+    assert!(
+        Arc::ptr_eq(&shown, &first),
+        "the card follows the first paste"
     );
 
-    cx.update(|_, cx| OpCenter::set_paused(cx, &first, false));
     release_first.send(()).unwrap();
     wait_until(cx, &view, "both done", |v| v.running.count() == 0);
 }

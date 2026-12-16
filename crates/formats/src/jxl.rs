@@ -258,13 +258,20 @@ mod tests {
         // 4:3 (320 wide), then the metadata with its usual values.
         assert_eq!(of(&[0xFF, 0x0A, 0xFB, 0x02]), Some((320, 240)));
 
-        // A height of 60 eights, 480, with the ratio 4:3 giving the width.
+        // 480 spelled out (eights only go up to 256), with the ratio 4:3 giving the width.
+        let mut four_three = BitWriter::default();
+        four_three.put(0, 1);
+        four_three.size(480);
+        four_three.put(3, 3);
+        four_three.put(1, 1);
+        assert_eq!(of(&four_three.codestream()), Some((640, 480)));
+        // The largest in eights: 32 of them.
         let mut small = BitWriter::default();
         small.put(1, 1);
-        small.put(59, 5);
-        small.put(3, 3);
+        small.put(31, 5);
+        small.put(1, 3);
         small.put(1, 1);
-        assert_eq!(of(&small.codestream()), Some((640, 480)));
+        assert_eq!(of(&small.codestream()), Some((256, 256)));
 
         // 1920 x 1080 spelled out for the height, 16:9 for the width.
         let mut wide = BitWriter::default();

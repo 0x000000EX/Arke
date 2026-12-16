@@ -52,7 +52,7 @@ pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
 pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip};
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub(crate) use mark::stream as zone_stream;
 pub use mark::zone_of;
 pub use take::{ItemStart, copy_item, extract_items, extract_to, read_item};
@@ -1736,7 +1736,7 @@ impl<'a> Places<'a> {
     }
 
     /// Everything goes into the folder `dest`, without a mark.
-    #[cfg(test)]
+    #[cfg(all(test, windows))]
     fn everything(dest: &'a Path) -> Self {
         Self::new(Dest::Folder(dest, &mark::NO_MARK), None)
     }
@@ -3334,7 +3334,8 @@ mod tests {
         // of the DLL is tested without needing an xz writer here (real xz is tested below).
         let path = sb.0.join("名前.tar.xz");
         sample_pax_tar(&path, 3);
-        let listing = list_path(ArchiveKind::TarXz, &path, 100, &fake_big5).unwrap();
+        // Straight to the system reader: `list_path` reads the bytes and would take it as a tar.
+        let listing = system::list(ArchiveKind::TarXz, &path, 100, &fake_big5).unwrap();
         let names: Vec<&str> = listing.items.iter().map(|i| i.path.as_str()).collect();
         assert_eq!(
             names,

@@ -171,18 +171,29 @@ fn a_tree_is_kept_until_the_file_changes() {
 
 #[test]
 fn only_the_last_few_are_kept_and_not_for_ever() {
+    let fill = |world: &World| {
+        for n in 0..KEEP_ARCHIVES + 2 {
+            let zip = world.zip(&format!("{n}.zip"), &ENTRIES);
+            world.names(&place(&zip, ""));
+        }
+    };
+    // The oldest goes just after the last one read has answered, so it may still be there for a
+    // moment.
+    let until = |world: &World, most: usize| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while world.archives.kept() > most {
+            assert!(Instant::now() < deadline, "more than {most} are kept");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    // Kept for long: only their number lets any of them go.
+    let world = World::keeping(Duration::from_secs(3600));
+    fill(&world);
+    until(&world, KEEP_ARCHIVES);
+
     let world = World::keeping(Duration::from_millis(300));
-    for n in 0..KEEP_ARCHIVES + 2 {
-        let zip = world.zip(&format!("{n}.zip"), &ENTRIES);
-        world.names(&place(&zip, ""));
-    }
-    let kept = world.archives.kept();
-    assert!(kept <= KEEP_ARCHIVES, "{kept}");
-    let deadline = Instant::now() + Duration::from_secs(10);
-    while world.archives.kept() > 0 {
-        assert!(Instant::now() < deadline, "they are let go of");
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    fill(&world);
+    until(&world, 0);
 }
 
 /// An archive without a list of contents: the items come while it is read, each once, and whoever

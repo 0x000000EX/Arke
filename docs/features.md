@@ -151,6 +151,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   button or drop with Alt held.
 - Files dragged in from FTP and SFTP programs that download them themselves once they know where
   they were let go are downloaded into that folder, as in File Explorer.
+- A mail attachment or other file dragged out of a web page is saved as the file the browser
+  downloads, with its name and its mark of the web, not as a link, as in File Explorer.
 - Pasting a picture or text makes a new file of it.
 - A Properties window of its own (Alt+Enter): sizes, where a folder's space goes, attributes, the app
   a file opens with, SHA-256 and unblocking downloaded files. Windows' own is one click away. A whole

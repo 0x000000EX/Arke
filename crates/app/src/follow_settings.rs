@@ -45,7 +45,7 @@ pub(crate) fn follow_drive_removals(cx: &mut App, remotes: Arc<arke_remote::Remo
                 }
                 platform::DriveEvent::Phones => {
                     let remotes = Arc::clone(&remotes);
-                    cx.update(|cx| remote_shell::refresh_phones(remotes, cx));
+                    cx.update(|cx| remote_shell::phones_changed(remotes, cx));
                 }
                 platform::DriveEvent::Renamed { from, to } => {
                     cx.update(|cx| workspace::follow_rename_everywhere(&from, &to, cx));
