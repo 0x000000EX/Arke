@@ -26,6 +26,8 @@ HSA = "HSA"
 repor = "repor"
 # "png" typed one key at a time in a search test
 pn = "pn"
+# "show" with a letter left out, in a fuzzy filter test
+shw = "shw"
 # EPUB's Open Packaging Format file (content.opf) and the variable holding it
 opf = "opf"
 OPF = "OPF"

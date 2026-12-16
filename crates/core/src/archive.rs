@@ -52,7 +52,7 @@ pub use contents::{
     ArchiveNode, ArchiveStamp, ArchiveTotals, ArchiveTree, LeftOut, NodeId, TreeOptions, read_tree,
 };
 pub use edit::{ChangeOptions, ChangeSummary, Clash, ZipChange, change_zip};
-#[cfg(test)]
+#[cfg(all(test, windows))]
 pub(crate) use mark::stream as zone_stream;
 pub use mark::zone_of;
 pub use take::{ItemStart, copy_item, extract_items, extract_to, read_item};
@@ -1736,7 +1736,7 @@ impl<'a> Places<'a> {
     }
 
     /// Everything goes into the folder `dest`, without a mark.
-    #[cfg(test)]
+    #[cfg(all(test, windows))]
     fn everything(dest: &'a Path) -> Self {
         Self::new(Dest::Folder(dest, &mark::NO_MARK), None)
     }
