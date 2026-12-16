@@ -65,6 +65,12 @@ impl OsError {
         self.code
     }
 
+    /// "Class not registered" (`REGDB_E_CLASSNOTREG`, 0x80040154): what asking for a Windows
+    /// component that isn't installed answers, as the PDF one is on a slimmed-down Windows.
+    pub const fn is_class_not_registered(&self) -> bool {
+        self.code == -2_147_221_164
+    }
+
     /// The system's text for it, as given (it may be empty).
     pub fn message(&self) -> &str {
         &self.message

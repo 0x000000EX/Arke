@@ -1424,6 +1424,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "a language's texts, unpacked once; never change",
     ),
     (
+        "thumb_host.rs PDF_MISSING",
+        "Windows has no PDF component, found out once; PDFs are asked of no host after that, and \
+         the previews say it; never drawn",
+    ),
+    (
         "thumb_host.rs PDF_NEXT",
         "thumbnail helper process: which to wait for; never drawn",
     ),
