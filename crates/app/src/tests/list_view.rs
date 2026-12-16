@@ -284,20 +284,28 @@ fn the_marquee_and_dragging_work_in_the_columns(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-/// A name longer than a column has room for is cut off, and the columns don't grow past their
-/// limit for it; short names don't make columns narrower than a short name needs.
+/// A name longer than the list is wide is cut off: its column stops at the list's width (#1736).
+/// The columns of short names beside it stay narrow, but not narrower than a short name needs.
 #[gpui::test]
 fn a_long_name_doesnt_widen_the_columns_without_end(cx: &mut TestAppContext) {
-    let mut names = numbered(60);
+    let mut names = numbered(40);
     names.push(format!("z{}.txt", "long name ".repeat(40)));
-    let (_view, cx) = open_list(cx, names);
+    let (view, cx) = open_list(cx, names);
     let rows = rows_per_column(cx);
     let first = row(cx, 0).expect("drawn");
     let next = row(cx, rows).expect("drawn");
+    let long = row(cx, 40).expect("the long name's column is drawn");
+    let list = view.update(cx, |v, _| v.list_bounds_for_test());
+    assert!(
+        long.size.width <= list.size.width,
+        "the column stops at the list's width: {:?} of {:?}",
+        long.size.width,
+        list.size.width
+    );
     let pitch = next.left() - first.left();
     assert!(
-        pitch < px(400.),
-        "the columns stop at their limit: {pitch:?}"
+        pitch < long.size.width,
+        "the short names' columns stay narrow: {pitch:?}"
     );
     assert!(first.size.width > px(100.), "{:?}", first.size.width);
 }
