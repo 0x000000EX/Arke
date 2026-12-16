@@ -43,7 +43,12 @@ fn plugged() -> Arc<FakeDevices> {
     devices
 }
 
-fn phone() -> (Arc<FakeDevices>, Arc<FakeShell>, RemoteShell, tempfile::TempDir) {
+fn phone() -> (
+    Arc<FakeDevices>,
+    Arc<FakeShell>,
+    RemoteShell,
+    tempfile::TempDir,
+) {
     let devices = plugged();
     let (local, shell, dir) = phone_as(Arc::clone(&devices) as Arc<dyn Portable>);
     (devices, local, shell, dir)
@@ -51,7 +56,9 @@ fn phone() -> (Arc<FakeDevices>, Arc<FakeShell>, RemoteShell, tempfile::TempDir)
 
 /// Runs `op` as a job does, after its conflicts were settled.
 fn run(shell: &RemoteShell, op: &FileOp) -> Result<OpOutcome, ShellError> {
-    shell.file_op_tracked(op, None, &Arc::new(OpProgress::default())).0
+    shell
+        .file_op_tracked(op, None, &Arc::new(OpProgress::default()))
+        .0
 }
 
 /// A file here, holding `text`.
@@ -76,7 +83,9 @@ fn files_and_folders_are_copied_into_a_phone_whole() {
     assert!(matches!(result, Ok(OpOutcome::Done)), "{result:?}");
     let download = devices.node(PHONE, "/Internal/Download").unwrap();
     assert_eq!(download.names(), ["a.txt", "album"]);
-    let b = devices.node(PHONE, "/Internal/Download/album/b.jpg").unwrap();
+    let b = devices
+        .node(PHONE, "/Internal/Download/album/b.jpg")
+        .unwrap();
     assert_eq!(b.bytes(), Some(&b"photo"[..]));
 }
 
@@ -308,7 +317,10 @@ fn moves_and_copies_on_a_phone_are_its_own_where_it_has_them() {
         journal.contains(&"move /Internal/Download/a.jpg -> /Internal/Moved".to_owned()),
         "{journal:?}"
     );
-    assert!(!journal.iter().any(|l| l.starts_with("write ")), "{journal:?}");
+    assert!(
+        !journal.iter().any(|l| l.starts_with("write ")),
+        "{journal:?}"
+    );
 }
 
 #[test]

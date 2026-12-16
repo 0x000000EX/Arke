@@ -131,8 +131,7 @@ fn new_object(
     unsafe { values.SetStringValue(&WPD_OBJECT_PARENT_ID, PCWSTR(parent.as_ptr())) }
         .map_err(wpd_error)?;
     // SAFETY: as above.
-    unsafe { values.SetStringValue(&WPD_OBJECT_NAME, PCWSTR(name.as_ptr())) }
-        .map_err(wpd_error)?;
+    unsafe { values.SetStringValue(&WPD_OBJECT_NAME, PCWSTR(name.as_ptr())) }.map_err(wpd_error)?;
     // SAFETY: as above.
     unsafe { values.SetStringValue(&WPD_OBJECT_ORIGINAL_FILE_NAME, PCWSTR(name.as_ptr())) }
         .map_err(wpd_error)?;
@@ -233,8 +232,8 @@ impl Open {
             WPD_STORAGE_FREE_SPACE_IN_BYTES,
         ])?;
         // SAFETY: a COM call on the WPD thread; id is NUL-terminated and outlives it.
-        let values = unsafe { self.properties.GetValues(PCWSTR(id.as_ptr()), &keys) }
-            .map_err(wpd_error)?;
+        let values =
+            unsafe { self.properties.GetValues(PCWSTR(id.as_ptr()), &keys) }.map_err(wpd_error)?;
         // SAFETY: a COM call on the thread that got the values.
         let code = unsafe { values.GetUnsignedIntegerValue(&WPD_STORAGE_ACCESS_CAPABILITY) }.ok();
         // SAFETY: as above.
@@ -267,8 +266,10 @@ impl Open {
     /// Forgets the ids of `path` and of what is in it.
     fn forget(&mut self, path: &str) {
         let below = format!("{}/", path.trim_end_matches('/'));
-        self.ids.retain(|known, _| known != path && !known.starts_with(&below));
-        self.listed.retain(|known| known != path && !known.starts_with(&below));
+        self.ids
+            .retain(|known, _| known != path && !known.starts_with(&below));
+        self.listed
+            .retain(|known| known != path && !known.starts_with(&below));
     }
 
     /// Forgets what was in `folder` and isn't among the items just listed (`seen`), with what was
@@ -309,8 +310,11 @@ impl Open {
         )?;
         let mut id = PWSTR::null();
         // SAFETY: a COM call on the WPD thread; the out pointer is valid.
-        unsafe { self.content.CreateObjectWithPropertiesOnly(&values, &raw mut id) }
-            .map_err(wpd_error)?;
+        unsafe {
+            self.content
+                .CreateObjectWithPropertiesOnly(&values, &raw mut id)
+        }
+        .map_err(wpd_error)?;
         let id = take_text(id)?;
         self.ids.insert(path.to_owned(), id);
         // Made just now: nothing is in it.
@@ -476,10 +480,16 @@ impl Open {
         let done = if copy {
             // SAFETY: a COM call on the WPD thread; dest is NUL-terminated and outlives it; no
             // results are asked for.
-            unsafe { self.content.Copy(&ids, PCWSTR(dest.as_ptr()), std::ptr::null_mut()) }
+            unsafe {
+                self.content
+                    .Copy(&ids, PCWSTR(dest.as_ptr()), std::ptr::null_mut())
+            }
         } else {
             // SAFETY: as above.
-            unsafe { self.content.Move(&ids, PCWSTR(dest.as_ptr()), std::ptr::null_mut()) }
+            unsafe {
+                self.content
+                    .Move(&ids, PCWSTR(dest.as_ptr()), std::ptr::null_mut())
+            }
         };
         done.map_err(wpd_error)?;
         if !copy {

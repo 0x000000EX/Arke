@@ -1564,7 +1564,9 @@ impl RemoteShell {
                     }
                     // A copy into another folder of a device, under its name: the device's own,
                     // where it has one (#737).
-                    let elsewhere = from.parent().is_some_and(|parent| parent.path != folder.path);
+                    let elsewhere = from
+                        .parent()
+                        .is_some_and(|parent| parent.path != folder.path);
                     if !is_move
                         && found.is_none()
                         && elsewhere

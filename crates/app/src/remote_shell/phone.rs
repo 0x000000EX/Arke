@@ -58,7 +58,10 @@ pub(super) fn moves_within(remotes: &Remotes, source: &Path, folder: &Path) -> b
     let (Some(from), Some(to)) = (on_device(source), on_device(folder)) else {
         return false;
     };
-    from.same_origin(&to) && remotes.phone_access(&from).is_some_and(|access| access.moves)
+    from.same_origin(&to)
+        && remotes
+            .phone_access(&from)
+            .is_some_and(|access| access.moves)
 }
 
 /// Why `op` can't be done on the devices it touches: one doesn't allow it, or doesn't answer.
