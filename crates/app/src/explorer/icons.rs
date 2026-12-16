@@ -13,8 +13,8 @@
 use std::borrow::Cow;
 
 use gpui::{
-    AnyElement, Context, DispatchPhase, PinchEvent, Pixels, ScrollDelta, ScrollEvent, TouchPhase,
-    Window, canvas, prelude::*, px,
+    AnyElement, Context, DispatchPhase, HitboxBehavior, PinchEvent, Pixels, ScrollDelta,
+    ScrollEvent, TouchPhase, Window, canvas, prelude::*, px,
 };
 use rust_i18n::t;
 
@@ -412,27 +412,35 @@ impl Explorer {
     }
 
     /// Invisible layer over the list that takes Ctrl+wheel before the list scrolls (capture phase).
+    /// Only where the list is in reach of the pointer: capture listeners hear the whole window,
+    /// so a card over the list (Quick Look open on the other side of a split tab) has to be
+    /// told apart by its hitbox, which blocks the one behind it (#1802).
     pub(super) fn render_zoom_capture(cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
         canvas(
-            |bounds, _, _| bounds,
-            move |_, bounds, window, _| {
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
                 let target = this;
                 let pinch_target = target.clone();
-                window.on_mouse_event(move |e: &PinchEvent, phase, _, cx| {
-                    if phase != DispatchPhase::Capture || !bounds.contains(&e.position) {
+                let pinch_hitbox = hitbox.clone();
+                window.on_mouse_event(move |e: &PinchEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Capture
+                        || !pinch_hitbox.contains(&e.position)
+                        || !pinch_hitbox.should_handle_scroll(window)
+                    {
                         return;
                     }
                     if pinch_target.update(cx, |this, cx| this.on_zoom_pinch(e, cx)) {
                         cx.stop_propagation();
                     }
                 });
-                window.on_mouse_event(move |e: &ScrollEvent, phase, _, cx| {
+                window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
                     if phase != DispatchPhase::Capture
                         || !e.modifiers.control
                         || e.modifiers.alt
                         || e.modifiers.shift
-                        || !bounds.contains(&e.position)
+                        || !hitbox.contains(&e.position)
+                        || !hitbox.should_handle_scroll(window)
                     {
                         return;
                     }
