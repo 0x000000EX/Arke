@@ -532,6 +532,10 @@ pub(crate) struct SessionWindow {
     #[serde(flatten)]
     pub(crate) session: Session,
     pub(crate) place: Option<WindowPlace>,
+    /// Its place in the taskbar, which is the order the windows opened in; the list itself goes by
+    /// last use. Older files have none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) taskbar: Option<u32>,
 }
 
 impl SessionWindow {
@@ -2446,6 +2450,7 @@ impl Settings {
             self.session_windows = vec![SessionWindow {
                 session: self.session.clone(),
                 place: self.window.clone(),
+                taskbar: None,
             }];
         }
     }
@@ -3045,6 +3050,7 @@ mod tests {
                 other: serde_json::Map::new(),
             },
             place: None,
+            taskbar: None,
         };
         let new = Settings {
             session: window(r"C:\front").session,
@@ -3362,6 +3368,7 @@ mod tests {
         mine.session_windows.push(SessionWindow {
             session: mine.session.clone(),
             place: None,
+            taskbar: None,
         });
         let bytes = export_json(&mine).unwrap();
         let text = String::from_utf8(bytes.clone()).unwrap();
@@ -4052,6 +4059,7 @@ mod tests {
                     other: serde_json::Map::new(),
                 },
                 place: None,
+                taskbar: None,
             }],
             // `material`, `theme`, `update_channel_choice` and `tint`: their defaults.
             other: future_keys(),
@@ -4220,6 +4228,7 @@ mod tests {
             session_windows: vec![SessionWindow {
                 session,
                 place: Some(place.clone()),
+                taskbar: None,
             }],
             window: Some(place),
             properties_window: Some(PropertiesPlace {
@@ -4629,6 +4638,7 @@ mod tests {
             session_windows: vec![SessionWindow {
                 session,
                 place: Some(place.clone()),
+                taskbar: None,
             }],
             window: Some(place),
             ..Settings::default()

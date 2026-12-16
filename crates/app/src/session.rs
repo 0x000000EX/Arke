@@ -37,7 +37,12 @@ pub(crate) fn save_tabs(
         if let Some((_, saved)) = open.iter_mut().find(|(id, _)| *id == window) {
             saved.session = session;
         } else {
-            open.insert(0, (window, SessionWindow { session, place }));
+            let saved = SessionWindow {
+                session,
+                place,
+                taskbar: None,
+            };
+            open.insert(0, (window, saved));
         }
     });
 }
