@@ -104,6 +104,11 @@ impl Tree {
     const fn changed(&mut self) {
         self.revision += 1;
     }
+
+    /// Forgets the flattened list (`fresh.rs`); the next draw flattens it again.
+    pub(super) fn forget_flat(&self) {
+        self.flat.borrow_mut().take();
+    }
 }
 
 impl Explorer {

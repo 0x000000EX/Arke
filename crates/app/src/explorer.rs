@@ -50,6 +50,7 @@ mod flow;
 mod fold;
 mod folder_view;
 mod frame;
+mod fresh;
 mod get_access;
 pub(crate) mod groups;
 mod icons;
