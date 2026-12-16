@@ -781,3 +781,84 @@ fn a_menu_taller_than_the_screen_scrolls(cx: &mut TestAppContext) {
     let (_, offset) = panel(cx);
     assert!(offset < px(0.), "scrolled down to the last row: {offset:?}");
 }
+
+/// A row of the list's menus shows its command's key on the right if and only if it has always
+/// had one: Paste into a folder and Copy path have none (Ctrl+V and Ctrl+Shift+C are not about
+/// that row), Open in new tab, Add to shelf, and on the blank space Paste, Undo and Refresh do.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\k",
+        vec![dir("sub"), file("a.txt", 1), file("b.txt", 1)],
+    );
+    fs.insert_dir(r"C:\k\sub", vec![file("in.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    *shell.clipboard.lock() = Some((
+        ClipboardFiles {
+            paths: vec![PathBuf::from(r"C:\other\x.txt")],
+            cut: false,
+        },
+        1,
+    ));
+    let (view, cx) = setup(cx, fs, shell, r"C:\k");
+    wait_until(cx, &view, "load", loaded(r"C:\k"));
+    let paste = t!("menu.paste").into_owned();
+    let copy_path = t!("menu.copy_path").into_owned();
+    let new_tab = t!("menu.open_in_new_tab").into_owned();
+    let shelf = t!("menu.add_to_shelf").into_owned();
+    let refresh = t!("menu.refresh").into_owned();
+    // Each menu: the rows it has among these, with the key they show (`None`: a row with none).
+    let probes = [&paste, &copy_path, &new_tab, &shelf, &refresh];
+    let keys = |cx: &mut VisualTestContext| -> Vec<(String, Option<&'static str>)> {
+        view.update(cx, |v, _| {
+            let menu = v.context_menu.open.as_ref().expect("a menu opens");
+            let shown = menu.labels();
+            probes
+                .iter()
+                .filter(|label| shown.contains(label))
+                .map(|label| ((*label).clone(), menu.shortcut_of(label)))
+                .collect()
+        })
+    };
+    let row = |label: &String, key| (label.clone(), key);
+
+    // A folder, with something to paste: into it, with no key.
+    right_click(&view, cx, Some(0));
+    assert_eq!(
+        keys(cx),
+        [
+            row(&paste, None),
+            row(&copy_path, None),
+            row(&new_tab, Some("Ctrl+Enter")),
+            row(&shelf, Some("Ctrl+Shift+A")),
+        ]
+    );
+    // A file.
+    right_click(&view, cx, Some(1));
+    assert_eq!(
+        keys(cx),
+        [row(&copy_path, None), row(&shelf, Some("Ctrl+Shift+A"))]
+    );
+    // Several items.
+    cx.simulate_keystrokes("ctrl-a");
+    right_click(&view, cx, Some(1));
+    let several = keys(cx);
+    assert!(
+        several.contains(&row(&shelf, Some("Ctrl+Shift+A"))),
+        "{several:?}"
+    );
+    assert!(several.contains(&row(&copy_path, None)), "{several:?}");
+    // The blank space.
+    cx.simulate_keystrokes("escape");
+    right_click(&view, cx, None);
+    assert_eq!(
+        keys(cx),
+        [
+            row(&paste, Some("Ctrl+V")),
+            row(&copy_path, None),
+            row(&refresh, Some("F5")),
+        ]
+    );
+}

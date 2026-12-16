@@ -444,12 +444,18 @@ pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
     })
 }
 
-/// Puts the key each row's command has now in its shortcut column: a lookup for a row, made when
-/// the menu is built, never while it is drawn.
+/// What a row is built with where it shows the key of its command on the right: the place that
+/// makes the row says so (`item(label, KEYED, command)`), and [`show_keys`] fills it in when the
+/// menu is made. A row built with `None` shows no key, as one built with a key written in.
+pub(crate) const KEYED: Option<&'static str> = Some("\u{1}");
+
+/// Puts the key each [`KEYED`] row's command has now in its shortcut column: a lookup for a row,
+/// made when the menu is built, never while it is drawn.
 pub(crate) fn show_keys(entries: &mut [MenuEntry], cx: &App) {
     fn key_row(item: &mut MenuItem, cx: &App) {
-        if let Some(id) = command_id(item.command) {
-            item.shortcut = crate::commands::key_static(id, cx);
+        if item.shortcut == KEYED {
+            item.shortcut =
+                command_id(item.command).and_then(|id| crate::commands::key_static(id, cx));
         }
     }
     for entry in entries {

@@ -15,7 +15,7 @@ use super::build::{
     order_slot, pin_label, remote_menu,
 };
 use super::open_with::open_with_submenu;
-use super::{MenuCommand, MenuEntry, MenuItem, action, decorate, item, lab, lab_with};
+use super::{KEYED, MenuCommand, MenuEntry, MenuItem, action, decorate, item, lab, lab_with};
 use crate::assets::Icon;
 use crate::menu_layout::{self, Place, Plan, Slot, Token};
 use crate::settings::Settings;
@@ -275,8 +275,11 @@ fn row_of(entry: &MenuEntry, owner: Option<Owner>) -> Option<ShownRow> {
             access: item.access,
             glyph: item.glyph,
             image: None,
-            shortcut: item.shortcut,
-            key_of: super::command_id(item.command),
+            shortcut: item.shortcut.filter(|_| item.shortcut != KEYED),
+            // The rows that show their command's key, and the buttons that became rows.
+            key_of: (item.shortcut == KEYED || super::build::button_entry(item.command).is_some())
+                .then(|| super::command_id(item.command))
+                .flatten(),
             submenu: false,
             enabled: item.enabled,
             owner,
@@ -416,8 +419,8 @@ fn moving_rows() -> [MenuEntry; 5] {
             C::MoveToNewFolder,
         ),
         MenuEntry::Separator,
-        item(t!("menu.copy_to_other_pane"), None, C::CopyToPeer),
-        item(t!("menu.move_to_other_pane"), None, C::MoveToPeer),
+        item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPeer),
+        item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPeer),
     ]
 }
 
@@ -426,7 +429,7 @@ fn moving_rows() -> [MenuEntry; 5] {
 fn closing_rows(rows: &mut Vec<MenuEntry>, new_folder: bool, rename: bool) {
     use MenuCommand as C;
     rows.extend([
-        item(lab("shelf", t!("menu.add_to_shelf")), None, C::AddToShelf),
+        item(lab("shelf", t!("menu.add_to_shelf")), KEYED, C::AddToShelf),
         item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
         item(
             lab("copy_rel", t!("menu.copy_relative_path")),
@@ -477,8 +480,8 @@ fn file(search: bool) -> Vec<MenuEntry> {
     ]);
     if search {
         rows.extend([
-            item(t!("menu.copy_to_other_pane"), None, C::CopyToPeer),
-            item(t!("menu.move_to_other_pane"), None, C::MoveToPeer),
+            item(t!("menu.copy_to_other_pane"), KEYED, C::CopyToPeer),
+            item(t!("menu.move_to_other_pane"), KEYED, C::MoveToPeer),
             MenuEntry::Separator,
             item(
                 lab("link", t!("menu.go_to_link_target")),
@@ -521,7 +524,7 @@ fn folder() -> Vec<MenuEntry> {
         item(lab("open", t!("menu.open")), Some("Enter"), C::Open),
         item(
             lab("open_tab", t!("menu.open_in_new_tab")),
-            None,
+            KEYED,
             C::OpenInNewTab,
         ),
         MenuEntry::Separator,
@@ -568,7 +571,7 @@ fn several() -> Vec<MenuEntry> {
         item(lab("open", t!("menu.open")), Some("Enter"), C::Open),
         item(
             lab("open_tab", t!("menu.open_in_new_tab")),
-            None,
+            KEYED,
             C::OpenInNewTab,
         ),
         MenuEntry::Separator,
@@ -602,12 +605,12 @@ fn background() -> Vec<MenuEntry> {
     use MenuCommand as C;
     vec![
         submenu("new", t!("menu.new"), Some(Icon::Plus), "new"),
-        item(lab("paste", t!("menu.paste")), None, C::Paste),
-        item(lab("undo", t!("menu.undo")), None, C::Undo),
+        item(lab("paste", t!("menu.paste")), KEYED, C::Paste),
+        item(lab("undo", t!("menu.undo")), KEYED, C::Undo),
         MenuEntry::Separator,
         submenu("view", t!("menu.view"), None, "view"),
         submenu("sort_by", t!("settings.sort_by"), Some(Icon::Sort), "view"),
-        item(lab("refresh", t!("menu.refresh")), None, C::Refresh),
+        item(lab("refresh", t!("menu.refresh")), KEYED, C::Refresh),
         MenuEntry::Separator,
         item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
         item(
