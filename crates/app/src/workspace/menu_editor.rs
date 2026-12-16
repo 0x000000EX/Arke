@@ -305,7 +305,7 @@ fn drop_button(s: &mut Settings, icons: &[ShownButton], dragged: &DraggedRow, at
     let Some(from) = change.index(&dragged.owner) else {
         return;
     };
-    change.layout[from] = Token::Icon(*key);
+    change.layout[from] = Token::Icon(key);
     let place = |button: Option<&ShownButton>| {
         let key = button.and_then(|b| b.key)?;
         change.index(&MenuOwner::Entry(key))

@@ -286,7 +286,7 @@ impl Plan {
 
     /// Whether button `key` stays in the icon row.
     pub(crate) fn is_icon(&self, key: &str) -> bool {
-        self.icons.iter().any(|k| *k == key)
+        self.icons.contains(&key)
     }
 
     /// The pinned commands, by pin key, with their places, in the layout's order.
@@ -469,7 +469,7 @@ pub(crate) fn from_old_order(order: &[String]) -> Vec<String> {
     let shown = crate::menu_order::arrange(
         FOLDER.to_vec(),
         ranks,
-        |row: &Option<&'static str>| row.map_or(Old::Separator, Old::Key),
+        |row| row.map_or(Old::Separator, Old::Key),
         || None,
     );
     let mut groups: Vec<(&str, usize)> = Vec::with_capacity(FOLDER.len());

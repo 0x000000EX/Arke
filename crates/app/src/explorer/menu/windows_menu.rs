@@ -338,7 +338,7 @@ impl ContextMenu {
             crate::menu_layout::pin_spots(&self.entries, slot, plan, super::build::order_slot);
         for (at, key) in placed {
             match spots.last_mut() {
-                Some(spot) if spot.at == at => spot.keys.push(key),
+                Some(last) if last.at == at => last.keys.push(key),
                 _ => spots.push(PinSpot::new(at, vec![key])),
             }
         }
@@ -409,7 +409,7 @@ impl ContextMenu {
             .iter_mut()
             .find(|s| s.at + s.drawn.len() == slot)
         {
-            Some(spot) => spot.keys.extend(new),
+            Some(above) => above.keys.extend(new),
             None => self.pin_spots.push(PinSpot::new(slot, new)),
         }
     }
