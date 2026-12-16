@@ -82,8 +82,64 @@ const fn days_in_month(year: i64, month: u32) -> u32 {
     }
 }
 
-/// A moment in UTC (servers don't say which zone their times are in). `None` for one that doesn't
-/// exist or is before 1970.
+/// Seconds since 1970, also of a time before it.
+fn unix_seconds(time: SystemTime) -> i64 {
+    let whole = |length: Duration| i64::try_from(length.as_secs()).unwrap_or(i64::MAX);
+    match time.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(after) => whole(after),
+        Err(before) => -whole(before.duration()),
+    }
+}
+
+/// Whether a listed time has hours and minutes: an old file's line gives only its day, which reads
+/// as midnight.
+pub(super) fn has_clock(listed: SystemTime) -> bool {
+    unix_seconds(listed) % 86_400 != 0
+}
+
+/// How far east of UTC (in seconds) a clock is that shows `listed` (read as if it were UTC) at the
+/// moment `utc`. Zones lie on quarters of an hour, and a listing leaves the seconds off. `None`
+/// when that is no zone there is: the file changed in between, or one of the two is wrong.
+pub(super) fn zone_between(listed: SystemTime, utc: SystemTime) -> Option<i64> {
+    const QUARTER: i64 = 15 * 60;
+    let apart = unix_seconds(listed) - unix_seconds(utc);
+    let east = (apart + QUARTER / 2).div_euclid(QUARTER) * QUARTER;
+    let real = (-12 * 3600..=14 * 3600).contains(&east);
+    (real && (apart - east).abs() <= 60).then_some(east)
+}
+
+/// The moment a clock `east` seconds east of UTC shows `listed`.
+pub(super) fn moved_west(listed: SystemTime, east: i64) -> SystemTime {
+    let length = Duration::from_secs(east.unsigned_abs());
+    let moved = if east < 0 {
+        listed.checked_add(length)
+    } else {
+        listed.checked_sub(length)
+    };
+    moved.unwrap_or(listed)
+}
+
+/// The moment this PC's clock shows `listed`, with the summer time of that day.
+#[cfg(windows)]
+pub(super) fn by_this_pcs_clock(listed: SystemTime) -> SystemTime {
+    /// 1970-01-01 as an OLE date.
+    const EPOCH: f64 = 25_569.0;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a listed year has four digits: far from where seconds get lost"
+    )]
+    let days = unix_seconds(listed) as f64 / 86_400.0;
+    crate::wpd::ole_date(EPOCH + days).unwrap_or(listed)
+}
+
+/// Elsewhere the zone isn't looked up: the time is taken as UTC.
+#[cfg(not(windows))]
+pub(super) const fn by_this_pcs_clock(listed: SystemTime) -> SystemTime {
+    listed
+}
+
+/// A moment in UTC; LIST's times are set right later, by the server's zone. `None` for one that
+/// doesn't exist or is before 1970.
 fn at(year: i64, month: u32, day: u32, time: (u32, u32, u32)) -> Option<SystemTime> {
     let (hour, minute, second) = time;
     if !(1970..=9999).contains(&year) || hour > 23 || minute > 59 || second > 59 {
@@ -487,6 +543,28 @@ mod tests {
         )
         .unwrap();
         assert_eq!(secs(leap.modified), secs(at(2024, 2, 29, (8, 30, 0))));
+    }
+
+    #[test]
+    fn the_zone_is_what_two_clocks_differ_by() {
+        let utc = at(2026, 12, 16, (8, 5, 42)).unwrap();
+        let zone = |time| zone_between(at(2026, 12, 16, time).unwrap(), utc);
+        // The listing leaves the seconds off, and rounds down or up.
+        assert_eq!(zone((16, 5, 0)), Some(8 * 3600));
+        assert_eq!(zone((16, 6, 0)), Some(8 * 3600));
+        assert_eq!(zone((8, 5, 0)), Some(0));
+        assert_eq!(zone((13, 35, 0)), Some(5 * 3600 + 1800), "India");
+        assert_eq!(zone((3, 5, 0)), Some(-5 * 3600));
+        assert_eq!(zone((16, 12, 0)), None, "changed in between");
+        let far = at(2026, 12, 18, (8, 5, 0)).unwrap();
+        assert_eq!(zone_between(far, utc), None);
+        let listed = at(2026, 12, 16, (16, 5, 0)).unwrap();
+        assert_eq!(
+            moved_west(listed, 8 * 3600),
+            at(2026, 12, 16, (8, 5, 0)).unwrap()
+        );
+        assert!(has_clock(listed));
+        assert!(!has_clock(at(2024, 1, 15, (0, 0, 0)).unwrap()));
     }
 
     #[test]

@@ -67,6 +67,9 @@ pub struct FtpOptions {
     pub anonymous: bool,
     /// RNTO onto a name that is taken is refused.
     pub no_overwrite: bool,
+    /// FEAT offers MDTM, which answers this (UTC) for every file; without it, MDTM answers all the
+    /// same but isn't offered.
+    pub mdtm: Option<&'static str>,
     /// How it misbehaves, if it does.
     pub hostile: Option<Hostile>,
 }
@@ -390,6 +393,9 @@ impl Conn<'_> {
                 if !self.options.gbk {
                     text.push_str(" UTF8\r\n");
                 }
+                if self.options.mdtm.is_some() {
+                    text.push_str(" MDTM\r\n");
+                }
                 text.push_str(" SIZE\r\n211 End");
                 self.say(&text)?;
             }
@@ -482,7 +488,10 @@ impl Conn<'_> {
                 self.say(&format!("213 {size}"))?;
             }
             "SIZE" => self.say("550 Could not get file size.")?,
-            "MDTM" if path.exists() => self.say("213 20240115154500")?,
+            "MDTM" if path.exists() => {
+                let time = self.options.mdtm.unwrap_or("20240115154500");
+                self.say(&format!("213 {time}"))?;
+            }
             "MDTM" => self.say("550 Could not get file modification time.")?,
             "MLST" if self.options.format == ListFormat::Mlsd && path.exists() => {
                 let facts = if path.is_dir() {

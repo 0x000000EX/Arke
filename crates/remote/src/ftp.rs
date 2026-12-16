@@ -408,6 +408,8 @@ struct Features {
     mlst: bool,
     /// Names are UTF-8 (offered, and `OPTS UTF8 ON` took).
     utf8: bool,
+    /// MDTM, a file's time in UTC.
+    mdtm: bool,
 }
 
 impl Features {
@@ -419,6 +421,8 @@ impl Features {
                 features.mlst = true;
             } else if line == "UTF8" {
                 features.utf8 = true;
+            } else if line == "MDTM" {
+                features.mdtm = true;
             }
         }
         features
@@ -441,6 +445,8 @@ pub(crate) struct Session {
     last_used: Instant,
     /// The server writes names in GBK (shared by the server's connections).
     legacy: Arc<AtomicBool>,
+    /// How far east of UTC the times LIST gives are, in seconds, once known ([`Self::right_times`]).
+    zone: Option<i64>,
 }
 
 impl Drop for Session {
@@ -488,6 +494,7 @@ impl Session {
             state: State::Ready,
             last_used: Instant::now(),
             legacy,
+            zone: None,
         };
         session.sign_in(login, cancel)?;
         Ok(session)
@@ -806,7 +813,45 @@ impl Session {
                 break;
             }
         }
+        if !self.features.mlst {
+            self.right_times(path, &mut items, cancel)?;
+        }
         Ok(items)
+    }
+
+    /// Makes the times LIST gave the moments they stand for. It writes them by the server's clock
+    /// and doesn't say in which zone that is, but MDTM answers in UTC: asked once per connection,
+    /// for the newest file of the first folder with one, the difference is the zone. A server
+    /// without MDTM is taken to be in this PC's zone, as most people's are.
+    fn right_times(
+        &mut self,
+        folder: &str,
+        items: &mut [(String, Item)],
+        cancel: Cancel<'_>,
+    ) -> RemoteResult<()> {
+        if self.zone.is_none() && self.features.mdtm {
+            let timed = items.iter().filter_map(|(name, item)| {
+                let listed = item.modified.filter(|time| listing::has_clock(*time))?;
+                (item.kind == listing::Kind::File).then_some((listed, name))
+            });
+            let newest = timed.max().and_then(|(listed, name)| {
+                let path = format!("{}/{name}", folder.trim_end_matches('/'));
+                Some((listed, self.wire(&path).ok()?))
+            });
+            if let Some((listed, arg)) = newest {
+                let utc = self.modified(&arg, cancel)?;
+                self.zone = utc.and_then(|utc| listing::zone_between(listed, utc));
+                // No use asking again.
+                self.features.mdtm = self.zone.is_some();
+            }
+        }
+        for (_, item) in items {
+            item.modified = item.modified.map(|listed| match self.zone {
+                Some(east) => listing::moved_west(listed, east),
+                None => listing::by_this_pcs_clock(listed),
+            });
+        }
+        Ok(())
     }
 
     /// What a command that sends its answer on the data connection sent, all of it.
@@ -1475,6 +1520,31 @@ mod tests {
             let link = entries.iter().find(|e| &*e.name == "shortcut").unwrap();
             assert_eq!(link.kind, EntryKind::Link { is_dir: true }, "{format:?}");
         }
+    }
+
+    /// LIST gives times by the server's clock (here eight hours ahead of UTC: 15:45), MDTM in UTC
+    /// (07:45). The moment shown is the same either way, for folders too, and MDTM is asked once.
+    #[test]
+    fn listed_times_are_the_servers_clock() {
+        let options = FtpOptions {
+            mdtm: Some("20240115074530"),
+            ..options(ListFormat::Dos)
+        };
+        let fx = fixture(options, quick());
+        std::fs::create_dir(fx.root.join("docs")).unwrap();
+        std::fs::write(fx.root.join("docs").join("b.txt"), b"1").unwrap();
+        std::fs::write(fx.root.join("a.txt"), b"12345").unwrap();
+        // 2024-01-15 07:45 UTC.
+        let moment = SystemTime::UNIX_EPOCH + Duration::from_secs(1_705_304_700);
+        let (root, docs) = fx
+            .run(|s| Ok((s.list("/", &never)?, s.list("/docs", &never)?)))
+            .unwrap();
+        for entry in root.iter().chain(&docs) {
+            assert_eq!(entry.modified, Some(moment), "{}", entry.name);
+        }
+        let commands = fx.handle.commands();
+        let asked = commands.iter().filter(|c| c.starts_with("MDTM"));
+        assert_eq!(asked.count(), 1, "{commands:?}");
     }
 
     #[test]
