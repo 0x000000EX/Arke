@@ -775,6 +775,13 @@ fn an_unformatted_drive_says_why_on_its_page(cx: &mut TestAppContext) {
             .as_ref()
             .is_some_and(|f| f.reason == t!("error.drive_unformatted"))
     });
+    // Try again is the page's action; Format sits beside it.
+    view.update(cx, |v, _| {
+        assert!(matches!(
+            v.error_action,
+            Some(crate::explorer::ErrorAction::BrokenDrive(_))
+        ));
+    });
 }
 
 /// A locked drive opened from another folder lands on the drive's own page with Unlock, instead

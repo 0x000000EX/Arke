@@ -403,6 +403,8 @@ pub(crate) enum ErrorAction {
     OpenDefault(PathBuf),
     /// Windows' dialog that unlocks this BitLocker drive, then open it (#623).
     Unlock(PathBuf),
+    /// A drive that can't be read (#1516): try it again, or Format it through Windows' dialog.
+    BrokenDrive(PathBuf),
     /// "Get access permanently" to this folder, whose permissions refuse the user, as File
     /// Explorer's Continue does (#1085), then open it. `asking` while the system's permission
     /// prompt is up and the permissions change.
@@ -430,6 +432,11 @@ pub(crate) enum AppEvent {
     DriveLocked(PathBuf),
     /// The drive that failed to open is not locked: the folder the pane stayed on is listed again.
     DriveNotLocked,
+    /// The drive that failed to open can't be read, and why (#1516).
+    DriveBroken {
+        root: PathBuf,
+        fault: crate::shell::DriveFault,
+    },
     /// A drive was found locked, or not any more: the icons are drawn again.
     LockedDrivesChanged,
     /// The locked drive can be listed now: it is opened, if it is still what failed.

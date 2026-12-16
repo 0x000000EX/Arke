@@ -152,6 +152,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   to the PC (read-only for now, so nothing on the device changes).
 - A BitLocker drive that is locked has an Unlock button where its contents would be, which shows
   Windows' own dialog and opens the drive once it is unlocked.
+- A drive Windows can't read (an unformatted or damaged stick) is listed like File Explorer lists
+  it; opening it says why, with Try again and Format (Windows' own dialog). A card reader with no
+  card in it stays hidden, as File Explorer hides empty drives by default.
 - A folder you have no permission to open offers "Get access permanently…", File Explorer's
   Continue: after administrator approval your account is added to the folder's permissions and
   the folder opens. Windows' own folders, which File Explorer can't open either, say so instead.

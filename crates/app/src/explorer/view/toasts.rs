@@ -420,7 +420,9 @@ impl Explorer {
         if let Some(error) = &self.error {
             let action: Option<(_, Listener)> = self.error_action.as_ref().map(|a| {
                 let label = match a {
-                    ErrorAction::Retry(_) | ErrorAction::RetryOp(_) => t!("toast.retry"),
+                    ErrorAction::Retry(_)
+                    | ErrorAction::RetryOp(_)
+                    | ErrorAction::BrokenDrive(_) => t!("toast.retry"),
                     ErrorAction::Login(_) => t!("toast.login"),
                     ErrorAction::Unlock(_) => t!("toast.unlock"),
                     ErrorAction::OpenDefault(_) => t!("toast.open_default"),

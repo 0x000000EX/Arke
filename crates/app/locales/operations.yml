@@ -2075,6 +2075,31 @@ error.drive_locked:
   fr: "Ce lecteur est verrouillé par BitLocker. Déverrouillez-le pour voir son contenu."
   ko: "이 드라이브는 BitLocker로 잠겨 있습니다. 잠금을 해제하면 내용을 볼 수 있습니다."
   th: "ไดรฟ์นี้ถูกล็อกด้วย BitLocker ปลดล็อกเพื่อดูสิ่งที่อยู่ในไดรฟ์"
+# A drive Windows can't read, with the reason on its page (#1516).
+error.drive_unformatted:
+  en: "Windows can't read this drive: it isn't formatted, or its file system is one Windows doesn't know. Formatting it makes it usable, and erases everything on it."
+  zh-TW: Windows 讀不到這個磁碟機：它還沒格式化，或檔案系統是 Windows 不認得的。格式化後就能使用，但會清除上面所有資料。
+  zh-CN: Windows 无法读取此驱动器：它尚未格式化，或文件系统是 Windows 不认识的。格式化后即可使用，但会清除其上的所有数据。
+  de: "Windows kann dieses Laufwerk nicht lesen: Es ist nicht formatiert, oder sein Dateisystem ist Windows unbekannt. Durch Formatieren wird es nutzbar, dabei wird alles darauf gelöscht."
+  es: "Windows no puede leer esta unidad: no está formateada o su sistema de archivos no es uno que Windows conozca. Al formatearla se puede usar, pero se borra todo su contenido."
+  pt-BR: "O Windows não consegue ler esta unidade: ela não está formatada ou seu sistema de arquivos é desconhecido para o Windows. Formatá-la a torna utilizável, mas apaga tudo o que há nela."
+  ja: "Windows はこのドライブを読み取れません。フォーマットされていないか、Windows が認識できないファイルシステムです。フォーマットすると使えるようになりますが、中身はすべて消去されます。"
+  ru: "Windows не может прочитать этот диск: он не отформатирован или его файловая система неизвестна Windows. После форматирования диск станет пригодным, но все данные на нём будут стёрты."
+  fr: "Windows ne peut pas lire ce lecteur : il n'est pas formaté, ou son système de fichiers est inconnu de Windows. Le formater le rend utilisable, mais efface tout ce qu'il contient."
+  ko: "Windows에서 이 드라이브를 읽을 수 없습니다. 포맷되지 않았거나 Windows가 모르는 파일 시스템입니다. 포맷하면 사용할 수 있지만 안에 있는 모든 내용이 지워집니다."
+  th: "Windows อ่านไดรฟ์นี้ไม่ได้ เพราะยังไม่ได้ฟอร์แมต หรือระบบไฟล์ที่ Windows ไม่รู้จัก การฟอร์แมตจะทำให้ใช้งานได้ แต่จะลบทุกอย่างในไดรฟ์"
+error.drive_unreadable:
+  en: "Windows can't read this drive. It may be damaged, or not connected well. (%{error})"
+  zh-TW: Windows 讀不到這個磁碟機。它可能已損壞，或沒有接好。(%{error})
+  zh-CN: Windows 无法读取此驱动器。它可能已损坏，或没有连接好。(%{error})
+  de: "Windows kann dieses Laufwerk nicht lesen. Es ist möglicherweise beschädigt oder nicht richtig angeschlossen. (%{error})"
+  es: "Windows no puede leer esta unidad. Puede estar dañada o mal conectada. (%{error})"
+  pt-BR: "O Windows não consegue ler esta unidade. Ela pode estar danificada ou mal conectada. (%{error})"
+  ja: "Windows はこのドライブを読み取れません。破損しているか、正しく接続されていない可能性があります。(%{error})"
+  ru: "Windows не может прочитать этот диск. Возможно, он повреждён или плохо подключён. (%{error})"
+  fr: "Windows ne peut pas lire ce lecteur. Il est peut-être endommagé ou mal connecté. (%{error})"
+  ko: "Windows에서 이 드라이브를 읽을 수 없습니다. 손상되었거나 제대로 연결되지 않았을 수 있습니다. (%{error})"
+  th: "Windows อ่านไดรฟ์นี้ไม่ได้ ไดรฟ์อาจเสียหายหรือเชื่อมต่อไม่แน่น (%{error})"
 # A folder Windows keeps for itself, whose permissions refuse the user (System Volume
 # Information, WindowsApps, the Windows folder...): no access is offered (#1085).
 error.folder_protected:
