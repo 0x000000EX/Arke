@@ -971,11 +971,15 @@ impl ContextMenu {
         mut entries: Vec<MenuEntry>,
         focus: FocusHandle,
         targets: Vec<(PathBuf, bool)>,
-        cx: &App,
+        list_keys: Option<&App>,
     ) -> Self {
         // Every menu variant (single, multi, background) gets icons.
         decorate(&mut entries);
-        show_keys(&mut entries, cx);
+        // The list's menus show the keys of the list's commands. The menus of places (sidebar,
+        // favorites, tiles, network) don't: Ctrl+C there isn't about that row.
+        if let Some(cx) = list_keys {
+            show_keys(&mut entries, cx);
+        }
         Self {
             position,
             owner: None,

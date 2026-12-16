@@ -552,12 +552,17 @@ pub(crate) fn key_static(id: &str, cx: &App) -> Option<&'static str> {
     static KEPT: parking_lot::Mutex<std::collections::BTreeSet<&'static str>> =
         parking_lot::Mutex::new(std::collections::BTreeSet::new());
     let shown = key_now(id, cx)?;
-    let mut kept = KEPT.lock();
-    if let Some(&text) = kept.get(shown.as_str()) {
-        return Some(text);
-    }
-    let text: &'static str = Box::leak(shown.into_boxed_str());
-    kept.insert(text);
+    let text = {
+        let mut kept = KEPT.lock();
+        match kept.get(shown.as_str()).copied() {
+            Some(text) => text,
+            None => {
+                let text: &'static str = Box::leak(shown.into_boxed_str());
+                kept.insert(text);
+                text
+            }
+        }
+    };
     Some(text)
 }
 

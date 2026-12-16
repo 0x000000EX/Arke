@@ -338,7 +338,7 @@ impl Explorer {
         if row.is_some_and(|row| row.toggles_folded()) && self.pane.pair_toggles {
             add_rows(&mut entries, self.dual_toggle_items());
         }
-        let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, cx);
+        let mut menu = ContextMenu::new(position, entries, cx.focus_handle(), targets, Some(&**cx));
         // Shift held, as File Explorer: the Windows menu includes commands registered to show
         // only then (#272).
         menu.extended = extended;
@@ -1032,7 +1032,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, vec![(here, true)], cx);
+        let menu = ContextMenu::new(position, entries, focus, vec![(here, true)], Some(&**cx));
         self.show_menu(menu, window, cx);
     }
 
@@ -1062,7 +1062,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
+        let menu = ContextMenu::new(position, entries, focus, Vec::new(), Some(&**cx));
         self.show_menu(menu, window, cx);
     }
 
@@ -1130,7 +1130,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
+        let menu = ContextMenu::new(position, entries, focus, Vec::new(), Some(&**cx));
         self.show_menu(menu, window, cx);
     }
 
@@ -1162,7 +1162,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
+        let menu = ContextMenu::new(position, entries, focus, Vec::new(), Some(&**cx));
         self.show_menu(menu, window, cx);
     }
 
@@ -1235,7 +1235,7 @@ impl Explorer {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.release_shell_menu();
-        let mut menu = ContextMenu::new(position, entries, focus, Vec::new(), cx);
+        let mut menu = ContextMenu::new(position, entries, focus, Vec::new(), Some(&**cx));
         if matches!(offers, Offers::Transfers(_)) {
             self.request_drop_parts(&mut menu, &drop);
         }
@@ -1328,6 +1328,7 @@ pub(super) const fn button_entry(command: MenuCommand) -> Option<&'static str> {
 pub(super) fn buttons_as_rows(
     entries: Vec<MenuEntry>,
     plan: &crate::menu_layout::Plan,
+    keys: Option<&App>,
 ) -> Vec<MenuEntry> {
     let mut out = Vec::with_capacity(entries.len() + 4);
     for entry in entries {
@@ -1338,8 +1339,14 @@ pub(super) fn buttons_as_rows(
         let mut kept = Vec::with_capacity(items.len());
         for item in items {
             match button_entry(item.command) {
-                // The key it does the same with is put in by `show_keys`, as for any row.
-                Some(key) if !plan.is_icon(key) => out.push(MenuEntry::Item(item)),
+                // The key it does the same with, as it is now, wherever the button becomes a
+                // row (the menus of places too, which show no other key of the list's).
+                Some(key) if !plan.is_icon(key) => out.push(MenuEntry::Item(MenuItem {
+                    shortcut: keys
+                        .zip(super::command_id(item.command))
+                        .and_then(|(cx, id)| crate::commands::key_static(id, cx)),
+                    ..item
+                })),
                 _ => kept.push(item),
             }
         }
@@ -1524,9 +1531,8 @@ pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> V
     let settings = &store.read(cx).settings;
     let entries = match crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned) {
         Some(plan) => {
-            crate::menu_layout::arrange(buttons_as_rows(entries, &plan), &plan, order_slot, || {
-                MenuEntry::Separator
-            })
+            let rows = buttons_as_rows(entries, &plan, Some(&*cx));
+            crate::menu_layout::arrange(rows, &plan, order_slot, || MenuEntry::Separator)
         }
         None => entries,
     };
