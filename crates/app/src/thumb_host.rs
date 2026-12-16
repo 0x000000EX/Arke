@@ -230,6 +230,10 @@ fn make(_kind: Kind, path: &Path, max_side: u32) -> Result<Thumbnail, String> {
     if name.starts_with("none") {
         return Err("no provider made a picture (test)".to_owned());
     }
+    // A Windows with no PDF component, as the real renderer fails there.
+    if name.starts_with("nopdf") {
+        return Err("the PDF renderer failed: Class not registered (test)".to_owned());
+    }
     if name.starts_with("slow") {
         std::thread::sleep(Duration::from_millis(300));
     }
@@ -658,6 +662,35 @@ pub(crate) mod tests {
         assert!(pdf("hang.pdf").unwrap().is_none());
         assert!(ask_for("holiday.mkv").unwrap().is_some());
         assert!(pdf("b.pdf").unwrap().is_some(), "a new PDF host starts");
+    }
+
+    /// What the other tests of the PDF hosts start from: a Windows that has the PDF component.
+    fn forget_pdf_missing() {}
+
+    /// A Windows without its PDF component is asked once: the first PDF finds out, the rest get no
+    /// request and no log line (#1729).
+    #[test]
+    fn a_windows_without_the_pdf_component_is_asked_once() {
+        let _serial = SERIAL.lock();
+        forget_pdf_missing();
+        let requests = || -> u64 {
+            PDF_STATES
+                .iter()
+                .filter_map(OnceLock::get)
+                .map(|state| state.lock().next_id)
+                .sum()
+        };
+        let pdf = |name: &str| pdf_thumbnail(&PathBuf::from(format!(r"C:\docs\{name}")), 16);
+        let before = requests();
+        for name in ["nopdf1.pdf", "nopdf2.pdf", "nopdf3.pdf"] {
+            assert!(pdf(name).unwrap().is_none());
+        }
+        assert_eq!(requests() - before, 1, "only the first PDF was asked");
+        forget_pdf_missing();
+        assert!(
+            pdf("a.pdf").unwrap().is_some(),
+            "and a Windows with it works"
+        );
     }
 
     /// Details come from the video host, a request of their own between thumbnails; a file with

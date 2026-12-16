@@ -52,6 +52,14 @@ pub struct OsError {
 }
 
 impl OsError {
+    /// An error with `code` and `message`, for what a system call would have reported.
+    pub fn new(code: i32, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
     /// The system's code for it (on Windows, the HRESULT).
     pub const fn code(&self) -> i32 {
         self.code
