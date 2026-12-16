@@ -1829,6 +1829,37 @@ fn back_to_a_page_from_the_other_side_of_a_split_shows_it_there(cx: &mut TestApp
     );
 }
 
+/// Home opened in one side of a split tab takes only that side: the folder in the other side is
+/// still drawn beside it (#1031). It used to cover the whole tab.
+#[gpui::test]
+fn home_in_a_split_tab_takes_only_its_side(cx: &mut TestAppContext) {
+    let fs = folders(&[r"C:\a", r"C:\b"]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    cx.simulate_resize(gpui::size(gpui::px(1700.), gpui::px(900.)));
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "a", loaded(r"C:\a"));
+    let (left, _right) = split_to(&ws, cx, r"C:\b");
+    left.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
+    cx.run_until_parked();
+
+    open_home(cx, false);
+    cx.run_until_parked();
+    // The split tab is named after both sides ("Home | b"): the left one shows Home.
+    let names = tab_names(cx);
+    assert_eq!(
+        names.first().and_then(|n| n.split(" | ").next()),
+        Some(&*t!("home.title")),
+        "{names:?}"
+    );
+    let list = cx
+        .debug_bounds("file-list")
+        .expect("the right side's folder is drawn");
+    assert!(
+        list.origin.x > gpui::px(850.),
+        "the folder drawn is the right side's: {list:?}"
+    );
+}
+
 /// #490: Home where the tab starts has nothing before it, so Back stops there.
 #[gpui::test]
 fn back_stops_at_home_where_the_tab_starts(cx: &mut TestAppContext) {
