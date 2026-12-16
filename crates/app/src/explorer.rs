@@ -110,7 +110,7 @@ pub(crate) use icons::IconSize;
 // The icon sizes' Ctrl+wheel and pinch steps, which the Recycle Bin's views take too (#1042).
 pub(crate) use icons::{PINCH_PER_STEP, PIXELS_PER_STEP, ZoomTarget, zoom as icon_zoom};
 pub(crate) use layout::{SharedPreview, shared_preview};
-pub(crate) use menu::{app_name, open_in_file_manager_label, open_with_list, pin_is_submenu};
+pub(crate) use menu::{app_name, open_in_file_manager_label};
 // The keys of a menu, which the window's own menus (`workspace/sidebar/menu.rs`) answer too.
 pub(crate) use menu::{
     MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuHome, MenuLeft, MenuRight, MenuUp,

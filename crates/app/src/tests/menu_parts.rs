@@ -564,10 +564,17 @@ const IN_TERMINAL: &str = "Open in Terminal";
 fn shell_offering_none() -> Arc<FakeShell> {
     let shell = shell_with_commands();
     shell.extra_menu.lock().clear();
-    for (_, entries) in shell.extensions.lock().iter_mut() {
-        entries.clear();
-    }
+    offer(&shell, |_| Vec::new());
     shell
+}
+
+/// Makes every source offer `entries` of it.
+fn offer(shell: &FakeShell, entries: impl Fn(&MenuHandler) -> Vec<ShellMenuEntry>) {
+    let mut sources = shell.extensions.lock();
+    for (handler, offered) in sources.iter_mut() {
+        *offered = entries(handler);
+    }
+    drop(sources);
 }
 
 /// Holds back the whole Windows menu, and the sources read on their own.
@@ -758,20 +765,20 @@ fn a_pinned_row_that_was_gone_is_not_in_the_next_menu(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     // The app offers it again: not there until it says so.
-    for (handler, entries) in shell.extensions.lock().iter_mut() {
-        if handler.kind == HandlerKind::Command {
-            entries.push(ShellMenuEntry::Item {
-                access: None,
-                id: 1,
-                verb: Some(TERMINAL.into()),
-                label: IN_TERMINAL.into(),
-                enabled: true,
-                checked: false,
-                default: false,
-                icon: None,
-            });
-        }
-    }
+    let in_terminal = || ShellMenuEntry::Item {
+        access: None,
+        id: 1,
+        verb: Some(TERMINAL.into()),
+        label: IN_TERMINAL.into(),
+        enabled: true,
+        checked: false,
+        default: false,
+        icon: None,
+    };
+    offer(&shell, |handler| {
+        let here = handler.kind == HandlerKind::Command;
+        here.then(in_terminal).into_iter().collect()
+    });
     let (whole, parts) = hold_both(&shell);
     right_click(&view, cx, Some(0));
     assert_eq!(pickable(&view, cx, GIT), None);

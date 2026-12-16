@@ -703,8 +703,12 @@ mod tests {
                 "[]"
             ]
         );
-        // A line of its own between Copy path and Open: drawn, as the layout has it.
-        let plan = layout(&["copy_path", LINE, "open", "new_tab"], &[]);
+        // A line of its own between Copy path and Open: drawn, as the layout has it (Properties,
+        // if the layout didn't have it, would go right after Copy path, as built).
+        let plan = layout(
+            &["copy_path", LINE, "open", "new_tab", LINE, "properties"],
+            &[],
+        );
         assert_eq!(
             arranged(&FOLDER, &plan)[..4],
             ["Copy path", "—", "Open", "New tab"]
