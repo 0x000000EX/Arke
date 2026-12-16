@@ -938,12 +938,13 @@ fn press_in(
 /// in one window for each key ([`press_along`]), not each in a window of its own.
 const STAYS_OPEN: &[&str] = &["sort flyout"];
 
-/// What the keyboard is on: its description, whether it is the choice made already (which a
-/// press leaves as it is, and a screen reader reads as chosen) and whether it opens a submenu.
+/// What the keyboard is on: its description, whether a press leaves it as it is (the choice made
+/// already, which a screen reader reads as chosen, or a grey one, read as unavailable) and whether
+/// it opens a submenu.
 fn focused_choice(cx: &mut VisualTestContext) -> Option<(String, bool, bool)> {
     let screen = Screen::read(cx);
     let node = screen.focused()?;
-    let chosen = node.role() == "RadioButton" && node.toggled() == Some("True");
+    let chosen = disabled(&node) || node.role() == "RadioButton" && node.toggled() == Some("True");
     Some((desc(&node), chosen, node.expanded() == Some(false)))
 }
 
@@ -988,6 +989,10 @@ fn press_along(
                 return problems;
             };
             if chosen {
+                // A grey one has nothing to press.
+                if Screen::read(cx).focused().is_some_and(|n| disabled(&n)) {
+                    pressed.insert(target.clone());
+                }
                 left.insert(target);
             } else if opens && first {
                 problems.extend(press_heard(cx, key, &target));
