@@ -964,8 +964,8 @@ pub(crate) enum FolderAccess {
     /// Its permissions refuse the user, and an administrator can add the user to them for good,
     /// as File Explorer's Continue does.
     Grantable,
-    /// Its permissions refuse the user, and it is one of Windows' own folders: File Explorer
-    /// can't open it either.
+    /// Its permissions refuse the user, and it is one of Windows' own folders, where Arke
+    /// offers no access (File Explorer does for some of them, such as `C:\Windows\Prefetch`).
     Protected,
 }
 

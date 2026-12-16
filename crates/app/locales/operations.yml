@@ -2103,17 +2103,17 @@ error.drive_unreadable:
 # A folder Windows keeps for itself, whose permissions refuse the user (System Volume
 # Information, WindowsApps, the Windows folder...): no access is offered (#1085).
 error.folder_protected:
-  en: "Windows doesn't allow opening this folder. File Explorer can't open it either."
-  zh-TW: "Windows 不允許開啟這個資料夾，檔案總管也無法開啟。"
-  zh-CN: "Windows 不允许打开此文件夹，文件资源管理器也无法打开。"
-  de: "Windows lässt das Öffnen dieses Ordners nicht zu. Auch der Datei-Explorer kann ihn nicht öffnen."
-  es: "Windows no permite abrir esta carpeta. El Explorador de archivos tampoco puede abrirla."
-  pt-BR: "O Windows não permite abrir esta pasta. O Explorador de Arquivos também não consegue abri-la."
-  ja: "Windows はこのフォルダーを開くことを許可していません。エクスプローラーでも開けません。"
-  ru: "Windows не позволяет открыть эту папку. Проводник тоже не может её открыть."
-  fr: "Windows ne permet pas d'ouvrir ce dossier. L'Explorateur de fichiers ne peut pas l'ouvrir non plus."
-  ko: "Windows에서 이 폴더를 열 수 없게 되어 있습니다. 파일 탐색기에서도 열 수 없습니다."
-  th: "Windows ไม่อนุญาตให้เปิดโฟลเดอร์นี้ และ File Explorer ก็เปิดไม่ได้เช่นกัน"
+  en: "This folder is one of Windows' own, and your account has no permission to open it."
+  zh-TW: "這是 Windows 自己的資料夾，你的帳號沒有權限開啟。"
+  zh-CN: "这是 Windows 自己的文件夹，你的帐户没有权限打开。"
+  de: "Dieser Ordner gehört zu Windows, und Ihr Konto hat keine Berechtigung, ihn zu öffnen."
+  es: "Esta carpeta es propia de Windows y tu cuenta no tiene permiso para abrirla."
+  pt-BR: "Esta pasta é do próprio Windows, e sua conta não tem permissão para abri-la."
+  ja: "これは Windows 自身のフォルダーで、お使いのアカウントには開くアクセス許可がありません。"
+  ru: "Это собственная папка Windows, и у вашей учётной записи нет разрешения её открыть."
+  fr: "Ce dossier appartient à Windows, et votre compte n'a pas l'autorisation de l'ouvrir."
+  ko: "Windows 자체 폴더이며, 사용 중인 계정에는 이 폴더를 열 권한이 없습니다."
+  th: "โฟลเดอร์นี้เป็นของ Windows เอง และบัญชีของคุณไม่มีสิทธิ์เปิด"
 # "Get access permanently" failed for another reason than a "no" at the prompt (#1085).
 error.get_access_failed:
   en: "Couldn't get access to %{name}: %{error}"
