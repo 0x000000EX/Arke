@@ -3883,13 +3883,46 @@ fn a_pinned_tab_dragged_into_a_split_stays_pinned(cx: &mut TestAppContext) {
             [vec![p(r"C:\c"), p(r"C:\a")], vec![p(r"C:\b")]]
         );
     });
-    // Close the other side (c, the left one): the pinned folder is the pinned tab.
+    // Close the split: the two tabs come back (#1300), the pinned folder the pinned tab, first.
     let pinned_side = ws.update(cx, |ws, _| ws.pane_views()[1].clone());
     pinned_side.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
     cx.run_until_parked();
     ws.update(cx, |ws, cx| {
-        assert_eq!(pinned_tabs(ws, cx), [true, false]);
+        assert_eq!(pinned_tabs(ws, cx), [true, false, false]);
+        assert_eq!(
+            all_pane_paths(ws, cx),
+            [vec![p(r"C:\a")], vec![p(r"C:\c")], vec![p(r"C:\b")]]
+        );
+    });
+}
+
+/// Two tabs put together into a split by dragging one onto the other come apart into the same two
+/// tabs when the split is closed, the side that was active shown (#1300). A tab split with the
+/// button keeps only the active side, as before (#796).
+#[gpui::test]
+fn closing_a_split_made_by_dragging_gives_both_tabs_back(cx: &mut TestAppContext) {
+    let fs = folders(&[r"C:\a", r"C:\b", r"C:\c"]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "a", loaded(r"C:\a"));
+    open_tabs(&ws, cx, &[r"C:\b"]);
+    ws.update_in(cx, |ws, window, cx| ws.merge_tabs(1, 0, window, cx));
+    cx.run_until_parked();
+    assert_eq!(tab_count(&ws, cx), 1);
+    let right = ws.update(cx, |ws, _| ws.active_view().clone());
+    right.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
         assert_eq!(all_pane_paths(ws, cx), [vec![p(r"C:\a")], vec![p(r"C:\b")]]);
+        assert_eq!(ws.active, 1, "the side that was active");
+    });
+
+    // Split with the button: only the active side stays.
+    let (_, right) = split_to(&ws, cx, r"C:\c");
+    right.update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+    cx.run_until_parked();
+    ws.update(cx, |ws, cx| {
+        assert_eq!(all_pane_paths(ws, cx), [vec![p(r"C:\a")], vec![p(r"C:\c")]]);
     });
 }
 
