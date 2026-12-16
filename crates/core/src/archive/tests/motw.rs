@@ -45,7 +45,10 @@ fn walk(root: &Path) -> Vec<(PathBuf, bool, std::time::SystemTime)> {
 fn assert_marked(archive: &Path, marked: &Path, plain: &Path, what: &str) {
     let (marked_items, plain_items) = (walk(marked), walk(plain));
     assert_eq!(marked_items.len(), plain_items.len(), "{what}");
-    assert!(marked_items.iter().any(|(_, dir, _)| !dir), "{what}: no file");
+    assert!(
+        marked_items.iter().any(|(_, dir, _)| !dir),
+        "{what}: no file"
+    );
     for ((path, dir, date), (_, _, plain_date)) in marked_items.iter().zip(&plain_items) {
         let want = (!dir).then(|| given_by(archive));
         assert_eq!(mark_of(path), want, "{what}: {}", path.display());
@@ -98,7 +101,9 @@ fn every_file_out_of_a_marked_archive_is_marked() {
     header.set_size(2);
     header.set_mtime(1_700_000_000);
     header.set_cksum();
-    builder.append_data(&mut header, "in/a.txt", &b"hi"[..]).unwrap();
+    builder
+        .append_data(&mut header, "in/a.txt", &b"hi"[..])
+        .unwrap();
     builder.into_inner().unwrap();
     let seven = sb.0.join("aes.7z");
     fs::copy(fixture("aes.7z"), &seven).unwrap();
