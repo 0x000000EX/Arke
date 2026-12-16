@@ -53,8 +53,9 @@ impl Sidebar {
         let stacked = !below
             && count >= 2
             && room.is_some_and(|room| {
-                // The space under the last tab keeps its own least height (`tab-list-end`).
-                let list = room - theme::s_32();
+                // The space under the last tab keeps its own least height (`tab-list-end`),
+                // which is none once the tabs scroll.
+                let list = room - Self::end_strip_least(count, Some(room));
                 list < pitch * 2. && list < pitch * count as f32
             });
         if self.tabs_stacked.replace(stacked) != stacked {
@@ -64,6 +65,19 @@ impl Sidebar {
             self.tab_peek.set(None);
         }
         stacked
+    }
+
+    /// The least height of the space under the last tab (`tab-list-end`, #1631): a strip to drop
+    /// a tab on while there is room to spare, none once the tabs scroll, where it only cut the
+    /// last tab short. Decided from the tabs' own height against the `room` (what
+    /// `TabLayoutCache::list_room` says, the same with the strip or without), so it doesn't
+    /// change its own answer.
+    pub(super) fn end_strip_least(count: usize, room: Option<Pixels>) -> Pixels {
+        let pitch = theme::h_row_side() + theme::s_2();
+        match room {
+            Some(room) if pitch * count as f32 > room - theme::s_32() => px(0.),
+            _ => theme::s_32(),
+        }
     }
 
     /// What [`Self::render_tab_stack`] shows of the tabs: one, and the edges of the others.

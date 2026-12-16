@@ -726,9 +726,16 @@ impl Sidebar {
                 .when(runs.below_drawn, |d| d.flex_none().h(theme::s_12()))
                 // Stacked, a tab dropped on the stack goes to the end already: this space gives
                 // its least height to the places (it only grows once they have all of theirs).
+                // The same while the tabs scroll (#1631): a tab let go over the last one lands
+                // last, and the gaps between rows take drops too.
                 .when(!runs.below_drawn, |d| {
-                    d.flex_1()
-                        .min_h(if stacked { px(0.) } else { theme::s_32() })
+                    let room = self.props.tabs.layout.borrow().list_room();
+                    let least = if stacked {
+                        px(0.)
+                    } else {
+                        Self::end_strip_least(self.props.tabs.rows.len(), room)
+                    };
+                    d.flex_1().min_h(least)
                 })
                 .on_drop(self.on_window(Workspace::drop_tab_at_end)),
         );
