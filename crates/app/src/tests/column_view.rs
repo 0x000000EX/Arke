@@ -1123,6 +1123,8 @@ fn at_the_end(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> bool {
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_levels_above_the_parent_are_listed_as_they_come_in(cx: &mut TestAppContext) {
     let (fs, _shell, view, cx) = open_deep(cx);
+    set_preview(cx, true);
+    redraw(cx);
     let above = [r"C:\a\b", r"C:\a", r"C:\"].map(Path::new);
     let listed = || above.map(|dir| fs.listings_of(dir));
     assert!(at_the_end(&view, cx), "the parent is the first column");
