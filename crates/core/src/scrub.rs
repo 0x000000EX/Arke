@@ -707,6 +707,29 @@ mod tests {
         assert_eq!(scrub(r"D:\data\edge", &who, false), r"D:\data\edge");
     }
 
+    /// A second drive path in the same line, after a space or glued on, was left readable
+    /// (#1646): the visit log prints a rename as `old -> new`.
+    #[test]
+    fn masks_a_drive_path_that_follows_another() {
+        let who = alice();
+        assert_eq!(
+            scrub(r"UPDATEDIR x1 (D:\aa\bb\cc -> D:\dd\ee\ff.xlsx)", &who, true),
+            r"UPDATEDIR x1 (D:\***\***\*** -> D:\***\***\***.xlsx)"
+        );
+        assert_eq!(
+            scrub(r"seen D:\aa\bb\cc\d:\dd\ee\ff.xlsx here", &who, true),
+            r"seen D:\***\***\***\d:\***\***\***.xlsx here"
+        );
+        // Nothing else changes: times, URLs, a drive alone, `\\?\`, IPv6, source lines.
+        assert_eq!(
+            scrub("12:30 https://github.com/a/b [fe80::1]:80 x.rs:12", &who, true),
+            "12:30 https://github.com/a/b [fe80::1]:80 x.rs:12"
+        );
+        assert_eq!(scrub(r"at C:\", &who, true), r"at C:\");
+        assert_eq!(scrub(r"at \\?\E:\aa", &who, true), r"at \\?\E:\***");
+        assert_eq!(scrub(r"D:\aa\bb: failed", &who, true), r"D:\***\***: failed");
+    }
+
     #[test]
     fn hides_servers() {
         let who = Identity::default();
