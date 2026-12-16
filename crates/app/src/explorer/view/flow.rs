@@ -13,7 +13,7 @@ use std::sync::Arc;
 use arke_core::Entry;
 use gpui::{AnyElement, Context, Pixels, Size, Window, canvas, div, point, prelude::*, px, size};
 
-use super::super::flow::{self, Flow, Margins, Reach, WidthKey};
+use super::super::flow::{self, Flow, Frame, Margins, WidthKey};
 use super::super::{Explorer, layout};
 use super::list::{list_tail, scrollbar_gutter};
 use crate::theme;
@@ -36,17 +36,8 @@ impl Explorer {
         // The list's own scroll handle, which the marquee, the drag's edge scrolling and the
         // sideways scrollbar read too; only its sideways offset is used here.
         let handle = self.scroll.0.borrow().base_handle.clone();
-        let mut scroll = -handle.offset().x;
         let asked = self.list_flow.reveal.take();
-        let last = len.saturating_sub(1);
-        let reveal = asked.map(|(ix, _)| ix.min(last));
-        let mut flow = self.lay_out_flow(&entries, scroll, reveal, window);
-        if let Some((ix, strategy)) = asked {
-            scroll = flow.scroll_to(ix.min(last), strategy, scroll, len);
-            // The columns in view where it scrolled to are worked out too.
-            flow = self.lay_out_flow(&entries, scroll, None, window);
-        }
-        let scroll = scroll.clamp(Pixels::ZERO, flow.max_scroll(len));
+        let (flow, scroll) = self.lay_out_flow(&entries, -handle.offset().x, asked, window);
         self.list_flow.set_laid(flow.clone());
         let offset = point(-scroll, Pixels::ZERO);
         if handle.offset() != offset {
@@ -110,15 +101,16 @@ impl Explorer {
     }
 
     /// The List view's geometry for `entries` in the area as last drawn (before it was: the list
-    /// as last laid out, or the pane), scrolled `scroll` to the right: the columns' widths worked
-    /// out up to those in view, and up to item `reveal`'s.
+    /// as last laid out, or the pane), scrolled `scroll` to the right or to the item `reveal`
+    /// asks for, and where it is scrolled to: the columns drawn measured, those before them only
+    /// placed ([`flow::FlowState::lay_out`]).
     fn lay_out_flow(
         &self,
         entries: &Arc<Vec<Entry>>,
         scroll: Pixels,
-        reveal: Option<usize>,
+        reveal: Option<(usize, gpui::ScrollStrategy)>,
         window: &Window,
-    ) -> Flow {
+    ) -> (Flow, Pixels) {
         let view = self.list_flow.seen.get().unwrap_or_else(|| {
             let laid = self.list_bounds.get().size;
             let width = if laid.width > Pixels::ZERO {
@@ -158,15 +150,18 @@ impl Explorer {
             cap: snap(flow::max_cell(view.width, margins.left, gap)),
             gap,
         };
-        // The columns up to the list's right edge where it is scrolled to.
-        let reach = Reach {
-            x: (scroll + view.width - margins.left).max(Pixels::ZERO),
-            column: reveal.map(|ix| ix / rows),
+        let frame = Frame {
+            view,
+            row_h,
+            margins,
         };
-        let widths = self.list_flow.widths(entries, key, reach, |entry| {
-            snap(self.flow_name_width(entry, window))
-        });
-        Flow::new(view, row_h, widths, margins)
+        let measure = |entry: &Entry| snap(self.flow_name_width(entry, window));
+        let known = |entry: &Entry| {
+            let name = self.shown_name_of(entry);
+            self.list_flow.known_width(&name).map(snap)
+        };
+        self.list_flow
+            .lay_out(entries, key, frame, scroll, reveal, measure, known)
     }
 
     /// What a row of the List view takes besides its name: its padding, the check box and icon
