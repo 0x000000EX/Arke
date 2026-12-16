@@ -414,6 +414,58 @@ fn drop_shadowed_button_keys(entries: &mut [MenuEntry]) {
     }
 }
 
+/// The command (`commands.rs`) a menu row does as well as its key does, for the rows whose key the
+/// user can change. The shortcut column shows that key as it is now, or none. A row not here keeps
+/// the key it is built with: one that can't change (Enter opens, Alt+Enter is Properties).
+pub(crate) const fn command_id(command: MenuCommand) -> Option<&'static str> {
+    use MenuCommand as C;
+    Some(match command {
+        C::ViewDetails => "view_details",
+        C::ViewList => "view_list",
+        C::ViewPhotos => "view_photos",
+        C::ToggleSync => "toggle_sync_browsing",
+        C::ToggleCompare => "compare_folders",
+        C::Paste => "paste",
+        C::Undo => "undo",
+        C::Redo => "redo",
+        C::Refresh => "refresh",
+        C::OpenInNewTab => "open_in_new_tab",
+        C::CopyToPeer => "copy_to_peer",
+        C::MoveToPeer => "move_to_peer",
+        C::AddToShelf => "add_to_shelf",
+        C::CopyPath => "copy_as_path",
+        C::EditAddress => "focus_path_bar",
+        C::NewFolder => "new_folder",
+        C::Cut => "cut",
+        C::Copy => "copy",
+        C::Rename => "rename",
+        C::Delete => "delete",
+        _ => return None,
+    })
+}
+
+/// Puts the key each row's command has now in its shortcut column: a lookup for a row, made when
+/// the menu is built, never while it is drawn.
+pub(crate) fn show_keys(entries: &mut [MenuEntry], cx: &App) {
+    fn key_row(item: &mut MenuItem, cx: &App) {
+        if let Some(id) = command_id(item.command) {
+            item.shortcut = crate::commands::key_static(id, cx);
+        }
+    }
+    for entry in entries {
+        match entry {
+            MenuEntry::Item(item) => key_row(item, cx),
+            MenuEntry::Submenu { children, .. } => show_keys(children, cx),
+            MenuEntry::Actions(items) => {
+                for item in items {
+                    key_row(item, cx);
+                }
+            }
+            MenuEntry::Separator => {}
+        }
+    }
+}
+
 fn decorate(entries: &mut [MenuEntry]) {
     drop_shadowed_button_keys(entries);
     for entry in entries {
@@ -919,9 +971,11 @@ impl ContextMenu {
         mut entries: Vec<MenuEntry>,
         focus: FocusHandle,
         targets: Vec<(PathBuf, bool)>,
+        cx: &App,
     ) -> Self {
         // Every menu variant (single, multi, background) gets icons.
         decorate(&mut entries);
+        show_keys(&mut entries, cx);
         Self {
             position,
             owner: None,

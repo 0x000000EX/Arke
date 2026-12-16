@@ -1228,7 +1228,7 @@ impl SettingsPanel {
             .pr(theme::s_8())
             // Without the sidebar's column, what its top row had, as on the other pages.
             .when(theme::sidebar_gone(), |d| {
-                d.child(Workspace::window_lead_of(self.workspace.clone()))
+                d.child(Workspace::window_lead_of(self.workspace.clone(), cx))
             })
             .children(middle)
             .child(crate::explorer::caption_buttons(window))

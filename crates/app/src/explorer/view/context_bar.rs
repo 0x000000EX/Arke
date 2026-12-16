@@ -894,11 +894,12 @@ impl Explorer {
                         "sel-copy-peer",
                         Icon::Copy,
                         t!("sel.copy_to", name = name),
-                        "Alt+C",
+                        "copy_to_peer",
                         labels,
                         cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.transfer_to_peer(false, cx);
                         }),
+                        cx,
                     ))
                 })
                 .when(moves, |d| {
@@ -906,11 +907,12 @@ impl Explorer {
                         "sel-move-peer",
                         Icon::Cut,
                         t!("sel.move_to", name = name),
-                        "Alt+M",
+                        "move_to_peer",
                         labels,
                         cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.transfer_to_peer(true, cx);
                         }),
+                        cx,
                     ))
                 })
                 .when(divider, |d| d.child(vertical_divider())),
@@ -1245,10 +1247,13 @@ fn peer_button(
     id: &'static str,
     icon: Icon,
     label: impl std::fmt::Display,
-    key: &'static str,
+    command: &'static str,
     show_label: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
 ) -> impl IntoElement {
+    let tip = crate::commands::with_key(&label, command, cx);
+    let key = crate::commands::key_now(command, cx);
     div()
         .id(id)
         .h(theme::h_ctl_sm())
@@ -1277,7 +1282,7 @@ fn peer_button(
             d.child(div().min_w_0().truncate().child(label.to_string()))
         })
         .a11y_lazy(gpui::Role::Button, || label.to_string())
-        .aria_keyshortcuts(key)
-        .tooltip_below(format!("{label} ({key})"))
+        .when_some(key, |d, key| d.aria_keyshortcuts(key))
+        .tooltip_below(tip)
         .toolbar_button(id, on_click)
 }

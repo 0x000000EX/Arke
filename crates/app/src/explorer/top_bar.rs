@@ -812,10 +812,11 @@ impl Explorer {
     /// same box, as Ctrl+F does.
     pub(super) fn path_search_magnifier(cx: &mut Context<Self>) -> AnyElement {
         let tip = crate::commands::with_key(t!("filter.placeholder"), "focus_filter", cx);
+        let key = crate::commands::key_now("focus_filter", cx);
         crate::components::IconButton::new("path-search", Icon::Search, tip.clone())
             .size(crate::components::IconButtonSize::Compact)
             .into_div()
-            .aria_keyshortcuts("Ctrl+F")
+            .when_some(key, |d, key| d.aria_keyshortcuts(key))
             .tooltip_below(tip)
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 // Not a click on the bar, which would start editing the path.

@@ -546,6 +546,21 @@ pub(crate) fn key_now(id: &str, cx: &App) -> Option<String> {
     }
 }
 
+/// [`key_now`] as a text that lives for good, for the rows of a menu (their shortcut column holds
+/// `&'static str`). Each distinct key is kept once, so what leaks is the few keys a user ever gave.
+pub(crate) fn key_static(id: &str, cx: &App) -> Option<&'static str> {
+    static KEPT: parking_lot::Mutex<std::collections::BTreeSet<&'static str>> =
+        parking_lot::Mutex::new(std::collections::BTreeSet::new());
+    let shown = key_now(id, cx)?;
+    let mut kept = KEPT.lock();
+    if let Some(&text) = kept.get(shown.as_str()) {
+        return Some(text);
+    }
+    let text: &'static str = Box::leak(shown.into_boxed_str());
+    kept.insert(text);
+    Some(text)
+}
+
 /// `label` followed by the key command `id` has now, in the brackets the language uses ("Back
 /// (Alt+Left)"); the label alone when the user cleared its keys.
 pub(crate) fn with_key(label: impl std::fmt::Display, id: &str, cx: &App) -> String {
