@@ -2,10 +2,10 @@
 default: patch
 ---
 
-A Windows folder your account can't open no longer says that File Explorer can't open it either (#1718)
+"Get access permanently…" is also offered in the Windows folder, for example in `C:\Windows\Prefetch`, as File Explorer does (#1718)
 
 <!-- zh-TW -->
-你的帳號不能開啟 Windows 自己的資料夾時，不再寫「檔案總管也無法開啟」 (#1718)
+Windows 資料夾裡的資料夾（例如 `C:\Windows\Prefetch`）也能「永久取得存取權」，和檔案總管一樣 (#1718)
 
 <!-- zh-CN -->
-你的帐户不能打开 Windows 自己的文件夹时，不再写“文件资源管理器也无法打开” (#1718)
+Windows 文件夹里的文件夹（例如 `C:\Windows\Prefetch`）也能“永久获取访问权限”，和文件资源管理器一样 (#1718)

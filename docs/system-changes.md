@@ -66,8 +66,9 @@ A folder whose permissions refuse your account says so, with **Get access perman
 Explorer's "Click Continue to permanently get access to this folder" does. After administrator
 approval it adds your account to the folder's permissions with Full control, passed on to its
 subfolders and files: the same change File Explorer makes. It stays after Arke is removed; take it
-back in the folder's Properties › Security. Windows' own folders (System Volume Information,
-WindowsApps, the Windows folder, and other folders that are both hidden and system) get no button.
+back in the folder's Properties › Security. Folders Windows keeps to itself (System Volume
+Information, WindowsApps, what TrustedInstaller owns, and folders that are both hidden and system) get
+no button.
 
 **On Linux**, the setting makes Arke the app that opens folders (`inode/directory`) in your
 `mimeapps.list` under `~/.config` (the desktop's own, such as `kde-mimeapps.list`, where it has

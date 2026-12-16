@@ -13,8 +13,8 @@
 //!   the UAC shield. It runs an elevated copy of Arke that changes the permissions
 //!   (`platform/windows/folder_continue.rs`); once done, the folder opens. A "no" at the prompt
 //!   changes nothing, and the button stays.
-//! - Windows' own: the message says Windows doesn't allow opening it, and that File Explorer
-//!   can't either; nothing is offered.
+//! - Windows' own (which File Explorer's Continue can't open either): the message says whose the
+//!   folder is; nothing is offered.
 
 use std::path::PathBuf;
 use std::sync::Arc;

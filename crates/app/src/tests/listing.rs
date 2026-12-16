@@ -982,8 +982,7 @@ fn a_no_at_the_prompt_keeps_the_offer(cx: &mut TestAppContext) {
     assert_eq!(shell.access_asked.lock().len(), 1);
 }
 
-/// One of Windows' own folders gets no button: its page says Windows doesn't allow opening it,
-/// and that File Explorer can't either.
+/// One of the folders Windows keeps to itself gets no button: its page says whose it is.
 #[gpui::test]
 fn windows_own_folder_says_so_without_a_button(cx: &mut TestAppContext) {
     let (fs, shell) = refused_folder(crate::shell::FolderAccess::Protected, None);
