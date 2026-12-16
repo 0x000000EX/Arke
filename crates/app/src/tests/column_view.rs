@@ -242,11 +242,13 @@ fn double_clicking_a_divider_fits_the_column(cx: &mut TestAppContext) {
     );
     assert_eq!(name_tips(cx, 2), [false, true], "only the cut-off name");
 
-    // Parent: the border, the list's and the row's padding, the icon and its gap, the name, the
-    // folder arrow with its gap, and a little air.
+    // Parent: the border, the margins beside the row (the list's inset and 32 px on the right),
+    // the row's padding, the icon and its gap, the name, the folder arrow with its gap, and a
+    // little air.
     let at = parent_divider(&view, cx);
     double_click(cx, at);
-    let want = (px(1. + 32. + 16. + 8.) + text_w(LONG) + px(8. + 12. + 4.)).ceil();
+    let before = crate::theme::list_inset() + px(1. + 32. + 16. + 16. + 8.);
+    let want = (before + text_w(LONG) + px(8. + 12. + 4.)).ceil();
     assert_eq!(
         crate::prefs::view_column_width(ViewColumn::Parent),
         Some(want)

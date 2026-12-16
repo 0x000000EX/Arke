@@ -1556,7 +1556,7 @@ impl Explorer {
                     row,
                     dest,
                     super::drop_policy::Role::Levels,
-                    true,
+                    super::Look::Itself,
                     &target,
                 ))
             });

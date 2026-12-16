@@ -54,10 +54,13 @@ use crate::folder_views::folder_key;
 use crate::media::MediaKey;
 use crate::prefs::ViewColumn;
 use crate::scrollbar::ScrollbarDrag;
-use crate::settings::{Density, KeepsUnknownKeys};
+use crate::settings::KeepsUnknownKeys;
 use crate::shell::{Place, PlaceKind};
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
+
+/// A row's answer to the drag over it, for its highlight ([`Look::Told`]).
+type Told = Rc<Cell<bool>>;
 
 /// Default width of the columns left of the current one
 pub(super) fn parent_w() -> gpui::Pixels {
@@ -550,13 +553,36 @@ impl Explorer {
             .filter(|p| matches!(p.kind, PlaceKind::Drive { .. }))
     }
 
-    /// Height of a parent column row.
-    fn parent_row_h(&self) -> Pixels {
-        if self.display.density == Density::Compact {
-            theme::h_row_compact()
-        } else {
-            theme::h_row_tight()
-        }
+    /// Row `ix` of `level`'s column, drawn as the current column's rows are: as high, so the rows
+    /// of all columns line up, as wide as its column, and with their highlight
+    /// ([`row_wash`](super::view::cells::row_wash)). `marked`: what the path goes on to, in the
+    /// neutral selection color, for the focus is in the current column. `told` says whether the
+    /// highlight shows a drag over it ([`accept_drops`]).
+    fn level_row(
+        &self,
+        level: usize,
+        (part, ix): (&'static str, usize),
+        marked: bool,
+        told: &Told,
+    ) -> Stateful<Div> {
+        let up = self.column_view.above() - level;
+        let group = SharedString::from(format!("level-{level}-{ix}"));
+        let told = Some(Rc::clone(told));
+        let wash = super::view::cells::row_wash(ix, &group, marked, false, false, told)
+            .when(marked, |d| d.bg(theme::selection()));
+        div()
+            .id((part, ix))
+            .debug_selector(move || level_selector(up, &format!("{part}-{ix}")))
+            .group(group)
+            .relative()
+            .w_full()
+            .h(self.row_height())
+            .px(theme::s_8())
+            .flex()
+            .items_center()
+            .gap(theme::s_8())
+            .cursor_pointer()
+            .child(wash)
     }
 
     /// Asks for the side column's icons (queued after the middle column's) and returns the ones
@@ -621,7 +647,6 @@ impl Explorer {
         let range = range.start.min(len)..range.end.min(len);
         let dir = listing.model.path.clone();
         let marked = column.marked.clone();
-        let up = self.column_view.above() - level;
         let marks = Marks {
             shares: super::view::cells::lists_shares(Some(&dir)),
             images: self.level_images(&entries, &dir, range.clone(), cx),
@@ -633,7 +658,6 @@ impl Explorer {
             ..Marks::default()
         };
         let width = self.parent_column_drawn();
-        let parent_row_h = self.parent_row_h();
         let me = cx.entity();
         let start = range.start;
         range
@@ -655,9 +679,9 @@ impl Explorer {
                 } else {
                     is_zip(&name).then(|| into_zip(&path)).flatten()
                 };
-                div()
-                    .id(("parent-col", ix))
-                    .debug_selector(move || level_selector(up, &format!("row-{ix}")))
+                // The folder shown on the right is marked.
+                let told = Told::default();
+                self.level_row(level, ("row", ix), current, &told)
                     .a11y_item(ix, current, false, || self.shown_name_of(entry).to_string())
                     // Its item drags like a list row's (#525).
                     .on_drag(
@@ -670,17 +694,6 @@ impl Explorer {
                     .when_some(decor.tip(), |d, tip| {
                         d.tooltip(crate::workspace::tooltip(tip))
                     })
-                    .relative()
-                    .h(parent_row_h)
-                    .px(theme::s_8())
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .rounded(theme::r_8())
-                    .cursor_pointer()
-                    // The folder shown on the right: neutral selection (focus is there).
-                    .when(current, |d| d.bg(theme::selection()))
-                    .when(!current, |d| d.hover(|s| s.bg(theme::wash())))
                     .map(|row| decor.dress(row))
                     .child(decor.visual(
                         entry,
@@ -691,7 +704,9 @@ impl Explorer {
                     .child(div().flex_1().min_w_0().truncate().child(decor.name_text()))
                     .when(is_dir, |d| d.child(chevron()))
                     // A folder here takes drops like a folder row in the list.
-                    .when_some(drop_to, |d, dest| accept_drops(d, dest, Role::Column, true, &me))
+                    .when_some(drop_to, |d, dest| {
+                        accept_drops(d, dest, Role::Column, Look::Told(told), &me)
+                    })
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         if is_dir {
                             // Sibling folder: go there
@@ -720,7 +735,6 @@ impl Explorer {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let up = self.column_view.above() - level;
         let drives: Vec<(PathBuf, SharedString, Icon, bool)> = {
             let here = self.column_view.levels.get(level).map(|c| &c.marked);
             self.column_drives()
@@ -739,7 +753,6 @@ impl Explorer {
                 .collect()
         };
         let width = self.parent_column_drawn();
-        let row_h = self.parent_row_h();
         let me = cx.entity();
         let start = range.start;
         drives
@@ -750,27 +763,20 @@ impl Explorer {
                 let cut = name_width(window, &label) > width - parent_row_chrome(true);
                 let open = root.clone();
                 let tip = label.clone();
-                let row = div()
-                    .id(("parent-drive", ix))
-                    .debug_selector(move || level_selector(up, &format!("drive-{ix}")))
+                let told = Told::default();
+                let row = self
+                    .level_row(level, ("drive", ix), current, &told)
                     .a11y_item(ix, current, false, || label.to_string())
                     .when(cut, |d| d.tooltip(crate::workspace::tooltip(tip)))
-                    .relative()
-                    .h(row_h)
-                    .px(theme::s_8())
-                    .flex()
-                    .items_center()
-                    .gap(theme::s_8())
-                    .rounded(theme::r_8())
-                    .cursor_pointer()
-                    // The drive shown on the right: neutral selection, like the folder rows.
-                    .when(current, |d| d.bg(theme::selection()))
-                    .when(!current, |d| d.hover(|s| s.bg(theme::wash())))
                     .text_color(theme::text())
-                    .child(crate::assets::tinted(icon, theme::icon(), theme::text_muted()))
+                    .child(crate::assets::tinted(
+                        icon,
+                        theme::icon(),
+                        theme::text_muted(),
+                    ))
                     .child(div().flex_1().min_w_0().truncate().child(label))
                     .child(chevron());
-                accept_drops(row, root, Role::Column, true, &me)
+                accept_drops(row, root, Role::Column, Look::Told(told), &me)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.navigate(open.clone(), NavKind::New, cx);
                     }))
@@ -894,7 +900,8 @@ impl Explorer {
                 let dir = &listing.model.path;
                 // The empty space takes drops for the folder the column shows, like the list's
                 // own.
-                let column = accept_drops(column, dir.clone(), Role::Column, false, &cx.entity());
+                let me = cx.entity();
+                let column = accept_drops(column, dir.clone(), Role::Column, Look::Not, &me);
                 if let Some(failed) = &listing.failed {
                     return level_failed(column, up, dir, &failed.reason);
                 }
@@ -927,7 +934,9 @@ impl Explorer {
                 .track_scroll(&shown.scroll)
                 // Sideways moves the strip, not this list.
                 .map(super::view::list::sideways_is_not_down)
-                .px(theme::s_8())
+                // The margins of the current column's rows.
+                .pl(theme::list_inset())
+                .pr(theme::s_8() + layout::list_gutter())
                 .flex_1(),
             )
             // A drag resting near its top or bottom scrolls it, as it does the current column.
@@ -1157,8 +1166,9 @@ impl Explorer {
             .bottom(bottom)
             .left(self.column_view.step * (level + 1) as f32 - theme::s_4())
             .w(theme::s_8())
-            // Presses stay here: the list under it would clear the selection.
-            .occlude();
+            // Presses stay here: the list under it would clear the selection. The wheel goes on to
+            // what is under it, or a divider coming under the pointer would stop the strip.
+            .block_mouse_except_scroll();
         let line = div()
             .absolute()
             .top_0()
@@ -1207,13 +1217,13 @@ impl Explorer {
 
 /// Makes `d` take drops into `dest`, as the drop policy says for `role`, with the list's own
 /// functions: the same move or copy, drop menu, undo and card label as a folder row or the list's
-/// background. `highlight`: tinted while a drag that `dest` takes is over it (rows are; the empty
-/// space isn't, like the list).
+/// background. `look`: what shows that a drag `dest` takes is over it: a column's row tells its
+/// highlight ([`Explorer::level_row`]), the empty space shows nothing, like the list's.
 pub(super) fn accept_drops<E: InteractiveElement>(
     d: E,
     dest: PathBuf,
     role: Role,
-    highlight: bool,
+    look: Look,
     target: &Entity<Explorer>,
 ) -> E {
     let place = DropPlace::folder(
@@ -1222,12 +1232,12 @@ pub(super) fn accept_drops<E: InteractiveElement>(
         crate::spring::Target::Explorer(target.downgrade()),
     );
     // The column's blank space is a list's, as the list's own (`DropPlace::not_for_favorites`).
-    let place = if highlight {
-        place
+    let place = if matches!(look, Look::Not) {
+        place.not_for_favorites()
     } else {
-        place.look(Look::Not).not_for_favorites()
+        place
     };
-    d.drop_target(place)
+    d.drop_target(place.look(look))
 }
 
 /// What tests find a part of a level's column by: the parent's is `parent-…`, one `up` levels above
@@ -1305,10 +1315,11 @@ fn level_empty(column: Stateful<Div>, dir: &Path) -> AnyElement {
         .into_any_element()
 }
 
-/// Room a level's row takes besides its name: the column's border, the list's and the
-/// row's padding, the icon, and the folder arrow (`chevron`).
+/// Room a level's row takes besides its name: the column's border, the margins beside the row,
+/// its padding, the icon, and the folder arrow (`chevron`).
 fn parent_row_chrome(chevron: bool) -> Pixels {
-    let mut w = px(1.) + theme::s_8() * 4. + theme::icon() + theme::s_8();
+    let margins = theme::list_inset() + theme::s_8() + layout::list_gutter();
+    let mut w = px(1.) + margins + theme::s_8() * 2. + theme::icon() + theme::s_8();
     if chevron {
         w += theme::s_8() + theme::icon_sm();
     }
