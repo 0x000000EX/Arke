@@ -2321,6 +2321,7 @@ mod tests {
     #[cfg(windows)]
     mod motw;
     mod parallel;
+    mod sniff;
     mod split_sets;
     mod take;
     mod tree;
