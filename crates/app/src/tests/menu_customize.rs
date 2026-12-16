@@ -467,6 +467,43 @@ fn a_whole_windows_submenu_can_be_pinned(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
 }
 
+/// A pinned command the layout places among Arke's rows is drawn there, not above "More options",
+/// and works as a pinned command does (#1431).
+#[gpui::test]
+fn a_pinned_command_is_drawn_where_the_layout_puts_it(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\p", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\p");
+    wait_until(cx, &view, "load", loaded(r"C:\p"));
+    let mut layout: Vec<String> = crate::menu_layout::DEFAULT
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    let open = layout.iter().position(|t| t == "open").unwrap();
+    layout.insert(open + 1, "pin:Send to".into());
+    change(cx, move |st| {
+        st.menu_pinned = vec!["Send to".into()];
+        st.menu_layout = layout;
+    });
+    let more = format!("{} ›", t!("menu.more_options"));
+
+    right_click(&view, cx, Some(0));
+    wait_more_options(&view, cx);
+    let open = row_of(&view, cx, &t!("menu.open"));
+    let labels = menu_labels(&view, cx).unwrap();
+    assert_eq!(labels[open + 1], "Send to ›", "{labels:?}");
+    assert_eq!(
+        labels.iter().filter(|l| *l == "Send to ›").count(),
+        1,
+        "{labels:?}"
+    );
+    assert_ne!(labels[row_of(&view, cx, &more) - 1], "Send to ›");
+    highlight(cx, "Send to");
+    cx.simulate_keystrokes("right");
+    assert_eq!(labels_at(&view, cx, 1), ["Desktop", "Mail recipient"]);
+}
+
 /// A pinned submenu that Windows fills only when it is opened fills as it opens up top, once: the
 /// same submenu under "More options" isn't asked again. The keyboard, already in it, gets its
 /// first row as it comes in (#88).
