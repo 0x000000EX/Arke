@@ -2570,14 +2570,14 @@ fn written_forms(chord: &str) -> Vec<String> {
         };
     }
     let mut keys = Vec::new();
-    let named = match *key {
+    let arrow_key = match *key {
         "up" => Some(("Up", "↑")),
         "down" => Some(("Down", "↓")),
         "left" => Some(("Left", "←")),
         "right" => Some(("Right", "→")),
         _ => None,
     };
-    if let Some((name, arrow)) = named {
+    if let Some((name, arrow)) = arrow_key {
         keys.extend([name.to_owned(), arrow.to_owned()]);
     } else {
         let mut letters = key.chars();
