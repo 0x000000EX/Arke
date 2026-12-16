@@ -482,8 +482,12 @@ mod access_tests {
 
     /// On Linux, "Show in File Manager" in the languages where a row of the file menus has every
     /// letter of it: File Explorer's X, after the text (`access.reveal_linux`).
-    const LINUX_AFTER_THE_TEXT: [(&str, &str); 3] =
-        [("en", "reveal"), ("de", "reveal"), ("fr", "reveal")];
+    const LINUX_AFTER_THE_TEXT: [(&str, &str); 4] = [
+        ("en", "reveal"),
+        ("de", "reveal"),
+        ("fr", "reveal"),
+        ("it", "reveal"),
+    ];
 
     #[test]
     fn no_two_items_of_a_menu_share_an_access_key() {
