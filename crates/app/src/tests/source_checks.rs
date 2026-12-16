@@ -2305,6 +2305,11 @@ const ASKS_FOR_A_SERVER: &[(&str, usize, &str)] = &[
         "signing in to a server; a place in an archive signs in to the share its file is on",
     ),
     (
+        "app/workspace/sidebar.rs",
+        1,
+        "the icon of a server's top; a place in an archive has the archive's",
+    ),
+    (
         "app/workspace/sidebar/actions.rs",
         2,
         "taking a saved server off the list",
