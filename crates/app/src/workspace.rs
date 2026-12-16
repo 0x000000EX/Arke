@@ -625,6 +625,8 @@ impl Workspace {
             this.sync_look(window, cx);
             this.recycle_refresh(cx);
             this.home_refresh(cx);
+            // A drive may have come or gone without a notice (#1782).
+            crate::drive_check::check(&this.services.shell, cx);
             // A folder pinned to Quick Access in File Explorer shows up in the favorites (#45).
             let places = this.active_view().read(cx).places.to_vec();
             crate::quick_access::refresh(&this.services.shell, places, cx);

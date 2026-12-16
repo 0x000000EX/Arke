@@ -31,11 +31,11 @@ pub(crate) use crate::platform::types::AssocApp;
 #[cfg(test)]
 pub(crate) use crate::platform::types::Holder;
 pub(crate) use crate::platform::types::{
-    Access, ClipboardData, ClipboardFiles, CloudScan, CloudThumb, DragImage, DragImageRequest,
-    DragOffers, FileDetails, FileOp, FolderVisit, Found, ItemFailure, Landing, NetConnect,
-    OpOutcome, OpProgress, OsError, PdfRender, PickRequest, Placed, PutBack, RecycleIds,
-    RecycledItem, Seen, SettledOp, ShellMenu, ShellMenuEntry, TypeApp, Undo, VolumeInfo, WindowRef,
-    tidy_separators,
+    Access, BinAnswer, BinQuestion, ClipboardData, ClipboardFiles, CloudScan, CloudThumb,
+    DragImage, DragImageRequest, DragOffers, FileDetails, FileOp, FolderVisit, Found, ItemFailure,
+    Landing, NetConnect, OpOutcome, OpProgress, OsError, PdfRender, PickRequest, Placed, PutBack,
+    RecycleIds, RecycledItem, Seen, SettledOp, ShellMenu, ShellMenuEntry, TypeApp, Undo,
+    VolumeInfo, WindowRef, tidy_separators,
 };
 
 /// The system window GPUI draws `window` in, where the platform has one.
@@ -465,6 +465,12 @@ pub(crate) enum ShellError {
 }
 
 impl ShellError {
+    /// Windows has no PDF component (a slimmed-down one answers "Class not registered" when
+    /// asked for it): no PDF can be drawn, whatever the file (#1729).
+    pub(crate) fn pdf_component_missing(&self) -> bool {
+        matches!(self, Self::Os(e) if e.is_class_not_registered())
+    }
+
     /// The user stopped it, or said no to a question it takes an answer to: nothing to report.
     pub(crate) const fn is_cancelled(&self) -> bool {
         matches!(
@@ -1128,6 +1134,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
     }
     /// Known folders and drive letters. Background thread; must not probe network drives.
     fn load_places(&self) -> Vec<Place>;
+    /// The drives there are now, each with its kind as the system numbers it, to see whether one
+    /// came or went (`drive_check.rs`): what the system has noted about them, no drive is read.
+    /// `None` when that isn't known, or where the system always says when one does (Linux).
+    /// Background thread.
+    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
+        None
+    }
     /// Requeries (free, total) bytes for these drives (sidebar usage bars). Only asks for volume info, reads no files;
     /// drives that fail are omitted. Background thread.
     fn disk_spaces(&self, roots: &[PathBuf]) -> Vec<(PathBuf, (u64, u64))> {

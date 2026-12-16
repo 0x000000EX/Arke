@@ -1008,6 +1008,10 @@ impl Shell for WinShell {
         quick_access::read_pins()
     }
 
+    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
+        arke_platform::windows::drives_now()
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "the sidebar's places listed top to bottom"
@@ -2743,7 +2747,14 @@ impl Shell for WinShell {
         page: u32,
         max: (u32, u32),
     ) -> Result<crate::shell::PdfRender, ShellError> {
-        crate::platform::windows::pdf::render_page(path, page, max).map_err(ShellError::from)
+        crate::platform::windows::pdf::render_page(path, page, max)
+            .map_err(ShellError::from)
+            // What a preview finds out, the thumbnails need not ask again.
+            .inspect_err(|e| {
+                if e.pdf_component_missing() {
+                    crate::thumb_host::note_pdf_missing();
+                }
+            })
     }
 
     fn pdf_thumbnail(

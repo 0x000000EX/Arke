@@ -152,6 +152,11 @@ pub(super) fn load_pdf(
                 },
             )
         }
+        // Not the file's fault: Windows lacks its PDF component. Said so, and not logged for
+        // each file (the thumbnails note it once).
+        Err(e) if e.pdf_component_missing() => {
+            PreviewData::Unreadable(t!("preview.pdf_missing").into_owned())
+        }
         Err(e) => {
             log::info!("pdf preview of {} failed: {e}", path.display());
             PreviewData::Unreadable(t!("preview.pdf_unreadable").into_owned())

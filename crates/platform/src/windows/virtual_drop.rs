@@ -61,7 +61,7 @@ use windows::Win32::UI::Shell::{
 use windows::core::{AgileReference, BOOL, HRESULT, Interface as _, PCWSTR, w};
 
 use crate::types::OpProgress;
-use crate::windows::fast_copy::{Chunks, copy_one};
+use crate::windows::fast_copy::{Chunks, Refused, copy_one};
 
 use crate::error::PlatformError;
 
@@ -695,6 +695,8 @@ struct Writer<'a> {
     dirs: Vec<(Vec<String>, PathBuf)>,
     /// How much to read at a time, learned across the drop's items.
     chunk: std::cell::Cell<reader::ChunkSize>,
+    /// Copy flags the volumes don't take.
+    refused: Refused,
     out: Extraction,
 }
 
@@ -724,6 +726,7 @@ impl<'a> Writer<'a> {
             by_bytes,
             dirs: Vec::new(),
             chunk: std::cell::Cell::new(reader::ChunkSize::new()),
+            refused: Refused::default(),
             out: Extraction::default(),
         }
     }
@@ -863,7 +866,7 @@ impl<'a> Writer<'a> {
     fn copy_tree(&self, from: &Path, to: &Path) -> Result<(), Stop> {
         self.check_cancel()?;
         if !from.is_dir() {
-            return copy_file(from, to, self.progress);
+            return copy_file(from, to, self.progress, &self.refused);
         }
         std::fs::create_dir(to)?;
         for entry in std::fs::read_dir(from)? {
@@ -1130,7 +1133,7 @@ fn bytes_in(path: &Path) -> u64 {
 /// Copies the file `from` to `to`, a new name, with `CopyFile2` as any copy: its alternate
 /// streams go with it (the mark of the web a download carries), its bytes count as they go, and
 /// Cancel stops it, `CopyFile2` removing what it wrote.
-fn copy_file(from: &Path, to: &Path, progress: &OpProgress) -> Result<(), Stop> {
+fn copy_file(from: &Path, to: &Path, progress: &OpProgress, refused: &Refused) -> Result<(), Stop> {
     let size = std::fs::metadata(from)?.len();
     let chunks = Chunks {
         progress,
@@ -1143,6 +1146,7 @@ fn copy_file(from: &Path, to: &Path, progress: &OpProgress) -> Result<(), Stop> 
         size,
         false,
         &chunks,
+        refused,
     );
     if copied.is_err() && progress.cancel.load(Ordering::Relaxed) {
         return Err(Stop::Cancelled);

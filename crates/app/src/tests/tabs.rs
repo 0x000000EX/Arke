@@ -34,7 +34,7 @@ fn open_tabs(ws: &Entity<Workspace>, cx: &mut VisualTestContext, paths: &[&str])
 }
 
 /// Splits the active tab and sends the right pane to `right`; returns both panes.
-fn split_to(
+pub(super) fn split_to(
     ws: &Entity<Workspace>,
     cx: &mut VisualTestContext,
     right: &str,

@@ -479,7 +479,10 @@ fn entering_an_archive_with_hidden_names_asks_for_its_password(cx: &mut TestAppC
         view.update(cx, |v, cx| v.navigate(root.clone(), NavKind::New, cx));
         wait_asks(&ws, cx, true);
     };
+    assert!(view.update(cx, |v, _| v.folder_buttons().1));
     enter(cx);
+    let offers_folder = view.update(cx, |v, _| v.folder_buttons().1);
+    assert!(!offers_folder, "a .7z takes no new folder, opened or not");
     cx.dispatch_action(crate::archive_password::ArchivePasswordCancel);
     wait_asks(&ws, cx, false);
     let here = text(world.dir.path());

@@ -1888,17 +1888,17 @@ group.size_gigantic:
   ko: "거대 (> 4 GB)"
   th: "ใหญ่มหึมา (> 4 GB)"
 info.hidden:
-  en: "%{count} hidden (Ctrl+H to show)"
-  zh-TW: 另有 %{count} 個隱藏（Ctrl+H 顯示）
-  zh-CN: 另有 %{count} 个隐藏项（Ctrl+H 显示）
-  de: "%{count} ausgeblendet (Strg+H zum Anzeigen)"
-  es: "%{count} ocultos (Ctrl+H para mostrar)"
-  pt-BR: "%{count} ocultos (Ctrl+H para mostrar)"
-  ja: "%{count} 個非表示 (Ctrl+H で表示)"
-  ru: "Скрыто: %{count} (Ctrl+H — показать)"
-  fr: "%{count} masqués (Ctrl+H pour afficher)"
-  ko: "%{count}개 숨김 (Ctrl+H로 표시)"
-  th: "ซ่อนอยู่ %{count} รายการ (กด Ctrl+H เพื่อแสดง)"
+  en: "%{count} hidden (%{shortcut} to show)"
+  zh-TW: 另有 %{count} 個隱藏（%{shortcut} 顯示）
+  zh-CN: 另有 %{count} 个隐藏项（%{shortcut} 显示）
+  de: "%{count} ausgeblendet (%{shortcut} zum Anzeigen)"
+  es: "%{count} ocultos (%{shortcut} para mostrar)"
+  pt-BR: "%{count} ocultos (%{shortcut} para mostrar)"
+  ja: "%{count} 個非表示 (%{shortcut} で表示)"
+  ru: "Скрыто: %{count} (%{shortcut} — показать)"
+  fr: "%{count} masqués (%{shortcut} pour afficher)"
+  ko: "%{count}개 숨김 (표시: %{shortcut})"
+  th: "ซ่อนอยู่ %{count} รายการ (กด %{shortcut} เพื่อแสดง)"
 info.hidden_short:
   en: "%{count} hidden"
   zh-TW: "%{count} 個隱藏"
@@ -4066,6 +4066,18 @@ preview.pdf_unreadable:
   fr: "Impossible d'afficher l'aperçu de ce PDF (il est peut-être protégé ou endommagé)"
   ko: "이 PDF는 미리 볼 수 없습니다(보호되어 있거나 손상되었을 수 있습니다)"
   th: "ไม่สามารถแสดงตัวอย่าง PDF นี้ได้ (อาจถูกป้องกันหรือเสียหาย)"
+preview.pdf_missing:
+  en: "This PC's Windows has no PDF preview component"
+  zh-TW: "這台電腦的 Windows 沒有 PDF 預覽元件"
+  zh-CN: "这台电脑的 Windows 没有 PDF 预览组件"
+  de: "Windows auf diesem PC hat keine Komponente für die PDF-Vorschau"
+  es: "Windows en este equipo no tiene el componente de vista previa de PDF"
+  pt-BR: "O Windows deste computador não tem o componente de visualização de PDF"
+  ja: "この PC の Windows には PDF プレビューのコンポーネントがありません"
+  ru: "В Windows на этом компьютере нет компонента просмотра PDF"
+  fr: "Windows sur ce PC n'a pas le composant d'aperçu des PDF"
+  ko: "이 PC의 Windows에는 PDF 미리 보기 구성 요소가 없습니다"
+  th: "Windows ของพีซีเครื่องนี้ไม่มีส่วนประกอบสำหรับแสดงตัวอย่าง PDF"
 preview.pages:
   en: Pages
   zh-TW: 頁數

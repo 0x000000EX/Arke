@@ -27,8 +27,8 @@ use super::{AppEvent, Explorer, spawn_thread};
 use crate::finish_first::deliver;
 use crate::shell::WindowRef;
 use crate::shell::{
-    ClipboardFiles, FileOp, ItemFailure, Landing, OpOutcome, OpProgress, Placed, SettledOp,
-    ShellError, Undo,
+    BinAnswer, ClipboardFiles, FileOp, ItemFailure, Landing, OpOutcome, OpProgress, Placed,
+    SettledOp, ShellError, Undo,
 };
 use crate::text_input::{InputEvent, TextInput};
 
@@ -445,6 +445,9 @@ pub(crate) struct OpFollowUp {
     into_new: Option<PathBuf>,
     /// A restore from the Recycle Bin: how to undo it.
     restore: Option<RestoreUndo>,
+    /// Items of a recycle that don't fit the Recycle Bin, which the user agreed to delete
+    /// permanently (#1132): next, by an operation of its own.
+    purge: Vec<PathBuf>,
 }
 
 impl OpFollowUp {
@@ -470,6 +473,48 @@ impl OpFollowUp {
             deleted: follow.deleted.clone(),
             ..Self::default()
         }
+    }
+
+    /// This follow-up of the recycle `op`, which ended in `result`, and the part of `op` that went
+    /// on after the user was asked about items that don't fit the Recycle Bin (`answered`, #1132):
+    /// those are no part of what was recycled, and are deleted next if that was the answer, unless
+    /// the recycle was stopped. With nothing asked, or after a no, both as they were.
+    fn after_bin_ask(
+        mut self,
+        op: FileOp,
+        answered: Option<super::bin_ask::Answered>,
+        result: &Result<OpOutcome, ShellError>,
+    ) -> (Self, FileOp) {
+        let (answer, over, paths) = match (answered, op) {
+            (Some((answer, over)), FileOp::Delete { paths, recycle })
+                if recycle && answer != BinAnswer::Cancel =>
+            {
+                (answer, over, paths)
+            }
+            (_, op) => return (self, op),
+        };
+        let staying: HashSet<&PathBuf> = over.iter().collect();
+        let fitting: Vec<PathBuf> = paths
+            .into_iter()
+            .filter(|path| !staying.contains(path))
+            .collect();
+        self.announce = self
+            .announce
+            .filter(|_| !fitting.is_empty())
+            .map(|_| Announce::Recycled(fitting.len()));
+        let op = FileOp::Delete {
+            paths: fitting,
+            recycle: true,
+        };
+        self.subject = op.subject();
+        let went_on = matches!(result, Ok(OpOutcome::Done) | Err(ShellError::Items { .. }));
+        if answer == BinAnswer::Fitting {
+            // What stays, stays selected.
+            self.deleted = None;
+        } else if went_on {
+            self.purge = over;
+        }
+        (self, op)
     }
 
     /// This follow-up, announcing `count` recycled items.
@@ -3567,7 +3612,9 @@ impl Explorer {
             ..OpFollowUp::default()
         };
         spawn_thread("file-op-elevated", move || {
+            let listening = super::bin_ask::listen(&op, &progress, &tx);
             let (result, landed) = env.run_elevated(&op, &progress, &answers);
+            let (follow, op) = follow.after_bin_ask(op, listening.answered(), &result);
             let refused = progress.refused.load(std::sync::atomic::Ordering::Relaxed);
             deliver(
                 &tx,
@@ -3671,7 +3718,9 @@ impl Explorer {
                 // Redone: the folder went with the undo. Still there, it stayed.
                 env.make_folder_again(folder);
             }
+            let listening = super::bin_ask::listen(&op, &progress, &tx);
             let (result, undo, _, _, lossy) = env.run(&op, &progress);
+            let (follow, op) = follow.after_bin_ask(op, listening.answered(), &result);
             // A new file of a type: given its start before it shows to be renamed (#735).
             if let (Ok(OpOutcome::Done), Some(fill), FileOp::NewFile { parent, name }) =
                 (&result, &follow.fill, &op)
@@ -3718,8 +3767,11 @@ impl Explorer {
     /// failure (not the user declining to run it as administrator).
     pub(crate) fn needs_user(event: &AppEvent) -> bool {
         match event {
-            AppEvent::ConflictAsk(_) => true,
-            AppEvent::OpFinished { result, follow, .. } => result.is_err() && !follow.refused,
+            AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_) => true,
+            // Or what the user agreed to delete permanently is still to be.
+            AppEvent::OpFinished { result, follow, .. } => {
+                (result.is_err() && !follow.refused) || !follow.purge.is_empty()
+            }
             AppEvent::ExtractDone { result, .. } => result.is_err(),
             AppEvent::CompressDone { result, .. } => result.is_err(),
             _ => false,
@@ -3730,7 +3782,7 @@ impl Explorer {
     /// `opened`: this window opened for it, so a failure also shows the operation list, which
     /// the new window's first folder doesn't clear like a toast.
     pub(crate) fn adopt(&mut self, event: AppEvent, opened: bool, cx: &mut Context<Self>) {
-        let failed = !matches!(event, AppEvent::ConflictAsk(_));
+        let failed = !matches!(event, AppEvent::ConflictAsk(_) | AppEvent::BinAsk(_));
         let archive = match &event {
             AppEvent::ExtractDone { job, result, .. } => {
                 result.as_ref().err().map(|e| (*job, "op.extract", e))
@@ -3765,9 +3817,13 @@ impl Explorer {
         &mut self,
         verb: &'static str,
         result: Result<OpOutcome, crate::shell::ShellError>,
-        follow: OpFollowUp,
+        mut follow: OpFollowUp,
         cx: &mut Context<Self>,
     ) {
+        let purge = (!follow.purge.is_empty()).then(|| {
+            let paths = std::mem::take(&mut follow.purge);
+            (paths, OpFollowUp::purge_part(&follow))
+        });
         // The card goes back to a job still running, if this one was the one it showed.
         let ended = follow.job.and_then(|id| {
             crate::op_center::OpCenter::jobs(cx)
@@ -3799,7 +3855,17 @@ impl Explorer {
             if let Some(subject) = follow.subject.clone() {
                 crate::op_center::OpCenter::set_subject(cx, id, subject);
             }
-            crate::op_center::OpCenter::finish(cx, id, verb, &result);
+            let nothing_fit = purge.is_some()
+                && follow
+                    .op
+                    .as_deref()
+                    .is_some_and(|op| crate::op_center::item_count(op) == 0);
+            if nothing_fit {
+                // It only asked: the permanent delete has a row of its own.
+                crate::op_center::OpCenter::forget(cx, id);
+            } else {
+                crate::op_center::OpCenter::finish(cx, id, verb, &result);
+            }
         }
         // Record whatever completed, even on cancel, so Ctrl+Z can undo it.
         let redo = follow
@@ -3995,6 +4061,16 @@ impl Explorer {
                 self.resolve_cursor();
             }
             Ok(OpOutcome::Done) => {}
+        }
+        if let Some((paths, follow)) = purge {
+            // What was recycled keeps its notice, with Undo.
+            let notice = self.notice.text.take();
+            let op = FileOp::Delete {
+                paths,
+                recycle: false,
+            };
+            self.run_op(op, follow, cx);
+            self.notice.text = notice;
         }
         cx.notify();
     }

@@ -1424,6 +1424,11 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "a language's texts, unpacked once; never change",
     ),
     (
+        "thumb_host.rs PDF_MISSING",
+        "Windows has no PDF component, found out once; PDFs are asked of no host after that, and \
+         the previews say it; never drawn",
+    ),
+    (
         "thumb_host.rs PDF_NEXT",
         "thumbnail helper process: which to wait for; never drawn",
     ),
@@ -1600,6 +1605,10 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "file_icons.rs Drawn",
         "type icons already drawn, filled in as a view draws; the same look always gives the \
          same picture",
+    ),
+    (
+        "drive_check.rs State",
+        "the drives as last read, to see whether one came or went; never drawn",
     ),
     (
         "quick_access.rs DefaultFolders",

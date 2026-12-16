@@ -68,7 +68,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   paste into it. A folder of the tree is cut, renamed and deleted from its menu too, as in the file
   list.
 - A Home page with your favorites, recent files, drives (phones and other portable devices too,
-  coming and going as they are plugged in) and network locations, each with its own
+  coming and going as they are plugged in, or mounted by a program) and network locations, each with its own
   right-click menu (drives get eject, Format, Disk Cleanup and Properties). Settings › Sidebar and
   Home › Home, or a right click on its heading, hides any of those parts on its own (a hidden part
   isn't built or read). The same card turns the page off: so does hiding the last part, or Home in the sidebar. While it is off nothing opens
@@ -150,6 +150,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   first. Restore works as usual, and anything Arke can't vouch for (network drives, OneDrive, files
   in use, policies) is left to Windows. It can be turned off in Settings. Loose files take a few
   milliseconds each, still two to six times faster than Windows.
+- When some of what you delete doesn't fit the Recycle Bin, Arke asks before anything moves; Cancel
+  leaves everything where it is.
 - Ctrl+drag in the same folder makes a copy beside the files ("name - Copy"), as in File Explorer.
 - Files dropped on a shortcut to a folder go into that folder, as in File Explorer; on a program or a
   shortcut to one they open with it.

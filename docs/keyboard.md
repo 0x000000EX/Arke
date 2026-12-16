@@ -96,6 +96,9 @@ keyboard starts on the confirm button:
 | Y | Confirm |
 | N · Esc | Cancel |
 
+The question about items that don't fit the Recycle Bin starts on Cancel instead, and Y does nothing
+there.
+
 When a copy or move meets names that are already taken, Arke lists them in one dialog. The
 keyboard starts on Continue:
 
