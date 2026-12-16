@@ -461,15 +461,15 @@ impl Explorer {
         d: gpui::Stateful<gpui::Div>,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        d.on_action(cx.listener(Self::view_details))
-            .on_action(cx.listener(Self::view_icons))
-            .on_action(cx.listener(Self::view_icons_xl))
-            .on_action(cx.listener(Self::view_icons_medium))
-            .on_action(cx.listener(Self::view_icons_small))
-            .on_action(cx.listener(Self::toggle_tree))
-            .on_action(cx.listener(Self::view_columns))
-            .on_action(cx.listener(Self::view_photos))
-            .on_action(cx.listener(Self::view_list))
+        d.on_action(cx.listener(Self::unless_asking(Self::view_details)))
+            .on_action(cx.listener(Self::unless_asking(Self::view_icons)))
+            .on_action(cx.listener(Self::unless_asking(Self::view_icons_xl)))
+            .on_action(cx.listener(Self::unless_asking(Self::view_icons_medium)))
+            .on_action(cx.listener(Self::unless_asking(Self::view_icons_small)))
+            .on_action(cx.listener(Self::unless_asking(Self::toggle_tree)))
+            .on_action(cx.listener(Self::unless_asking(Self::view_columns)))
+            .on_action(cx.listener(Self::unless_asking(Self::view_photos)))
+            .on_action(cx.listener(Self::unless_asking(Self::view_list)))
     }
 
     /// Decode size for grid thumbnails at the current icon size and display scale.
