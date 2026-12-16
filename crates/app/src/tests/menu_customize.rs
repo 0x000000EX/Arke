@@ -183,12 +183,18 @@ fn the_menu_order_page_opens_and_goes_back(cx: &mut TestAppContext) {
     let open = drawn(cx, "menu-editor entry open");
     let properties = drawn(cx, "menu-editor entry properties");
     assert!(open.top() < properties.top());
-    assert!(drawn(cx, "menu-editor icon 0").top() < open.top(), "the icon row on top");
+    assert!(
+        drawn(cx, "menu-editor icon 0").top() < open.top(),
+        "the icon row on top"
+    );
     assert!(cx.debug_bounds("menu-editor-hidden").is_some());
     cx.simulate_keystrokes("escape");
     refresh(cx);
     assert!(cx.debug_bounds("menu-editor-menu").is_none());
-    assert!(cx.debug_bounds("menu-order-edit").is_some(), "back on Context menu");
+    assert!(
+        cx.debug_bounds("menu-order-edit").is_some(),
+        "back on Context menu"
+    );
 }
 
 /// A row let go on the upper half of another goes right before it in the one order; one let go
@@ -247,8 +253,7 @@ fn rows_move_and_hide_from_the_keyboard(cx: &mut TestAppContext) {
     let was = place_of(&settings(cx), "shelf");
     // The places a row can take: the menu's rows and lines, each once.
     let count = {
-        let shown =
-            crate::explorer::menu_sample(crate::explorer::MenuKind::File, &settings(cx));
+        let shown = crate::explorer::menu_sample(crate::explorer::MenuKind::File, &settings(cx));
         let mut owners = Vec::new();
         for owner in shown.iter().filter_map(|place| match place {
             crate::explorer::Shown::Row(row) => row.owner.clone(),
@@ -266,9 +271,7 @@ fn rows_move_and_hide_from_the_keyboard(cx: &mut TestAppContext) {
     let st = settings(cx);
     assert!(place_of(&st, "shelf") < place_of(&st, "open"), "first now");
     assert_ne!(place_of(&st, "shelf"), was);
-    assert!(
-        drawn(cx, "menu-editor entry shelf").top() < drawn(cx, "menu-editor entry open").top()
-    );
+    assert!(drawn(cx, "menu-editor entry shelf").top() < drawn(cx, "menu-editor entry open").top());
     assert!(
         told(cx, &crate::key_reorder::position_text(0, count)),
         "its new place is told"

@@ -120,7 +120,11 @@ impl Token {
         if let Some(key) = text.strip_prefix(PIN) {
             return (!key.is_empty()).then(|| Self::Pin(key.to_owned()));
         }
-        ENTRIES.iter().copied().find(|k| *k == text).map(Self::Entry)
+        ENTRIES
+            .iter()
+            .copied()
+            .find(|k| *k == text)
+            .map(Self::Entry)
     }
 
     /// As stored.
@@ -154,7 +158,10 @@ pub(crate) fn resolve(stored: &[String], pinned: &[String]) -> Vec<Token> {
     let given: Vec<Token> = if stored.is_empty() {
         default_tokens().collect()
     } else {
-        stored.iter().filter_map(|text| Token::parse(text)).collect()
+        stored
+            .iter()
+            .filter_map(|text| Token::parse(text))
+            .collect()
     };
     let mut layout: Vec<Token> = Vec::with_capacity(DEFAULT.len() + pinned.len());
     for token in given {
@@ -605,13 +612,18 @@ mod tests {
     fn stored_layouts_load_leniently() {
         // Unknown and repeated tokens are left out, a button given as icon and row counts once.
         let tokens = resolve(
-            &texts(&["properties", "bogus", "open", "properties", "cut", "icon:cut"]),
+            &texts(&[
+                "properties",
+                "bogus",
+                "open",
+                "properties",
+                "cut",
+                "icon:cut",
+            ]),
             &[],
         );
         let at = |token: &Token| tokens.iter().position(|t| t == token);
-        assert!(
-            at(&Token::Entry("properties")).unwrap() < at(&Token::Entry("open")).unwrap()
-        );
+        assert!(at(&Token::Entry("properties")).unwrap() < at(&Token::Entry("open")).unwrap());
         assert!(at(&Token::Entry("cut")).is_some(), "cut is a row");
         assert!(at(&Token::Icon("cut")).is_none());
         assert_eq!(
@@ -620,11 +632,7 @@ mod tests {
         );
         // An entry added in a later version (here: shelf, left out): right after the one before
         // it in the default, wherever that went.
-        let saved: Vec<&str> = DEFAULT
-            .iter()
-            .copied()
-            .filter(|t| *t != "shelf")
-            .collect();
+        let saved: Vec<&str> = DEFAULT.iter().copied().filter(|t| *t != "shelf").collect();
         let tokens = resolve(&texts(&saved), &[]);
         let at = tokens
             .iter()
@@ -697,7 +705,10 @@ mod tests {
         );
         // A line of its own between Copy path and Open: drawn, as the layout has it.
         let plan = layout(&["copy_path", LINE, "open", "new_tab"], &[]);
-        assert_eq!(arranged(&FOLDER, &plan)[..4], ["Copy path", "—", "Open", "New tab"]);
+        assert_eq!(
+            arranged(&FOLDER, &plan)[..4],
+            ["Copy path", "—", "Open", "New tab"]
+        );
     }
 
     #[test]
@@ -770,7 +781,11 @@ mod tests {
         let more = 6;
         assert_eq!(
             pin_spots(&rows, more, &plan, slot),
-            [(1, "A".to_owned()), (5, "B".to_owned()), (6, "C".to_owned())]
+            [
+                (1, "A".to_owned()),
+                (5, "B".to_owned()),
+                (6, "C".to_owned())
+            ]
         );
         // Never past "More options".
         let plan = layout(
@@ -786,7 +801,10 @@ mod tests {
             ],
             &["A"],
         );
-        assert_eq!(pin_spots(&rows, more, &plan, slot), [(more, "A".to_owned())]);
+        assert_eq!(
+            pin_spots(&rows, more, &plan, slot),
+            [(more, "A".to_owned())]
+        );
     }
 
     #[test]

@@ -316,7 +316,9 @@ fn drop_hidden(s: &mut Settings, dragged: &DraggedRow) {
         }
         MenuOwner::Pin(key) => {
             change.pinned.retain(|k| k != key);
-            change.layout.retain(|t| !matches!(t, Token::Pin(k) if k == key));
+            change
+                .layout
+                .retain(|t| !matches!(t, Token::Pin(k) if k == key));
             s.menu_pin_seen.remove(key);
         }
         MenuOwner::Line(_) => {
@@ -487,9 +489,14 @@ pub(super) fn draw(
             });
         }
     };
-    let kind = div()
-        .w(crate::theme::scaled_px(280.))
-        .child(choice_with("menu-order-kind", &options, editor.kind, pick, None, ui));
+    let kind = div().w(crate::theme::scaled_px(280.)).child(choice_with(
+        "menu-order-kind",
+        &options,
+        editor.kind,
+        pick,
+        None,
+        ui,
+    ));
     let menu = menu_panel(editor, &shown, (target, lifted.as_ref()), &weak, cx);
     let hidden = hidden_box(editor, s, &weak, cx);
     let buttons = footer(&weak);
@@ -843,10 +850,7 @@ fn line_row(
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
     let group = SharedString::from(format!("menu-editor-line-{ix}"));
-    let line = div()
-        .flex_1()
-        .h(px(1.))
-        .bg(theme::line());
+    let line = div().flex_1().h(px(1.)).bg(theme::line());
     let el = div()
         .id(("menu-editor-line", ix))
         .debug_selector(move || format!("menu-editor line-row {ix}"))
@@ -936,7 +940,9 @@ fn icon_row(
 ) -> AnyElement {
     let count = icons.len();
     let cells = icons.iter().enumerate().map(|(ix, button)| {
-        let away = button.key.is_some_and(|k| lifted == Some(&MenuOwner::Entry(k)));
+        let away = button
+            .key
+            .is_some_and(|k| lifted == Some(&MenuOwner::Entry(k)));
         let lit = target == Some(Target::Icon(ix));
         let cell = div()
             .id(("menu-editor-icon", ix))

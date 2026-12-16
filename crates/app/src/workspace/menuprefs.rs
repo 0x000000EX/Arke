@@ -109,7 +109,12 @@ fn keyed_row(
 
 /// Delete on the program `key`: removes it, and puts the keyboard on the row after it, or the one
 /// before when it was the last; on the page when none is left.
-fn remove_row(key: &str, (rows, page): (&RowKeys, &FocusHandle), window: &mut Window, cx: &mut App) {
+fn remove_row(
+    key: &str,
+    (rows, page): (&RowKeys, &FocusHandle),
+    window: &mut Window,
+    cx: &mut App,
+) {
     let keys = program_keys(&SettingsStore::global(cx).read(cx).settings);
     let Some(at) = keys.iter().position(|k| k == key) else {
         return;
@@ -191,7 +196,11 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         &["menu.keep_on_device", "menu.free_up_space"],
     ),
     entry("copy_path", Icon::CopyPath, &["menu.copy_path"]),
-    entry("relative_path", Icon::CopyPath, &["menu.copy_relative_path"]),
+    entry(
+        "relative_path",
+        Icon::CopyPath,
+        &["menu.copy_relative_path"],
+    ),
     entry("reveal", Icon::Explorer, &[REVEAL]),
     entry("properties", Icon::Info, &["menu.properties"]),
     entry("more_options", Icon::Menu, &["menu.more_options"]),

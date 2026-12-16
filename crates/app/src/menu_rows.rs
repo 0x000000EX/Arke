@@ -240,7 +240,10 @@ pub(crate) fn known_items(of: impl Fn(&str) -> bool) -> Vec<Row> {
     let mut rows: Vec<Row> = Vec::new();
     for (_, layout) in memory.kinds.iter().filter(|(kind, _)| of(kind)) {
         for (_, row) in layout.rows() {
-            if !rows.iter().any(|r| r.text == row.text && r.submenu == row.submenu) {
+            if !rows
+                .iter()
+                .any(|r| r.text == row.text && r.submenu == row.submenu)
+            {
                 rows.push(row.clone());
             }
         }

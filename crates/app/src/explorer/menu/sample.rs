@@ -157,12 +157,9 @@ pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
     let plan = menu_layout::plan(&settings.menu_layout, pinned);
     let built = kind.built();
     let mut entries = match &plan {
-        Some(plan) => menu_layout::arrange(
-            buttons_as_rows(built, plan),
-            plan,
-            order_slot,
-            || MenuEntry::Separator,
-        ),
+        Some(plan) => menu_layout::arrange(buttons_as_rows(built, plan), plan, order_slot, || {
+            MenuEntry::Separator
+        }),
         None => built,
     };
     entries = hide_entries(entries, &settings.menu_hidden);
@@ -380,7 +377,11 @@ fn extract_rows() -> [MenuEntry; 2] {
             None,
             C::ExtractToFolder,
         ),
-        item(lab("extract_here", t!("menu.extract_here")), None, C::ExtractHere),
+        item(
+            lab("extract_here", t!("menu.extract_here")),
+            None,
+            C::ExtractHere,
+        ),
     ]
 }
 
@@ -393,7 +394,11 @@ fn moving_rows() -> [MenuEntry; 5] {
             None,
             C::Compress,
         ),
-        item(lab("move_new", t!("menu.move_to_new_folder")), None, C::MoveToNewFolder),
+        item(
+            lab("move_new", t!("menu.move_to_new_folder")),
+            None,
+            C::MoveToNewFolder,
+        ),
         MenuEntry::Separator,
         item(t!("menu.copy_to_other_pane"), Some("Alt+C"), C::CopyToPeer),
         item(t!("menu.move_to_other_pane"), Some("Alt+M"), C::MoveToPeer),
@@ -405,15 +410,27 @@ fn moving_rows() -> [MenuEntry; 5] {
 fn closing_rows(rows: &mut Vec<MenuEntry>, new_folder: bool, rename: bool) {
     use MenuCommand as C;
     rows.extend([
-        item(lab("shelf", t!("menu.add_to_shelf")), Some("Ctrl+Shift+A"), C::AddToShelf),
+        item(
+            lab("shelf", t!("menu.add_to_shelf")),
+            Some("Ctrl+Shift+A"),
+            C::AddToShelf,
+        ),
         item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
-        item(lab("copy_rel", t!("menu.copy_relative_path")), None, C::CopyRelativePath),
+        item(
+            lab("copy_rel", t!("menu.copy_relative_path")),
+            None,
+            C::CopyRelativePath,
+        ),
         item(
             lab("reveal", super::reveal_in_file_manager_label()),
             None,
             C::RevealInExplorer,
         ),
-        item(lab("props", t!("menu.properties")), Some("Alt+Enter"), C::Properties),
+        item(
+            lab("props", t!("menu.properties")),
+            Some("Alt+Enter"),
+            C::Properties,
+        ),
         MenuEntry::Separator,
         more_options(),
         MenuEntry::Separator,
@@ -433,9 +450,17 @@ fn file(search: bool) -> Vec<MenuEntry> {
     rows.extend(extract_rows());
     rows.extend([
         MenuEntry::Separator,
-        item(lab("set_bg", t!("menu.set_background")), None, C::SetBackground),
+        item(
+            lab("set_bg", t!("menu.set_background")),
+            None,
+            C::SetBackground,
+        ),
         MenuEntry::Separator,
-        item(lab("import", t!("menu.import_settings")), None, C::ImportSettings),
+        item(
+            lab("import", t!("menu.import_settings")),
+            None,
+            C::ImportSettings,
+        ),
         MenuEntry::Separator,
     ]);
     if search {
@@ -443,7 +468,11 @@ fn file(search: bool) -> Vec<MenuEntry> {
             item(t!("menu.copy_to_other_pane"), Some("Alt+C"), C::CopyToPeer),
             item(t!("menu.move_to_other_pane"), Some("Alt+M"), C::MoveToPeer),
             MenuEntry::Separator,
-            item(lab("link", t!("menu.go_to_link_target")), None, C::GoToLinkTarget),
+            item(
+                lab("link", t!("menu.go_to_link_target")),
+                None,
+                C::GoToLinkTarget,
+            ),
             item(t!("menu.open_file_location"), None, C::OpenHitLocation),
             item(
                 t!("menu.open_file_location_new_tab"),
@@ -455,7 +484,11 @@ fn file(search: bool) -> Vec<MenuEntry> {
         rows.extend(moving_rows());
         rows.extend([
             MenuEntry::Separator,
-            item(lab("link", t!("menu.go_to_link_target")), None, C::GoToLinkTarget),
+            item(
+                lab("link", t!("menu.go_to_link_target")),
+                None,
+                C::GoToLinkTarget,
+            ),
             item(
                 lab("file_location", t!("menu.open_file_location")),
                 None,
@@ -489,16 +522,28 @@ fn folder() -> Vec<MenuEntry> {
         MenuEntry::Separator,
         item(pin_label(false), None, C::TogglePin),
         item(t!("sidebar.search_network"), None, C::ToggleSearchNetwork),
-        item(lab("terminal", t!("menu.open_terminal")), None, C::OpenTerminal),
+        item(
+            lab("terminal", t!("menu.open_terminal")),
+            None,
+            C::OpenTerminal,
+        ),
         MenuEntry::Separator,
     ];
     rows.extend(moving_rows());
     rows.extend([
         MenuEntry::Separator,
-        item(lab("new_window", t!("menu.open_new_window")), None, C::OpenInNewWindow),
+        item(
+            lab("new_window", t!("menu.open_new_window")),
+            None,
+            C::OpenInNewWindow,
+        ),
         item(t!("menu.open_in_split"), None, C::OpenInSplit),
         item(t!("menu.paste"), None, C::Paste),
-        item(lab("link", t!("menu.go_to_link_target")), None, C::GoToLinkTarget),
+        item(
+            lab("link", t!("menu.go_to_link_target")),
+            None,
+            C::GoToLinkTarget,
+        ),
     ]);
     closing_rows(&mut rows, true, true);
     rows
@@ -515,14 +560,26 @@ fn several() -> Vec<MenuEntry> {
             C::OpenInNewTab,
         ),
         MenuEntry::Separator,
-        item(lab("extract_each", t!("menu.extract_each")), None, C::ExtractToFolder),
-        item(lab("extract_here", t!("menu.extract_here")), None, C::ExtractHere),
+        item(
+            lab("extract_each", t!("menu.extract_each")),
+            None,
+            C::ExtractToFolder,
+        ),
+        item(
+            lab("extract_here", t!("menu.extract_here")),
+            None,
+            C::ExtractHere,
+        ),
         MenuEntry::Separator,
     ];
     rows.extend(moving_rows());
     rows.extend([
         MenuEntry::Separator,
-        item(lab("new_window", t!("menu.open_new_window")), None, C::OpenInNewWindow),
+        item(
+            lab("new_window", t!("menu.open_new_window")),
+            None,
+            C::OpenInNewWindow,
+        ),
     ]);
     closing_rows(&mut rows, false, true);
     rows
@@ -554,10 +611,18 @@ fn background(archive: bool) -> Vec<MenuEntry> {
             None,
             C::RevealInExplorer,
         ),
-        item(lab("terminal", t!("menu.open_terminal")), None, C::OpenTerminal),
+        item(
+            lab("terminal", t!("menu.open_terminal")),
+            None,
+            C::OpenTerminal,
+        ),
         MenuEntry::Separator,
         item(pin_label(false), None, C::TogglePin),
-        item(lab("props", t!("menu.properties")), Some("Alt+Enter"), C::Properties),
+        item(
+            lab("props", t!("menu.properties")),
+            Some("Alt+Enter"),
+            C::Properties,
+        ),
         MenuEntry::Separator,
         more_options(),
     ]);
@@ -568,7 +633,11 @@ fn background(archive: bool) -> Vec<MenuEntry> {
 fn side() -> Vec<MenuEntry> {
     use MenuCommand as C;
     vec![
-        item(lab("open_tab", t!("menu.open_in_new_tab")), None, C::OpenInNewTab),
+        item(
+            lab("open_tab", t!("menu.open_in_new_tab")),
+            None,
+            C::OpenInNewTab,
+        ),
         MenuEntry::Separator,
         item(pin_label(false), None, C::TogglePin),
         item(t!("sidebar.move_to_list"), None, C::Side(0)),
@@ -576,14 +645,22 @@ fn side() -> Vec<MenuEntry> {
         item(t!("menu.format_drive"), None, C::Side(2)),
         item(t!("menu.disk_cleanup"), None, C::Side(3)),
         MenuEntry::Separator,
-        item(lab("terminal", t!("menu.open_terminal")), None, C::OpenTerminal),
+        item(
+            lab("terminal", t!("menu.open_terminal")),
+            None,
+            C::OpenTerminal,
+        ),
         item(
             lab("open_explorer", super::open_in_file_manager_label()),
             None,
             C::RevealInExplorer,
         ),
         item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
-        item(lab("props", t!("menu.properties")), Some("Alt+Enter"), C::Properties),
+        item(
+            lab("props", t!("menu.properties")),
+            Some("Alt+Enter"),
+            C::Properties,
+        ),
         MenuEntry::Separator,
         more_options(),
     ]

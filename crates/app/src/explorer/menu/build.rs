@@ -1488,12 +1488,11 @@ pub(super) fn as_set(entries: Vec<MenuEntry>, extended: bool, cx: &mut App) -> V
     let store = SettingsStore::global(cx);
     let settings = &store.read(cx).settings;
     let entries = match crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned) {
-        Some(plan) => crate::menu_layout::arrange(
-            buttons_as_rows(entries, &plan),
-            &plan,
-            order_slot,
-            || MenuEntry::Separator,
-        ),
+        Some(plan) => {
+            crate::menu_layout::arrange(buttons_as_rows(entries, &plan), &plan, order_slot, || {
+                MenuEntry::Separator
+            })
+        }
         None => entries,
     };
     let hidden: &[String] = if extended { &[] } else { &settings.menu_hidden };
