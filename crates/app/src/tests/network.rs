@@ -196,10 +196,50 @@ fn network_drive_dialog_connects_in_the_background(cx: &mut TestAppContext) {
         Some(("bob".to_owned(), "secret".to_owned()))
     );
     assert!(!last.remember);
+    assert!(shell.network_locations.lock().is_empty(), "a letter is no location");
     let shown = format!("{last:?}");
     assert!(
         shown.contains("bob") && !shown.contains("secret"),
         "{shown}"
+    );
+}
+
+/// #1291: a share added without a drive letter is kept as a network location, which the sidebar
+/// lists under Network under its own name; a mapped letter makes none.
+#[gpui::test]
+fn a_share_without_a_letter_becomes_a_network_location(cx: &mut TestAppContext) {
+    use crate::net_dialog::NetDialogKind;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    super::screen::connect(cx);
+    cx.update(|window, cx| {
+        ws.update(cx, |ws, cx| {
+            // Every letter is taken: there is none to map.
+            ws.open_net_dialog(NetDialogKind::Map { letters: Vec::new() }, None, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    type_in(cx, &t!("net.folder"), r"\\nas\media");
+    cx.simulate_keystrokes("enter");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while ws.update(cx, |ws, _| ws.net_dialog_for_test()).is_some() {
+        cx.run_until_parked();
+        assert!(
+            Instant::now() < deadline,
+            "dialog did not close: {:?}",
+            alerts(cx)
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(shell.net_connects.lock().last().unwrap().drive, None);
+    assert_eq!(
+        *shell.network_locations.lock(),
+        [PathBuf::from(r"\\nas\media")]
     );
 }
 

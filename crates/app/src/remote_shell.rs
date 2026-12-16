@@ -2330,6 +2330,9 @@ impl Shell for RemoteShell {
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
         self.inner.net_disconnect(drive)
     }
+    fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
+        self.inner.add_network_location(share)
+    }
     fn set_autostart(&self, on: bool) -> Result<(), ShellError> {
         self.inner.set_autostart(on)
     }

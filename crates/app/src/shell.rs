@@ -1964,6 +1964,13 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = drive;
         Err(ShellError::Unsupported)
     }
+    /// Adds the share `\\server\share` to the user's network locations, as File Explorer's "Add a
+    /// network location" does, so it is listed under Network under its own name without taking a
+    /// drive letter (#1291). Background thread.
+    fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
+        let _ = share;
+        Err(ShellError::Unsupported)
+    }
     /// Start at Windows sign-in by adding or removing a shortcut in the user's Startup folder, no registry.
     /// Background thread.
     fn set_autostart(&self, on: bool) -> Result<(), ShellError> {

@@ -436,6 +436,8 @@ struct FakeShell {
     dragged_out_offers: Mutex<Vec<crate::shell::DragOffers>>,
     /// Network connect requests sent by Arke's dialog.
     net_connects: Mutex<Vec<crate::shell::NetConnect>>,
+    /// The shares `add_network_location` was asked for (#1291).
+    network_locations: Mutex<Vec<PathBuf>>,
     /// Network drives that were disconnected.
     net_disconnects: Mutex<Vec<PathBuf>>,
     /// Item the drag-out image was built for, and the item count.
@@ -986,6 +988,12 @@ impl Shell for FakeShell {
 
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
         self.net_disconnects.lock().push(drive.to_path_buf());
+        Ok(())
+    }
+
+    fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.network_locations.lock().push(share.to_path_buf());
         Ok(())
     }
 

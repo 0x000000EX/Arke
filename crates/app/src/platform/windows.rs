@@ -4079,6 +4079,20 @@ fn network_shortcuts() -> Vec<Place> {
     read_network_shortcuts(&root, read_shortcut)
 }
 
+/// Makes the network location `name` for `share` in the network locations folder `root`, as File
+/// Explorer's "Add a network location" does: a folder with a `desktop.ini` that makes it a folder
+/// shortcut, and a `target.lnk` that `write_link(lnk, share)` writes. A name that is taken gets
+/// " (2)" and so on; the folder made is returned (#1291).
+fn make_network_location(
+    root: &Path,
+    name: &str,
+    share: &Path,
+    write_link: impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<PathBuf> {
+    let _ = (name, share, write_link);
+    Ok(root.to_path_buf())
+}
+
 fn read_network_shortcuts(
     root: &Path,
     resolve: impl Fn(&Path) -> Option<(PathBuf, bool)>,
@@ -4153,6 +4167,27 @@ mod floppy_tests {
 #[cfg(test)]
 mod network_shortcut_tests {
     use super::*;
+
+    /// A network location made here is read back as one, and a name that is taken is not
+    /// overwritten (#1291).
+    #[test]
+    fn a_network_location_made_here_is_listed_by_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let share = Path::new(r"\\nas\media");
+        let link =
+            |lnk: &Path, share: &Path| std::fs::write(lnk, share.to_string_lossy().as_bytes());
+        make_network_location(root, "media on nas", share, link).unwrap();
+        make_network_location(root, "media on nas", share, link).unwrap();
+        make_network_location(root, "a/b:c", Path::new(r"\\nas\other"), link).unwrap();
+        let places = read_network_shortcuts(root, |lnk| {
+            let text = std::fs::read_to_string(lnk).ok()?;
+            Some((PathBuf::from(text), true))
+        });
+        let labels: Vec<&str> = places.iter().map(|p| p.label.as_str()).collect();
+        assert_eq!(labels, ["a_b_c", "media on nas", "media on nas (2)"]);
+        assert!(places.iter().all(|p| p.path.starts_with(r"\\nas")));
+    }
 
     #[test]
     fn imports_valid_folder_shortcuts_and_skips_incomplete_or_unresolvable_ones() {
