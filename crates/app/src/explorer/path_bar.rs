@@ -146,10 +146,66 @@ fn recent_locations(recent: &[PathBuf]) -> Vec<PathBuf> {
     shown
 }
 
+/// Columns of text a recent location gets in the menu before its middle is left out (a wide
+/// character, as in Chinese, counts as two). The row still cuts what doesn't fit, so a font wider
+/// than this guesses only loses the end.
+const RECENT_COLUMNS: usize = 36;
+
+/// Width of `text` in columns: wide characters count as two.
+fn columns(text: &str) -> usize {
+    text.chars()
+        .map(|c| if u32::from(c) >= 0x2E80 { 2 } else { 1 })
+        .sum()
+}
+
+/// `text`, a path, with its middle left out when it is longer than `max` columns: the drive (or
+/// the first folder), "…" and the last folders that fit, so rows that start alike still tell their
+/// folders apart. The last folder is always there, cut in its own middle when it alone is too long.
+/// `None` when it fits as it is.
+fn elide_path(text: &str, max: usize) -> Option<String> {
+    if columns(text) <= max {
+        return None;
+    }
+    let sep = if text.contains('\\') { '\\' } else { '/' };
+    let parts: Vec<&str> = text.trim_end_matches(sep).split(sep).collect();
+    // A root (`C:`, `\\server`, `/home`): the empty parts before the first name and that name.
+    let first = parts.iter().take_while(|p| p.is_empty()).count() + 1;
+    if parts.len() < first + 2 {
+        return Some(super::elevate::shorten(text, max));
+    }
+    let mut head = parts[..first].join(sep.to_string().as_str());
+    let room = max.saturating_sub(columns(&head) + 3).max(8);
+    let last = parts[parts.len() - 1];
+    let last = if columns(last) <= room {
+        last.to_owned()
+    } else {
+        super::elevate::shorten(last, room)
+    };
+    let mut used = columns(&last);
+    let mut start = parts.len() - 1;
+    // Folders go back in from the end while they fit, never all of them.
+    while start - 1 > first && used + columns(parts[start - 1]) < room {
+        start -= 1;
+        used += columns(parts[start]) + 1;
+    }
+    head.push(sep);
+    head.push('…');
+    head.push(sep);
+    for part in &parts[start..parts.len() - 1] {
+        head.push_str(part);
+        head.push(sep);
+    }
+    head.push_str(&last);
+    Some(head)
+}
+
 /// A row of the › and "…" menus.
 #[derive(Clone, Debug)]
 struct PopupItem {
+    /// The whole text: what a screen reader reads and the tooltip of a shortened row.
     name: String,
+    /// What the row draws when it isn't `name` (a long path with its middle left out).
+    short: Option<String>,
     go: Go,
     /// `None`: the folder icon.
     icon: Option<Icon>,
@@ -163,6 +219,7 @@ impl PopupItem {
     const fn folder(name: String, path: PathBuf) -> Self {
         Self {
             name,
+            short: None,
             go: Go::Folder(path),
             icon: None,
             detail: None,
@@ -540,6 +597,7 @@ impl Explorer {
         if crate::workspace::home_on(cx) {
             items.push(PopupItem {
                 name: t!("home.title").into_owned(),
+                short: None,
                 go: Go::Home,
                 icon: Some(Icon::KfHome),
                 detail: None,
@@ -711,11 +769,21 @@ impl Explorer {
             .clone();
         let mut items: Vec<PopupItem> = recent_locations(&recent)
             .into_iter()
-            .map(|path| PopupItem::folder(shown_text(&path), path))
+            .map(|path| {
+                let name = shown_text(&path);
+                // A long path loses its middle, so the folders that look alike can be told apart;
+                // the whole path is the row's tooltip.
+                let short = elide_path(&name, RECENT_COLUMNS);
+                PopupItem {
+                    short,
+                    ..PopupItem::folder(name, path)
+                }
+            })
             .collect();
         if !items.is_empty() {
             items.push(PopupItem {
                 name: t!("menu.clear_history").into_owned(),
+                short: None,
                 go: Go::ClearHistory,
                 icon: Some(Icon::Trash),
                 detail: None,
@@ -1549,6 +1617,7 @@ impl Explorer {
                     let row = MenuRow::new(("path-popup-row", ix), item.name.clone())
                         .icon_element(icon)
                         .when_some(item.detail.clone(), MenuRow::detail)
+                        .when_some(item.short.clone(), MenuRow::label_element)
                         .highlighted(popup.keyboard && popup.highlighted == Some(ix))
                         .bold(current)
                         .on_click(crate::popup::listener_in(
@@ -1558,6 +1627,10 @@ impl Explorer {
                                 this.popup_go(ix, window, cx);
                             },
                         ))
+                        .into_div()
+                        .when(item.short.is_some(), |row| {
+                            row.tooltip(crate::workspace::tooltip(item.name.clone()))
+                        })
                         .into_any_element();
                     line.into_iter().chain([row])
                 })),
@@ -2208,5 +2281,50 @@ mod tests {
             names(true, true),
             ["ProgramData", "System Volume Information", "Users"]
         );
+    }
+
+    #[test]
+    fn a_long_location_keeps_its_drive_and_its_last_folders() {
+        // Fits: as it is.
+        assert_eq!(elide_path(r"D:\Projects\Reports", 30), None);
+        // The folders that tell the rows apart are the last ones.
+        assert_eq!(
+            elide_path(r"D:\Projects\Reports\2026\Quarterly\Final", 30).as_deref(),
+            Some(r"D:\…\2026\Quarterly\Final")
+        );
+        assert_eq!(
+            elide_path("/home/user/projects/arke/crates/app", 20).as_deref(),
+            Some("/home/…/crates/app")
+        );
+        // A network share keeps its server name.
+        assert_eq!(
+            elide_path(r"\\server\share\a\b\c\d\e\f", 20).as_deref(),
+            Some(r"\\server\…\b\c\d\e\f")
+        );
+    }
+
+    #[test]
+    fn the_last_folder_stays_readable_even_when_it_is_long() {
+        let long = "x".repeat(60);
+        let text = format!(r"D:\a\b\{long}");
+        let short = elide_path(&text, 30).expect("too long for 30 columns");
+        assert!(short.starts_with(r"D:\…\"), "{short}");
+        assert!(short.ends_with(&long[long.len() - 8..]), "{short}");
+        assert!(columns(&short) <= 30, "{short}");
+        // Two parts only: nothing between to leave out, the text is cut in the middle.
+        let short = elide_path(r"C:\a-folder-with-a-long-name", 12).expect("too long");
+        assert!(short.contains('…') && columns(&short) <= 12, "{short}");
+    }
+
+    #[test]
+    fn wide_characters_count_twice() {
+        assert_eq!(columns("資料夾"), 6);
+        assert_eq!(columns("abc"), 3);
+        // 35 columns still fit in 36; 44 don't.
+        let fits = format!(r"D:\{}", "資".repeat(16));
+        assert_eq!(elide_path(&fits, 36), None);
+        let more = format!(r"D:\{}\{}", "資".repeat(10), "料".repeat(10));
+        let short = elide_path(&more, 36).expect("too long for 36 columns");
+        assert!(short.starts_with(r"D:\…\"), "{short}");
     }
 }
