@@ -72,7 +72,10 @@ impl Explorer {
         let laid = self.photo_wall(&list, width);
         let first = laid.wall.first_at(self.photo_scroll_top()).unwrap_or(0);
         if let Some(dir) = self.current_path().map(Path::to_path_buf) {
-            let allowed = self.media_ok(&dir, cx);
+            // The headers of the whole folder are read: a few reads for each picture, which over
+            // the network is the line taken for pictures not on screen (#1606). There the wall
+            // takes the shapes from the thumbnails as they come, as for videos.
+            let allowed = self.media_is_local(&dir, cx);
             self.photos.headers.want(
                 &dir,
                 &list,
@@ -232,6 +235,13 @@ impl Explorer {
             .current_path()
             .map(Path::to_path_buf)
             .is_some_and(|dir| self.network_unread(&dir, cx));
+        // Over the network a picture too big to be read for a thumbnail shows its type's icon, as
+        // with thumbnails off there (#1606), not an empty tile.
+        let on_network = !unread
+            && self
+                .current_path()
+                .map(Path::to_path_buf)
+                .is_some_and(|dir| self.media_ok(&dir, cx) && !self.media_is_local(&dir, cx));
         let now = Instant::now();
         let moves = self.photos.moves.borrow();
         let mut tiles = shown
@@ -247,7 +257,7 @@ impl Explorer {
                     focused,
                     exact: laid.exact.get(ix).copied().unwrap_or(false),
                     size: (cell.w, cell.h),
-                    unread,
+                    unread: unread || (on_network && crate::media::skips_network_thumbnail(entry)),
                 };
                 let rename = renaming
                     .as_ref()

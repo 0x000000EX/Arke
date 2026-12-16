@@ -535,6 +535,24 @@ impl Queue {
         }
     }
 
+    /// Whether a transfer is running that reads or writes items at `place`, a server or a drive
+    /// (`\\nas`, `z:`): a copy, or a move to another volume, that isn't paused on its card. Deletes
+    /// and renames are light and don't count.
+    fn transfers_at(&self, place: &Path) -> bool {
+        let place = arke_core::path::key(place);
+        self.state
+            .lock()
+            .running
+            .iter()
+            .filter(|r| !r.paused && r.claim.load.heavy())
+            .any(|r| {
+                r.claim
+                    .paths
+                    .iter()
+                    .any(|path| arke_core::path::key_within(path, &place))
+            })
+    }
+
     /// Whether the folder at `path`, made at `created` (`None`: not known, taken as just now), is
     /// one a running copy or move puts items into: what it makes, a folder around that, or a
     /// folder inside it.
@@ -574,6 +592,13 @@ pub(crate) fn is_being_filled(fs: &dyn arke_core::Fs, path: &Path) -> bool {
         && fs
             .stat(path)
             .is_ok_and(|item| item.is_dir_like() && queue().fills(path, item.created))
+}
+
+/// Whether a copy or a move to another volume (in any window) is reading or writing at `place`, a
+/// server or a drive, as far as its paths tell. The thumbnails there wait for it (#1606): they
+/// would be read over the same line.
+pub(crate) fn transfers_at(place: &Path) -> bool {
+    queue().transfers_at(place)
 }
 
 /// Holds (or releases) jobs that haven't started.

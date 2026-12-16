@@ -1203,21 +1203,174 @@ fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {
     assert!(loaded_media(&view, cx).is_empty());
     assert!(shell.icons.lock().is_empty());
 
-    // With "thumbnails on network locations" enabled: images are read and exe icons requested.
+    // With "thumbnails on network locations" enabled: images are read. A program's icon is not:
+    // it is read from each file, so it keeps the type's, as with the setting off (#1606).
+    network_thumbnails_on(cx);
+    draw_with_clock(cx, "a thumbnail after enabling the setting", |cx| {
+        thumbnails_made(&view, cx) == 1
+    });
+    draw_frames(cx, 30);
+    assert!(
+        shell.icons.lock().is_empty(),
+        "no icon read from the share: {:?}",
+        shell.icons.lock()
+    );
+}
+
+/// Turns thumbnails on network locations on (they are asked for explicitly: the tests below are
+/// about how they are read, not about the default).
+fn network_thumbnails_on(cx: &mut VisualTestContext) {
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
             .update(cx, |s, cx| s.update(|st| st.network_thumbnails = true, cx));
     });
+}
+
+/// The thumbnails of pictures made so far.
+fn thumbnails_made(view: &Entity<Explorer>, cx: &mut VisualTestContext) -> usize {
+    loaded_media(view, cx)
+        .iter()
+        .filter(|(_, kind)| *kind == MediaKind::Thumbnail)
+        .count()
+}
+
+/// Draws frames, moving the clock on (the network lane looks again after short waits), until `done`.
+fn draw_with_clock(
+    cx: &mut VisualTestContext,
+    what: &str,
+    done: impl Fn(&mut VisualTestContext) -> bool,
+) {
     let deadline = Instant::now() + Duration::from_secs(20);
-    while loaded_media(&view, cx).is_empty() || shell.icons.lock().is_empty() {
-        assert!(
-            Instant::now() < deadline,
-            "no thumbnails or icons after enabling the setting"
-        );
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(5));
+    while !done(cx) {
+        assert!(Instant::now() < deadline, "timed out waiting for: {what}");
+        cx.executor().advance_clock(Duration::from_millis(50));
+        draw_frames(cx, 1);
     }
+}
+
+/// A share is read one picture at a time, and a server that stops answering holds that one read
+/// and no more: the other reads (and every local one) go on, instead of the three threads that read
+/// pictures all being stuck on it (#1606). Once it answers, the pictures come one after another.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
+fn a_share_is_read_one_picture_at_a_time(cx: &mut TestAppContext) {
+    let dir = r"\\nas1606\pics";
+    let bytes = png_bytes(40, 30);
+    let names = ["a.png", "b.png", "c.png", "d.png", "e.png"];
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        names
+            .iter()
+            .map(|name| file(name, bytes.len() as u64))
+            .collect(),
+    );
+    for name in names {
+        let path = Path::new(dir).join(name);
+        fs.set_content(&path, bytes.clone());
+        // The server doesn't answer.
+        fs.hang(&path);
+    }
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    network_thumbnails_on(cx);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_with_clock(cx, "a read under way", |_| !fs.read_paths().is_empty());
+    for _ in 0..40 {
+        cx.executor().advance_clock(Duration::from_millis(50));
+        draw_frames(cx, 1);
+    }
+    assert_eq!(
+        fs.most_reads_at_once(),
+        1,
+        "one read of the server, hung: {:?}",
+        fs.read_paths()
+    );
+
+    fs.release_all();
+    draw_with_clock(cx, "every picture", |cx| thumbnails_made(&view, cx) == 5);
+    assert_eq!(fs.most_reads_at_once(), 1, "one at a time all along");
+}
+
+/// Over the network a picture above the limit isn't read for a thumbnail, while a video of any size
+/// is asked of Windows, which reads a few places of it (#1606).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
+fn big_files_are_not_read_over_the_network(cx: &mut TestAppContext) {
+    let dir = r"\\nas1606b\pics";
+    let bytes = png_bytes(40, 30);
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![
+            file("big.png", 20 << 20),
+            file("long.mp4", 900 << 20),
+            file("small.png", bytes.len() as u64),
+        ],
+    );
+    for name in ["big.png", "small.png"] {
+        fs.set_content(Path::new(dir).join(name), bytes.clone());
+    }
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    network_thumbnails_on(cx);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    draw_with_clock(cx, "the small picture and the video", |cx| {
+        thumbnails_made(&view, cx) == 1 && !shell.video_thumbs.lock().is_empty()
+    });
+    draw_frames(cx, 30);
+    assert_eq!(
+        fs.read_paths(),
+        [Path::new(dir).join("small.png")],
+        "the big picture is never read"
+    );
+    assert_eq!(
+        shell.video_thumbs.lock().as_slice(),
+        [Path::new(dir).join("long.mp4")]
+    );
+}
+
+/// Nothing is read from a server while Arke copies from or to it: the copy has the line. The
+/// pictures come once it is done (#1606).
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "UNC paths")]
+fn thumbnails_over_the_network_wait_for_a_copy_there(cx: &mut TestAppContext) {
+    let dir = r"\\nas1606c\pics";
+    let bytes = png_bytes(40, 30);
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![file("a.png", bytes.len() as u64), file("b.png", bytes.len() as u64)],
+    );
+    for name in ["a.png", "b.png"] {
+        fs.set_content(Path::new(dir).join(name), bytes.clone());
+    }
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    // A copy of a file from the server is running.
+    let progress = crate::shell::OpProgress::default();
+    let claim = crate::op_queue::Claim::new(
+        Vec::new(),
+        [Path::new(dir).join("a.png").as_path()],
+        crate::op_queue::Load::Heavy,
+    );
+    let copy = crate::op_queue::enter(claim, false, &progress, || false).expect("starts at once");
+    network_thumbnails_on(cx);
+    cx.simulate_keystrokes("ctrl-shift-2");
+    for _ in 0..40 {
+        cx.executor().advance_clock(Duration::from_millis(50));
+        draw_frames(cx, 1);
+    }
+    assert!(
+        fs.read_paths().is_empty(),
+        "read while a copy runs: {:?}",
+        fs.read_paths()
+    );
+    drop(copy);
+    draw_with_clock(cx, "the pictures after the copy", |cx| {
+        thumbnails_made(&view, cx) == 2
+    });
 }
 
 /// Draws `count` frames, giving background work time to deliver.
