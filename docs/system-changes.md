@@ -33,7 +33,8 @@ The optional "Open folders in Arke" setting makes Arke the folder handler for yo
 
 **For your account**, under `HKEY_CURRENT_USER\Software\Classes`: the `open` and `explore` verbs of
 `Folder`, so every folder the shell opens ("Show in folder" of browsers and editors included) starts
-Arke instead of File Explorer. Whatever Arke can't show, such as Control Panel, is handed straight to
+Arke instead of File Explorer, and the `opennewwindow` verb of `Directory` and `Drive`, so File
+Explorer's "Open in new window" opens a new Arke window. Whatever Arke can't show, such as Control Panel, is handed straight to
 File Explorer. Only with "Win+E and the File Explorer icon open Arke too", the Win+E handler as well.
 
 **For programs running as administrator**, such as Task Manager's "Open file location": they don't
