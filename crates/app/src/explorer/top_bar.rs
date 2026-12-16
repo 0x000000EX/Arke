@@ -816,7 +816,7 @@ impl Explorer {
         crate::components::IconButton::new("path-search", Icon::Search, tip.clone())
             .size(crate::components::IconButtonSize::Compact)
             .into_div()
-            .when_some(key, |d, key| d.aria_keyshortcuts(key))
+            .when_some(key, gpui::StatefulInteractiveElement::aria_keyshortcuts)
             .tooltip_below(tip)
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 // Not a click on the bar, which would start editing the path.

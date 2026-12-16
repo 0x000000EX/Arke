@@ -1284,7 +1284,7 @@ fn peer_button(
             d.child(div().min_w_0().truncate().child(label.to_string()))
         })
         .a11y_lazy(gpui::Role::Button, || label.to_string())
-        .when_some(key, |d, key| d.aria_keyshortcuts(key))
+        .when_some(key, gpui::StatefulInteractiveElement::aria_keyshortcuts)
         .tooltip_below(tip)
         .toolbar_button(id, on_click)
 }

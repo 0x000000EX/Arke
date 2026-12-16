@@ -167,9 +167,11 @@ pub(crate) fn sample(kind: MenuKind, settings: &Settings) -> Vec<Shown> {
         menu_layout::of_menu(built.iter().map(order_slot), pinned)
     };
     let mut entries = match &plan {
-        Some(plan) => menu_layout::arrange(buttons_as_rows(built, plan), plan, order_slot, || {
-            MenuEntry::Separator
-        }),
+        Some(plan) => {
+            menu_layout::arrange(buttons_as_rows(built, plan, None), plan, order_slot, || {
+                MenuEntry::Separator
+            })
+        }
         None => built,
     };
     entries = hide_entries(entries, &settings.menu_hidden);
