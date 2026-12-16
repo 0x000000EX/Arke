@@ -12,7 +12,7 @@ use arke_core::Entry;
 use arke_core::archive_fs::{ArchiveFs, FolderFacts, NoArchives};
 use arke_core::archive_path::ArchivePath;
 use arke_core::fs::{
-    ChangeCallback, ChangeEvent, DirIter, Fs, SizeItem, Stale, WatchCallback, WatchEvent,
+    ChangeCallback, ChangeEvent, DirIter, Fs, Listed, SizeItem, Stale, WatchCallback, WatchEvent,
     scan_sizes_by_listing,
 };
 use arke_core::site::{Site, off_disk, site_of};
@@ -98,11 +98,11 @@ impl Fs for RoutingFs {
         }
     }
 
-    fn read_dir_until(&self, path: &Path, stale: Stale) -> io::Result<DirIter> {
+    fn read_dir_until(&self, path: &Path, stale: Stale) -> io::Result<Listed> {
         match site_of(path) {
             Site::Disk => self.local.read_dir_until(path, stale),
             Site::Archive(place) => self.archives.list_until(&place, stale),
-            Site::Server(_) | Site::Unknown => self.read_dir(path),
+            Site::Server(_) | Site::Unknown => self.read_dir(path).map(Listed::from),
         }
     }
 

@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 
 use crate::archive_path::ArchivePath;
 use crate::entry::Entry;
-use crate::fs::{Change, Fs};
+use crate::fs::{Change, ChangeEvent, DirIter, Fs, Listed, Outdated};
 use crate::model::Delta;
 use crate::net::{FailKind, NetProbe};
 use crate::sort::SortSpec;
@@ -542,11 +542,13 @@ impl Job {
     /// Starts listing `path`: its entries, or for `\\server` its shares (there is no folder to
     /// list; the bool says so). On failure reports it (or that `path` is a file) and returns
     /// `None`.
-    fn open_listing(&self, path: &Path, network: bool) -> Option<(crate::fs::DirIter, bool)> {
+    fn open_listing(&self, path: &Path, network: bool) -> Option<(Listed, bool)> {
         let server = self.probe.as_ref().zip(crate::net::share_server(path));
         let listed = if let Some((probe, server)) = server {
-            probe.shares(server).map(|shares| -> crate::fs::DirIter {
-                Box::new(crate::net::share_entries(&shares).into_iter().map(Ok))
+            probe.shares(server).map(|shares| {
+                let shares = crate::net::share_entries(&shares);
+                let entries: DirIter = Box::new(shares.into_iter().map(Ok));
+                Listed::from(entries)
             })
         } else {
             let job = self.clone();
@@ -554,7 +556,7 @@ impl Job {
                 .read_dir_until(path, Box::new(move || job.is_stale()))
         };
         match listed {
-            Ok(iter) => Some((iter, server.is_some())),
+            Ok(listed) => Some((listed, server.is_some())),
             Err(err) => {
                 let (error, kind) = crate::net::describe(&err, network);
                 let here = kind == FailKind::Other && server.is_none();
@@ -611,7 +613,7 @@ impl Job {
             self.fail(path, error, kind);
             return;
         }
-        let Some((iter, shares)) = self.open_listing(&path, network) else {
+        let Some((listed, shares)) = self.open_listing(&path, network) else {
             return;
         };
         if self.is_stale() {
@@ -636,9 +638,10 @@ impl Job {
         if opts.watch {
             let job = self.clone();
             let dir = path.clone();
+            let outdated = listed.outdated;
             let _ = std::thread::Builder::new()
                 .name(format!("watch-{generation}"))
-                .spawn(move || job.watch_dir(&dir, opts.show_hidden));
+                .spawn(move || job.watch_dir(&dir, opts.show_hidden, outdated));
         }
 
         let mut markers = 0u8;
@@ -648,7 +651,7 @@ impl Job {
         let mut keyed = 0usize;
         let mut hidden_count = 0usize;
         let mut last_snapshot = start;
-        for (i, item) in iter.enumerate() {
+        for (i, item) in listed.entries.enumerate() {
             if i % 512 == 0 && self.is_stale() {
                 return;
             }
@@ -737,7 +740,11 @@ impl Job {
 
     /// Watches `dir` through the hub (see `watch_hub`). Opening the OS watch can block on a
     /// network path, so this runs on a thread of its own, which ends once the watch is open.
-    fn watch_dir(self, dir: &Path, show_hidden: bool) {
+    ///
+    /// A folder in an archive is listed from the state its file was in before this: if that is
+    /// `outdated` once the watch is open, nothing told of the change, and the folder is listed
+    /// again as if the watch had.
+    fn watch_dir(self, dir: &Path, show_hidden: bool, outdated: Option<Outdated>) {
         let Some(hub) = watch_hub::hub() else {
             return;
         };
@@ -764,6 +771,9 @@ impl Job {
         match opened {
             Ok(guard) => {
                 let _ = hub.send(watch_hub::Msg::Armed(id, guard));
+                if outdated.is_some_and(|outdated| outdated()) {
+                    let _ = hub.send(watch_hub::Msg::Event(id, ChangeEvent::Rescan));
+                }
             }
             Err(err) => {
                 log::warn!("cannot watch {}: {err}", dir.display());
