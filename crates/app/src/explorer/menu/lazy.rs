@@ -341,8 +341,8 @@ impl Explorer {
         // A pinned submenu opened while it was drawn ahead of its source, now in: filled as if
         // it had just been opened (#88).
         let open_pin = self.context_menu.open.as_ref().and_then(|m| {
-            let (ix, slot) = (*m.open.first()?, m.shell_slot?);
-            (ix < slot && ix + m.pinned_rows >= slot).then_some(ix)
+            let ix = *m.open.first()?;
+            m.is_pinned_row(ix).then_some(ix)
         });
         if let Some(ix) = open_pin {
             self.fill_lazy_submenu(0, ix);

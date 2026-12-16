@@ -796,8 +796,9 @@ pub(crate) struct ContextMenu {
     /// "More options" ends with the one-time line about its pins; set once it has been shown.
     pin_hint: bool,
     pin_hint_shown: std::cell::Cell<bool>,
-    /// Number of pinned Windows commands placed directly above "Show more options".
-    pinned_rows: usize,
+    /// Where the pinned Windows commands are drawn among Arke's rows, before "Show more options"
+    /// (`windows_menu::PinSpot`): one spot right above it unless the layout places them.
+    pin_spots: Vec<windows_menu::PinSpot>,
     /// Single extensions' menus read for pinned commands, by session, while they are held.
     parts: Vec<(u64, Vec<MenuEntry>)>,
     /// Id those were asked for with (the whole menu's request).
@@ -937,7 +938,7 @@ impl ContextMenu {
             pin_flash: false,
             pin_hint: false,
             pin_hint_shown: std::cell::Cell::new(false),
-            pinned_rows: 0,
+            pin_spots: Vec::new(),
             parts: Vec::new(),
             parts_request: None,
             drop_request: None,

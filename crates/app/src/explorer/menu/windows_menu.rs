@@ -301,42 +301,119 @@ impl ContextMenu {
             })
     }
 
+    /// Spots for the pinned commands where `plan` puts them among the rows, which it arranged
+    /// (`menu_layout::pin_spots`), none past "Show more options" at `slot`.
+    pub(super) fn place_pins(&mut self, plan: &crate::menu_layout::Plan, slot: usize) {
+        let mut spots: Vec<PinSpot> = Vec::new();
+        let placed =
+            crate::menu_layout::pin_spots(&self.entries, slot, plan, super::build::order_slot);
+        for (at, key) in placed {
+            match spots.last_mut() {
+                Some(spot) if spot.at == at => spot.keys.push(key),
+                _ => spots.push(PinSpot::new(at, vec![key])),
+            }
+        }
+        self.pin_spots = spots;
+    }
+
+    /// Whether row `ix` of the main menu is a pinned command's.
+    pub(super) fn is_pinned_row(&self, ix: usize) -> bool {
+        self.shell_slot.is_some_and(|slot| ix < slot)
+            && self.entries.get(ix).and_then(entry_pin).is_some()
+    }
+
+    /// Places the pinned Windows commands `pinned` in their spots ([`PinSpot`]: right above "Show
+    /// more options" unless the layout places them among Arke's rows, #1431), skipping ones not in
+    /// this menu. The rows placed before are taken out first, so calling again after a pin change
+    /// is enough. Open submenus and the highlighted row shift accordingly.
     pub(super) fn sync_pinned(&mut self, pinned: &[String]) {
-        let Some(slot) = self.shell_slot else {
+        let Some(mut slot) = self.shell_slot else {
             return;
         };
-        let start = slot - self.pinned_rows;
-        let whole_in = self.shell_session.is_some() && !self.whole_partial;
-        let mut found: Vec<MenuEntry> = Vec::new();
         if self.expanded {
             self.pinned_keys = pinned.to_vec();
         }
-        if let Some(children) = self.shell_children() {
-            // From the whole Windows menu once it's in, until then from the sources read on
-            // their own, and for the ones known to be coming, their row ahead of them. A pinned
-            // submenu comes whole, its rows filled the same way as under "More options" (#88).
-            for key in pinned {
-                if let Some(entry) = self.find_read(key).or_else(|| {
-                    self.parts
-                        .iter()
-                        .find_map(|(_, entries)| find_pinned(entries, key))
-                }) {
-                    remember_pin(key, entry);
-                    found.push(entry.clone());
-                } else if !whole_in
-                    // The whole menu came in partly read: a row drawn ahead stays only where it
-                    // may be under a submenu still to fill (#1290).
-                    && (self.shell_session.is_none() || partly_read_may_have(children, key))
-                    && let Some(ix) = self.coming.iter().position(|k| k == key)
-                    && let Some(row) = coming_row(key, ix)
-                {
-                    found.push(row);
-                }
+        self.spot_new_pins(pinned, slot);
+        let mut ix = 0;
+        while ix < self.pin_spots.len() {
+            let found = self.pinned_rows_of(&self.pin_spots[ix].keys, pinned);
+            let (start, old) = (self.pin_spots[ix].at, self.pin_spots[ix].rows);
+            let added = found.len();
+            self.splice_pinned(start, old, found);
+            self.pin_spots[ix].rows = added;
+            // What follows moves with them: the spots after this one, and "More options".
+            for later in &mut self.pin_spots[ix + 1..] {
+                later.at = later.at + added - old;
+            }
+            slot = slot + added - old;
+            ix += 1;
+        }
+        self.shell_slot = Some(slot);
+        // The keyboard went into a pinned submenu while it still showed "Loading…": its first
+        // row once it has one.
+        if self.keyboard
+            && self.highlighted.is_none()
+            && self.open.len() == 1
+            && self.is_pinned_row(self.open[0])
+        {
+            self.highlighted = self.level(1).iter().position(MenuEntry::selectable);
+        }
+        self.refresh_inline();
+    }
+
+    /// Puts the pinned commands no spot has (pinned while the menu is open, or with the menus
+    /// as built) in the spot right above "Show more options" at `slot`, made if there is none.
+    fn spot_new_pins(&mut self, pinned: &[String], slot: usize) {
+        let new: Vec<String> = pinned
+            .iter()
+            .filter(|key| !self.pin_spots.iter().any(|s| s.keys.contains(*key)))
+            .cloned()
+            .collect();
+        if new.is_empty() {
+            return;
+        }
+        match self.pin_spots.iter_mut().find(|s| s.at + s.rows == slot) {
+            Some(spot) => spot.keys.extend(new),
+            None => self.pin_spots.push(PinSpot::new(slot, new)),
+        }
+    }
+
+    /// The rows of the commands `keys` that are pinned and in this menu: from the whole Windows
+    /// menu once it's in, until then from the sources read on their own, and for the ones known to
+    /// be coming, their row ahead of them. A pinned submenu comes whole, its rows filled the same
+    /// way as under "More options" (#88).
+    fn pinned_rows_of(&self, keys: &[String], pinned: &[String]) -> Vec<MenuEntry> {
+        let whole_in = self.shell_session.is_some() && !self.whole_partial;
+        let mut found: Vec<MenuEntry> = Vec::new();
+        let Some(children) = self.shell_children() else {
+            return found;
+        };
+        for key in keys.iter().filter(|key| pinned.contains(*key)) {
+            if let Some(entry) = self.find_read(key).or_else(|| {
+                self.parts
+                    .iter()
+                    .find_map(|(_, entries)| find_pinned(entries, key))
+            }) {
+                remember_pin(key, entry);
+                found.push(entry.clone());
+            } else if !whole_in
+                // The whole menu came in partly read: a row drawn ahead stays only where it
+                // may be under a submenu still to fill (#1290).
+                && (self.shell_session.is_none() || partly_read_may_have(children, key))
+                && let Some(ix) = self.coming.iter().position(|k| k == key)
+                && let Some(row) = coming_row(key, ix)
+            {
+                found.push(row);
             }
         }
-        // The pinned rows before, by key, so an open pinned submenu or the highlight stays on
-        // its row.
-        let before: Vec<Option<String>> = self.entries[start..slot]
+        found
+    }
+
+    /// Puts `found` in place of the `old` pinned rows at `start`. An open pinned submenu or the
+    /// highlight stays on its row (by key), and what follows moves along.
+    fn splice_pinned(&mut self, start: usize, old: usize, found: Vec<MenuEntry>) {
+        let end = start + old;
+        let before: Vec<Option<String>> = self.entries[start..end]
             .iter()
             .map(|e| entry_pin(e).map(str::to_owned))
             .collect();
@@ -345,16 +422,15 @@ impl ContextMenu {
             .map(|e| entry_pin(e).map(str::to_owned))
             .collect();
         let added = found.len();
-        self.entries.splice(start..slot, found);
-        let first = (0..added.max(before.len())).find(|&ix| before.get(ix) != after.get(ix));
+        self.entries.splice(start..end, found);
+        let first = (0..added.max(old)).find(|&ix| before.get(ix) != after.get(ix));
         if let Some(first) = first {
             self.note_moved(0, start + first);
         }
-        let new_slot = start + added;
         // Where a row now is; `None` for a pinned row that went away.
         let shift = |ix: usize| {
-            if ix >= slot {
-                Some(ix + new_slot - slot)
+            if ix >= end {
+                Some(ix + added - old)
             } else if ix >= start {
                 let key = before.get(ix - start).cloned().flatten();
                 key.and_then(|key| after.iter().position(|k| k.as_ref() == Some(&key)))
@@ -372,22 +448,24 @@ impl ContextMenu {
                 self.highlighted = Some(start);
             }
         } else {
-            // Highlight was on a pinned row that went away: on the first pinned row (or "Show
-            // more options").
+            // Highlight was on a pinned row that went away: on the row now in its place.
             self.highlighted = self.highlighted.map(|ix| shift(ix).unwrap_or(start));
         }
-        self.shell_slot = Some(new_slot);
-        self.pinned_rows = added;
-        // The keyboard went into a pinned submenu while it still showed "Loading…": its first
-        // row once it has one.
-        if self.keyboard
-            && self.highlighted.is_none()
-            && self.open.len() == 1
-            && (start..new_slot).contains(&self.open[0])
-        {
-            self.highlighted = self.level(1).iter().position(MenuEntry::selectable);
-        }
-        self.refresh_inline();
+    }
+}
+
+/// Where pinned Windows commands are drawn among the main menu's rows: before the row at `at`,
+/// those of `keys` that are pinned and in the menu, in that order, now as `rows` rows.
+#[derive(Clone, Debug, Default)]
+pub(super) struct PinSpot {
+    at: usize,
+    keys: Vec<String>,
+    rows: usize,
+}
+
+impl PinSpot {
+    fn new(at: usize, keys: Vec<String>) -> Self {
+        Self { at, keys, rows: 0 }
     }
 }
 

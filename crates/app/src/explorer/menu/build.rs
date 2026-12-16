@@ -353,6 +353,15 @@ impl Explorer {
             .entries
             .iter()
             .position(|e| matches!(e, MenuEntry::Submenu { shell: true, .. }));
+        // The pinned commands go where the layout puts them among Arke's rows (#1431).
+        if let Some(slot) = menu.shell_slot {
+            let settings = &SettingsStore::global(cx).read(cx).settings;
+            if let Some(plan) =
+                crate::menu_layout::plan(&settings.menu_layout, &settings.menu_pinned)
+            {
+                menu.place_pins(&plan, slot);
+            }
+        }
         // The items of "More options" in the main menu, asked for as the menu opens whatever the
         // prefetch setting says: there is no submenu to open them from. Empty rows hold their
         // place until they are read. With Shift held it is always so, as File Explorer shows its
@@ -1293,15 +1302,15 @@ pub(super) fn order_slot(entry: &MenuEntry) -> crate::menu_layout::Slot {
         MenuEntry::Submenu { shell: true, .. } => Slot::Entry("more_options"),
         MenuEntry::Submenu { key: Some(key), .. } => Slot::Entry(key),
         MenuEntry::Item(item) if item.command == MenuCommand::Open => Slot::Entry("open"),
-        MenuEntry::Item(item) if button_key(item.command).is_some() => {
-            button_key(item.command).map_or(Slot::Follow, Slot::Entry)
+        MenuEntry::Item(item) if button_entry(item.command).is_some() => {
+            button_entry(item.command).map_or(Slot::Follow, Slot::Entry)
         }
         entry => pref_key(entry).map_or(Slot::Follow, Slot::Entry),
     }
 }
 
 /// The layout's key of an icon row button that can be a row instead (`menu_layout::BUTTONS`).
-pub(super) const fn button_key(command: MenuCommand) -> Option<&'static str> {
+pub(super) const fn button_entry(command: MenuCommand) -> Option<&'static str> {
     match command {
         MenuCommand::Cut => Some("cut"),
         MenuCommand::Copy => Some("copy"),
@@ -1335,7 +1344,7 @@ fn buttons_as_rows(entries: Vec<MenuEntry>, plan: &crate::menu_layout::Plan) -> 
         };
         let mut kept = Vec::with_capacity(items.len());
         for item in items {
-            match button_key(item.command) {
+            match button_entry(item.command) {
                 Some(key) if !plan.is_icon(key) => out.push(MenuEntry::Item(MenuItem {
                     shortcut: button_shortcut(item.command),
                     ..item
@@ -1344,7 +1353,7 @@ fn buttons_as_rows(entries: Vec<MenuEntry>, plan: &crate::menu_layout::Plan) -> 
             }
         }
         let place = |item: &MenuItem| {
-            button_key(item.command)
+            button_entry(item.command)
                 .and_then(|key| plan.icons().iter().position(|k| *k == key))
                 .map_or(0, |at| at + 1)
         };
