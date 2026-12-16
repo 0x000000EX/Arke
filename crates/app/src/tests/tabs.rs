@@ -4905,6 +4905,55 @@ fn new_tabs_go_to_the_end_and_tabs_from_content_follow_their_opener(cx: &mut Tes
     assert_eq!(active(&ws, cx), 1);
 }
 
+/// "Double-click closes a tab" (#471) is off at first: a double click on a tab only shows it, as
+/// before. On, it closes the tab, but never a pinned one.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_double_click_closes_a_tab_when_set_to(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    let fs = folders(&[r"C:\a", r"C:\b", r"C:\c"]);
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\a");
+    let first = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &first, "a", loaded(r"C:\a"));
+    open_tabs(&ws, cx, &[r"C:\b", r"C:\c"]);
+    let double_click = |cx: &mut VisualTestContext, selector: &'static str| {
+        cx.run_until_parked();
+        let at = cx
+            .debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{selector} should be drawn"))
+            .center();
+        for click_count in [1, 2] {
+            cx.simulate_event(MouseDownEvent {
+                button: MouseButton::Left,
+                position: at,
+                modifiers: Modifiers::none(),
+                click_count,
+                first_mouse: false,
+            });
+            cx.simulate_event(MouseUpEvent {
+                button: MouseButton::Left,
+                position: at,
+                modifiers: Modifiers::none(),
+                click_count,
+            });
+        }
+        cx.run_until_parked();
+    };
+    double_click(cx, "tab-title-1");
+    assert_eq!(tab_count(&ws, cx), 3, "off: the tab is only shown");
+    assert_eq!(active(&ws, cx), 1);
+
+    change(cx, |s| s.double_click_closes_tab = true);
+    double_click(cx, "tab-title-1");
+    ws.update(cx, |ws, cx| {
+        assert_eq!(all_pane_paths(ws, cx), [vec![p(r"C:\a")], vec![p(r"C:\c")]]);
+    });
+
+    ws.update(cx, |ws, cx| ws.toggle_pin(0, cx));
+    double_click(cx, "tab-title-0");
+    assert_eq!(tab_count(&ws, cx), 2, "a pinned tab stays");
+}
+
 /// A tab on a folder with a custom icon (#274) shows it, as the folder's favorite does (#1176):
 /// the tab asks the favorites' cache for it at the size it draws it.
 #[gpui::test]
