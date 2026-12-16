@@ -15,6 +15,7 @@ use crate::theme;
 #[must_use]
 pub struct DialogButtons {
     cancel: Button,
+    between: Option<Button>,
     ok: Button,
     danger: bool,
     default_cancel: bool,
@@ -28,12 +29,20 @@ impl DialogButtons {
     pub fn new(cancel: Button, ok: Button) -> Self {
         Self {
             cancel,
+            between: None,
             ok,
             danger: false,
             default_cancel: false,
             leading: Vec::new(),
             refine: StyleRefinement::default(),
         }
+    }
+
+    /// A third answer, outlined, between Cancel and OK. Where a language's three don't fit side by
+    /// side, the last ones go on a line of their own instead of being cut off.
+    pub fn between(mut self, button: Button) -> Self {
+        self.between = Some(button);
+        self
     }
 
     /// OK deletes or removes: filled in the danger color.
@@ -67,12 +76,20 @@ impl RenderOnce for DialogButtons {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let Self {
             cancel,
+            between,
             ok,
             danger,
             default_cancel,
             leading,
             refine,
         } = self;
+        let outlined = |button: Button| {
+            button
+                .variant(ButtonVariant::Standard)
+                .size(ButtonSize::Regular)
+                .key_stop()
+        };
+        let three = between.is_some();
         let ok_variant = if danger {
             ButtonVariant::Danger
         } else {
@@ -83,28 +100,29 @@ impl RenderOnce for DialogButtons {
         let mut el = div()
             // Enter on a focused button presses that button, not the dialog's default one.
             .key_context(super::dialog::BUTTONS_CONTEXT)
-            // Where the default button (OK, the last one, or Cancel before it) is, for the dialog
+            // Where the default button (OK, the last one, or Cancel, the first) is, for the dialog
             // that moves the pointer to it. Only noted when the app asked for that.
             .on_children_prepainted(move |bounds, _, cx| {
                 if cx.has_global::<super::dialog::SnapToDefault>() {
-                    let from_end = usize::from(default_cancel);
+                    let from_end = if default_cancel {
+                        1 + usize::from(three)
+                    } else {
+                        0
+                    };
                     let button = bounds.iter().rev().nth(from_end).copied();
                     cx.set_global(super::dialog::DefaultButton(button));
                 }
             })
             .pt(theme::s_8())
             .flex()
+            .when(three, gpui::Styled::flex_wrap)
             .items_center()
             .justify_end()
             .gap(theme::s_8())
             .children(leading)
             .children(spacer)
-            .child(
-                cancel
-                    .variant(ButtonVariant::Standard)
-                    .size(ButtonSize::Regular)
-                    .key_stop(),
-            )
+            .child(outlined(cancel))
+            .children(between.map(outlined))
             .child(ok.variant(ok_variant).size(ButtonSize::Regular).key_stop());
         el.style().refine(&refine);
         el
@@ -131,12 +149,17 @@ mod tests {
                 },
             );
         });
-        for (default_cancel, id) in [(false, "ask-ok"), (true, "ask-cancel")] {
+        for (default_cancel, three, id) in [
+            (false, false, "ask-ok"),
+            (true, false, "ask-cancel"),
+            (true, true, "ask-cancel"),
+        ] {
             let cx = open(cx, move || {
                 DialogButtons::new(
                     Button::new("ask-cancel", "Cancel"),
                     Button::new("ask-ok", "Delete"),
                 )
+                .when(three, |d| d.between(Button::new("ask-between", "Some")))
                 .danger(true)
                 .default_cancel(default_cancel)
                 .into_any_element()
@@ -146,6 +169,42 @@ mod tests {
             assert!(drawn.is_some(), "{id} is drawn");
             assert_eq!(noted, drawn, "{id}");
         }
+    }
+
+    /// Three answers with no room side by side: each is whole, inside the row, and OK comes under
+    /// Cancel rather than past the edge.
+    #[gpui::test]
+    fn three_buttons_wrap_rather_than_being_cut(cx: &mut TestAppContext) {
+        let cx = open(cx, || {
+            div()
+                .debug_selector(|| "row".to_owned())
+                .w(gpui::px(240.))
+                .child(
+                    DialogButtons::new(
+                        Button::new("ask-cancel", "Cancel this"),
+                        Button::new("ask-ok", "Delete everything"),
+                    )
+                    .between(Button::new("ask-between", "Delete some of it")),
+                )
+                .into_any_element()
+        });
+        let mut bounds = |id: &'static str| {
+            cx.debug_bounds(id)
+                .unwrap_or_else(|| panic!("{id} is drawn"))
+        };
+        let row = bounds("row");
+        let [cancel, between, ok] = ["ask-cancel", "ask-between", "ask-ok"].map(&mut bounds);
+        for button in [cancel, between, ok] {
+            assert!(
+                button.left() >= row.left() && button.right() <= row.right(),
+                "{button:?} in {row:?}"
+            );
+        }
+        assert!(ok.top() >= cancel.bottom(), "{ok:?} under {cancel:?}");
+        assert!(
+            (row.right() - ok.right()).abs() < gpui::px(0.5),
+            "still at the right: {ok:?} in {row:?}"
+        );
     }
 
     #[gpui::test]

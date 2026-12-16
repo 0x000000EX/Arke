@@ -3612,7 +3612,7 @@ impl Explorer {
             ..OpFollowUp::default()
         };
         spawn_thread("file-op-elevated", move || {
-            let listening = super::bin_ask::listen(&op, &progress, &tx);
+            let listening = super::bin_ask::listen(&op, &progress, &tx, &env.fs);
             let (result, landed) = env.run_elevated(&op, &progress, &answers);
             let (follow, op) = follow.after_bin_ask(op, listening.answered(), &result);
             let refused = progress.refused.load(std::sync::atomic::Ordering::Relaxed);
@@ -3718,7 +3718,7 @@ impl Explorer {
                 // Redone: the folder went with the undo. Still there, it stayed.
                 env.make_folder_again(folder);
             }
-            let listening = super::bin_ask::listen(&op, &progress, &tx);
+            let listening = super::bin_ask::listen(&op, &progress, &tx, &env.fs);
             let (result, undo, _, _, lossy) = env.run(&op, &progress);
             let (follow, op) = follow.after_bin_ask(op, listening.answered(), &result);
             // A new file of a type: given its start before it shows to be renamed (#735).
