@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use gpui::{Context, Global};
 use rust_i18n::t;
 
-use super::{ContextMenu, MenuCommand, MenuEntry, ShellMenuEvent, decorate, item, lab};
+use super::{ContextMenu, KEYED, MenuCommand, MenuEntry, ShellMenuEvent, decorate, item, lab};
 use crate::explorer::{AppEvent, Explorer, spawn_thread};
 use crate::media::MenuIcon;
 use crate::shell::{NewType, NewTypes};
@@ -77,7 +77,7 @@ pub(super) fn new_rows(list: &NewList) -> Vec<MenuEntry> {
     use MenuCommand as C;
     let mut rows = vec![item(
         lab("new_sub_folder", t!("menu.new_sub_folder")),
-        None,
+        KEYED,
         C::NewFolder,
     )];
     if list.shortcut.is_some() {
