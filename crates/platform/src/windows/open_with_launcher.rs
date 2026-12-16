@@ -1,4 +1,4 @@
-//! Windows 10's "How do you want to open this file?" window as File Explorer shows it there: with
+//! Windows' "How do you want to open this file?" window as File Explorer shows it on Windows 10: with
 //! "Always use this app" (#1004), and for Properties "Change…" as "How do you want to open .txt
 //! files from now on?" (#1019).
 //!
@@ -7,8 +7,12 @@
 //! (build 19045, every combination of its flags tried). A file's own `openas` verb does offer
 //! "Always", but invoking it loads the file type's context menu extensions into Arke, where nothing
 //! third-party goes. File Explorer asks the COM server of `OpenWith.exe`, which is what is done here.
-//! Its interface isn't documented; Windows 10 gets no new versions that could change it, so only
-//! Windows 10 is asked this way, and the caller falls back to `SHOpenWithDialog` when it fails.
+//! On Windows 11 `SHOpenWithDialog` says the same about Settings by now (#1865, build 28000), where
+//! this shows "Select a default app for .txt files"; opening a file once has its verb there.
+//!
+//! The interface isn't documented. A Windows that changed it would give it another id, and then
+//! [`Launcher::start`] fails with nothing shown and the caller falls back to `SHOpenWithDialog`.
+//! Without a window of the caller's in front, Windows 11 shows nothing.
 //! The window is `OpenWith.exe`'s, so nothing else loads into Arke.
 
 use std::path::Path;
@@ -58,7 +62,7 @@ impl Ask {
     }
 }
 
-/// `OpenWith.exe`, ready to ask. Windows 10 only.
+/// `OpenWith.exe`, ready to ask.
 pub struct Launcher(IOpenWithLauncher);
 
 impl Launcher {

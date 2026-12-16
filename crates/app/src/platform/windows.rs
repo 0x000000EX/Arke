@@ -2281,14 +2281,14 @@ impl Shell for WinShell {
         // SAFETY: initializes STA on this dedicated background thread, as `choose_app` does.
         let com =
             unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
-        // On Windows 10 the dialog only says to go to Settings (#1019).
-        let asked = if supports_mica() {
-            None
-        } else {
-            use arke_platform::windows::open_with_launcher::Ask;
-            ask_launcher(path, owner, Ask::Default)
-        };
-        let result = asked.unwrap_or_else(|| set_default_app_dialog(path, owner));
+        // On Windows 10 (#1019), and on Windows 11 by now (#1865), the documented dialog only says to
+        // go to Settings.
+        let result = ask_launcher(
+            path,
+            owner,
+            arke_platform::windows::open_with_launcher::Ask::Default,
+        )
+        .unwrap_or_else(|| set_default_app_dialog(path, owner));
         if com.is_ok() {
             // SAFETY: pairs with the successful CoInitializeEx above.
             unsafe { CoUninitialize() };
@@ -3612,7 +3612,7 @@ fn open_item_as(
     unsafe { ShellExecuteExW(&raw mut info) }
 }
 
-/// Windows 10's own window for `ask` (#1004 #1019), and how it ended; `None` when it can't be
+/// Windows' own window for `ask` (#1004 #1019 #1865), and how it ended; `None` when it can't be
 /// asked, with nothing shown.
 fn ask_launcher(
     path: &Path,
