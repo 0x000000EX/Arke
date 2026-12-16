@@ -1451,6 +1451,27 @@ fn refuse_for_test(src: &Path) -> windows::core::Result<()> {
     Ok(())
 }
 
+/// Part of a target's path that makes it a drive that refuses flags in tests, as one redirected
+/// over Remote Desktop does (#1804).
+#[cfg(test)]
+const PLAIN_ONLY: &str = "arke-plain-only";
+
+/// Fails a copy to a [`PLAIN_ONLY`] place that asks for more than not to replace, and leaves
+/// `<copy>.refused` beside it, so that a test can count how often that was asked.
+#[cfg(test)]
+fn refuse_flags_for_test(dst: &Path, flags: COPYFILE_FLAGS) -> windows::core::Result<()> {
+    if flags == COPY_FILE_FAIL_IF_EXISTS || !dst.to_string_lossy().contains(PLAIN_ONLY) {
+        return Ok(());
+    }
+    let mut note = dst.as_os_str().to_owned();
+    note.push(".refused");
+    // Ignored: the test that counts these files fails without it.
+    let _ = std::fs::write(PathBuf::from(note), b"");
+    Err(windows::Win32::Foundation::ERROR_INVALID_PARAMETER
+        .to_hresult()
+        .into())
+}
+
 /// Makes the copy of `folder`, empty.
 fn create_folder(folder: &Folder) -> windows::core::Result<()> {
     #[cfg(test)]
@@ -1594,6 +1615,8 @@ pub(crate) fn copy_one(
     if size >= UNBUFFERED_FILE && no_buffering(size, same_refs_volume(src, dst)) {
         flags |= COPY_FILE_NO_BUFFERING;
     }
+    #[cfg(test)]
+    refuse_flags_for_test(dst, flags)?;
     let params = COPYFILE2_EXTENDED_PARAMETERS {
         dwSize: size_of::<COPYFILE2_EXTENDED_PARAMETERS>() as u32,
         dwCopyFlags: flags,
@@ -2010,6 +2033,65 @@ mod tests {
         assert!(no_buffering(UNBUFFERED_FILE, false));
         assert!(!no_buffering(UNBUFFERED_FILE, true));
         assert!(!no_buffering(UNBUFFERED_FILE - 1, false));
+    }
+
+    /// #1804: a drive redirected over Remote Desktop refuses what a huge file is asked to be
+    /// copied with ("the parameter is incorrect"). The file is copied without it, counted once,
+    /// and the next file of the operation doesn't ask again.
+    #[test]
+    fn a_drive_that_refuses_a_flag_gets_its_files_without_it() {
+        let sb = Scratch::new("plain");
+        let sources = [sb.file("a.txt", b"first"), sb.file("b.txt", b"second")];
+        fs::write(sb.src("a.txt:extra"), b"hidden").unwrap();
+        let old = SystemTime::UNIX_EPOCH + Duration::from_hours(416_666);
+        set_written(&sources[0], old);
+        let dest = sb.dst(PLAIN_ONLY);
+        fs::create_dir_all(&dest).unwrap();
+        let target = Target {
+            real: real_path(&dest).unwrap(),
+            encrypts: true,
+            free: u64::MAX,
+        };
+        // Asks for both flags, where this Windows and this disk take them: small files that say
+        // they are huge, with an end said to be on a share.
+        let mut plan = Plan {
+            compress: true,
+            ..Plan::default()
+        };
+        let never = AtomicBool::new(false);
+        for (index, source) in sources.iter().enumerate() {
+            let real = real_path(source).unwrap();
+            let entry = find_one(&real).unwrap();
+            let walked = plan.add(index, real, &dest, &target, entry, false, &never);
+            assert!(matches!(walked, Walk::Taken));
+        }
+        for file in &mut plan.files {
+            file.size = UNBUFFERED_FILE;
+        }
+        plan.bytes = 2 * UNBUFFERED_FILE;
+
+        let progress = OpProgress::default();
+        let (failed, denied) = plan.run(&progress, 1, &sources, &IoThreads::default());
+        assert!(failed.is_empty() && denied.is_empty(), "{failed:?}");
+        assert_eq!(fs::read(dest.join("a.txt")).unwrap(), b"first");
+        assert_eq!(fs::read(dest.join("b.txt")).unwrap(), b"second");
+        assert_eq!(fs::read(dest.join("a.txt:extra")).unwrap(), b"hidden");
+        let written = fs::metadata(dest.join("a.txt")).unwrap().modified();
+        assert_eq!(written.unwrap(), old, "the file keeps its time");
+        assert_eq!(
+            progress.bytes.load(Ordering::Relaxed),
+            2 * UNBUFFERED_FILE,
+            "counted once"
+        );
+        assert_eq!(
+            progress.work_done.load(Ordering::Relaxed),
+            progress.work_total.load(Ordering::Relaxed)
+        );
+        assert!(dest.join("a.txt.refused").exists(), "a flag was asked for");
+        assert!(
+            !dest.join("b.txt.refused").exists(),
+            "and not again for the next file"
+        );
     }
 
     /// Sets the last write time of a file or folder.
