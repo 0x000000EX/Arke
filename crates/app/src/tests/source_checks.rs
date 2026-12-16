@@ -1424,6 +1424,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "a language's texts, unpacked once; never change",
     ),
     (
+        "commands.rs KEPT",
+        "the keys shown in menu rows, each kept once as a text; never drawn itself",
+    ),
+    (
         "thumb_host.rs PDF_MISSING",
         "Windows has no PDF component, found out once; PDFs are asked of no host after that, and \
          the previews say it; never drawn",
@@ -2603,12 +2607,8 @@ fn written_forms(chord: &str) -> Vec<String> {
         .collect()
 }
 
-/// A locale text doesn't spell out a key that a command has by default (#1778): the user can
-/// change it, so the text takes the key as it is now (`commands::with_key`, `commands::key_now`),
-/// or names the command instead. A text that really is about another program's key is in
-/// [`KEY_IN_TEXT_ALLOWED`].
-#[test]
-fn locale_texts_dont_spell_out_keys_the_user_can_change() {
+/// Every way the default keys of the commands are written, with the command's id.
+fn default_key_forms() -> Vec<(String, &'static str)> {
     let mut chords = Vec::new();
     for command in crate::commands::COMMANDS {
         for chord in command.default_keys() {
@@ -2617,6 +2617,65 @@ fn locale_texts_dont_spell_out_keys_the_user_can_change() {
             }
         }
     }
+    chords
+}
+
+/// Keys written out in code that are not the command's key: the program source and file, the key,
+/// and why.
+const KEY_IN_CODE_ALLOWED: &[(&str, &str, &str)] = &[
+    (
+        "explorer/menu/build.rs",
+        "Ctrl+C",
+        "the preview's text selection copies with Ctrl+C: a text key, not the Copy command",
+    ),
+    (
+        "palette.rs",
+        "Shift+Enter",
+        "the palette's own key for opening in a split, bound in its own context",
+    ),
+];
+
+/// The key a menu row, a tooltip or an accelerator shows for a command whose key the user can
+/// change comes from `commands::key_now` or `with_key`, never from a string written in the code
+/// (#1778): such a string is exactly a key as the commands spell it ("Ctrl+Shift+N").
+#[test]
+fn code_doesnt_write_keys_the_user_can_change() {
+    let forms = default_key_forms();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut problems = Vec::new();
+    for (name, path) in rust_sources(&dir) {
+        if name == "tests.rs" || name.starts_with("tests/") || name == "commands.rs" {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        for (no, code, _) in non_test_lines(&source) {
+            for (form, id) in &forms {
+                let literal = format!("\"{form}\"");
+                if !code.contains(&literal)
+                    || KEY_IN_CODE_ALLOWED
+                        .iter()
+                        .any(|(file, key, _)| *file == name && *key == form.as_str())
+                {
+                    continue;
+                }
+                problems.push(format!(
+                    "app/{name}:{} writes {literal}, which command {id} has by default and the \
+                     user can change: take it from commands::key_now (or key_static, with_key)",
+                    no + 1
+                ));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+/// A locale text doesn't spell out a key that a command has by default (#1778): the user can
+/// change it, so the text takes the key as it is now (`commands::with_key`, `commands::key_now`),
+/// or names the command instead. A text that really is about another program's key is in
+/// [`KEY_IN_TEXT_ALLOWED`].
+#[test]
+fn locale_texts_dont_spell_out_keys_the_user_can_change() {
+    let chords = default_key_forms();
     assert!(!chords.is_empty());
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("locales");
     let mut problems = Vec::new();

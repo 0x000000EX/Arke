@@ -943,13 +943,18 @@ fn shown_row(
         .flex_none()
         .flex()
         .items_center()
-        .children(row.shortcut.map(|s| {
-            div()
-                .pl(theme::s_16())
-                .text_size(theme::fs_12())
-                .text_color(theme::text_subtle())
-                .child(s)
-        }))
+        // The key as it is now (when the row's command can be given another), else as built.
+        .children(
+            row.key_of
+                .map_or(row.shortcut, |id| crate::commands::key_static(id, cx))
+                .map(|s| {
+                    div()
+                        .pl(theme::s_16())
+                        .text_size(theme::fs_12())
+                        .text_color(theme::text_subtle())
+                        .child(s)
+                }),
+        )
         .when(row.submenu, |d| {
             d.child(crate::explorer::submenu_chevron(false))
         });

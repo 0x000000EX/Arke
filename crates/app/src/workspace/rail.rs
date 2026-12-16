@@ -246,7 +246,10 @@ impl Workspace {
     }
 
     /// The button that collapses or expands the sidebar of window `ws`.
-    pub(super) fn sidebar_toggle(ws: gpui::WeakEntity<Self>) -> gpui::Stateful<gpui::Div> {
+    pub(super) fn sidebar_toggle(
+        ws: gpui::WeakEntity<Self>,
+        cx: &App,
+    ) -> gpui::Stateful<gpui::Div> {
         let label = if theme::sidebar_collapsed() {
             t!("sidebar.expand")
         } else {
@@ -257,7 +260,9 @@ impl Workspace {
             .id("sidebar-toggle")
             .debug_selector(|| "sidebar-toggle".to_owned())
             .a11y_button(label.clone())
-            .aria_keyshortcuts("Ctrl+B")
+            .when_some(crate::commands::key_now("toggle_sidebar", cx), |d, key| {
+                d.aria_keyshortcuts(key)
+            })
             .size(theme::h_ctl())
             .flex()
             .flex_none()
@@ -268,7 +273,7 @@ impl Workspace {
             .hover(|s| s.bg(theme::wash_strong()))
             .child(icon(Icon::Sidebar, false))
             // Below the button like Back and Forward beside it, not at the mouse (#246).
-            .tooltip_below(format!("{label} (Ctrl+B)"))
+            .tooltip_below(crate::commands::with_key(&label, "toggle_sidebar", cx))
             // Where the layout editor finds it (`layout/marks.rs`).
             .map(|d| marks::mark(d, Mark::Item(crate::layout::Item::SidebarToggle)))
             // Hide it (#948), Ctrl+B staying; the navigation group's "Show hidden items" and the
@@ -519,7 +524,7 @@ impl Sidebar {
         // open, as the hidden buttons beside it are.
         let toggle_hidden = Workspace::sidebar_toggle_hidden(cx);
         let toggle = (editing || !toggle_hidden).then(|| {
-            let toggle = Workspace::sidebar_toggle(self.workspace.clone());
+            let toggle = Workspace::sidebar_toggle(self.workspace.clone(), cx);
             div()
                 .pr(theme::s_8())
                 .when(toggle_hidden, |d| d.opacity(0.35))
@@ -741,7 +746,7 @@ impl Sidebar {
                         .flex()
                         .items_center()
                         .when(toggle_hidden, |d| d.opacity(0.35))
-                        .child(Workspace::sidebar_toggle(self.workspace.clone())),
+                        .child(Workspace::sidebar_toggle(self.workspace.clone(), cx)),
                 )
             })
             // Back and forward, which the full sidebar has in its title row.

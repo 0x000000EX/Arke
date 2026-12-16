@@ -124,6 +124,9 @@ pub(crate) struct ShownRow {
     pub(crate) glyph: Option<Icon>,
     pub(crate) image: Option<Arc<RenderImage>>,
     pub(crate) shortcut: Option<&'static str>,
+    /// The command whose key the row shows as it is when Settings draws it (`menu::command_id`),
+    /// which `shortcut` doesn't hold.
+    pub(crate) key_of: Option<&'static str>,
     pub(crate) submenu: bool,
     pub(crate) enabled: bool,
     /// What moves with it; `None` for a row that goes with none (it can't be dragged).
@@ -271,6 +274,7 @@ fn row_of(entry: &MenuEntry, owner: Option<Owner>) -> Option<ShownRow> {
             glyph: item.glyph,
             image: None,
             shortcut: item.shortcut,
+            key_of: super::command_id(item.command),
             submenu: false,
             enabled: item.enabled,
             owner,
@@ -287,6 +291,7 @@ fn row_of(entry: &MenuEntry, owner: Option<Owner>) -> Option<ShownRow> {
             glyph: *glyph,
             image: None,
             shortcut: None,
+            key_of: None,
             submenu: true,
             enabled: *enabled,
             owner,
@@ -305,6 +310,7 @@ fn pinned_row(key: &str) -> ShownRow {
         glyph: None,
         image: crate::menu_pin_looks::icon(key),
         shortcut: None,
+        key_of: None,
         submenu: super::pin_is_submenu(key),
         enabled: true,
         owner: Some(Owner::Pin(key.to_owned())),
@@ -319,6 +325,7 @@ fn item_row(row: &crate::menu_rows::Row) -> ShownRow {
         glyph: None,
         image: row.icon.clone(),
         shortcut: None,
+        key_of: None,
         submenu: row.submenu,
         enabled: true,
         owner: Some(Owner::Item(row.text.clone())),
@@ -407,8 +414,8 @@ fn moving_rows() -> [MenuEntry; 5] {
             C::MoveToNewFolder,
         ),
         MenuEntry::Separator,
-        item(t!("menu.copy_to_other_pane"), Some("Alt+C"), C::CopyToPeer),
-        item(t!("menu.move_to_other_pane"), Some("Alt+M"), C::MoveToPeer),
+        item(t!("menu.copy_to_other_pane"), None, C::CopyToPeer),
+        item(t!("menu.move_to_other_pane"), None, C::MoveToPeer),
     ]
 }
 
@@ -417,11 +424,7 @@ fn moving_rows() -> [MenuEntry; 5] {
 fn closing_rows(rows: &mut Vec<MenuEntry>, new_folder: bool, rename: bool) {
     use MenuCommand as C;
     rows.extend([
-        item(
-            lab("shelf", t!("menu.add_to_shelf")),
-            Some("Ctrl+Shift+A"),
-            C::AddToShelf,
-        ),
+        item(lab("shelf", t!("menu.add_to_shelf")), None, C::AddToShelf),
         item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
         item(
             lab("copy_rel", t!("menu.copy_relative_path")),
@@ -472,8 +475,8 @@ fn file(search: bool) -> Vec<MenuEntry> {
     ]);
     if search {
         rows.extend([
-            item(t!("menu.copy_to_other_pane"), Some("Alt+C"), C::CopyToPeer),
-            item(t!("menu.move_to_other_pane"), Some("Alt+M"), C::MoveToPeer),
+            item(t!("menu.copy_to_other_pane"), None, C::CopyToPeer),
+            item(t!("menu.move_to_other_pane"), None, C::MoveToPeer),
             MenuEntry::Separator,
             item(
                 lab("link", t!("menu.go_to_link_target")),
@@ -516,7 +519,7 @@ fn folder() -> Vec<MenuEntry> {
         item(lab("open", t!("menu.open")), Some("Enter"), C::Open),
         item(
             lab("open_tab", t!("menu.open_in_new_tab")),
-            Some("Ctrl+Enter"),
+            None,
             C::OpenInNewTab,
         ),
         MenuEntry::Separator,
@@ -563,7 +566,7 @@ fn several() -> Vec<MenuEntry> {
         item(lab("open", t!("menu.open")), Some("Enter"), C::Open),
         item(
             lab("open_tab", t!("menu.open_in_new_tab")),
-            Some("Ctrl+Enter"),
+            None,
             C::OpenInNewTab,
         ),
         MenuEntry::Separator,
@@ -597,12 +600,12 @@ fn background() -> Vec<MenuEntry> {
     use MenuCommand as C;
     vec![
         submenu("new", t!("menu.new"), Some(Icon::Plus), "new"),
-        item(lab("paste", t!("menu.paste")), Some("Ctrl+V"), C::Paste),
-        item(lab("undo", t!("menu.undo")), Some("Ctrl+Z"), C::Undo),
+        item(lab("paste", t!("menu.paste")), None, C::Paste),
+        item(lab("undo", t!("menu.undo")), None, C::Undo),
         MenuEntry::Separator,
         submenu("view", t!("menu.view"), None, "view"),
         submenu("sort_by", t!("settings.sort_by"), Some(Icon::Sort), "view"),
-        item(lab("refresh", t!("menu.refresh")), Some("F5"), C::Refresh),
+        item(lab("refresh", t!("menu.refresh")), None, C::Refresh),
         MenuEntry::Separator,
         item(lab("copy_path", t!("menu.copy_path")), None, C::CopyPath),
         item(

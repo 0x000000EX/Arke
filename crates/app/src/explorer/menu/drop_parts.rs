@@ -215,18 +215,20 @@ mod tests {
     /// the folder's order of the handlers whatever order they answer in.
     #[gpui::test]
     fn handler_rows_follow_arkes_items_in_the_folders_order(cx: &mut gpui::TestAppContext) {
-        let focus = cx.update(|cx| cx.focus_handle());
-        let mut menu = ContextMenu::new(
-            gpui::Point::default(),
-            vec![
-                row("Move"),
-                row("Copy"),
-                MenuEntry::Separator,
-                row("Cancel"),
-            ],
-            focus,
-            Vec::new(),
-        );
+        let mut menu = cx.update(|cx| {
+            ContextMenu::new(
+                gpui::Point::default(),
+                vec![
+                    row("Move"),
+                    row("Copy"),
+                    MenuEntry::Separator,
+                    row("Cancel"),
+                ],
+                cx.focus_handle(),
+                Vec::new(),
+                cx,
+            )
+        });
         menu.highlighted = Some(3);
         menu.add_drop_rows(2, vec![row("Last")]);
         menu.add_drop_rows(0, vec![row("First a"), row("First b")]);
