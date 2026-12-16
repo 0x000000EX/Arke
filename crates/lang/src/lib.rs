@@ -201,6 +201,46 @@ pub const LANGS: &[Lang] = &[
         text_locale: None,
         readme: false,
     },
+    Lang {
+        code: "vi",
+        native: "Tiếng Việt",
+        system: &["vi"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::Single,
+        text_locale: None,
+        readme: false,
+    },
+    Lang {
+        code: "it",
+        native: "Italiano",
+        system: &["it"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
+    Lang {
+        code: "pl",
+        native: "Polski",
+        system: &["pl"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
+    Lang {
+        code: "uk",
+        native: "Українська",
+        system: &["uk"],
+        system_scripts: &[],
+        keys: AccessKeys::InWord,
+        plural: Plural::OneOther,
+        text_locale: None,
+        readme: false,
+    },
     // xtask i18n add inserts a new language above this line.
 ];
 
@@ -346,7 +386,16 @@ mod tests {
         assert_eq!(code("pt-PT"), Some("pt-BR"));
         assert_eq!(code("de_AT"), Some("de"));
         assert_eq!(code("EN-us"), Some("en"));
-        for none in ["", "it-IT", "zhx", "dex", "jav", "kok-IN", "thx"] {
+        for (system, own) in [
+            ("vi-VN", "vi"),
+            ("it-IT", "it"),
+            ("it-CH", "it"),
+            ("pl-PL", "pl"),
+            ("uk-UA", "uk"),
+        ] {
+            assert_eq!(code(system), Some(own), "{system}");
+        }
+        for none in ["", "nl-NL", "zhx", "dex", "jav", "kok-IN", "thx"] {
             assert_eq!(code(none), None, "{none:?}");
         }
         assert_eq!(for_locale("ja-JP").map(|l| l.code), Some("ja"));
