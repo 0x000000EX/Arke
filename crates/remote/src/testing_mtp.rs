@@ -204,26 +204,12 @@ impl FakeDevices {
 
     /// Disconnects the device `key`; it keeps what it holds.
     pub fn unplug(&self, key: &str) {
-        let gone = {
-            let mut devices = self.devices.lock();
-            let at = devices.iter().position(|f| f.device.key == key);
-            at.map(|at| devices.remove(at))
-        };
-        if let Some(fake) = gone {
-            self.away.lock().push(fake);
-        }
+        move_fake(&self.devices, &self.away, key);
     }
 
     /// Connects the device `key` again, as it was when unplugged.
     pub fn replug(&self, key: &str) {
-        let back = {
-            let mut away = self.away.lock();
-            let at = away.iter().position(|f| f.device.key == key);
-            at.map(|at| away.remove(at))
-        };
-        if let Some(fake) = back {
-            self.devices.lock().push(fake);
-        }
+        move_fake(&self.away, &self.devices, key);
     }
 
     /// Locks or unlocks the device's screen (locked devices refuse access).
@@ -287,11 +273,23 @@ impl FakeDevices {
             .iter_mut()
             .find(|f| f.device.key == key)
             .ok_or(RemoteError::DeviceGone)?;
-        if fake.locked {
-            return Err(RemoteError::Locked);
-        }
-        f(fake)
+        let done = if fake.locked {
+            Err(RemoteError::Locked)
+        } else {
+            f(fake)
+        };
+        drop(devices);
+        done
     }
+}
+
+/// Moves the device `key`, if it is there, from one list to the other.
+fn move_fake(from: &Mutex<Vec<Fake>>, to: &Mutex<Vec<Fake>>, key: &str) {
+    let moved: Vec<Fake> = from
+        .lock()
+        .extract_if(.., |f| f.device.key == key)
+        .collect();
+    to.lock().extend(moved);
 }
 
 impl Portable for FakeDevices {
@@ -911,10 +909,10 @@ mod tests {
             devices.node(PHONE, &at(&dcim)).unwrap().names(),
             ["beach (2).jpg", "beach.jpg"]
         );
-        let moved = devices
+        let back = devices
             .node(PHONE, &at(&dcim.join("beach (2).jpg")))
             .unwrap();
-        assert_eq!(moved.bytes(), Some(&b"jpeg bytes"[..]));
+        assert_eq!(back.bytes(), Some(&b"jpeg bytes"[..]));
         assert!(
             devices
                 .node(PHONE, &at(&download))

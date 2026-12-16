@@ -232,15 +232,15 @@ impl Remotes {
         // Something has the old name where it goes: it gets a name of its own for the way.
         let temp = self.passing_name(device, &from_folder, &to_folder)?;
         self.portable.rename(device, &from.path, &temp)?;
-        let renamed = child_path(&from_folder, &temp);
-        if let Err(err) = self.portable.move_into(device, &renamed, &to_folder) {
-            let _ = self.portable.rename(device, &renamed, from_name);
+        let leaving = child_path(&from_folder, &temp);
+        if let Err(err) = self.portable.move_into(device, &leaving, &to_folder) {
+            let _ = self.portable.rename(device, &leaving, from_name);
             return Err(err);
         }
-        let moved = child_path(&to_folder, &temp);
-        if let Err(err) = self.portable.rename(device, &moved, to_name) {
-            let _ = self.portable.move_into(device, &moved, &from_folder);
-            let _ = self.portable.rename(device, &renamed, from_name);
+        let arrived = child_path(&to_folder, &temp);
+        if let Err(err) = self.portable.rename(device, &arrived, to_name) {
+            let _ = self.portable.move_into(device, &arrived, &from_folder);
+            let _ = self.portable.rename(device, &leaving, from_name);
             return Err(err);
         }
         Ok(())
