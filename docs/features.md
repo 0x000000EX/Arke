@@ -134,6 +134,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Ctrl+drag in the same folder makes a copy beside the files ("name - Copy"), as in File Explorer.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
+- Files dragged in from FTP and SFTP programs that download them themselves once they know where
+  they were let go are downloaded into that folder, as in File Explorer.
 - Pasting a picture or text makes a new file of it.
 - A Properties window of its own (Alt+Enter): sizes, where a folder's space goes, attributes, the app
   a file opens with, SHA-256 and unblocking downloaded files. Windows' own is one click away. A whole

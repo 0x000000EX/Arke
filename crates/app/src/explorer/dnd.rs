@@ -2164,7 +2164,7 @@ pub(crate) fn apply(
 ) {
     let modifiers = window.modifiers();
     log::info!(
-        "drop {} items ({:?}) on {} (right {}, Alt {}, Ctrl {}, Shift {}): {:?}",
+        "drop {} items ({:?}) on {} (right {}, Alt {}, Ctrl {}, Shift {}; {:?}): {:?}",
         drag.paths.len(),
         drag.source,
         dest.as_deref()
@@ -2173,6 +2173,7 @@ pub(crate) fn apply(
         modifiers.alt,
         modifiers.control,
         modifiers.shift,
+        drag.allowed,
         decision.op,
     );
     finish_drop(cx);
@@ -2180,6 +2181,7 @@ pub(crate) fn apply(
         source,
         paths,
         recycled,
+        allowed,
         ..
     } = drag;
     if source == Source::Recycled {
@@ -2193,6 +2195,21 @@ pub(crate) fn apply(
         return;
     }
     let paths = Arc::unwrap_or_clone(paths);
+    // A program's placeholder folders go through the shell's copy, at once (#699).
+    if source == Source::External
+        && let Some(dest) = dest.as_deref()
+        && may_be_placeholders(decision.op, allowed, dest)
+        && let Some(result) = crate::platform::sys::copy_placeholders(&paths, dest)
+    {
+        if let Err(error) = result {
+            log::warn!("placeholder drop into {}: {error}", dest.display());
+            runner.update(cx, |e, cx| {
+                e.error = Some(error.to_string());
+                cx.notify();
+            });
+        }
+        return;
+    }
     match decision.op {
         Op::Transfer(transfer) => {
             if let Some(dest) = dest {
@@ -2232,6 +2249,17 @@ pub(crate) fn apply(
         | Op::RemoveFavorite
         | Op::HandOut { .. } => {}
     }
+}
+
+/// Whether a drop from another program doing `op` on `dest` may be of that program's placeholder
+/// folders (#699, `platform/windows/placeholders.rs`), which only the files themselves can tell: a
+/// transfer, or one the menu would ask about (the program can't wait for an answer), into a folder
+/// the shell has, from a program that lets no shortcuts be made to what it drags. File Explorer and
+/// the desktop always do, so their drops are never looked at.
+fn may_be_placeholders(op: Op, allowed: Allowed, dest: &Path) -> bool {
+    matches!(op, Op::Transfer(_) | Op::Ask { .. })
+        && !allowed.links
+        && matches!(dest_kind(dest), DestKind::Local | DestKind::Unc)
 }
 
 /// Moves, copies or makes shortcuts to `paths` in `dest`.

@@ -438,6 +438,15 @@ pub(crate) fn drop_for_shell(
     None
 }
 
+/// Copies a program's placeholder folders through the shell's copy engine: no program drags them
+/// here, so the drop goes on as any other.
+pub(crate) fn copy_placeholders(
+    _paths: &[PathBuf],
+    _dest: &Path,
+) -> Option<Result<(), ShellError>> {
+    None
+}
+
 /// The virtual files of the drop being handled: there are none to read here.
 pub(crate) fn take_virtual_drop() -> Option<Result<VirtualDrop, ShellError>> {
     None
