@@ -576,11 +576,7 @@ impl Explorer {
             return;
         }
         if key == "escape" && !m.shift {
-            let button = if sort {
-                "sort-options"
-            } else {
-                "view-options"
-            };
+            let button = if sort { "sort-options" } else { "view-options" };
             self.close_view_options(cx);
             self.close_sort_options(cx);
             self.flyout_return(button, window, cx);

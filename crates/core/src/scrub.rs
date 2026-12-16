@@ -721,7 +721,11 @@ mod tests {
     fn masks_a_drive_path_that_follows_another() {
         let who = alice();
         assert_eq!(
-            scrub(r"UPDATEDIR x1 (D:\aa\bb\cc -> D:\dd\ee\ff.xlsx)", &who, true),
+            scrub(
+                r"UPDATEDIR x1 (D:\aa\bb\cc -> D:\dd\ee\ff.xlsx)",
+                &who,
+                true
+            ),
             r"UPDATEDIR x1 (D:\***\***\*** -> D:\***\***\***.xlsx)"
         );
         assert_eq!(
@@ -730,12 +734,19 @@ mod tests {
         );
         // Nothing else changes: times, URLs, a drive alone, `\\?\`, IPv6, source lines.
         assert_eq!(
-            scrub("12:30 https://github.com/a/b [fe80::1]:80 x.rs:12", &who, true),
+            scrub(
+                "12:30 https://github.com/a/b [fe80::1]:80 x.rs:12",
+                &who,
+                true
+            ),
             "12:30 https://github.com/a/b [fe80::1]:80 x.rs:12"
         );
         assert_eq!(scrub(r"at C:\", &who, true), r"at C:\");
         assert_eq!(scrub(r"at \\?\E:\aa", &who, true), r"at \\?\E:\***");
-        assert_eq!(scrub(r"D:\aa\bb: failed", &who, true), r"D:\***\***: failed");
+        assert_eq!(
+            scrub(r"D:\aa\bb: failed", &who, true),
+            r"D:\***\***: failed"
+        );
     }
 
     #[test]

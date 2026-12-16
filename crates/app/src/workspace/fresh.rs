@@ -9,7 +9,8 @@ impl Workspace {
     pub(crate) fn forget_drawn(&mut self, cx: &mut Context<Self>) {
         for tab in &self.tabs {
             for pane in &tab.panes {
-                pane.view.update(cx, |view, cx| view.forget_drawn(cx));
+                pane.view
+                    .update(cx, super::super::explorer::Explorer::forget_drawn);
             }
         }
         cx.notify();

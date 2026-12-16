@@ -341,10 +341,8 @@ fn widths(columns: &[SortColumn], window: &Window) -> Widths {
         .max()
         .unwrap_or_default();
     let around = around_values();
-    let flyout = (around + label + value.ceil() + px(1.)).clamp(
-        theme::scaled_px(FLYOUT_W.0),
-        theme::scaled_px(FLYOUT_W.1),
-    );
+    let flyout = (around + label + value.ceil() + px(1.))
+        .clamp(theme::scaled_px(FLYOUT_W.0), theme::scaled_px(FLYOUT_W.1));
     Widths {
         flyout,
         label,
@@ -545,7 +543,9 @@ impl Explorer {
             return;
         }
         self.sort_options.hover = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(super::menu::SUBMENU_DELAY).await;
+            cx.background_executor()
+                .timer(super::menu::SUBMENU_DELAY)
+                .await;
             let _ = this.update(cx, |this, cx| {
                 if this.sort_options.open {
                     this.show_sort_submenu(want, false, cx);
@@ -639,12 +639,7 @@ impl Explorer {
 
     /// Left or Right (`right`) on choice `on`: between the two directions, into a submenu from
     /// its row, and out of a submenu back to its row.
-    pub(super) fn sort_flyout_sideways(
-        &mut self,
-        on: Choice,
-        right: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn sort_flyout_sideways(&mut self, on: Choice, right: bool, cx: &mut Context<Self>) {
         match on {
             Choice::Submenu(of) if right => self.open_sort_submenu(of, true, cx),
             Choice::SortOrder(_) => {
@@ -848,10 +843,16 @@ impl Explorer {
             rows.push(self.opener_row(of, &widths, mark, &opener, window, cx));
         }
         let drawn_at = Rc::new(Cell::new(Bounds::default()));
-        let flyout = surface("sort-flyout", widths.flyout, &self.sort_options.scroll, rows, window)
-            .child(record_bounds(&drawn_at));
-        let submenu =
-            submenu.map(|open| self.sort_submenu(open, &offered, (drawn_at, opener), window, cx));
+        let flyout = surface(
+            "sort-flyout",
+            widths.flyout,
+            &self.sort_options.scroll,
+            rows,
+            window,
+        )
+        .child(record_bounds(&drawn_at));
+        let submenu = submenu
+            .map(|open| self.render_sort_submenu(open, &offered, (drawn_at, opener), window, cx));
         div()
             .id("sort-options-panel")
             .a11y(gpui::Role::Dialog, t!("view.sort"))
@@ -1077,11 +1078,11 @@ impl Explorer {
     /// The open submenu, beside its row (`opener`) on the side of the flyout (`flyout`) that has
     /// room, its names as far into it as the flyout's are. Placed as it is drawn, once its size
     /// and its row's place are known.
-    fn sort_submenu(
+    fn render_sort_submenu(
         &self,
         open: OpenSubmenu,
         offered: &[SortColumn],
-        (flyout, opener): (Rc<Cell<Bounds<Pixels>>>, Rc<Cell<Bounds<Pixels>>>),
+        (flyout, opener): DrawnAt,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1101,10 +1102,8 @@ impl Explorer {
             .max()
             .unwrap_or_default();
         let around = theme::s_8() * 2. + names_left() + theme::s_8();
-        let width = (around + widest.ceil() + px(1.)).clamp(
-            theme::scaled_px(SUBMENU_W.0),
-            theme::scaled_px(SUBMENU_W.1),
-        );
+        let width = (around + widest.ceil() + px(1.))
+            .clamp(theme::scaled_px(SUBMENU_W.0), theme::scaled_px(SUBMENU_W.1));
         let mut rows: Vec<AnyElement> = Vec::with_capacity(rows_of.len() + 2);
         for (ix, row) in rows_of.into_iter().enumerate() {
             let choice = row.choice;
@@ -1117,21 +1116,30 @@ impl Explorer {
             } else {
                 (false, false)
             };
-            rows.push(self.choice_row(row, mark, width - around, window, cx).into_any_element());
+            rows.push(
+                self.choice_row(row, mark, width - around, window, cx)
+                    .into_any_element(),
+            );
             // Not grouped and by the sort's column, then the columns.
             if choice == Choice::GroupBy(None) {
                 rows.push(separator().into_any_element());
             }
         }
-        let panel = surface("sort-submenu", width, &self.sort_options.submenu_scroll, rows, window)
-            .a11y(gpui::Role::Group, open.of.label())
-            .on_hover(cx.listener(|this, hovered: &bool, _, _| {
-                // The pointer made it into the submenu: the rows it crossed on the way don't
-                // close it.
-                if *hovered {
-                    this.sort_options.hover = None;
-                }
-            }));
+        let panel = surface(
+            "sort-submenu",
+            width,
+            &self.sort_options.submenu_scroll,
+            rows,
+            window,
+        )
+        .a11y(gpui::Role::Group, open.of.label())
+        .on_hover(cx.listener(|this, hovered: &bool, _, _| {
+            // The pointer made it into the submenu: the rows it crossed on the way don't
+            // close it.
+            if *hovered {
+                this.sort_options.hover = None;
+            }
+        }));
         let panel = if self.sort_options.open {
             panel
                 .with_animation(
@@ -1144,18 +1152,21 @@ impl Explorer {
             // Fading out with the flyout, which `motion::leave` covers but not this.
             crate::motion::inert(panel)
         };
-        beside(panel, (flyout, opener), Rc::clone(&self.sort_options.opens_left))
+        beside(
+            panel,
+            (flyout, opener),
+            Rc::clone(&self.sort_options.opens_left),
+        )
     }
 }
 
 /// `panel`, a submenu, placed as it is drawn: beside the panel at `flyout` on the side with room
 /// (`crate::popup::place_in_window`, as a context menu's submenu goes), its first row on the row
 /// at `opener`, inside the window. Whether it went to the left goes to `opens_left`.
-fn beside(
-    panel: AnyElement,
-    (flyout, opener): (Rc<Cell<Bounds<Pixels>>>, Rc<Cell<Bounds<Pixels>>>),
-    opens_left: Rc<Cell<bool>>,
-) -> AnyElement {
+/// Where the flyout and the row a submenu opens from were drawn, as the last frame laid them out.
+type DrawnAt = (Rc<Cell<Bounds<Pixels>>>, Rc<Cell<Bounds<Pixels>>>);
+
+fn beside(panel: AnyElement, (flyout, opener): DrawnAt, opens_left: Rc<Cell<bool>>) -> AnyElement {
     canvas(
         move |_, window, cx| {
             let mut panel = panel;

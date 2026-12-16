@@ -1811,7 +1811,11 @@ fn read_focused(cx: &mut VisualTestContext) -> (String, String, String) {
         .as_str()
         .or_else(|| aria["toggled"].as_str())
         .unwrap_or_default();
-    (role(&node).to_owned(), label(&node).to_owned(), said.to_owned())
+    (
+        role(&node).to_owned(),
+        label(&node).to_owned(),
+        said.to_owned(),
+    )
 }
 
 /// The Sort flyout's rows from the keyboard (#322): Ascending and Descending are one row, Down
@@ -1839,17 +1843,24 @@ fn the_sort_flyouts_submenus_work_from_the_keyboard(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("down");
     assert_eq!(read_focused(cx), radio(&ascending, true), "the one in use");
     cx.simulate_keystrokes("right");
-    assert_eq!(read_focused(cx), radio(&descending, false), "Right: beside it");
+    assert_eq!(
+        read_focused(cx),
+        radio(&descending, false),
+        "Right: beside it"
+    );
     press(cx, "space");
     assert!(!view.update(cx, |v, _| v.sort.ascending), "Space picks it");
 
     let group_by = t!("menu.group_by").into_owned();
     let none = t!("menu.group_none").into_owned();
-    let combo = |name: &str, value: &str| {
-        ("ComboBox".to_owned(), name.to_owned(), value.to_owned())
-    };
+    let combo =
+        |name: &str, value: &str| ("ComboBox".to_owned(), name.to_owned(), value.to_owned());
     cx.simulate_keystrokes("down");
-    assert_eq!(read_focused(cx), combo(&group_by, &none), "Down: the next row");
+    assert_eq!(
+        read_focused(cx),
+        combo(&group_by, &none),
+        "Down: the next row"
+    );
     assert_eq!(focused_node(cx)["aria"]["expanded"], Value::Bool(false));
     cx.simulate_keystrokes("right");
     assert_eq!(read_focused(cx), radio(&none, true), "on the choice in use");
@@ -1868,7 +1879,10 @@ fn the_sort_flyouts_submenus_work_from_the_keyboard(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("end");
     assert_eq!(read_focused(cx).1, t!("menu.folders_own_group"));
     cx.simulate_keystrokes("escape");
-    assert!(view.update(cx, |v, _| v.sort_options.is_open()), "Esc: one level");
+    assert!(
+        view.update(cx, |v, _| v.sort_options.is_open()),
+        "Esc: one level"
+    );
     assert_eq!(read_focused(cx), combo(&group_by, &name), "back on the row");
 
     let folders = t!("settings.folders").into_owned();

@@ -1332,7 +1332,11 @@ mod tests {
         let flyout = Bounds::new(point(px(1000.), px(100.)), size(px(260.), px(500.)));
         let (at, left) = super::place_in_window(flyout, px(600.), size(px(200.), px(300.)), room);
         assert!(left);
-        assert_eq!(at, point(px(802.), px(492.)), "left of it, its bottom on the room's");
+        assert_eq!(
+            at,
+            point(px(802.), px(492.)),
+            "left of it, its bottom on the room's"
+        );
     }
 
     #[test]

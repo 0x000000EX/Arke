@@ -616,7 +616,9 @@ fn flyout_misaligned(cx: &mut VisualTestContext) -> Vec<String> {
     }
     let check = bounds(cx, "sort-by-name-check");
     if check.right() > edge {
-        wrong.push(format!("the check mark {check:?} reaches the edge {edge:?}"));
+        wrong.push(format!(
+            "the check mark {check:?} reaches the edge {edge:?}"
+        ));
     }
     // The chevron's arrow ends where the direction buttons do; its box has room either side.
     let end = bounds(cx, "sort-direction").right();
@@ -666,7 +668,9 @@ fn flyout_misaligned(cx: &mut VisualTestContext) -> Vec<String> {
         b.left() >= px(0.) && b.right() <= window.width && b.bottom() <= window.height
     };
     if !inside(flyout) {
-        wrong.push(format!("the flyout {flyout:?} leaves the window {window:?}"));
+        wrong.push(format!(
+            "the flyout {flyout:?} leaves the window {window:?}"
+        ));
     }
     // The submenus' names start as far into them as the flyout's do into it, and they open
     // beside the flyout, with their first row on the row that opened them.
@@ -677,7 +681,9 @@ fn flyout_misaligned(cx: &mut VisualTestContext) -> Vec<String> {
         for &id in names {
             let at = bounds(cx, id).left() - sub.left();
             if !near(at, inset) {
-                wrong.push(format!("{id} starts {at:?} into its submenu, not {inset:?}"));
+                wrong.push(format!(
+                    "{id} starts {at:?} into its submenu, not {inset:?}"
+                ));
             }
         }
         // Overlapping the flyout by as much as a menu's submenu does its menu, no more.
@@ -713,9 +719,11 @@ fn the_sort_flyout_lines_up(cx: &mut TestAppContext) {
     cx.simulate_resize(gpui::size(px(1800.), px(1600.)));
     click(cx, "sort-options");
     assert!(is_open(&view, cx));
-    let runs = arke_lang::codes()
-        .map(|locale| (locale, 100))
-        .chain([("en", 80), ("de", 150), ("ja", 150)]);
+    let runs = arke_lang::codes().map(|locale| (locale, 100)).chain([
+        ("en", 80),
+        ("de", 150),
+        ("ja", 150),
+    ]);
     let mut wrong = Vec::new();
     for (locale, scale) in runs {
         rust_i18n::set_locale(locale);

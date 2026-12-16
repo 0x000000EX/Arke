@@ -950,7 +950,9 @@ fn press_heard(cx: &mut VisualTestContext, key: &'static str, target: &str) -> O
     if before.1.changed(&Heard::now(cx)) {
         None
     } else if signature(cx) != before.0 {
-        Some(format!("a screen reader hears nothing when {key} presses {target}"))
+        Some(format!(
+            "a screen reader hears nothing when {key} presses {target}"
+        ))
     } else {
         Some(format!("{key} does nothing on {target}"))
     }
@@ -995,8 +997,8 @@ fn press_along(
         }
     }
     for (target, within) in &controls {
-        let presses = PRESSED.iter().any(|r| target.starts_with(&format!("{r} ")));
-        if within.is_none() && presses && !pressed.contains(target) {
+        let is_choice = PRESSED.iter().any(|r| target.starts_with(&format!("{r} ")));
+        if within.is_none() && is_choice && !pressed.contains(target) {
             problems.push(format!("{key} never presses {target}"));
         }
     }
@@ -1026,7 +1028,9 @@ fn press_submenu(cx: &mut VisualTestContext, key: &'static str, row: &str) -> Ve
         cx.simulate_keystrokes("tab");
         cx.run_until_parked();
         let Some((target, chosen, _)) = focused_choice(cx) else {
-            problems.push(format!("Tab in the submenu of {row} leaves nothing focused"));
+            problems.push(format!(
+                "Tab in the submenu of {row} leaves nothing focused"
+            ));
             break;
         };
         if !chosen {
@@ -1038,7 +1042,9 @@ fn press_submenu(cx: &mut VisualTestContext, key: &'static str, row: &str) -> Ve
         reached.insert(target);
     }
     for missed in want.difference(&reached) {
-        problems.push(format!("Tab in the submenu of {row} never reaches {missed}"));
+        problems.push(format!(
+            "Tab in the submenu of {row} never reaches {missed}"
+        ));
     }
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();

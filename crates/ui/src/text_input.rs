@@ -541,17 +541,17 @@ impl TextInput {
     }
 
     fn select_home(&mut self, _: &SelectHome, window: &mut Window, cx: &mut Context<Self>) {
-        self.to_edge(false, true, window, cx);
+        self.go_to_edge(false, true, window, cx);
     }
 
     fn select_end(&mut self, _: &SelectEnd, window: &mut Window, cx: &mut Context<Self>) {
-        self.to_edge(true, true, window, cx);
+        self.go_to_edge(true, true, window, cx);
     }
 
     /// Home or End (`end`), moving the caret or with Shift (`select`) the selection: to the start
     /// or the end of the text, in a box that wraps of the row the caret is on, as in an edit box of
     /// several lines.
-    fn to_edge(&mut self, end: bool, select: bool, window: &Window, cx: &mut Context<Self>) {
+    fn go_to_edge(&mut self, end: bool, select: bool, window: &Window, cx: &mut Context<Self>) {
         let row_edge = self.last_wrap.as_ref().map(|wrapped| {
             let cursor = self.display_offset(self.cursor_offset());
             let row = wrapped.caret_row(cursor, self.pinned_row());
@@ -616,11 +616,11 @@ impl TextInput {
     }
 
     fn home(&mut self, _: &Home, window: &mut Window, cx: &mut Context<Self>) {
-        self.to_edge(false, false, window, cx);
+        self.go_to_edge(false, false, window, cx);
     }
 
     fn end(&mut self, _: &End, window: &mut Window, cx: &mut Context<Self>) {
-        self.to_edge(true, false, window, cx);
+        self.go_to_edge(true, false, window, cx);
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
@@ -3501,17 +3501,17 @@ mod wrap_tests {
         cx.run_until_parked();
         cx.update(|window, cx| {
             input.update(cx, |input, cx| {
-                input.to_edge(false, false, window, cx);
+                input.go_to_edge(false, false, window, cx);
                 assert_eq!(input.cursor_offset(), 12, "the second row's start");
                 input.select_range(15..15, cx);
-                input.to_edge(true, false, window, cx);
+                input.go_to_edge(true, false, window, cx);
                 assert_eq!(input.cursor_offset(), 24, "the second row's end");
                 assert_eq!(input.pinned_row(), Some(1), "drawn at the end of that row");
                 input.select_range(15..15, cx);
-                input.to_edge(false, true, window, cx);
+                input.go_to_edge(false, true, window, cx);
                 assert_eq!(input.selection(), 12..15);
                 input.select_range(15..15, cx);
-                input.to_edge(true, true, window, cx);
+                input.go_to_edge(true, true, window, cx);
                 assert_eq!(input.selection(), 15..24);
             });
         });

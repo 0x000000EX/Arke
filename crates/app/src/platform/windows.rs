@@ -4173,10 +4173,11 @@ fn write_share_link(lnk: &Path, share: &Path) -> Result<(), ShellError> {
     let target = wide(share.as_os_str());
     let save_to = wide(lnk.as_os_str());
     // SAFETY: COM is initialized on this thread. ShellLink is a built-in Windows component.
-    let link: IShellLinkW = unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }?;
+    let shell_link: IShellLinkW =
+        unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }?;
     // SAFETY: a plain call on a valid link; target is NUL-terminated and outlives the call.
-    unsafe { link.SetPath(PCWSTR(target.as_ptr())) }?;
-    let file: IPersistFile = link.cast()?;
+    unsafe { shell_link.SetPath(PCWSTR(target.as_ptr())) }?;
+    let file: IPersistFile = shell_link.cast()?;
     // SAFETY: a plain call on a valid object; save_to is NUL-terminated and outlives the call.
     Ok(unsafe { file.Save(PCWSTR(save_to.as_ptr()), true) }?)
 }

@@ -254,11 +254,17 @@ fn home_lists_phones_with_the_drives_and_follows_them(cx: &mut TestAppContext) {
     cx.cx.update(crate::workspace::reload_places_everywhere);
     let with = wait(cx, "the phone", &|now| now.iter().any(|n| n == "Pixel 9"));
     assert_eq!(with.last().map(String::as_str), Some("Pixel 9"), "{with:?}");
-    assert_eq!(with[..with.len() - 1], drives[..], "the drives stay as they were");
+    assert_eq!(
+        with[..with.len() - 1],
+        drives[..],
+        "the drives stay as they were"
+    );
 
     shell.extra_places.lock().clear();
     cx.cx.update(crate::workspace::reload_places_everywhere);
-    wait(cx, "the phone gone", &|now| !now.iter().any(|n| n == "Pixel 9"));
+    wait(cx, "the phone gone", &|now| {
+        !now.iter().any(|n| n == "Pixel 9")
+    });
 }
 
 fn change_settings(
