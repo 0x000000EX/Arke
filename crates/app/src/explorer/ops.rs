@@ -508,6 +508,9 @@ pub(crate) struct Running {
     count: usize,
     /// Progress of the running file operation (drawn by Arke) and which operation it is.
     pub(crate) progress: Option<(Arc<crate::shell::OpProgress>, &'static str)>,
+    /// The ones that were shown before the latest and haven't ended: the card goes back to the
+    /// last of them when the latest ends first.
+    earlier: Vec<(Arc<crate::shell::OpProgress>, &'static str)>,
 }
 
 impl Running {
@@ -521,11 +524,32 @@ impl Running {
         self.count += 1;
     }
 
-    /// One finished.
-    fn finish(&mut self) {
+    /// The card shows this one from now on; the one it was showing comes back when this one ends.
+    fn show(&mut self, progress: Arc<crate::shell::OpProgress>, verb: &'static str) {
+        if let Some(shown) = self.progress.take()
+            && !Arc::ptr_eq(&shown.0, &progress)
+        {
+            self.earlier.push(shown);
+        }
+        self.progress = Some((progress, verb));
+    }
+
+    /// One finished: the one with `ended` as its progress, when that is known.
+    fn finish(&mut self, ended: Option<&Arc<crate::shell::OpProgress>>) {
         self.count = self.count.saturating_sub(1);
+        if let Some(ended) = ended {
+            self.earlier.retain(|(p, _)| !Arc::ptr_eq(p, ended));
+            if self
+                .progress
+                .as_ref()
+                .is_some_and(|(shown, _)| Arc::ptr_eq(shown, ended))
+            {
+                self.progress = self.earlier.pop();
+            }
+        }
         if self.count == 0 {
             self.progress = None;
+            self.earlier.clear();
         }
     }
 }
@@ -3347,7 +3371,7 @@ impl Explorer {
         } else {
             (None, Arc::new(crate::shell::OpProgress::default()))
         };
-        self.running.progress = Some((Arc::clone(&progress), verb));
+        self.running.show(Arc::clone(&progress), verb);
         (job, progress)
     }
 
@@ -3365,11 +3389,12 @@ impl Explorer {
             let Ok(DropCopy::Started(progress)) = told.recv_async().await else {
                 return;
             };
+            let ended = Arc::clone(&progress);
             let Ok(job) = this.update(cx, |this, cx| {
                 let shown = Arc::clone(&progress);
                 let job = crate::op_center::OpCenter::begin_with(cx, VERB, subject, shown);
                 this.running.start();
-                this.running.progress = Some((progress, VERB));
+                this.running.show(progress, VERB);
                 cx.notify();
                 job
             }) else {
@@ -3379,7 +3404,7 @@ impl Explorer {
                 return;
             };
             let left = this.update(cx, |this, cx| {
-                this.running.finish();
+                this.running.finish(Some(&ended));
                 crate::op_center::OpCenter::finish(cx, job, VERB, &result);
                 if let Err(err) = &result {
                     this.show_op_failure(VERB, err, None, Some(job), cx);
@@ -3513,7 +3538,7 @@ impl Explorer {
         let verb = op.verb();
         let (job, progress) = match job {
             Some((id, progress)) => {
-                self.running.progress = Some((Arc::clone(&progress), verb));
+                self.running.show(Arc::clone(&progress), verb);
                 (Some(id), progress)
             }
             None => self.track_op(verb, op.subject(), false, cx),
@@ -3738,7 +3763,14 @@ impl Explorer {
         follow: OpFollowUp,
         cx: &mut Context<Self>,
     ) {
-        self.running.finish();
+        // The card goes back to a job still running, if this one was the one it showed.
+        let ended = follow.job.and_then(|id| {
+            crate::op_center::OpCenter::jobs(cx)
+                .iter()
+                .find(|job| job.id == id)
+                .map(|job| Arc::clone(&job.progress))
+        });
+        self.running.finish(ended.as_ref());
         if follow.refused {
             match follow.job {
                 Some(id) => crate::op_center::OpCenter::admin_refused(cx, id),
