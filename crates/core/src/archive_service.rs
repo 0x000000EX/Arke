@@ -851,8 +851,11 @@ impl Archives {
                 paths.push((place, copy));
             }
         }
+        // Where each goes is only asked once nobody writes it: one half written looks like one
+        // somebody has changed, and another would be made beside it.
+        let turns: Vec<PathBuf> = paths.iter().map(|(_, copy)| copy.turn()).collect();
+        let writing = self.reserve(&turns, &|| job.cancelled())?;
         let wanted: Vec<PathBuf> = paths.iter().map(|(_, copy)| copy.path()).collect();
-        let writing = self.reserve(&wanted, &|| job.cancelled())?;
         let mut missing: Vec<(ArchivePath, PathBuf)> = Vec::new();
         for ((place, copy), path) in paths.iter().zip(&wanted) {
             if copy.is_at(path) {
@@ -1026,6 +1029,11 @@ struct Cached {
 }
 
 impl Cached {
+    /// What is reserved while it is written ([`Archives::reserve`]): one name for all its tries.
+    fn turn(&self) -> PathBuf {
+        self.base.join(format!("{:016x}", self.key))
+    }
+
     /// Where it is, or is to go: past the ones somebody has changed.
     fn path(&self) -> PathBuf {
         /// Nobody changes that many copies of one file; the last one is used then.
