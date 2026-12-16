@@ -1287,18 +1287,6 @@ impl Explorer {
             .into_any_element()
     }
 
-    /// Format, beside Try again, on the page of a drive that can't be read (#1516).
-    fn format_button(&self, cx: &mut Context<Self>) -> AnyElement {
-        outline_button(
-            "failed-format",
-            Some(&self.failed_keys[3]),
-            t!("menu.format_drive"),
-            cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(3, w, cx)),
-            cx,
-        )
-        .into_any_element()
-    }
-
     /// The page of a folder the user may get into (#1085), as File Explorer asks: not an error
     /// but a permission to ask for. A lock on a tile, what is needed, what Continue does, and
     /// two buttons: Continue (with the UAC shield; greyed out while the system's prompt is up)
@@ -1401,7 +1389,17 @@ impl Explorer {
     ) -> AnyElement {
         let mut others: Vec<AnyElement> = Vec::new();
         if matches!(self.error_action, Some(ErrorAction::BrokenDrive(_))) {
-            others.push(self.format_button(cx));
+            // Format, beside Try again, on the page of a drive that can't be read (#1516).
+            others.push(
+                outline_button(
+                    "failed-format",
+                    Some(&self.failed_keys[3]),
+                    t!("menu.format_drive"),
+                    cx.listener(|this, _: &ClickEvent, w, cx| this.press_failed(3, w, cx)),
+                    cx,
+                )
+                .into_any_element(),
+            );
         }
         if has_parent {
             others.push(

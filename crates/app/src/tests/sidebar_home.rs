@@ -217,6 +217,15 @@ fn home_lists_phones_with_the_drives_and_follows_them(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(r"C:\t", vec![file("a.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
+    // The fake shell lists no drive of its own.
+    shell.extra_places.lock().push(Place {
+        label: "Local Disk (C:)".into(),
+        path: PathBuf::from(r"C:\"),
+        kind: PlaceKind::Drive {
+            remote: false,
+            space: None,
+        },
+    });
     let (_ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), r"C:\t");
     cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1600.)));
     screen::connect(cx);
@@ -260,7 +269,10 @@ fn home_lists_phones_with_the_drives_and_follows_them(cx: &mut TestAppContext) {
         "the drives stay as they were"
     );
 
-    shell.extra_places.lock().clear();
+    shell
+        .extra_places
+        .lock()
+        .retain(|p| p.kind != PlaceKind::Phone);
     cx.cx.update(crate::workspace::reload_places_everywhere);
     wait(cx, "the phone gone", &|now| {
         !now.iter().any(|n| n == "Pixel 9")

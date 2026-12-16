@@ -52,7 +52,11 @@ fn assert_marked(archive: &Path, marked: &Path, plain: &Path, what: &str) {
     for ((path, dir, date), (_, _, plain_date)) in marked_items.iter().zip(&plain_items) {
         let want = (!dir).then(|| given_by(archive));
         assert_eq!(mark_of(path), want, "{what}: {}", path.display());
-        assert_eq!(date, plain_date, "{what}: the date of {}", path.display());
+        // A folder's date is when it was made unless the archive holds one (tar.exe sets none),
+        // and the mark is only ever written on files.
+        if !dir {
+            assert_eq!(date, plain_date, "{what}: the date of {}", path.display());
+        }
     }
     for (path, ..) in &plain_items {
         assert_eq!(mark_of(path), None, "{what}: {}", path.display());
@@ -129,13 +133,19 @@ fn every_file_out_of_a_marked_archive_is_marked() {
         extract(&seven, out, ArchiveKind::SevenZip, &locked)
     });
 
-    // Some items, into a folder or each to its own place.
-    let tree = tree_of(&zip);
-    let items = [tree.find("d").unwrap(), tree.find("run.cmd").unwrap()];
+    // Some items, into a folder or each to its own place. The tree is listed each time: writing
+    // or removing the mark changes the zip's date, and a tree read before that is refused.
+    let listed = || {
+        let tree = tree_of(&zip);
+        let items = [tree.find("d").unwrap(), tree.find("run.cmd").unwrap()];
+        (tree, items)
+    };
     both_ways(&sb, &zip, "items", &|out| {
+        let (tree, items) = listed();
         extract_items(&zip, &tree, &items, out, &options)
     });
     let placed = |out: &Path| {
+        let (tree, items) = listed();
         let to: Vec<(NodeId, PathBuf)> = items
             .iter()
             .map(|item| (*item, out.join(tree.node(*item).name)))

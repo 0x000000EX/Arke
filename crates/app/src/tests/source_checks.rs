@@ -2392,6 +2392,11 @@ const HANDED_ON_UNASKED: &[(&str, &str)] = &[
     ),
     ("net_disconnect", "a mapped drive the system listed"),
     (
+        "add_network_location",
+        "a share the user typed into the network dialog: a \\\\server\\share path, never a remote \
+         one",
+    ),
+    (
         "opens_as_folder",
         "by the type in its name: the system sees no path",
     ),
@@ -2482,6 +2487,12 @@ const WINDOW_REFRESHES: &[(&str, usize, &str)] = &[
         "workspace/pindrop.rs",
         1,
         "the pin zone's folder check during a drag (PinDrop, listed in NOT_DRAWN)",
+    ),
+    (
+        "fresh_redraw.rs",
+        1,
+        "the hidden command for screenshot comparisons: drawing every window from nothing is \
+         what it is for",
     ),
 ];
 

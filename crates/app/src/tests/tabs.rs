@@ -2608,8 +2608,10 @@ fn the_strip_under_the_tabs_is_there_only_while_they_all_fit(cx: &mut TestAppCon
     let end = cx.debug_bounds("tab-list-end").unwrap();
     assert!(!tab_shown(cx, 19), "the tabs scroll");
     assert!(end.size.height < gpui::px(0.5), "no strip: {end:?}");
+    // Only the sidebar's own gap between its parts is left between them.
+    let gap = end.top() - list.bottom();
     assert!(
-        end.top() - list.bottom() < gpui::px(1.) && list.bottom() - end.top() < gpui::px(1.),
+        gap >= gpui::px(0.) && gap < crate::theme::s_2() + gpui::px(0.5),
         "the list reaches the bottom: {list:?} then {end:?}"
     );
 }

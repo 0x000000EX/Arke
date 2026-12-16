@@ -4289,7 +4289,12 @@ mod network_shortcut_tests {
         });
         let labels: Vec<&str> = places.iter().map(|p| p.label.as_str()).collect();
         assert_eq!(labels, ["a_b_c", "media on nas", "media on nas (2)"]);
-        assert!(places.iter().all(|p| p.path.starts_with(r"\\nas")));
+        // As text: `\\nas` alone is no UNC prefix, so `Path::starts_with` would never match it.
+        assert!(
+            places
+                .iter()
+                .all(|p| p.path.to_string_lossy().starts_with(r"\\nas\"))
+        );
     }
 
     #[test]
