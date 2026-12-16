@@ -23,7 +23,7 @@ use super::super::{
     RenameFile, ViewColumns, ViewDetails, ViewMode,
 };
 use super::Tone;
-use super::buttons::vertical_divider;
+use super::buttons::{vertical_divider, view_segment as segment};
 use super::cells::lists_shares;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -1250,37 +1250,4 @@ fn peer_button(
         .aria_keyshortcuts(key)
         .tooltip_below(format!("{label} ({key})"))
         .toolbar_button(id, on_click)
-}
-
-/// One segment of a segmented toggle.
-fn segment(
-    id: &'static str,
-    icon: Icon,
-    active: bool,
-    tip: impl std::fmt::Display,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(id)
-        .w(crate::theme::scaled_px(28.))
-        .h(super::super::viewopts::segment_h())
-        .flex()
-        .items_center()
-        .justify_center()
-        .cursor_pointer()
-        .map(|d| crate::components::segment(d, active, theme::text_subtle()))
-        .toolbar_button(id, on_click)
-        .child(
-            svg()
-                .path(icon.path())
-                .size(theme::icon())
-                .text_color(if active {
-                    theme::text()
-                } else {
-                    theme::text_subtle()
-                }),
-        )
-        .a11y_lazy(gpui::Role::RadioButton, || tip.to_string())
-        .aria_toggled(crate::a11y::toggled(active))
-        .tooltip_below(tip.to_string())
 }
