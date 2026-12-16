@@ -1112,7 +1112,10 @@ pub(crate) struct Settings {
     pub(crate) show_extensions: bool,
     /// Thumbnails for images in grid view; type icons when off.
     pub(crate) show_thumbnails: bool,
-    /// Thumbnails on network locations too. Reads images from the server, off by default.
+    /// Thumbnails on network locations too (shares and mapped drives; never SFTP, WebDAV, FTP or
+    /// phones). Reads the files from the server, through the network lane (`media.rs`). On by
+    /// default since settings version 3 ([`Settings::migrate_to_3`] switched it on once for older
+    /// files); off before.
     pub(crate) network_thumbnails: bool,
     /// Default sort for new tabs; changes also apply to tabs that have not picked their own sort.
     pub(crate) sort_by: SortBy,
@@ -1409,7 +1412,7 @@ impl Default for Settings {
             start_location: StartLocation::default(),
             show_extensions: true,
             show_thumbnails: true,
-            network_thumbnails: false,
+            network_thumbnails: true,
             sort_by: SortBy::default(),
             sort_descending: false,
             folders: FolderOrder::default(),
@@ -2325,12 +2328,15 @@ fn parse_settings(bytes: &[u8], path: &Path) -> Option<Settings> {
 /// Schema version of the settings file, written in it as `version`. A file without one is version
 /// 0: written by 0.11.0 or earlier, or by any version that doesn't know the key and so drops it.
 /// Raising it means adding the step to [`MIGRATIONS`].
-const SETTINGS_VERSION: u32 = 2;
+const SETTINGS_VERSION: u32 = 3;
 
 /// The migrations, in order: `MIGRATIONS[n]` brings a version-n file to version n + 1. Each gets
 /// the file's bytes (without a BOM) for keys that are no longer fields.
-const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] =
-    [Settings::migrate_to_1, Settings::migrate_to_2];
+const MIGRATIONS: [fn(&mut Settings, &[u8]); SETTINGS_VERSION as usize] = [
+    Settings::migrate_to_1,
+    Settings::migrate_to_2,
+    Settings::migrate_to_3,
+];
 
 /// Reads a settings file's contents (without a BOM): the fields, leniently, then the migrations
 /// from the file's version up to this one. Shared by the settings file and imported backups.
@@ -2437,6 +2443,14 @@ impl Settings {
                 *path = root;
             }
         }
+    }
+
+    /// Version 2 to 3: thumbnails on network locations are on by default (#1606), and a file
+    /// written while they were off, by choice or not, has them switched on once. After this the
+    /// file is of version 3, so turning them off stays; an older version reads the same switch and
+    /// keeps the number, so it doesn't switch them on again when the file comes back to this one.
+    fn migrate_to_3(&mut self, _bytes: &[u8]) {
+        self.network_thumbnails = true;
     }
 
     /// Settings from before 0.7 kept one window's tabs (`session`) and the last placement: they
@@ -4693,6 +4707,50 @@ mod tests {
             "new settings"
         );
         assert_eq!(MIGRATIONS.len(), SETTINGS_VERSION as usize);
+    }
+
+    /// Thumbnails on network locations are on by default, and a file written while they were off
+    /// has them on once; turning them off after that stays, in the file an older version reads
+    /// and saves with the same version number (#1606).
+    #[test]
+    fn network_thumbnails_are_switched_on_once() {
+        let read =
+            |json: &str| parse_settings(json.as_bytes(), Path::new("settings.json")).unwrap();
+        assert!(Settings::default().network_thumbnails);
+        for old in [
+            r#"{"network_thumbnails": false}"#,
+            r#"{"version": 1, "network_thumbnails": false}"#,
+            r#"{"version": 2, "network_thumbnails": false}"#,
+        ] {
+            let loaded = read(old);
+            assert!(loaded.network_thumbnails, "{old}");
+            assert_eq!(loaded.version, SETTINGS_VERSION, "{old}");
+        }
+        assert!(
+            !read(r#"{"version": 3, "network_thumbnails": false}"#).network_thumbnails,
+            "turned off since: stays off"
+        );
+        assert!(
+            !read(r#"{"version": 9, "network_thumbnails": false}"#).network_thumbnails,
+            "a later version's file is read as it is"
+        );
+
+        // Turned off by the user in a migrated file, and saved: read again, it is off.
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let path = tmp_dir.path().join("settings.json");
+        std::fs::write(&path, br#"{"version": 2, "network_thumbnails": false}"#).unwrap();
+        let mut settings = load(&path).unwrap();
+        assert!(settings.network_thumbnails);
+        settings.network_thumbnails = false;
+        save(&path, &settings).unwrap();
+        let again = load(&path).unwrap();
+        assert!(!again.network_thumbnails);
+        // What an older version reads: the same switch, and a number it keeps (it takes a higher
+        // one as it is), so it never runs this step.
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["network_thumbnails"], false);
+        assert!(saved["version"].as_u64().unwrap() >= 3);
     }
 
     /// Names saved under the path keys of version 1 (a drive root as `z:`, a `\\?\` path, letter

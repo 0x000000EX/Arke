@@ -1181,7 +1181,8 @@ fn internet_shortcuts_show_the_icon_they_name(cx: &mut TestAppContext) {
     );
 }
 
-/// Network locations get no thumbnails and no system icons (local disks only).
+/// With "Thumbnails on network locations" off, network locations get no thumbnails and no system
+/// icons (local disks only); on, they get thumbnails, and no icon is read from a program.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "UNC paths")]
 fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {
@@ -1194,6 +1195,7 @@ fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"\\server\share");
     wait_until(cx, &view, "load", loaded(r"\\server\share"));
+    set_network_thumbnails(cx, false);
     cx.simulate_keystrokes("ctrl-shift-2");
     for _ in 0..20 {
         cx.update(|window, _| window.refresh());
@@ -1217,13 +1219,17 @@ fn network_folders_get_no_thumbnails_or_system_icons(cx: &mut TestAppContext) {
     );
 }
 
-/// Turns thumbnails on network locations on (they are asked for explicitly: the tests below are
-/// about how they are read, not about the default).
-fn network_thumbnails_on(cx: &mut VisualTestContext) {
+/// Sets "Thumbnails on network locations" (the tests below ask for it explicitly: they are about
+/// how it works, not about its default).
+fn set_network_thumbnails(cx: &mut VisualTestContext, on: bool) {
     cx.update(|_, cx| {
         crate::settings::SettingsStore::global(cx)
-            .update(cx, |s, cx| s.update(|st| st.network_thumbnails = true, cx));
+            .update(cx, |s, cx| s.update(|st| st.network_thumbnails = on, cx));
     });
+}
+
+fn network_thumbnails_on(cx: &mut VisualTestContext) {
+    set_network_thumbnails(cx, true);
 }
 
 /// The thumbnails of pictures made so far.
