@@ -218,6 +218,8 @@ struct Tab {
     synced: bool,
     /// Dual pane: folder comparison is on (the marks live on each pane).
     compare: Option<saved::CompareState>,
+    /// Dual pane put together from two tabs (`panes::Merged`, #1300).
+    merged: Option<panes::Merged>,
 }
 
 impl Tab {
@@ -253,6 +255,7 @@ impl Tab {
             name: None,
             synced: false,
             compare: None,
+            merged: None,
         }
     }
 }

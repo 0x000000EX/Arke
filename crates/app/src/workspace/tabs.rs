@@ -693,6 +693,9 @@ impl Workspace {
         tab.hold_all();
         // The name goes with the pin.
         tab.name = None;
+        if let Some(merged) = &mut tab.merged {
+            merged.repinned();
+        }
         // The flag is already flipped: the count now includes (or leaves out) this tab.
         let pinned = self.tabs.iter().filter(|t| t.pinned).count();
         let to = if self.tabs[ix].pinned {
@@ -833,6 +836,7 @@ impl Workspace {
         let closed = tab.panes.remove(side);
         tab.active_pane = 0;
         tab.synced = false;
+        tab.merged = None;
         if tab.compare.take().is_some() {
             for pane in [&tab.panes[0], &closed] {
                 pane.view.update(cx, |e, cx| e.set_compare(None, cx));

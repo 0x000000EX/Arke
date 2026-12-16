@@ -43,7 +43,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   The menu of several selected folders opens each in a tab or a window of its own, up to 8.
 - Split a tab into two panes with one shared preview, synchronized browsing and folder compare. Each
   pane has its own row with Up, its path and its view buttons, so each side keeps its own filter.
-  Home opened in one side takes only that side.
+  Home opened in one side takes only that side. Two tabs dragged together into a split come apart
+  into the same two tabs when you close the split.
 - Drag a tab out to give it a window of its own, or drop files on a tab to copy or move them into
   its folder.
 - Favorites at the top of the sidebar and on Home, as tiles and a list, or all as a list ("Show
