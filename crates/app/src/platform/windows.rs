@@ -663,7 +663,7 @@ fn log_hidden_drives(mask: u32) {
 /// Whether the drive `letter` is a removable one that is not a floppy drive: one that may hold a
 /// disk, and is asked what it holds ([`Media`]).
 fn removable_disk(letter: char) -> bool {
-    let root_w = wide(&format!("{letter}:\\"));
+    let root_w = wide(format!("{letter}:\\"));
     // SAFETY: root_w is NUL-terminated. GetDriveTypeW reads local mount info only.
     let drive_type = unsafe { GetDriveTypeW(PCWSTR(root_w.as_ptr())) };
     drive_type == DRIVE_REMOVABLE && !looks_like_floppy(letter, dos_device(letter).as_deref())
@@ -793,9 +793,7 @@ fn query_space_quiet(root: &[u16]) -> windows::core::Result<Option<(u64, u64)>> 
 
 /// Why the drive at `root`, which couldn't be listed, can't be read, from what a space query
 /// answers; `None` when it answers (the failure was something else) or says nothing useful.
-fn fault_of(
-    space: windows::core::Result<Option<(u64, u64)>>,
-) -> Option<crate::shell::DriveFault> {
+fn fault_of(space: windows::core::Result<Option<(u64, u64)>>) -> Option<crate::shell::DriveFault> {
     use crate::shell::DriveFault;
     use windows::Win32::Foundation::{ERROR_UNRECOGNIZED_MEDIA, ERROR_UNRECOGNIZED_VOLUME};
     let e = space.err()?;
@@ -1046,7 +1044,7 @@ impl Shell for WinShell {
             .filter(|&i| mask & (1 << i) != 0 && removable_disk(char::from(b'A' + i)))
             .collect();
         let answers = probe_within(removable.clone(), MEDIA_WAIT, |i| {
-            media(&wide(&format!("{}:\\", char::from(b'A' + i))))
+            media(&wide(format!("{}:\\", char::from(b'A' + i))))
         });
         let mut asked = [None; 26];
         for (i, answer) in removable.into_iter().zip(answers) {
@@ -4160,9 +4158,8 @@ fn fill_network_location(
     for (path, bits) in [(ini.as_path(), HIDDEN_SYSTEM), (folder, READ_ONLY)] {
         let name = wide(path.as_os_str());
         // SAFETY: name is NUL-terminated and outlives the call.
-        let _ = unsafe {
-            SetFileAttributesW(PCWSTR(name.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(bits))
-        };
+        let _ =
+            unsafe { SetFileAttributesW(PCWSTR(name.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(bits)) };
     }
     Ok(())
 }
@@ -4173,15 +4170,15 @@ fn write_share_link(lnk: &Path, share: &Path) -> Result<(), ShellError> {
     use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
     use windows::core::Interface;
     let _com = crate::platform::windows::fileops::Com::init()?;
-    let share_w = wide(share.as_os_str());
-    let lnk_w = wide(lnk.as_os_str());
+    let target = wide(share.as_os_str());
+    let save_to = wide(lnk.as_os_str());
     // SAFETY: COM is initialized on this thread. ShellLink is a built-in Windows component.
     let link: IShellLinkW = unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }?;
-    // SAFETY: a plain call on a valid link; share_w is NUL-terminated and outlives the call.
-    unsafe { link.SetPath(PCWSTR(share_w.as_ptr())) }?;
+    // SAFETY: a plain call on a valid link; target is NUL-terminated and outlives the call.
+    unsafe { link.SetPath(PCWSTR(target.as_ptr())) }?;
     let file: IPersistFile = link.cast()?;
-    // SAFETY: a plain call on a valid object; lnk_w is NUL-terminated and outlives the call.
-    Ok(unsafe { file.Save(PCWSTR(lnk_w.as_ptr()), true) }?)
+    // SAFETY: a plain call on a valid object; save_to is NUL-terminated and outlives the call.
+    Ok(unsafe { file.Save(PCWSTR(save_to.as_ptr()), true) }?)
 }
 
 /// What File Explorer calls a network location it makes for `share` (`\\server\share`):

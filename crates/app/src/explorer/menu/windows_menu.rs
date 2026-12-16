@@ -704,21 +704,15 @@ impl Explorer {
             for other in others {
                 shell.release_shell_menu(other);
             }
-            match ran {
-                Err(e) => {
-                    let _ = tx.send(AppEvent::Notice(Err(t!(
-                        "error.system_menu_failed",
-                        error = e
-                    )
-                    .into_owned())));
-                }
-                Ok(()) => {
-                    // "Pin to Quick Access" is one of these commands (#1735): read the pins now
-                    // and once more a moment later, not only when the window is activated.
-                    let _ = tx.send(AppEvent::ShellCommandDone);
-                    std::thread::sleep(crate::quick_access::AFTER_COMMAND_AGAIN);
-                    let _ = tx.send(AppEvent::ShellCommandDone);
-                }
+            if let Err(e) = ran {
+                let message = t!("error.system_menu_failed", error = e).into_owned();
+                let _ = tx.send(AppEvent::Notice(Err(message)));
+            } else {
+                // "Pin to Quick Access" is one of these commands (#1735): read the pins now and
+                // once more a moment later, not only when the window is activated.
+                let _ = tx.send(AppEvent::ShellCommandDone);
+                std::thread::sleep(crate::quick_access::AFTER_COMMAND_AGAIN);
+                let _ = tx.send(AppEvent::ShellCommandDone);
             }
         });
     }

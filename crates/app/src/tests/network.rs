@@ -196,7 +196,10 @@ fn network_drive_dialog_connects_in_the_background(cx: &mut TestAppContext) {
         Some(("bob".to_owned(), "secret".to_owned()))
     );
     assert!(!last.remember);
-    assert!(shell.network_locations.lock().is_empty(), "a letter is no location");
+    assert!(
+        shell.network_locations.lock().is_empty(),
+        "a letter is no location"
+    );
     let shown = format!("{last:?}");
     assert!(
         shown.contains("bob") && !shown.contains("secret"),
@@ -220,7 +223,14 @@ fn a_share_without_a_letter_becomes_a_network_location(cx: &mut TestAppContext) 
     cx.update(|window, cx| {
         ws.update(cx, |ws, cx| {
             // Every letter is taken: there is none to map.
-            ws.open_net_dialog(NetDialogKind::Map { letters: Vec::new() }, None, window, cx);
+            ws.open_net_dialog(
+                NetDialogKind::Map {
+                    letters: Vec::new(),
+                },
+                None,
+                window,
+                cx,
+            );
         });
     });
     cx.run_until_parked();
