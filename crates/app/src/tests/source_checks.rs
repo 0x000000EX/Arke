@@ -2170,6 +2170,12 @@ const TEST_HOOKS: &[(&str, &str)] = &[
     ),
     // Stands in for security software that refuses Arke's own copy of a file.
     ("platform/windows/fast_copy.rs refuse_for_test", SETS_UP),
+    // Stands in for a drive that refuses copy flags (Remote Desktop's redirected drives, #1804),
+    // which a test can't have.
+    (
+        "platform/windows/fast_copy.rs refuse_flags_for_test",
+        SETS_UP,
+    ),
     ("ui/motion.rs force_for_test", SETS_UP),
     ("ui/motion.rs set_playing_for_test", MOTION),
     ("ui/splitter.rs hover_color_for_test", DRAWN),

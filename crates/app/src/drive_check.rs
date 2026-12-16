@@ -86,7 +86,14 @@ fn look(shell: &Arc<dyn Shell>, told: bool, cx: &mut App) {
     });
     let shell = Arc::clone(shell);
     cx.spawn(async move |cx| {
-        let drives = rx.recv_async().await.ok().flatten();
+        // An empty list is one Windows couldn't give: no drive is gone for it, and the list
+        // read before stays the one to compare with.
+        let drives = rx
+            .recv_async()
+            .await
+            .ok()
+            .flatten()
+            .filter(|drives| !drives.is_empty());
         cx.update(|cx| {
             let ended = cx.background_executor().now();
             let state = cx.default_global::<State>();
