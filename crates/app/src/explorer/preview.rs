@@ -389,6 +389,9 @@ pub(crate) struct QuickLook {
     pub(crate) open: bool,
     /// Quick Look was just dismissed and is fading out (see `motion::Leaving`).
     pub(crate) closing: Option<crate::motion::Leaving<()>>,
+    /// The Quick Look command was just run, and waits for its key press to say whether it is a
+    /// repeat (`space_preview_action`, `space_key_down`).
+    pub(crate) key_wait: bool,
 }
 
 /// How long the selection rests before the external preview program is told about it, so that

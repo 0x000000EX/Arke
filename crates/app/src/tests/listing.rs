@@ -1740,3 +1740,58 @@ fn a_name_cut_after_its_dash_keeps_the_dash(cx: &mut TestAppContext) {
         wrapper.truncate_line("-Attack".into(), room, "…", &runs, gpui::TruncateFrom::End);
     assert_eq!(&*shown, "-…");
 }
+
+/// The status row's "hidden" hint names the key "Show hidden items" has now, not the one it had
+/// by default, and says nothing of a key when the user cleared it (#1778).
+#[gpui::test]
+fn the_hidden_hint_names_the_key_it_has_now(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\h",
+        vec![
+            file("a.txt", 1),
+            Entry::new("h.txt", EntryKind::File, 1, None, 0x2),
+        ],
+    );
+    let (ws, cx) = setup_workspace(cx, fs, r"C:\h");
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(800.)));
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\h"));
+    // Drawn, so the pane has its width and the bar isn't the compact one.
+    for _ in 0..2 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    }
+    let status = |cx: &mut VisualTestContext| view.update(cx, |v, cx| v.info_parts(cx)).join(" | ");
+    let rebind = |cx: &mut VisualTestContext, keys: &[&str]| {
+        let keys: Vec<String> = keys.iter().map(|k| (*k).to_owned()).collect();
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx).update(cx, |s, cx| {
+                s.update(
+                    |st| {
+                        st.shortcuts.insert("toggle_hidden".to_owned(), keys);
+                    },
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+    };
+
+    let by_default = status(cx);
+    assert!(by_default.contains("1 hidden (Ctrl+H"), "{by_default}");
+
+    rebind(cx, &["ctrl-alt-h"]);
+    let moved = status(cx);
+    assert!(
+        moved.contains("Ctrl+Alt+H") && !moved.contains("Ctrl+H"),
+        "the key it has now: {moved}"
+    );
+
+    rebind(cx, &[]);
+    let cleared = status(cx);
+    assert!(
+        cleared.contains("1 hidden") && !cleared.contains('('),
+        "no key, no hint: {cleared}"
+    );
+}

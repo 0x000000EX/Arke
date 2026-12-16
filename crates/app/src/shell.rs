@@ -465,6 +465,12 @@ pub(crate) enum ShellError {
 }
 
 impl ShellError {
+    /// Windows has no PDF component (a slimmed-down one answers "Class not registered" when
+    /// asked for it): no PDF can be drawn, whatever the file (#1729).
+    pub(crate) fn pdf_component_missing(&self) -> bool {
+        matches!(self, Self::Os(e) if e.is_class_not_registered())
+    }
+
     /// The user stopped it, or said no to a question it takes an answer to: nothing to report.
     pub(crate) const fn is_cancelled(&self) -> bool {
         matches!(

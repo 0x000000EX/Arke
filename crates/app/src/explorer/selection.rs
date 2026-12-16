@@ -607,7 +607,34 @@ impl Explorer {
         }
         // A key between the clicks and the rename: no rename (#89).
         self.press.rename_wait = None;
-        self.space_preview(cx);
+        // An action doesn't know whether its key is a repeat; the key press does, and it comes
+        // next: `space_key_down` runs the command unless the key is held down (#1801). Run from
+        // a menu or the command list there is no key press, so the command runs after the
+        // dispatch instead.
+        self.quick_look.key_wait = true;
+        cx.propagate();
+        cx.defer_in(window, |this, _, cx| {
+            if std::mem::take(&mut this.quick_look.key_wait) {
+                this.space_preview(cx);
+            }
+        });
+    }
+
+    /// The key press of the Quick Look command (capture phase, so the type-ahead below doesn't
+    /// see it): the command runs for the press itself, not for the repeats of a key held down.
+    pub(super) fn space_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !std::mem::take(&mut self.quick_look.key_wait) {
+            return;
+        }
+        cx.stop_propagation();
+        if !event.is_held {
+            self.space_preview(cx);
+        }
     }
 
     /// Esc: clears the filter first, then the selection.
