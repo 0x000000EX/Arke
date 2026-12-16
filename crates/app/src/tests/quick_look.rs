@@ -228,7 +228,8 @@ fn quick_look_from_the_command_list_toggles(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(open(cx), "the command opens it");
     // After a held key, too: the repeat's state is gone with its dispatch.
-    repeat_of(cx, "a");
+    // (A key that does nothing: a letter would be typed ahead, and Space with it.)
+    repeat_of(cx, "f9");
     cx.dispatch_action(crate::explorer::SpacePreview);
     cx.run_until_parked();
     assert!(!open(cx), "and closes it");
