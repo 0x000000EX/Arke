@@ -175,11 +175,8 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         &["sidebar.add_favorite", "sidebar.remove_favorite"],
     ),
     entry("terminal", Icon::Terminal, &["menu.open_terminal"]),
-    entry(
-        "archive",
-        Icon::Zip,
-        &["menu.compress", "menu.extract_here"],
-    ),
+    entry("extract", Icon::Zip, &["menu.extract_here"]),
+    entry("archive", Icon::Zip, &["menu.compress"]),
     entry("set_background", Icon::Image, &["menu.set_background"]),
     entry("import_settings", Icon::Settings, &["menu.import_settings"]),
     entry(
@@ -187,7 +184,17 @@ pub(crate) const MENU_PREFS: &[MenuPref] = &[
         Icon::FolderPlus,
         &["menu.move_to_new_folder"],
     ),
+    entry(
+        "panes",
+        Icon::Copy,
+        &["menu.copy_to_other_pane", "menu.move_to_other_pane"],
+    ),
     entry("new_window", Icon::External, &["menu.open_new_window"]),
+    entry(
+        "target",
+        Icon::Folder,
+        &["menu.go_to_link_target", "menu.open_file_location"],
+    ),
     entry("open_with", Icon::OpenWith, &["menu.open_with_menu"]),
     entry("shelf", Icon::Shelf, &["menu.add_to_shelf"]),
     entry(

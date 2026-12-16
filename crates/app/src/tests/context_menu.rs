@@ -522,8 +522,9 @@ fn hidden_menu_items_leave_the_context_menu(cx: &mut TestAppContext) {
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
                 |st| {
-                    st.menu_hidden =
-                        vec!["new_tab".into(), "archive".into(), "more_options".into()];
+                    st.menu_hidden = ["new_tab", "extract", "archive", "more_options"]
+                        .map(str::to_owned)
+                        .to_vec();
                 },
                 cx,
             );
@@ -541,7 +542,7 @@ fn hidden_menu_items_leave_the_context_menu(cx: &mut TestAppContext) {
         "{after:?}"
     );
     assert!(after.iter().any(|l| *l == t!("menu.open")), "{after:?}");
-    // Extract also falls under "compress and extract".
+    // An archive's "Extract to" and "Extract here", one entry.
     cx.simulate_keystrokes("escape");
     right_click(&view, cx, Some(1));
     let zip = menu_labels(&view, cx).unwrap();

@@ -2472,10 +2472,15 @@ impl Settings {
     /// Version 2 to 3: the order of Arke's own entries (`menu_order`) becomes the layout of the
     /// whole menu (`menu_layout`, #1431), which draws the menus as before: the same order, and
     /// the lines where Settings' preview of a folder's menu had them. `menu_order` stays as it
-    /// was, for the versions that read it.
+    /// was, for the versions that read it. "Compress" turned off took "Extract here" with it, which
+    /// is an entry of its own now, and stays off.
     fn migrate_to_3(&mut self, _bytes: &[u8]) {
         if self.menu_layout.is_empty() {
             self.menu_layout = crate::menu_layout::from_old_order(&self.menu_order);
+        }
+        let off = |key: &str| self.menu_hidden.iter().any(|k| k == key);
+        if off("archive") && !off("extract") {
+            self.menu_hidden.push("extract".to_owned());
         }
     }
 
@@ -4759,6 +4764,11 @@ mod tests {
         );
         let new = read(br#"{"version": 3, "menu_order": ["properties"], "menu_layout": ["open"]}"#);
         assert_eq!(new.menu_layout, ["open"]);
+        // "Compress" turned off took the extract rows with it; now they are two.
+        let old = read(br#"{"version": 2, "menu_hidden": ["archive"]}"#);
+        assert_eq!(old.menu_hidden, ["archive", "extract"]);
+        let new = read(br#"{"version": 3, "menu_hidden": ["archive"]}"#);
+        assert_eq!(new.menu_hidden, ["archive"]);
     }
 
     /// Names saved under the path keys of version 1 (a drive root as `z:`, a `\\?\` path, letter

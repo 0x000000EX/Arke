@@ -238,23 +238,70 @@ fn rows_are_dragged_to_their_place_and_into_the_box(cx: &mut TestAppContext) {
     assert!(settings(cx).menu_hidden.is_empty(), "Open stays");
 }
 
-/// The rows of one entry ("Open" and "Open as folder", "Extract here" and "Compress") move as one:
+/// The rows of one entry ("Open" and "Open as folder", "Extract to" and "Extract here") move as one:
 /// the keyboard is on the first of them, and a screen reader is told that one only (#1431).
 #[gpui::test]
 fn rows_that_move_as_one_have_the_keyboard_once(cx: &mut TestAppContext) {
     let cx = menu_order_page(cx);
     on_row(cx, "menu-editor entry open");
     assert_eq!(reads(cx).as_deref(), Some(&*t!("menu.open")));
-    on_row(cx, "menu-editor entry archive");
+    on_row(cx, "menu-editor entry extract");
     assert!(reads(cx).is_some());
     cx.simulate_keystrokes("delete");
     refresh(cx);
-    assert_eq!(settings(cx).menu_hidden, ["archive"]);
-    on_row(cx, "menu-editor hidden archive");
+    assert_eq!(settings(cx).menu_hidden, ["extract"]);
+    on_row(cx, "menu-editor hidden extract");
     cx.simulate_keystrokes("delete");
     refresh(cx);
     assert!(settings(cx).menu_hidden.is_empty(), "shown again");
-    assert!(cx.debug_bounds("menu-editor entry archive").is_some());
+    assert!(cx.debug_bounds("menu-editor entry extract").is_some());
+    assert!(settings(cx).menu_layout.is_empty(), "the order as built");
+}
+
+/// The first drag changes the one thing dragged: the menu's other rows stay in their order, with
+/// the lines between them (#1431). A line moved with the keyboard keeps the keyboard.
+#[gpui::test]
+fn the_first_change_leaves_the_other_rows_alone(cx: &mut TestAppContext) {
+    let cx = menu_order_page(cx);
+    let labels = |cx: &mut VisualTestContext| -> Vec<String> {
+        crate::explorer::menu_sample(crate::explorer::MenuKind::File, &settings(cx))
+            .iter()
+            .filter_map(|shown| match shown {
+                crate::explorer::Shown::Row(row) => Some(row.label.to_string()),
+                crate::explorer::Shown::Line(_) => Some("—".to_owned()),
+                crate::explorer::Shown::Icons(_) => None,
+            })
+            .collect()
+    };
+    let mut rows = labels(cx);
+    // "Copy path" onto the upper half of "Add to favorites": right under "Open with".
+    let (from, to) = (
+        drawn(cx, "menu-editor entry copy_path"),
+        drawn(cx, "menu-editor entry pin"),
+    );
+    drag(cx, from, to);
+    let at = |rows: &[String], key: &str| {
+        let label = t!(key).into_owned();
+        rows.iter().position(|r| *r == label).unwrap()
+    };
+    let copy_path = rows.remove(at(&rows, "menu.copy_path"));
+    let pin = at(&rows, "sidebar.add_favorite");
+    rows.insert(pin, copy_path);
+    assert_eq!(labels(cx), rows);
+
+    // The line under "Open as folder" one place down: the first one where it is between two rows,
+    // past the entries that have a group to themselves. And back up.
+    let line = at(&rows, "menu.open_as_folder") + 1;
+    assert_eq!(rows[line], "—");
+    let selector = format!("menu-editor line-row {line}");
+    on_row(cx, &selector);
+    cx.simulate_keystrokes("alt-shift-down");
+    refresh(cx);
+    let once = labels(cx);
+    assert_ne!(once, rows);
+    cx.simulate_keystrokes("alt-shift-up");
+    refresh(cx);
+    assert_eq!(labels(cx), rows, "still on the line, which went back");
 }
 
 /// #836 on the menu order's page: a row is a Tab stop, Shift+Alt with the arrows moves it as a
