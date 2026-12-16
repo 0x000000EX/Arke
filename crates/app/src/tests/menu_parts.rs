@@ -650,7 +650,14 @@ fn pinned_rows_that_are_gone_keep_their_places(cx: &mut TestAppContext) {
     });
 
     let (whole, parts) = hold_both(&shell);
-    right_click(&view, cx, Some(0));
+    // All of them as it opens, before anything that comes from another thread is handled.
+    let event = right_press();
+    cx.update(|window, cx| {
+        view.update(cx, |v, cx| {
+            v.on_row_right_down(0, &event, window, cx);
+            v.right_press_released(event.position, window, cx);
+        });
+    });
     let shown = expanded_more_options::rows(&view, cx);
     let place = |text: &str| expanded_more_options::at(&shown, text);
     assert_eq!(place(GIT), place(&t!("menu.open")) + 1, "{shown:?}");

@@ -377,10 +377,11 @@ impl ContextMenu {
             for later in &mut self.pin_spots[ix + 1..] {
                 later.at = later.at + added - old;
             }
+            // At once: the next spot's rows are looked up in "More options".
             slot = slot + added - old;
+            self.shell_slot = Some(slot);
             ix += 1;
         }
-        self.shell_slot = Some(slot);
         // The keyboard went into a pinned submenu while it still showed "Loading…": its first
         // row once it has one.
         if self.keyboard
