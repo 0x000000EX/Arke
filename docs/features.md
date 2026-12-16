@@ -144,6 +144,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   only after you allow the unencrypted connection for that location; FTP is plain FTP, passive
   mode, with names in UTF-8 or GBK, no FTPS yet). Mapped drives and network places can get names of
   their own, kept in Arke only.
+- A shared folder can be added as a network location without a drive letter (choose None in "Add
+  network location"): it is kept as one of Windows' own network locations, listed under Network as
+  "share on server", signed in with Windows' stored credentials, and still there after a restart.
 - Files on a server or a phone can be dragged to other programs. Those that read the contents (File
   Explorer, browsers, VS Code) get them straight from there; for the others Arke downloads the files
   (up to 4 GB) as you let go, with progress and Cancel.

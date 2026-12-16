@@ -2692,6 +2692,15 @@ impl Shell for WinShell {
         Ok(crate::platform::windows::net::disconnect(drive)?)
     }
 
+    fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        let root = known_folder(&FOLDERID_NetHood).ok_or(ShellError::Unsupported)?;
+        make_network_location(&root, &network_location_name(share), share, |lnk, share| {
+            write_share_link(lnk, share).map_err(|e| std::io::Error::other(e.to_string()))
+        })?;
+        Ok(())
+    }
+
     fn map_drive_dialog(&self, owner: Option<WindowRef>) -> Result<bool, ShellError> {
         Ok(crate::platform::windows::net::drive_dialog(owner, true)?)
     }
@@ -4089,8 +4098,104 @@ fn make_network_location(
     share: &Path,
     write_link: impl Fn(&Path, &Path) -> std::io::Result<()>,
 ) -> std::io::Result<PathBuf> {
-    let _ = (name, share, write_link);
-    Ok(root.to_path_buf())
+    // Not in a folder's name: its separators, the characters Windows forbids, and the dots and
+    // spaces it can't end with.
+    let clean: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || "\\/:*?\"<>|".contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let clean = clean.trim().trim_end_matches('.').trim_end();
+    let clean = if clean.is_empty() { "_" } else { clean };
+    std::fs::create_dir_all(root)?;
+    let mut folder = None;
+    for n in 1..100 {
+        let candidate = if n == 1 {
+            root.join(clean)
+        } else {
+            root.join(format!("{clean} ({n})"))
+        };
+        match std::fs::create_dir(&candidate) {
+            Ok(()) => {
+                folder = Some(candidate);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let folder = folder.ok_or_else(|| std::io::Error::other("no free name for the location"))?;
+    if let Err(e) = fill_network_location(&folder, share, &write_link) {
+        // Nothing half made is left behind.
+        let _ = std::fs::remove_dir_all(&folder);
+        return Err(e);
+    }
+    Ok(folder)
+}
+
+/// The files of the network location `folder`, just made empty (see [`make_network_location`]).
+fn fill_network_location(
+    folder: &Path,
+    share: &Path,
+    write_link: &impl Fn(&Path, &Path) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    use windows::Win32::Storage::FileSystem::{FILE_FLAGS_AND_ATTRIBUTES, SetFileAttributesW};
+    /// Attribute bits: read-only (what makes the shell read the folder's `desktop.ini`), hidden
+    /// and system.
+    const READ_ONLY: u32 = 0x1;
+    const HIDDEN_SYSTEM: u32 = 0x2 | 0x4;
+    let ini = folder.join("desktop.ini");
+    std::fs::write(
+        &ini,
+        "[.ShellClassInfo]\r\nCLSID2={0AFACED1-E828-11D1-9187-B532F1E9575D}\r\nFlags=2\r\n",
+    )?;
+    write_link(&folder.join("target.lnk"), share)?;
+    // Without them the shell shows a plain folder, and the file where it shouldn't be. Only
+    // asked for: a folder that stays plain is still listed here.
+    for (path, bits) in [(ini.as_path(), HIDDEN_SYSTEM), (folder, READ_ONLY)] {
+        let name = wide(path.as_os_str());
+        // SAFETY: name is NUL-terminated and outlives the call.
+        let _ = unsafe {
+            SetFileAttributesW(PCWSTR(name.as_ptr()), FILE_FLAGS_AND_ATTRIBUTES(bits))
+        };
+    }
+    Ok(())
+}
+
+/// A network location's `target.lnk`: a shortcut to `share`.
+fn write_share_link(lnk: &Path, share: &Path) -> Result<(), ShellError> {
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile};
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    use windows::core::Interface;
+    let _com = crate::platform::windows::fileops::Com::init()?;
+    let share_w = wide(share.as_os_str());
+    let lnk_w = wide(lnk.as_os_str());
+    // SAFETY: COM is initialized on this thread. ShellLink is a built-in Windows component.
+    let link: IShellLinkW = unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }?;
+    // SAFETY: a plain call on a valid link; share_w is NUL-terminated and outlives the call.
+    unsafe { link.SetPath(PCWSTR(share_w.as_ptr())) }?;
+    let file: IPersistFile = link.cast()?;
+    // SAFETY: a plain call on a valid object; lnk_w is NUL-terminated and outlives the call.
+    Ok(unsafe { file.Save(PCWSTR(lnk_w.as_ptr()), true) }?)
+}
+
+/// What File Explorer calls a network location it makes for `share` (`\\server\share`):
+/// "share on server".
+fn network_location_name(share: &Path) -> String {
+    let text = share.to_string_lossy();
+    let mut parts = text.trim_start_matches('\\').split('\\');
+    if let (Some(server), Some(name)) = (parts.next(), parts.next())
+        && !server.is_empty()
+        && !name.is_empty()
+    {
+        return t!("net.location_name", share = name, server = server).into_owned();
+    }
+    text.into_owned()
 }
 
 fn read_network_shortcuts(

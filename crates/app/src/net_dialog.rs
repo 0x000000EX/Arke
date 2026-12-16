@@ -3,8 +3,9 @@
 //!
 //! Kinds:
 //! - **Sign in**: asks for credentials when `\\server\share` won't open.
-//! - **Add network location** (sidebar Network "+"): a shared folder with a drive letter (SMB),
-//!   or an SFTP, WebDAV or FTP server, saved to the sidebar.
+//! - **Add network location** (sidebar Network "+"): a shared folder (SMB), with a drive letter or
+//!   without one, in which case it is kept as one of Windows' network locations, or an SFTP,
+//!   WebDAV or FTP server, saved to the sidebar.
 //! - **Remote sign-in**: an SFTP, WebDAV or FTP location that needs a password, a key passphrase
 //!   or a host key confirmation, or the user's word that an unencrypted connection is all right.
 //!
@@ -399,10 +400,19 @@ impl NetDialog {
         self.busy = true;
         self.error = None;
         cx.notify();
+        // No letter: the share is kept as a network location, which Windows lists under
+        // Network by its name, and signs in to with the credentials it keeps (#1291).
+        let locate = matches!(self.kind, NetDialogKind::Map { .. }) && self.letter.is_none();
         let shell = Arc::clone(&self.shell);
         let (tx, rx) = flume::bounded(1);
         crate::explorer::spawn_thread("net-connect", move || {
-            let _ = tx.send(shell.net_connect(&request));
+            let result = shell.net_connect(&request).and_then(|remembered| {
+                if locate {
+                    shell.add_network_location(&request.share)?;
+                }
+                Ok(remembered)
+            });
+            let _ = tx.send(result);
         });
         cx.spawn(async move |this, cx| {
             // The reason is shown in the dialog; no reply (thread gone) has none.
@@ -825,6 +835,10 @@ impl NetDialog {
             _ => Vec::new(),
         };
         let is_map = matches!(self.kind, NetDialogKind::Map { .. });
+        // "None" first, then the free letters: a share without one is a network location (#1291).
+        let options: Vec<Option<char>> = std::iter::once(None)
+            .chain(letters.into_iter().map(Some))
+            .collect();
         div()
             .flex()
             .flex_col()
@@ -839,26 +853,31 @@ impl NetDialog {
                             t!("net.letter").into_owned(),
                             &self.chip_keys[1],
                             (
-                                letters.len(),
-                                letters.iter().position(|l| Some(*l) == self.letter),
+                                options.len(),
+                                options.iter().position(|l| *l == self.letter),
                             ),
                             {
-                                let letters = letters.clone();
-                                move |this, ix, _, _| this.letter = letters.get(ix).copied()
+                                let options = options.clone();
+                                move |this, ix, _, _| {
+                                    this.letter = options.get(ix).copied().flatten();
+                                }
                             },
                             cx,
                         )
                         .flex_wrap()
-                        .children(letters.into_iter().enumerate().map(|(ix, letter)| {
+                        .children(options.into_iter().enumerate().map(|(ix, letter)| {
                             chip(
                                 ("net-letter", ix),
-                                format!("{letter}:"),
-                                self.letter == Some(letter),
+                                letter.map_or_else(
+                                    || t!("net.no_letter").into_owned(),
+                                    |letter| format!("{letter}:"),
+                                ),
+                                self.letter == letter,
                             )
-                            .w(crate::theme::scaled_px(34.))
+                            .when(letter.is_some(), |c| c.w(crate::theme::scaled_px(34.)))
                             .on_click(cx.listener(
                                 move |this, _: &ClickEvent, _, cx| {
-                                    this.letter = Some(letter);
+                                    this.letter = letter;
                                     cx.notify();
                                 },
                             ))
