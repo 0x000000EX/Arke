@@ -321,6 +321,8 @@ pub(super) struct TabRow {
     pub(super) titles: Vec<SharedString>,
     /// Which panes are on an archive opened as a folder, by the order of `titles`.
     pub(super) archives: Vec<bool>,
+    /// Each pane's folder, whose own icon the tab shows (#1176); `None` under a page.
+    pub(super) folders: Vec<Option<PathBuf>>,
     /// The page over the active pane, whose icon the tab shows instead of a folder's.
     pub(super) page: Option<Icon>,
     pub(super) pinned: bool,
@@ -1000,6 +1002,15 @@ impl Workspace {
                     .iter()
                     .map(|p| p.view.read(cx).display_path().is_some_and(is_archive_root))
                     .collect(),
+                folders: tab
+                    .panes
+                    .iter()
+                    .zip(&pages)
+                    .map(|(p, page)| {
+                        let folder = p.view.read(cx).display_path();
+                        folder.filter(|_| page.is_none()).map(Path::to_path_buf)
+                    })
+                    .collect(),
                 titles,
                 pinned: tab.pinned,
                 active_pane: tab.active_pane,
@@ -1202,6 +1213,7 @@ mod tab_row_tests {
                 .map(|t| SharedString::from((*t).to_owned()))
                 .collect(),
             archives: Vec::new(),
+            folders: Vec::new(),
             page: None,
             pinned,
             active_pane: 0,
