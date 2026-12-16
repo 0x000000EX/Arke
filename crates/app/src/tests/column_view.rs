@@ -1346,6 +1346,73 @@ fn the_drives_are_the_first_level(cx: &mut TestAppContext) {
     });
 }
 
+/// A divider that comes under the pointer while the columns scroll doesn't stop them: the wheel
+/// goes through it.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_wheel_goes_through_a_divider(cx: &mut TestAppContext) {
+    let (_fs, _shell, view, cx) = open_deep(cx);
+    let on_divider = parent_divider(&view, cx);
+    let hit = cx
+        .debug_bounds("parent-column-resize")
+        .expect("the divider");
+    assert!(hit.contains(&on_divider));
+    cx.simulate_event(ScrollEvent {
+        position: on_divider,
+        delta: ScrollDelta::Lines(point(1., 0.)),
+        ..ScrollEvent::default()
+    });
+    redraw(cx);
+    assert!(!at_the_end(&view, cx), "the columns moved");
+}
+
+/// The rows of all columns line up, at every density: the same height from the same top. A row of
+/// a level above fills its column between the margins the current column's rows have, however
+/// short its name, so the folder arrows stand in one line.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn the_rows_of_all_columns_line_up(cx: &mut TestAppContext) {
+    use crate::settings::Density;
+    let (_fs, _shell, view, cx) = open_deep(cx);
+    let drawn = |cx: &mut VisualTestContext, selector: &'static str| {
+        cx.debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{selector} isn't drawn"))
+    };
+    for density in [Density::Standard, Density::Compact, Density::Comfortable] {
+        cx.update(|_, cx| {
+            SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.density = density, cx));
+        });
+        redraw(cx);
+        bring_in(&view, cx, "ancestor-1-column");
+        wait_drawn(cx, "ancestor-1-row-1");
+        for (column, rows) in [
+            ("parent-column", ["parent-row-0", "parent-row-1"]),
+            (
+                "ancestor-1-column",
+                ["ancestor-1-row-0", "ancestor-1-row-1"],
+            ),
+        ] {
+            let column = drawn(cx, column);
+            for (selector, middle) in rows.into_iter().zip(["row-0", "row-1"]) {
+                let (row, middle) = (drawn(cx, selector), drawn(cx, middle));
+                assert!(
+                    (row.top() - middle.top()).abs() < px(0.5),
+                    "{density:?}: {selector} {row:?}, beside it {middle:?}"
+                );
+                assert_eq!(row.size.height, middle.size.height, "{density:?}");
+                let left = row.left() - column.left();
+                assert!(
+                    (left - crate::theme::list_inset()).abs() < px(1.),
+                    "{left:?}"
+                );
+                // The blank right of the current column's rows, and the column's border.
+                let right = column.right() - row.right();
+                assert!((right - px(33.)).abs() < px(1.), "{selector}: {right:?}");
+            }
+        }
+    }
+}
+
 /// Leaving the column view stops watching every level that was on screen.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
