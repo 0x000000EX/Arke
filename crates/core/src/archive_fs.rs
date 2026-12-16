@@ -12,7 +12,7 @@ use rust_i18n::t;
 use crate::Entry;
 use crate::archive::{ArchiveKind, ArchiveTree, LeftOut, NodeId, Unchangeable};
 use crate::archive_path::ArchivePath;
-use crate::fs::{DirIter, ReadSeek};
+use crate::fs::{DirIter, Listed, ReadSeek};
 
 pub use crate::fs::Stale;
 
@@ -145,10 +145,11 @@ pub trait ArchiveFs: Send + Sync + 'static {
 
     /// [`Self::list`] for somebody who looks at the folder: an archive that takes long to read
     /// gives the items as they come, until `stale` says that they aren't wanted any more, and the
-    /// user may be asked for the password its names take.
-    fn list_until(&self, folder: &ArchivePath, stale: Stale) -> io::Result<DirIter> {
+    /// user may be asked for the password its names take. [`Listed::outdated`] tells whether the
+    /// archive file has changed since.
+    fn list_until(&self, folder: &ArchivePath, stale: Stale) -> io::Result<Listed> {
         drop(stale);
-        self.list(folder)
+        self.list(folder).map(Listed::from)
     }
 
     /// One item, as [`Self::list`] gives it. The archive itself is a folder with its name.

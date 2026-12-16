@@ -16,6 +16,8 @@ use crate::shell::{ClipboardData, Landing, Placed, Seen, SettledOp, Undo};
 use arke_core::archive::Unchangeable;
 use arke_core::archive_fs::ArchiveFs;
 use arke_core::archive_path::ArchivePath;
+use arke_core::fs::{DirIter, WatchCallback};
+use arke_core::{DirService, Fs, IoEvent, ListOptions, RealFs};
 
 /// A folder row of the list, as a place to let go on.
 const ROW: Target = Target::Folder(Role::ListRow);
@@ -496,6 +498,86 @@ fn other_archives_say_why_they_stay_as_they_are() {
     }
     assert!(world.shell.ops().is_empty());
     assert!(new[0].exists());
+}
+
+/// The disk, where a watch that is to open says so and waits until the test lets it.
+struct LateWatch {
+    asked: flume::Sender<()>,
+    open: flume::Receiver<()>,
+}
+
+impl Fs for LateWatch {
+    fn read_dir(&self, path: &Path) -> std::io::Result<DirIter> {
+        RealFs.read_dir(path)
+    }
+    fn stat(&self, path: &Path) -> std::io::Result<Entry> {
+        RealFs.stat(path)
+    }
+    fn watch(&self, path: &Path, on_event: WatchCallback) -> std::io::Result<Box<dyn Send>> {
+        let _ = self.asked.send(());
+        // An error once the test is over.
+        let _ = self.open.recv();
+        RealFs.watch(path, on_event)
+    }
+    fn read(&self, path: &Path, max_len: u64) -> std::io::Result<Vec<u8>> {
+        RealFs.read(path, max_len)
+    }
+    fn read_head(&self, path: &Path, len: u64) -> std::io::Result<Vec<u8>> {
+        RealFs.read_head(path, len)
+    }
+}
+
+/// A pane's watch opens after the zip was read for its list. A change that comes in between,
+/// which no watch tells of, has the pane list again all the same.
+#[test]
+fn a_change_before_the_watch_is_open_is_listed_too() {
+    const WAIT: Duration = Duration::from_secs(20);
+    let world = World::new();
+    let (asked, about_to_open) = flume::unbounded();
+    let (let_open, open) = flume::unbounded();
+    let disk = Arc::new(LateWatch { asked, open });
+    let fs = arke_remote::RoutingFs::new(disk, Arc::clone(&world.remotes));
+    let (told, events) = flume::unbounded();
+    let pane = DirService::new(
+        Arc::new(fs.with_archives(world.archives())),
+        Arc::new(move |event| {
+            let _ = told.send(event);
+        }),
+    );
+    let root = world.root(ZIP);
+    let list = || {
+        let options = ListOptions {
+            sort: SortSpec::default(),
+            show_hidden: true,
+            watch: true,
+            follow_shortcut: true,
+        };
+        pane.navigate(root.clone(), options);
+        loop {
+            let event = events.recv_timeout(WAIT).unwrap();
+            let IoEvent::Listing {
+                entries, complete, ..
+            } = event
+            else {
+                panic!("{event:?}");
+            };
+            if complete {
+                let names = entries.iter().map(|entry| entry.name.to_string());
+                return names.collect::<Vec<_>>();
+            }
+        }
+    };
+    assert_eq!(list(), ["docs", "note.txt", "page.pdf"]);
+    about_to_open.recv_timeout(WAIT).unwrap();
+    let made = FileOp::NewFolder {
+        parent: root.clone(),
+        name: "made".to_owned(),
+    };
+    run(&world.system(), &made);
+    let_open.send(()).unwrap();
+    let event = events.recv_timeout(WAIT).expect("told of the change");
+    assert!(matches!(event, IoEvent::NeedsRescan { .. }), "{event:?}");
+    assert_eq!(list(), ["docs", "made", "note.txt", "page.pdf"]);
 }
 
 /// Gives the keyboard to the list of `view`, with nothing selected.

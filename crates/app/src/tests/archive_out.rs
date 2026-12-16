@@ -33,7 +33,7 @@ pub(super) const PLAIN: [&str; 2] = ["pack.zip", "pack.tar.gz"];
 pub(super) struct World {
     pub(super) dir: tempfile::TempDir,
     pub(super) shell: Arc<FakeShell>,
-    remotes: Arc<Remotes>,
+    pub(super) remotes: Arc<Remotes>,
 }
 
 impl World {

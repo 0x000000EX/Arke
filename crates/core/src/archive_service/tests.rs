@@ -169,6 +169,31 @@ fn a_tree_is_kept_until_the_file_changes() {
     assert_eq!(world.archives.kept(), 1, "the old one is gone");
 }
 
+/// A listing tells whether the file on the disk has changed since, also after somebody else has
+/// listed it anew, and of an archive in another too.
+#[test]
+fn a_listing_knows_when_it_is_outdated() {
+    let world = World::new();
+    let outer = |text: &[u8]| {
+        let inner = zip_bytes(&[("b.txt", text)]);
+        world.zip("x.zip", &[("in.zip", &inner)])
+    };
+    let root = place(&outer(b"one"), "");
+    let nested = root.join("in.zip").enter().unwrap();
+    let listed = || {
+        [&root, &nested].map(|folder| {
+            let listed = world.archives.list_until(folder, Box::new(|| false));
+            listed.unwrap().outdated.unwrap()
+        })
+    };
+    let first = listed();
+    assert!(first.iter().all(|outdated| !outdated()));
+    outer(b"another one");
+    let second = listed();
+    assert!(first.iter().all(|outdated| outdated()));
+    assert!(second.iter().all(|outdated| !outdated()));
+}
+
 #[test]
 fn only_the_last_few_are_kept_and_not_for_ever() {
     let fill = |world: &World| {
@@ -220,7 +245,7 @@ fn a_compressed_tar_is_listed_as_it_is_read() {
         .archives
         .list_until(&root.join("d1"), Box::new(|| false))
         .unwrap();
-    let names = names(listed);
+    let names = names(listed.entries);
     assert_eq!(names.len(), 1000);
     assert_eq!((&*names[0], &*names[999]), ("f0001", "f1999"));
     assert_eq!(world.names(&root), ["d0", "d1"]);
@@ -231,7 +256,7 @@ fn a_compressed_tar_is_listed_as_it_is_read() {
         .unwrap();
     drop(file);
     let gone = world.archives.list_until(&root, Box::new(|| true));
-    let items = gone.map_or(0, Iterator::count);
+    let items = gone.map_or(0, |gone| gone.entries.count());
     assert!(items <= 2, "{items}");
     assert_eq!(world.names(&root), ["d0", "d1"], "and read on for others");
 }
@@ -249,7 +274,7 @@ fn entering_an_archive_with_hidden_names_asks_for_its_password() {
     assert!(world.archives.needs_password(&root.join("a.txt")));
 
     let listed = world.archives.list_until(&root, Box::new(|| false));
-    assert_eq!(names(listed.unwrap()), ["a.txt"]);
+    assert_eq!(names(listed.unwrap().entries), ["a.txt"]);
     assert_eq!(*asked.lock(), [false, true]);
     assert_eq!(world.names(&root), ["a.txt"], "known now");
     assert!(!world.archives.needs_password(&root.join("a.txt")));

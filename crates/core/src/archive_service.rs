@@ -47,7 +47,7 @@ use crate::archive::{
 };
 use crate::archive_fs::{ArchiveFs, FolderFacts, Stale};
 use crate::archive_path::ArchivePath;
-use crate::fs::{DirIter, ReadSeek};
+use crate::fs::{DirIter, Listed, Outdated, ReadSeek};
 use crate::net::{FailKind, LocationError};
 use crate::{Entry, EntryKind, hash};
 
@@ -1142,7 +1142,11 @@ impl Archives {
         folder: &ArchivePath,
         stale: Stale,
         asking: Asking<'_>,
-    ) -> io::Result<DirIter> {
+    ) -> io::Result<Listed> {
+        // An archive in another is read from a copy, which stays as it is: what changes is the
+        // file on the disk, and it is looked at before the copy is made.
+        let file = folder.file();
+        let outer = folder.is_nested().then(|| ArchiveStamp::of(file));
         let inner = folder.inner();
         let find = &mut |tree: &Arc<ArchiveTree>, whole: bool| match tree.find(inner) {
             Some(id) => Some(Ok(tree.node(id).is_dir)),
@@ -1153,15 +1157,26 @@ impl Archives {
         if !found? {
             return Err(io::ErrorKind::NotADirectory.into());
         }
-        Ok(Box::new(Items {
-            waiting,
-            folder: inner.to_owned(),
-            stale,
-            seen: None,
-            sent: HashSet::new(),
-            ready: VecDeque::new(),
-            done: false,
-        }))
+        let stamp = match outer {
+            Some(outer) => outer.ok(),
+            None => Some(waiting.0.stamp),
+        };
+        let file = file.to_path_buf();
+        let outdated = stamp.map(|listed| -> Outdated {
+            Box::new(move || ArchiveStamp::of(&file).ok() != Some(listed))
+        });
+        Ok(Listed {
+            entries: Box::new(Items {
+                waiting,
+                folder: inner.to_owned(),
+                stale,
+                seen: None,
+                sent: HashSet::new(),
+                ready: VecDeque::new(),
+                done: false,
+            }),
+            outdated,
+        })
     }
 
     /// The start of the file `place`, at most `limit` bytes; whether that is all of it.
@@ -1194,10 +1209,11 @@ fn too_big() -> io::Error {
 
 impl ArchiveFs for Archives {
     fn list(&self, folder: &ArchivePath) -> io::Result<DirIter> {
-        self.listing(folder, Box::new(|| false), None)
+        let listed = self.listing(folder, Box::new(|| false), None)?;
+        Ok(listed.entries)
     }
 
-    fn list_until(&self, folder: &ArchivePath, stale: Stale) -> io::Result<DirIter> {
+    fn list_until(&self, folder: &ArchivePath, stale: Stale) -> io::Result<Listed> {
         let stale: Arc<dyn Fn() -> bool + Send + Sync> = Arc::from(stale);
         let still = Arc::clone(&stale);
         let gone = || still();
