@@ -260,11 +260,7 @@ impl Workspace {
                     let took = Some(took);
                     cx.defer(move |cx| {
                         crate::app_windows::open_session_windows(
-                            cx,
-                            &services,
-                            others,
-                            took,
-                            handle,
+                            cx, &services, others, took, handle,
                         );
                     });
                 }

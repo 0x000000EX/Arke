@@ -1069,14 +1069,21 @@ fn the_bin_shows_icons_and_keeps_its_view(cx: &mut TestAppContext) {
         .collect();
     let (_page, cx) = open_bin_page(cx, &shell);
     wait_screen(cx, "listed", |cx| bin_count(cx) == TOTAL as u64);
-    assert!(cx.debug_bounds("recycle-tile-0").is_none(), "Details at first");
+    assert!(
+        cx.debug_bounds("recycle-tile-0").is_none(),
+        "Details at first"
+    );
 
     press_in_bin(cx, "RadioButton", &t!("ctx.view_icons"));
     let tile = |cx: &mut VisualTestContext, selector| {
         cx.debug_bounds(selector).expect("the tile is drawn")
     };
     let (first, second) = (tile(cx, "recycle-tile-0"), tile(cx, "recycle-tile-1"));
-    assert_eq!(first.top(), second.top(), "side by side: {first:?} {second:?}");
+    assert_eq!(
+        first.top(),
+        second.top(),
+        "side by side: {first:?} {second:?}"
+    );
     assert!(second.left() >= first.right(), "{first:?} {second:?}");
 
     // Down from the first item goes a line of tiles down: how many a line holds.
@@ -1098,7 +1105,11 @@ fn the_bin_shows_icons_and_keeps_its_view(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("up");
     assert_eq!(picked(cx), TOTAL - 1, "Up: a line up");
     cx.simulate_keystrokes("left left");
-    assert_eq!(picked(cx), TOTAL, "Left: back to the first item, and no further");
+    assert_eq!(
+        picked(cx),
+        TOTAL,
+        "Left: back to the first item, and no further"
+    );
     cx.simulate_keystrokes("end down");
     assert_eq!(picked(cx), 1, "Down on the last line stays");
     cx.simulate_keystrokes("home");
@@ -1137,7 +1148,10 @@ fn the_bin_shows_icons_and_keeps_its_view(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape escape");
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
-    assert!(cx.debug_bounds("recycle-views").is_none(), "the page closed");
+    assert!(
+        cx.debug_bounds("recycle-views").is_none(),
+        "the page closed"
+    );
     open_recycle(cx);
     wait_screen(cx, "listed again", |cx| bin_count(cx) == TOTAL as u64);
     cx.update(|window, _| window.refresh());

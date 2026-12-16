@@ -173,9 +173,9 @@ const VIEW_KEY: &str = "shell:RecycleBinFolder";
 fn remembered_look(cx: &mut App) -> (ViewMode, IconSize) {
     let store = FolderViewStore::global(cx);
     let found = store.update(cx, |views, _| views.resolve(Path::new(VIEW_KEY)));
-    found
-        .filter(|found| found.own)
-        .map_or((ViewMode::Details, IconSize::default()), |found| {
+    found.filter(|found| found.own).map_or_else(
+        || (ViewMode::Details, IconSize::default()),
+        |found| {
             // Only the views the bin has; another one (an edited file) is Details.
             let view = if found.view.view == ViewMode::Icons {
                 ViewMode::Icons
@@ -183,7 +183,8 @@ fn remembered_look(cx: &mut App) -> (ViewMode, IconSize) {
                 ViewMode::Details
             };
             (view, found.view.icons)
-        })
+        },
+    )
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

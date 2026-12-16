@@ -168,7 +168,12 @@ fn default_size(p: &Page<'_>) -> AnyElement {
 
 /// Sets the default size, only when it changes: the slider reports every move.
 fn set_default_size(size: IconSize, cx: &mut App) {
-    if SettingsStore::global(cx).read(cx).settings.default_icon_size != size {
+    if SettingsStore::global(cx)
+        .read(cx)
+        .settings
+        .default_icon_size
+        != size
+    {
         set(cx, |st| st.default_icon_size = size);
     }
 }

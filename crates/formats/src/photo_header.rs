@@ -526,7 +526,7 @@ mod tests {
     fn a_jpeg_xl_file_gives_its_size() {
         use crate::jxl::fixtures::{codestream, container};
         let upright = codestream(4000, 3000, 1);
-        let got = header(upright.clone()).unwrap();
+        let got = header(upright).unwrap();
         assert_eq!((got.width, got.height, got.taken), (4000, 3000, None));
         let sideways = codestream(4000, 3000, 6);
         assert_eq!(

@@ -53,7 +53,10 @@ fn container_size<R: Read + Seek + ?Sized>(r: &mut R, len: u64) -> Option<(u32, 
         let (header_len, total) = match u32::from_be_bytes(*small) {
             // The box runs to the end of the file.
             0 => (8, len.checked_sub(at)?),
-            1 => (16, u64::from_be_bytes(*head.get(8..16)?.first_chunk::<8>()?)),
+            1 => (
+                16,
+                u64::from_be_bytes(*head.get(8..16)?.first_chunk::<8>()?),
+            ),
             n => (8, u64::from(n)),
         };
         if total < header_len {
@@ -166,7 +169,7 @@ pub(crate) mod fixtures {
     impl BitWriter {
         pub(crate) fn put(&mut self, value: u32, n: u32) {
             for bit in 0..n {
-                if self.at % 8 == 0 {
+                if self.at.is_multiple_of(8) {
                     self.bytes.push(0);
                 }
                 let last = self.bytes.len() - 1;
@@ -214,7 +217,10 @@ pub(crate) mod fixtures {
 
     /// A box of the container: size, name, body.
     pub(crate) fn boxed(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
-        let mut out = u32::try_from(body.len() + 8).unwrap().to_be_bytes().to_vec();
+        let mut out = u32::try_from(body.len() + 8)
+            .unwrap()
+            .to_be_bytes()
+            .to_vec();
         out.extend_from_slice(name);
         out.extend_from_slice(body);
         out
@@ -295,7 +301,10 @@ mod tests {
 
         // In parts: the first holds two bytes of it, the rest follow in the next boxes.
         let mut parts = CONTAINER_SIGNATURE.to_vec();
-        for (ix, piece) in [&code[..2], &code[2..5], &code[5..]].into_iter().enumerate() {
+        for (ix, piece) in [&code[..2], &code[2..5], &code[5..]]
+            .into_iter()
+            .enumerate()
+        {
             let mut body = u32::try_from(ix).unwrap().to_be_bytes().to_vec();
             body.extend_from_slice(piece);
             parts.extend(boxed(b"jxlp", &body));

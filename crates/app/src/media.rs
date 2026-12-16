@@ -802,6 +802,10 @@ struct GlobalMedia(Entity<MediaStore>);
 
 impl Global for GlobalMedia {}
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent flags of the loaders' turns, each set and cleared on its own"
+)]
 pub(crate) struct MediaStore {
     services: Services,
     /// Decoded images; a `None` means loading failed (not retried until the file changes).

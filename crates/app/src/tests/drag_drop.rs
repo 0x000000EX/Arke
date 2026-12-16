@@ -1446,7 +1446,10 @@ fn a_programs_placeholder_folder_goes_through_the_shells_copy(cx: &mut TestAppCo
     sys::set_drop_allowed(None);
     let _ = drop_from_another_program(cx, &view, &[dropped], Modifiers::default());
     wait_shell_in(cx, "Arke's own transfer", || !shell.ops().is_empty());
-    assert!(sys::take_placeholder_copies().is_empty(), "from File Explorer");
+    assert!(
+        sys::take_placeholder_copies().is_empty(),
+        "from File Explorer"
+    );
 
     let full = temp.path().join("full");
     std::fs::create_dir(&full).unwrap();

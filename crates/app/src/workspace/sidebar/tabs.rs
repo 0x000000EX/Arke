@@ -627,17 +627,16 @@ impl Sidebar {
         } else {
             let title = tab.titles.first().cloned().unwrap_or_default();
             // Home, Settings and Recycle Bin use their own page icon.
-            let icon = match tab.page {
-                Some(icon) => svg()
+            let icon = if let Some(icon) = tab.page {
+                svg()
                     .path(icon.path())
                     .size(theme::icon())
                     .flex_none()
                     .text_color(theme::text_muted())
-                    .into_any_element(),
-                None => {
-                    let custom = self.tab_icons(tab, cx).into_iter().next().flatten();
-                    Self::tab_icon(tab, 0, custom)
-                }
+                    .into_any_element()
+            } else {
+                let custom = self.tab_icons(tab, cx).into_iter().next().flatten();
+                Self::tab_icon(tab, 0, custom)
             };
             // A pinned tab being renamed: the title is the box it is typed in.
             let title = match self.tab_rename_input(tab.id) {

@@ -1100,7 +1100,10 @@ mod tests {
         assert!(!can_read_photo_header(&file("empty.jxl", 0)));
         let online_only = Entry::new("a.jxl", EntryKind::File, 1000, None, 0x40_0000);
         assert!(!can_read_photo_header(&online_only));
-        assert!(!can_read_photo_header(&file("a.heic", 1000)), "no header reader for it");
+        assert!(
+            !can_read_photo_header(&file("a.heic", 1000)),
+            "no header reader for it"
+        );
         // A file without an extension is told by the container's signature.
         let container = b"\0\0\0\x0cJXL \r\n\x87\n\0\0\0\x14ftypjxl \0\0\0\0jxl ";
         assert_eq!(kind_of_content(container), FileKind::Image);

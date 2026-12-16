@@ -110,7 +110,9 @@ pub(crate) fn column_estimate(
     per_byte: Pixels,
 ) -> Pixels {
     let longest = items.iter().map(|e| e.name.len()).max().unwrap_or(0);
-    (chrome + per_byte * longest as f32).max(min).min(cap.max(min))
+    (chrome + per_byte * longest as f32)
+        .max(min)
+        .min(cap.max(min))
 }
 
 /// The columns' cells, from the first as far as the list has been shown (#1736): each column as
@@ -624,9 +626,11 @@ pub(crate) struct FlowState {
 }
 
 impl FlowState {
-    /// Forgets the cell width worked out (`fresh.rs`); the next draw works it out again.
+    /// Forgets the column widths and the names measured for them (`fresh.rs`); the next draw
+    /// works them out again.
     pub(super) fn forget_width(&self) {
-        self.width.borrow_mut().take();
+        self.widths.borrow_mut().take();
+        *self.names.borrow_mut() = NameWidths::default();
     }
 
     /// The geometry as last laid out.
@@ -703,12 +707,11 @@ impl FlowState {
                 let widths = Rc::make_mut(&mut kept.widths);
                 while widths.known() < shown.end {
                     let items = column_items(list, rows, widths.known());
-                    match column_known(items, key.chrome, bounds, &mut known) {
-                        Some(cell) => widths.push(cell),
-                        None => {
-                            let cell = column_estimate(items, key.chrome, bounds, per_byte);
-                            widths.push_estimate(cell);
-                        }
+                    if let Some(cell) = column_known(items, key.chrome, bounds, &mut known) {
+                        widths.push(cell)
+                    } else {
+                        let cell = column_estimate(items, key.chrome, bounds, per_byte);
+                        widths.push_estimate(cell);
                     }
                 }
             };
@@ -915,10 +918,8 @@ mod tests {
         assert_eq!(f.in_cell(px(8. + 415.)), None);
         assert_eq!(f.in_cell(px(8. + 425.)), Some(px(5.)));
         // A box from the wide column's gap over the next: only the next.
-        let area = Bounds::from_corners(
-            point(px(8. + 412.), px(4.)),
-            point(px(8. + 450.), px(10.)),
-        );
+        let area =
+            Bounds::from_corners(point(px(8. + 412.), px(4.)), point(px(8. + 450.), px(10.)));
         assert_eq!(f.hits(area, 100), [20]);
         // Scrolling to the wide column brings all of it in.
         assert_eq!(
@@ -1103,8 +1104,7 @@ mod tests {
         let shown_name = |entry: &Entry| SharedString::from(entry.name.to_string());
         let width = |entry: &Entry| state.name_width(&shown_name(entry), || measure(entry));
         let known = |entry: &Entry| state.known_width(&shown_name(entry));
-        let (flow, scroll) =
-            state.lay_out(&list, key(), frame(), Pixels::ZERO, None, width, known);
+        let (flow, scroll) = state.lay_out(&list, key(), frame(), Pixels::ZERO, None, width, known);
         assert_eq!(scroll, Pixels::ZERO);
         let drawn = flow.shown(scroll, 1000);
         assert!(drawn.end < 10, "{drawn:?} of 100 columns");
@@ -1113,7 +1113,7 @@ mod tests {
         assert!(first <= drawn.len() * MEASURED);
         // Again for the same list, and for the list with a name added past the screen: nothing.
         state.lay_out(&list, key(), frame(), Pixels::ZERO, None, width, known);
-        let mut more = names.clone();
+        let mut more = names;
         more.push("1000 new.txt".to_owned());
         let changed = list_of(&more);
         state.lay_out(&changed, key(), frame(), Pixels::ZERO, None, width, known);
@@ -1137,7 +1137,9 @@ mod tests {
         let known = |entry: &Entry| state.known_width(&shown_name(entry));
         // Scrolled across every column, then the list comes again (a watcher's change).
         let mut scroll = Pixels::ZERO;
-        let mut flow = state.lay_out(&list, key(), frame(), scroll, None, width, known).0;
+        let mut flow = state
+            .lay_out(&list, key(), frame(), scroll, None, width, known)
+            .0;
         while scroll < flow.max_scroll(2000) {
             scroll += px(400.);
             (flow, scroll) = state.lay_out(&list, key(), frame(), scroll, None, width, known);
@@ -1170,11 +1172,17 @@ mod tests {
         let end = Some((len - 1, ScrollStrategy::Bottom));
         let (mut flow, mut scroll) =
             state.lay_out(&list, key(), frame(), Pixels::ZERO, end, measure, unknown);
-        assert!((scroll - flow.max_scroll(len)).abs() < px(0.5), "at the end");
+        assert!(
+            (scroll - flow.max_scroll(len)).abs() < px(0.5),
+            "at the end"
+        );
         let drawn = flow.shown(scroll, len);
         assert_eq!(drawn.end, flow.columns(len));
         assert!(drawn.clone().all(|c| !flow.widths.is_estimated(c)));
-        assert!(flow.widths.is_estimated(0), "the first column is only placed");
+        assert!(
+            flow.widths.is_estimated(0),
+            "the first column is only placed"
+        );
         assert!(
             measured.get() <= (drawn.len() + 2) * MEASURED,
             "{} names measured for {drawn:?}",

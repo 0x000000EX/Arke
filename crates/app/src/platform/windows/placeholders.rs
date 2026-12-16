@@ -69,8 +69,7 @@ pub(crate) fn take_placeholder_copies() -> Copies {
         recorded
             .borrow_mut()
             .as_mut()
-            .map(std::mem::take)
-            .unwrap_or_default()
+            .map_or_default(std::mem::take)
     })
 }
 
@@ -158,7 +157,9 @@ fn outcome(copied: &Copied) -> Result<(), ShellError> {
     if copied.code == 0 || copied.aborted || CANCELLED.contains(&copied.code) {
         Ok(())
     } else {
-        Err(ShellError::Io(std::io::Error::from_raw_os_error(copied.code)))
+        Err(ShellError::Io(std::io::Error::from_raw_os_error(
+            copied.code,
+        )))
     }
 }
 
@@ -198,7 +199,11 @@ fn copy_through_shell(sources: &[PathBuf], dest: &Path) -> Copied {
     }
     let landed = sources
         .iter()
-        .filter(|source| source.file_name().is_some_and(|name| dest.join(name).is_dir()))
+        .filter(|source| {
+            source
+                .file_name()
+                .is_some_and(|name| dest.join(name).is_dir())
+        })
         .count();
     Copied {
         code,

@@ -662,8 +662,8 @@ impl Explorer {
         );
         // A shortcut to a picture shows the picture's thumbnail (#1660): only the shortcuts among
         // the items wanted are looked at, and the files read only where thumbnails are.
-        let wanted_span = range.start.saturating_sub(range.len())
-            ..(range.end + range.len()).min(entries.len());
+        let wanted_span =
+            range.start.saturating_sub(range.len())..(range.end + range.len()).min(entries.len());
         let shortcuts = self.shortcut_keys(
             &dir,
             entries,

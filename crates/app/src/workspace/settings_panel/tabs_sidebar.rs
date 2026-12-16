@@ -43,9 +43,13 @@ pub(super) fn tab_layout(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
 pub(super) fn tab_double_click(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     sub_row(
         t!("settings.double_click_closes_tab"),
-        switch("double-click-closes-tab", p.s.double_click_closes_tab, |st| {
-            st.double_click_closes_tab = !st.double_click_closes_tab;
-        }),
+        switch(
+            "double-click-closes-tab",
+            p.s.double_click_closes_tab,
+            |st| {
+                st.double_click_closes_tab = !st.double_click_closes_tab;
+            },
+        ),
     )
 }
 

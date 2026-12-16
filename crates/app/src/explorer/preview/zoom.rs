@@ -264,8 +264,7 @@ impl PreviewPane {
                 let extension = path
                     .extension()
                     .and_then(|ext| ext.to_str())
-                    .map(str::to_ascii_lowercase)
-                    .unwrap_or_default();
+                    .map_or_default(str::to_ascii_lowercase);
                 // A picture only Windows can decode (JPEG XL: the one of these whose size is the
                 // file's, so the only one that gets here) is asked for at the zoom's size.
                 if arke_core::filetype::is_shell_image_extension(&extension) {
