@@ -104,6 +104,18 @@ impl Node {
     }
 }
 
+/// The longest name a fake device holds, in UTF-8 bytes, as an Android phone's file system: a
+/// name Windows takes can be too long for it.
+const LONGEST_NAME: usize = 255;
+
+/// Refuses a name the device can't hold, before anything is made.
+fn holds(name: &str) -> RemoteResult<()> {
+    if name.len() > LONGEST_NAME {
+        return Err(RemoteError::Server("file name too long".into()));
+    }
+    Ok(())
+}
+
 /// What happens partway through a write ([`FakeDevices::trip`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trip {
@@ -350,6 +362,7 @@ impl Portable for FakeDevices {
             if !fake.access.create {
                 return Err(RemoteError::ReadOnly);
             }
+            holds(name)?;
             let items = fake.root.items_mut(&folder)?;
             if items.contains_key(name) {
                 return Err(RemoteError::Exists);
@@ -378,6 +391,7 @@ impl Portable for FakeDevices {
             if !fake.access.create {
                 return Err(RemoteError::ReadOnly);
             }
+            holds(name)?;
             let items = fake.root.items_mut(&folder)?;
             if items.contains_key(name) {
                 return Err(RemoteError::Exists);
@@ -451,6 +465,7 @@ impl Portable for FakeDevices {
             if !fake.access.rename {
                 return Err(RemoteError::ReadOnly);
             }
+            holds(name)?;
             let items = fake.root.items_mut(&folder)?;
             if old != name && items.contains_key(name) {
                 return Err(RemoteError::Exists);
@@ -741,6 +756,24 @@ mod tests {
             remotes.rename(&url(DCIM), &url(DCIM).with_path("/Internal shared storage/Download")),
             Err(RemoteError::Exists)
         ));
+    }
+
+    /// A name Windows takes that the device can't hold (too long for it) is refused before
+    /// anything is made, file or folder, and nothing of it stays.
+    #[test]
+    fn a_name_the_device_cannot_hold_is_refused_and_leaves_nothing() {
+        let (devices, remotes) = phone();
+        let long = format!("{}.txt", "測".repeat(90));
+        assert!(long.len() > LONGEST_NAME && long.encode_utf16().count() < 255);
+        let dcim = url(DCIM);
+        let result = upload(&remotes, &dcim.join(&long), b"text");
+        assert!(matches!(result, Err(RemoteError::Server(_))), "{result:?}");
+        assert!(matches!(
+            remotes.mkdir(&dcim.join(&long)),
+            Err(RemoteError::Server(_))
+        ));
+        assert_eq!(devices.node(PHONE, &at(&dcim)).unwrap().names(), ["IMG_0001.jpg"]);
+        assert!(devices.journal().is_empty(), "{:?}", devices.journal());
     }
 
     /// A copy cancelled halfway leaves nothing of itself on the device.
