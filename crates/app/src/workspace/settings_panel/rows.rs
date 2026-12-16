@@ -406,13 +406,22 @@ pub(in crate::workspace) fn choice_with<T: Copy + PartialEq + 'static>(
     choice_core(id, options, current, &[], pick, fonts, ui)
 }
 
+/// An option of [`choice_flagged`] that is a switch.
+pub(in crate::workspace) struct Flag<T> {
+    pub(in crate::workspace) value: T,
+    /// Checked.
+    pub(in crate::workspace) on: bool,
+    /// Flipping it changes something; greyed out otherwise.
+    pub(in crate::workspace) usable: bool,
+}
+
 /// [`choice_with`] where the last options are switches, not alternatives to `current`: each of
-/// `toggles` (value, on) is one of `options`, checked while on, and picking it flips it (`pick`
-/// is told, as for any option). The arrow keys of the closed button don't step onto them.
+/// `toggles` is one of `options`, checked while on, and picking it flips it (`pick` is told, as
+/// for any option). The arrow keys of the closed button don't step onto them.
 pub(in crate::workspace) fn choice_flagged<T: Copy + PartialEq + 'static>(
     id: &'static str,
     options: &[(T, Cow<'static, str>)],
-    (current, toggles): (T, &[(T, bool)]),
+    (current, toggles): (T, &[Flag<T>]),
     pick: impl Fn(T, &mut App) + Clone + 'static,
     ui: &Ui,
 ) -> AnyElement {
@@ -427,17 +436,18 @@ fn choice_core<T: Copy + PartialEq + 'static>(
     id: &'static str,
     options: &[(T, Cow<'static, str>)],
     current: T,
-    toggles: &[(T, bool)],
+    toggles: &[Flag<T>],
     pick: impl Fn(T, &mut App) + Clone + 'static,
     fonts: Option<OptionFont>,
     ui: &Ui,
 ) -> AnyElement {
     // The alternatives come first: the arrow keys of the closed button step through those.
     let steps = options.len().saturating_sub(toggles.len());
-    let switched_on: Vec<T> = toggles
+    let switched_on: Vec<T> = toggles.iter().filter(|f| f.on).map(|f| f.value).collect();
+    let greyed: Vec<T> = toggles
         .iter()
-        .filter(|(_, on)| *on)
-        .map(|(value, _)| *value)
+        .filter(|f| !f.usable)
+        .map(|f| f.value)
         .collect();
     let (open, cursor) = match ui.open {
         Some((open, cursor)) if open == id => (true, cursor),
@@ -461,6 +471,10 @@ fn choice_core<T: Copy + PartialEq + 'static>(
         .iter()
         .map(|(value, _)| {
             let value = *value;
+            // Enter on a greyed out one only closes the list.
+            if greyed.contains(&value) {
+                return std::rc::Rc::new(|_: &mut App| {}) as Applier;
+            }
             let pick = pick.clone();
             std::rc::Rc::new(move |cx: &mut App| pick(value, cx)) as Applier
         })
@@ -570,6 +584,7 @@ fn choice_core<T: Copy + PartialEq + 'static>(
             crate::components::DropdownOption::new((id, ix), label.clone())
                 .selector(format!("{id}-{ix}"))
                 .selected(on)
+                .disabled(greyed.contains(&value))
                 .highlighted(cursor == Some(ix))
                 .position(ix, count)
                 .map(|row| match font {

@@ -3,10 +3,10 @@
 //! its own grouping (`explorer/folder_view.rs`, #478); the setting is the default.
 //!
 //! - Date modified uses relative buckets (today, yesterday, earlier this week, ...), then years.
-//!   Size uses the same buckets as Windows. Name groups by first letter. Folders kept apart (first
-//!   when ascending, last when descending, or always first) get their own section; grouped by a
-//!   date, or mixed with files, folders go into the section of their date like any file, unless
-//!   "Folders as their own group" is on (#995), which keeps them apart in a section of their own.
+//!   Size uses the same buckets as Windows. Name groups by first letter. By name (#1814) or a date
+//!   (#286), folders go into the section of their letter or date like any file, and within it where
+//!   "Folders" puts them, unless "Folders as their own group" is on (#995), which keeps them apart
+//!   in a section of their own. By the other columns they have their own section either way.
 //! - The list is sorted into its sections (by the sort column, sections are its order already;
 //!   by another column, the core sort puts the groups first), so one linear pass over it makes
 //!   them (a few ms for tens of thousands of items). Cached by (list, column, today).
@@ -29,7 +29,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use arke_core::time::days_from_civil;
-use arke_core::{Entry, SortColumn};
+use arke_core::{Entry, SortColumn, SortSpec};
 use gpui::{AnyElement, ClickEvent, Context, SharedString, div, prelude::*, px, svg};
 use rust_i18n::t;
 
@@ -47,9 +47,23 @@ pub(crate) struct Grouping {
     pub(crate) on: bool,
     /// The column the groups follow; `None` follows the sort's own column, as grouping always did.
     pub(crate) by: Option<SortColumn>,
-    /// Folders form a group of their own, by a date too, where they would otherwise go into the
-    /// group of their date (#995, #286).
+    /// Folders form a group of their own, by name or a date too, where they would otherwise go
+    /// into the group of their letter or date (#995, #1814, #286).
     pub(crate) folders_own: bool,
+}
+
+impl Grouping {
+    /// Whether `folders_own` changes anything in a list sorted by `sort` and grouped this way, for
+    /// the choice to be offered: where folders would go into the groups. By another column they
+    /// form a group anyway, so it only counts while they are mixed with files: by the sort's own
+    /// column they then stand among the files, and by another one their group comes first, where a
+    /// descending sort would put it last.
+    pub(crate) fn folders_own_counts(self, sort: &SortSpec) -> bool {
+        let column = self.by.unwrap_or(sort.column);
+        self.on
+            && (column.groups_folders()
+                || (sort.mixed && (column == sort.column || !sort.folders_lead())))
+    }
 }
 
 /// One row in the list.
@@ -411,10 +425,10 @@ fn name_group(entry: &Entry) -> String {
 }
 
 /// Section label for an entry. `folders_apart`: folders are kept apart from files and form their
-/// own section.
+/// own section, as they do by a column whose groups they don't go into.
 fn group_of(entry: &Entry, column: SortColumn, folders_apart: bool, today: Today) -> String {
     let dir = entry.is_dir_like();
-    if dir && (folders_apart || !matches!(column, SortColumn::Modified | SortColumn::Created)) {
+    if dir && (folders_apart || !column.groups_folders()) {
         // Same localized "folder" label as the Type column.
         return arke_core::format::type_label(entry);
     }
@@ -504,7 +518,7 @@ fn hidden_ranges(rows: &[Row]) -> Vec<Range<usize>> {
 impl Explorer {
     /// What the sections are made from, as the list was sorted: the column they follow, the day
     /// dates are counted from, and whether folders form a section of their own. Sorted into
-    /// groups of another column (#402) or into date sections (#286, folders go into them then),
+    /// groups (#402, #1403) or into date sections (#286, folders go into them then),
     /// the day it was sorted for: labels from that same day keep the sections whole until it is
     /// sorted again. Otherwise today.
     fn section_basis(&self) -> Option<(SortColumn, Today, bool)> {
@@ -1317,6 +1331,80 @@ mod tests {
         );
         // Kept apart: the folders form sections of their own.
         assert_eq!(labels(true).len(), 4);
+    }
+
+    /// #1814: the choice of folders as a group of their own is offered exactly where it changes
+    /// the list: for every grouping, sort, direction and place for folders, it is said to count
+    /// when the order or the sections differ with it on and off.
+    #[test]
+    fn folders_own_counts_where_it_changes_the_list() {
+        use crate::explorer::SORT_COLUMNS;
+        use crate::settings::FolderOrder;
+        rust_i18n::set_locale("en");
+        let today = Today {
+            day: days_from_civil(2026, 11, 10),
+            offset: 0,
+        };
+        // Folders before, between and after the files in every column's order, and one file that
+        // ties with them on size and extension.
+        let item = |name: &str, kind, size, ago, attributes| {
+            Entry::new(name, kind, size, Some(at(today, ago)), attributes)
+                .with_created(Some(at(today, ago)))
+        };
+        let entries = vec![
+            item("a-dir", EntryKind::Dir, 0, 0, 0x10),
+            item("m-dir", EntryKind::Dir, 0, 400, 0x12),
+            item("b.txt", EntryKind::File, 10, 0, 0x20),
+            item("m", EntryKind::File, 0, 400, 0),
+            item("n.zip", EntryKind::File, 5_000_000, 800, 0x22),
+            item("z-dir", EntryKind::Dir, 0, 800, 0x10),
+        ];
+        let shown = |sort: SortSpec, grouping: Grouping| {
+            let spec = crate::explorer::sort_filter::sectioned_sort(sort, grouping, today);
+            let mut list = entries.clone();
+            spec.sort(&mut list);
+            let (column, apart) = match spec.group {
+                Some(group) => (group.column, !group.folders_join()),
+                None => (
+                    spec.column,
+                    spec.date_sections().is_none() && spec.folders_apart(),
+                ),
+            };
+            let rows = build(&list, |_| 0, column, apart, today, &HashSet::new()).0;
+            let order: Vec<Arc<str>> = list.iter().map(|e| Arc::clone(&e.name)).collect();
+            (order, rows)
+        };
+        for by in std::iter::once(None).chain(SORT_COLUMNS.map(Some)) {
+            for column in SORT_COLUMNS {
+                for ascending in [true, false] {
+                    for folders in [
+                        FolderOrder::First,
+                        FolderOrder::AlwaysFirst,
+                        FolderOrder::Mixed,
+                    ] {
+                        let sort = folders.apply(SortSpec::by(column, ascending, false));
+                        let grouping = |folders_own| Grouping {
+                            on: true,
+                            by,
+                            folders_own,
+                        };
+                        let changes = shown(sort, grouping(false)) != shown(sort, grouping(true));
+                        for folders_own in [false, true] {
+                            assert_eq!(
+                                grouping(folders_own).folders_own_counts(&sort),
+                                changes,
+                                "by {by:?}, sorted by {column:?}, ascending {ascending}, {folders:?}"
+                            );
+                        }
+                        let off = Grouping {
+                            on: false,
+                            ..grouping(true)
+                        };
+                        assert!(!off.folders_own_counts(&sort), "not grouped");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

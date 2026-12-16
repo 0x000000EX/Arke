@@ -45,6 +45,13 @@ impl SortColumn {
             Self::Name | Self::Type | Self::Extension | Self::Attributes
         )
     }
+
+    /// Whether folders fall into this column's groups as files do, by their names or dates
+    /// (#1814, #286). By the other columns they make a group of their own in any case.
+    #[must_use]
+    pub const fn groups_folders(self) -> bool {
+        matches!(self, Self::Name | Self::Modified | Self::Created)
+    }
 }
 
 /// One sort key: a column and its direction.
@@ -95,19 +102,20 @@ pub struct GroupKey {
     pub column: SortColumn,
     /// The groups' own direction (the items within each keep the sort's).
     pub ascending: bool,
-    /// Folders form a group of their own even by a date, where they would otherwise go into the
-    /// group of their date (#995; #286 is the other way).
+    /// Folders form a group of their own even by name or a date, where they would otherwise go
+    /// into the group of their letter or date (#995; #1814 and #286 are the other way).
     pub folders_own: bool,
     /// The day date groups are counted from.
     pub days: DayBuckets,
 }
 
 impl GroupKey {
-    /// Whether folders go into the groups, each into the one of its date (#286), rather than
-    /// forming a group of their own: by a date, unless [`Self::folders_own`].
+    /// Whether folders go into the groups, each into the one of its name or date, rather than
+    /// forming a group of their own: where they can ([`SortColumn::groups_folders`]), unless
+    /// [`Self::folders_own`].
     #[must_use]
     pub const fn folders_join(&self) -> bool {
-        !self.folders_own && matches!(self.column, SortColumn::Modified | SortColumn::Created)
+        !self.folders_own && self.column.groups_folders()
     }
 
     /// What orders `e`'s group, for the columns whose groups aren't the column's own values (the
@@ -1425,7 +1433,8 @@ mod tests {
 
     /// #402: grouped by another column, the groups come in that column's order and the sort orders
     /// the items within each. Folders are a group of their own, where the folder block goes; by a
-    /// date they go into the group of their date (#286), unless they form their own (#995).
+    /// date they go into the group of their date (#286), unless they form their own (#995). By
+    /// name: `name_groups_take_the_folders_in`.
     #[test]
     #[expect(clippy::too_many_lines, reason = "one table of cases")]
     fn groups_by_another_column() {
@@ -1534,6 +1543,155 @@ mod tests {
             assert_eq!(names(&sorted), names(&compared), "{spec:?}");
             let with_sizes = spec.sorted_with_dir_sizes(&entries, &HashMap::new());
             assert_eq!(names(&with_sizes), names(&compared), "{spec:?}");
+        }
+    }
+
+    /// #1814: grouped by name, folders go into the groups of their letters. Within a group they
+    /// go where "Folders" puts them: before files (after them when descending), always first, or
+    /// among them by name. As a group of their own they are one block, as in every version
+    /// before.
+    #[test]
+    fn name_groups_take_the_folders_in() {
+        let dir = |name: &str| Entry::new(name, EntryKind::Dir, 0, None, 0);
+        let file = |name: &str| Entry::new(name, EntryKind::File, 1, None, 0);
+        // Out of order, and with folders that come before and after the files of their letter.
+        let entries = vec![
+            file("b1.txt"),
+            dir("az"),
+            file("a1.txt"),
+            dir("ba"),
+            file("a2.txt"),
+            dir("aa"),
+            dir("c"),
+            file("7.txt"),
+        ];
+        let spec = |ascending, mixed, always_first, folders_own| SortSpec {
+            group: Some(GroupKey {
+                column: SortColumn::Name,
+                ascending,
+                folders_own,
+                days: DayBuckets { day: 0, offset: 0 },
+            }),
+            ..SortSpec::by(SortColumn::Name, ascending, mixed).with_always_first(always_first)
+        };
+        let up_first = ["7.txt", "aa", "az", "a1.txt", "a2.txt", "ba", "b1.txt", "c"];
+        let cases = [
+            (
+                "before files, A to Z",
+                spec(true, false, false, false),
+                up_first,
+            ),
+            (
+                "always first, A to Z",
+                spec(true, false, true, false),
+                up_first,
+            ),
+            (
+                "mixed, A to Z",
+                spec(true, true, false, false),
+                ["7.txt", "a1.txt", "a2.txt", "aa", "az", "b1.txt", "ba", "c"],
+            ),
+            (
+                "before files, Z to A",
+                spec(false, false, false, false),
+                ["c", "b1.txt", "ba", "a2.txt", "a1.txt", "az", "aa", "7.txt"],
+            ),
+            (
+                "always first, Z to A",
+                spec(false, false, true, false),
+                ["c", "ba", "b1.txt", "az", "aa", "a2.txt", "a1.txt", "7.txt"],
+            ),
+            (
+                "mixed, Z to A",
+                spec(false, true, false, false),
+                ["c", "ba", "b1.txt", "az", "aa", "a2.txt", "a1.txt", "7.txt"],
+            ),
+            (
+                "their own group, A to Z",
+                spec(true, false, false, true),
+                ["aa", "az", "ba", "c", "7.txt", "a1.txt", "a2.txt", "b1.txt"],
+            ),
+            (
+                "their own group, Z to A",
+                spec(false, false, false, true),
+                ["b1.txt", "a2.txt", "a1.txt", "7.txt", "c", "ba", "az", "aa"],
+            ),
+        ];
+        for (what, spec, want) in cases {
+            let mut sorted = entries.clone();
+            spec.sort(&mut sorted);
+            assert_eq!(names(&sorted), want, "{what}");
+            // The same from any order it starts in, and sorted again: the order is total.
+            for turn in 0..entries.len() {
+                let mut turned = entries.clone();
+                turned.rotate_left(turn);
+                spec.sort(&mut turned);
+                assert_eq!(names(&turned), want, "{what}, turned by {turn}");
+                spec.sort(&mut turned);
+                assert_eq!(names(&turned), want, "{what}, again");
+            }
+            // As comparing pairs has it (a change goes into its place that way), and with folder
+            // sizes supplied.
+            let mut compared = entries.clone();
+            compared.sort_by(|a, b| spec.compare(a, b));
+            assert_eq!(names(&compared), want, "{what}, by pairs");
+            let sized = SortSpec {
+                then: [
+                    Some(SortKey {
+                        column: SortColumn::Size,
+                        ascending: true,
+                    }),
+                    None,
+                ],
+                ..spec
+            };
+            let sized = sized.sorted_with_dir_sizes(&entries, &HashMap::new());
+            assert_eq!(names(&sized), want, "{what}, with folder sizes");
+        }
+    }
+
+    /// Sorting 100,000 items, a third of them folders, grouped by name: folders in the letter
+    /// groups (#1814) against folders as one group, the order it had before. Each item's group is
+    /// worked out once either way (`cargo nextest run --release -p arke-core -E
+    /// "test(name_groups_speed)" --run-ignored all --no-capture`).
+    #[test]
+    #[ignore = "benchmark; run manually"]
+    #[expect(
+        clippy::print_stdout,
+        reason = "a benchmark run by hand prints its timings"
+    )]
+    fn name_groups_speed() {
+        let list: Vec<Entry> = (0..100_000u32)
+            .map(|i| {
+                let n = i.wrapping_mul(2_654_435_761) % 1_000_000;
+                let letter = char::from(b'a' + (n % 26) as u8);
+                if i % 3 == 0 {
+                    Entry::new(format!("{letter}-folder {n}"), EntryKind::Dir, 0, None, 0)
+                } else {
+                    Entry::new(format!("{letter}-{n}.txt"), EntryKind::File, 1, None, 0)
+                }
+            })
+            .collect();
+        for (what, folders_own) in [("in the groups", false), ("their own group", true)] {
+            let spec = SortSpec {
+                group: Some(GroupKey {
+                    column: SortColumn::Name,
+                    ascending: true,
+                    folders_own,
+                    days: DayBuckets { day: 0, offset: 0 },
+                }),
+                ..SortSpec::default()
+            };
+            let mut took: Vec<std::time::Duration> = (0..15)
+                .map(|_| {
+                    let mut v = list.clone();
+                    let started = std::time::Instant::now();
+                    spec.sort(&mut v);
+                    started.elapsed()
+                })
+                .collect();
+            took.sort_unstable();
+            println!("{what}: {:.2?}", took[took.len() / 2]);
         }
     }
 

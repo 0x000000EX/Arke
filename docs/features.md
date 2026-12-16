@@ -15,8 +15,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   show link targets, the dimensions of pictures and videos (a video filmed upright as you see it)
   or the length of videos and audio files (read in the background for the rows on screen, once
   for both columns, never from online-only cloud files or servers). Items can be
-  grouped by the sort column or another one ("Group by" under Sort), with folders as a group of
-  their own if you like (the same choices in Settings › Browsing set the default for every
+  grouped by the sort column or another one ("Group by" under Sort). By name or a date, folders go
+  into the same groups as files, or form a group of their own if you like (the same choices in Settings › Browsing set the default for every
   folder that has none of its own); a click on a group's header collapses it, and its
   right-click menu collapses or expands them all. The Sort button's panel is one column: the
   columns, Ascending and Descending side by side, then "Group by" and "Folders", each showing its

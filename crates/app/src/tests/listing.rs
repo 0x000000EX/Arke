@@ -1486,7 +1486,15 @@ fn grouped_details_have_clickable_headers(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::default(), r"C:\g");
     wait_until(cx, &view, "load", loaded(r"C:\g"));
     cx.update(|_, cx| {
-        SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.group_rows = true, cx));
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.update(
+                |st| {
+                    st.group_rows = true;
+                    st.group_folders_own = true;
+                },
+                cx,
+            );
+        });
     });
     cx.run_until_parked();
     let rows = view.update(cx, |v, _| v.groups().map(|g| g.rows.len()));

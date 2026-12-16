@@ -659,6 +659,8 @@ impl Explorer {
             Choice::FolderOrder(order) => self.pick_folder_order(order, cx),
             Choice::GroupOff => self.pick_group_off(cx),
             Choice::GroupBy(by) => self.pick_group_by(by, cx),
+            // Greyed out: the keyboard can be on it, but nothing happens.
+            Choice::FoldersOwnGroup if !self.sort_choice_usable(choice) => {}
             Choice::FoldersOwnGroup => self.toggle_folders_own_group(cx),
             Choice::Submenu(of) => self.open_sort_submenu(of, true, cx),
             Choice::Layout(ViewMode::Details) => {
