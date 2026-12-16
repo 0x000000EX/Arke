@@ -17,6 +17,7 @@ pub struct DialogButtons {
     cancel: Button,
     ok: Button,
     danger: bool,
+    default_cancel: bool,
     leading: Vec<AnyElement>,
     refine: StyleRefinement,
 }
@@ -29,6 +30,7 @@ impl DialogButtons {
             cancel,
             ok,
             danger: false,
+            default_cancel: false,
             leading: Vec::new(),
             refine: StyleRefinement::default(),
         }
@@ -37,6 +39,14 @@ impl DialogButtons {
     /// OK deletes or removes: filled in the danger color.
     pub fn danger(mut self, danger: bool) -> Self {
         self.danger = danger;
+        self
+    }
+
+    /// Cancel is the default button, which the pointer goes to with Windows' "move the pointer to
+    /// the default button" on ([`super::dialog::SnapToDefault`]): for a dialog where OK does what
+    /// nobody should do by reflex.
+    pub fn default_cancel(mut self, default_cancel: bool) -> Self {
+        self.default_cancel = default_cancel;
         self
     }
 }
@@ -59,6 +69,7 @@ impl RenderOnce for DialogButtons {
             cancel,
             ok,
             danger,
+            default_cancel,
             leading,
             refine,
         } = self;
@@ -72,11 +83,13 @@ impl RenderOnce for DialogButtons {
         let mut el = div()
             // Enter on a focused button presses that button, not the dialog's default one.
             .key_context(super::dialog::BUTTONS_CONTEXT)
-            // Where the default button (the last one) is, for the dialog that moves the pointer
-            // to it. Only noted when the app asked for that.
-            .on_children_prepainted(|bounds, _, cx| {
+            // Where the default button (OK, the last one, or Cancel before it) is, for the dialog
+            // that moves the pointer to it. Only noted when the app asked for that.
+            .on_children_prepainted(move |bounds, _, cx| {
                 if cx.has_global::<super::dialog::SnapToDefault>() {
-                    cx.set_global(super::dialog::DefaultButton(bounds.last().copied()));
+                    let from_end = usize::from(default_cancel);
+                    let button = bounds.iter().rev().nth(from_end).copied();
+                    cx.set_global(super::dialog::DefaultButton(button));
                 }
             })
             .pt(theme::s_8())
@@ -103,7 +116,37 @@ mod tests {
     use gpui::TestAppContext;
 
     use super::*;
+    use crate::components::dialog::{DefaultButton, SnapToDefault, set_snap_to_default};
     use crate::components::testing::{Count, click, open};
+
+    /// What the dialog takes for its default button: OK, or Cancel where it was told so.
+    #[gpui::test]
+    fn cancel_can_be_the_default_button(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            set_snap_to_default(
+                cx,
+                SnapToDefault {
+                    enabled: || false,
+                    move_to: |_, _| {},
+                },
+            );
+        });
+        for (default_cancel, id) in [(false, "ask-ok"), (true, "ask-cancel")] {
+            let cx = open(cx, move || {
+                DialogButtons::new(
+                    Button::new("ask-cancel", "Cancel"),
+                    Button::new("ask-ok", "Delete"),
+                )
+                .danger(true)
+                .default_cancel(default_cancel)
+                .into_any_element()
+            });
+            let noted = cx.update(|_, cx| cx.global::<DefaultButton>().0);
+            let drawn = cx.debug_bounds(id);
+            assert!(drawn.is_some(), "{id} is drawn");
+            assert_eq!(noted, drawn, "{id}");
+        }
+    }
 
     #[gpui::test]
     fn each_button_runs_its_own_handler(cx: &mut TestAppContext) {

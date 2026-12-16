@@ -527,6 +527,9 @@ struct FakeShell {
     net_probe: Mutex<Option<Arc<dyn arke_core::net::NetProbe>>>,
     /// Items deletes fail on: why, and the programs holding them.
     fail_delete: Mutex<Vec<(PathBuf, FailReason, Vec<crate::shell::Holder>)>>,
+    /// Items too big for the Recycle Bin are only found out while the others are recycled, and
+    /// kept back, instead of asked about first.
+    weighs_late: std::sync::atomic::AtomicBool,
     /// Items a copy or move refuses for lack of permission, as into a folder only administrators
     /// may change: the operation stops with them, nothing done.
     deny_settled: Mutex<Vec<PathBuf>>,
@@ -638,6 +641,55 @@ impl FakeShell {
             code: None,
         }];
         Some(ShellError::Items { failed })
+    }
+
+    /// A recycle of items that don't all fit the Recycle Bin (`fail_delete` says which), as the
+    /// platform layer runs it: it asks before anything moves, where there is someone to ask, and
+    /// goes on with what fits unless the answer is no. `None` when there is nothing to ask.
+    fn recycle_asking(
+        &self,
+        op: &FileOp,
+        owner: Option<WindowRef>,
+        progress: &Arc<crate::shell::OpProgress>,
+    ) -> Option<(Result<OpOutcome, ShellError>, Option<crate::shell::Undo>)> {
+        let FileOp::Delete {
+            paths,
+            recycle: true,
+        } = op
+        else {
+            return None;
+        };
+        if self.weighs_late.load(Ordering::Relaxed) {
+            return None;
+        }
+        let too_big: Vec<PathBuf> = self
+            .fail_delete
+            .lock()
+            .iter()
+            .filter(|(_, reason, _)| *reason == FailReason::TooBigForBin)
+            .map(|(path, ..)| path.clone())
+            .collect();
+        let (over, fits): (Vec<PathBuf>, Vec<PathBuf>) =
+            paths.iter().cloned().partition(|p| too_big.contains(p));
+        if over.is_empty() {
+            return None;
+        }
+        let ask = progress.ask_bin.lock().clone()?;
+        let question = crate::shell::BinQuestion {
+            total: paths.len(),
+            over,
+        };
+        if ask(question) == crate::shell::BinAnswer::Cancel {
+            return Some((Ok(OpOutcome::Cancelled), None));
+        }
+        if fits.is_empty() {
+            return Some((Ok(OpOutcome::Done), None));
+        }
+        let rest = FileOp::Delete {
+            paths: fits,
+            recycle: true,
+        };
+        Some(self.tracked(&rest, owner, progress))
     }
 
     fn ops(&self) -> Vec<FileOp> {
@@ -755,6 +807,9 @@ impl Shell for FakeShell {
     ) -> (Result<OpOutcome, ShellError>, Option<crate::shell::Undo>) {
         if matches!(op, FileOp::Copy { .. } | FileOp::Move { .. }) {
             self.unsettled.lock().push(op.clone());
+        }
+        if let Some(asked) = self.recycle_asking(op, owner, progress) {
+            return asked;
         }
         self.tracked(op, owner, progress)
     }
