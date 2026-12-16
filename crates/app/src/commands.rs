@@ -536,6 +536,16 @@ pub(crate) fn shown_key(command: &Command, overrides: &Overrides, cx: &App) -> O
     keys_of(command, overrides).first().map(|k| display(k, cx))
 }
 
+/// The key command `id` has now, as shown, for a text that names it (`None`: the user cleared
+/// its keys, or there is no such command). Costs a lookup and no copy of the changes.
+pub(crate) fn key_now(id: &str, cx: &App) -> Option<String> {
+    let command = find(id)?;
+    match SettingsStore::try_global(cx) {
+        Some(store) => shown_key(command, &store.read(cx).settings.shortcuts, cx),
+        None => shown_key(command, &Overrides::new(), cx),
+    }
+}
+
 /// `ctrl-shift-p` as `Ctrl+Shift+P`. A key Windows reports as the shifted symbol (`ctrl-_`, which
 /// is what recording Ctrl+Shift+- stores and what older settings hold) is shown as the keys
 /// pressed, `Ctrl+Shift+-`, using the current keyboard layout (#883).

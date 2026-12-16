@@ -1888,17 +1888,17 @@ group.size_gigantic:
   ko: "거대 (> 4 GB)"
   th: "ใหญ่มหึมา (> 4 GB)"
 info.hidden:
-  en: "%{count} hidden (Ctrl+H to show)"
-  zh-TW: 另有 %{count} 個隱藏（Ctrl+H 顯示）
-  zh-CN: 另有 %{count} 个隐藏项（Ctrl+H 显示）
-  de: "%{count} ausgeblendet (Strg+H zum Anzeigen)"
-  es: "%{count} ocultos (Ctrl+H para mostrar)"
-  pt-BR: "%{count} ocultos (Ctrl+H para mostrar)"
-  ja: "%{count} 個非表示 (Ctrl+H で表示)"
-  ru: "Скрыто: %{count} (Ctrl+H — показать)"
-  fr: "%{count} masqués (Ctrl+H pour afficher)"
-  ko: "%{count}개 숨김 (Ctrl+H로 표시)"
-  th: "ซ่อนอยู่ %{count} รายการ (กด Ctrl+H เพื่อแสดง)"
+  en: "%{count} hidden (%{shortcut} to show)"
+  zh-TW: 另有 %{count} 個隱藏（%{shortcut} 顯示）
+  zh-CN: 另有 %{count} 个隐藏项（%{shortcut} 显示）
+  de: "%{count} ausgeblendet (%{shortcut} zum Anzeigen)"
+  es: "%{count} ocultos (%{shortcut} para mostrar)"
+  pt-BR: "%{count} ocultos (%{shortcut} para mostrar)"
+  ja: "%{count} 個非表示 (%{shortcut} で表示)"
+  ru: "Скрыто: %{count} (%{shortcut} — показать)"
+  fr: "%{count} masqués (%{shortcut} pour afficher)"
+  ko: "%{count}개 숨김 (표시: %{shortcut})"
+  th: "ซ่อนอยู่ %{count} รายการ (กด %{shortcut} เพื่อแสดง)"
 info.hidden_short:
   en: "%{count} hidden"
   zh-TW: "%{count} 個隱藏"

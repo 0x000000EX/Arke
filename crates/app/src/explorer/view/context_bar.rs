@@ -1008,10 +1008,14 @@ impl Explorer {
             }
             if self.hidden_count > 0 {
                 let count = format_count(self.hidden_count);
-                parts.push(if self.compact_bar() {
-                    t!("info.hidden_short", count = count).into_owned()
-                } else {
-                    t!("info.hidden", count = count).into_owned()
+                // The key the user gave "Show hidden items", not the default one; none, no hint.
+                let shortcut =
+                    crate::commands::key_now("toggle_hidden", cx).filter(|_| !self.compact_bar());
+                parts.push(match shortcut {
+                    Some(shortcut) => {
+                        t!("info.hidden", count = count, shortcut = shortcut).into_owned()
+                    }
+                    None => t!("info.hidden_short", count = count).into_owned(),
                 });
             }
             // Cached contents of a network folder: fresh data still loading or server unreachable.
