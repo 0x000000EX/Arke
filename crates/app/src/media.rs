@@ -14,6 +14,9 @@
 //!   decode, an encrypted PDF) gets Windows' the same way (#751, #824).
 //! - Photos and videos on a phone get the small picture the phone has of them, one at a time
 //!   (#1009); the files themselves aren't read.
+//! - A shortcut (`.lnk`) to a picture or video on a fixed disk shows its target's thumbnail, under
+//!   the target's own key, once its target is read in the background ([`MediaStore::shortcut_key`],
+//!   #1660); every other shortcut keeps its icon.
 //! - System icons: 1 background thread (COM STA), only for `.exe`, `.lnk`, `.ico`, and folders'
 //!   custom icons from their `desktop.ini` (#274); the same read tells Windows' own folders
 //!   (Desktop, Downloads...) apart, which get Arke's icons for them (#915).
@@ -288,6 +291,41 @@ fn asks_windows(path: &Path, entry: &Entry) -> bool {
     let files = ASK_WINDOWS.lock();
     // Nearly always empty: asked for every picture in every frame, so the path isn't copied then.
     !files.is_empty() && files.contains(&(path.to_path_buf(), entry.modified, entry.size))
+}
+
+/// What a shortcut points at, when its picture may stand for the shortcut's (#1660): the target
+/// and its entry as `stat` gave it, so the thumbnail is kept under the target's own modified time
+/// and size, and a target saved again is another one.
+#[derive(Clone)]
+pub(crate) struct ShortcutTarget {
+    path: PathBuf,
+    entry: Entry,
+}
+
+/// A shortcut is read again, to see whether its target changed or came back, once its answer is
+/// this old and the shortcut is on screen. The old answer shows meanwhile.
+const SHORTCUT_RECHECK: Duration = Duration::from_secs(30);
+/// Shortcuts' answers kept; forgotten all at once past this many.
+const SHORTCUTS_MAX: usize = 4096;
+
+/// What the shortcut at `link` points at, if the picture of that stands for its own: a file, not a
+/// folder, not online-only, on a fixed disk of this computer. Only the `.lnk` is read first; the
+/// target is looked at only once its drive is told, from its letter, to be a fixed disk, so a
+/// server that is asleep, a removable or optical drive and a disk that is gone are never touched
+/// on the way to finding out. A target on a network location keeps the shortcut's icon, as does
+/// one that isn't a file with a thumbnail. Background thread.
+fn read_shortcut_target(
+    shell: &dyn crate::shell::Shell,
+    fs: &dyn arke_core::Fs,
+    link: &Path,
+) -> Option<ShortcutTarget> {
+    let (path, is_dir) = shell.shortcut_target(link)?;
+    if is_dir || !shell.is_fixed_disk(&path) {
+        return None;
+    }
+    let entry = fs.stat(&path).ok()?;
+    (entry.kind == arke_core::EntryKind::File && entry.size > 0 && !entry.is_cloud_placeholder())
+        .then_some(ShortcutTarget { path, entry })
 }
 
 /// Side a phone's picture is kept at, whatever size it is drawn at: they are small, and another
@@ -657,6 +695,8 @@ enum MediaEvent {
     /// A cloud thumbnail is on its way: asked for again after this long, if still wanted.
     Later(MediaKey, Duration),
     LocalDisk(PathBuf, bool),
+    /// What a shortcut points at, if its target's picture may stand for its own (#1660).
+    Shortcut(FileVersion, Option<ShortcutTarget>),
     /// Unix: the mount points, as read now.
     #[cfg(not(windows))]
     Mounts(Vec<PathBuf>),
@@ -680,6 +720,18 @@ pub(crate) struct MediaStore {
     pdfs: Loader<MediaKey>,
     folder_pictures: Loader<MediaKey>,
     devices: Loader<MediaKey>,
+    /// Reads the `.lnk` files of shortcuts that are shown ([`MediaStore::shortcut_key`]).
+    shortcut_loader: Loader<FileVersion>,
+    /// What each shortcut shown pointed at when it was read, and when; `None`: nothing whose
+    /// picture may stand for its own.
+    shortcuts: HashMap<FileVersion, (Option<ShortcutTarget>, Instant)>,
+    /// The shortcuts on screen this frame that aren't answered yet (or are due to be read again),
+    /// nearest first, and the same as a set; given to `shortcut_loader` as the frame ends.
+    shortcut_asks: Vec<FileVersion>,
+    shortcut_asked: HashSet<FileVersion>,
+    /// The loader was last given some: it is told when there are none, so it lets go of the ones
+    /// that scrolled away.
+    shortcuts_wanted: bool,
     /// Compressed thumbnails were decoded on the UI thread this frame (eviction is due after it).
     decoded_in_frame: bool,
     /// The loaders are told what is wanted at the end of the next frame even if it didn't change
@@ -1460,6 +1512,17 @@ impl MediaStore {
                 let _ = tx.send(MediaEvent::Loaded(key.clone(), thumb));
             })
         };
+        let shortcut_loader = {
+            let shell = Arc::clone(&services.shell);
+            let fs = Arc::clone(&services.fs);
+            let tx = tx.clone();
+            // One at a time: a read is the `.lnk` and one `stat` of a fixed disk's file, and only
+            // the shortcuts on screen are asked for.
+            Loader::new("shortcut-target", 1, move |version: &FileVersion| {
+                let target = read_shortcut_target(shell.as_ref(), fs.as_ref(), &version.0);
+                let _ = tx.send(MediaEvent::Shortcut(version.clone(), target));
+            })
+        };
         thumb_cache().count_in_background();
         let task = cx.spawn(async move |this, cx| {
             while let Ok(event) = rx.recv_async().await {
@@ -1489,6 +1552,11 @@ impl MediaStore {
             pdfs,
             folder_pictures,
             devices,
+            shortcut_loader,
+            shortcuts: HashMap::new(),
+            shortcut_asks: Vec::new(),
+            shortcut_asked: HashSet::new(),
+            shortcuts_wanted: false,
             decoded_in_frame: false,
             resend: false,
             local_disk: HashMap::new(),
@@ -1565,6 +1633,13 @@ impl MediaStore {
             MediaEvent::LocalDisk(root, local) => {
                 self.local_pending.remove(&root);
                 self.local_disk.insert(root, local);
+            }
+            MediaEvent::Shortcut(version, target) => {
+                self.shortcut_loader.acknowledge(&version);
+                if self.shortcuts.len() >= SHORTCUTS_MAX {
+                    self.shortcuts.clear();
+                }
+                self.shortcuts.insert(version, (target, Instant::now()));
             }
             #[cfg(not(windows))]
             MediaEvent::Mounts(points) => {
@@ -1934,6 +2009,49 @@ impl MediaStore {
         if changed || decoded {
             self.evict(cx);
         }
+        // What shortcuts the views showed this frame and don't know yet: the read of the ones that
+        // scrolled away is dropped, as the thumbnails' are.
+        self.shortcut_asked.clear();
+        let asks = std::mem::take(&mut self.shortcut_asks);
+        if !asks.is_empty() || self.shortcuts_wanted {
+            self.shortcuts_wanted = !asks.is_empty();
+            self.shortcut_loader.set_wanted(asks);
+        }
+    }
+
+    /// The key of the thumbnail the shortcut at `path` (a `.lnk`, listed as `entry`) shows at `px`
+    /// instead of its icon (#1660): its target's own, drawn with the shortcut arrow. `None` until the
+    /// shortcut has been read in the background (it keeps its icon till then), and for one whose
+    /// target has no picture or may not be looked at ([`read_shortcut_target`]). Asked every frame
+    /// the shortcut is shown; read once, and again after [`SHORTCUT_RECHECK`], the answer of the
+    /// time standing meanwhile. The key is the target's, so the picture is kept and shared with
+    /// the file itself, and changes when the target does.
+    pub(crate) fn shortcut_key(
+        &mut self,
+        path: &Path,
+        entry: &Entry,
+        px: u32,
+        cx: &mut Context<Self>,
+    ) -> Option<MediaKey> {
+        if entry.kind != arke_core::EntryKind::File
+            || entry.extension() != "lnk"
+            || entry.is_cloud_placeholder()
+        {
+            return None;
+        }
+        let version: FileVersion = (path.to_path_buf(), entry.modified, entry.size);
+        let due = self
+            .shortcuts
+            .get(&version)
+            .is_none_or(|(_, read)| read.elapsed() > SHORTCUT_RECHECK);
+        if due && self.shortcut_asked.insert(version.clone()) {
+            self.shortcut_asks.push(version.clone());
+            self.open_frame(cx);
+        }
+        let (target, _) = self.shortcuts.get(&version)?;
+        let target = target.as_ref()?;
+        MediaKey::at(target.path.clone(), &target.entry, Some(px))
+            .filter(|key| key.kind.is_picture() && key.kind != MediaKind::Cloud)
     }
 
     fn apply_wanted(&mut self) {

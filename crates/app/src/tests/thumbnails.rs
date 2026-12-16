@@ -588,6 +588,112 @@ fn online_only_files_ask_for_their_cloud_thumbnail(cx: &mut TestAppContext) {
     );
 }
 
+/// A shortcut to a picture shows the picture's own thumbnail, with the shortcut arrow drawn over
+/// it, as File Explorer does (#1660). Only a target on a fixed disk is looked at: one on a
+/// removable drive or a share, which may be asleep or gone, keeps the shortcut's icon and is never
+/// touched on the way to finding out; so do an online-only file and a folder.
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn a_shortcut_to_a_picture_shows_its_thumbnail_with_the_arrow(cx: &mut TestAppContext) {
+    let desk = r"C:\desk1660";
+    let png = png_bytes(400, 300);
+    let picture = |name: &str, attributes| {
+        Entry::new(name, EntryKind::File, png.len() as u64, None, attributes)
+    };
+    let fs = FakeFs::new();
+    // In the order they are read: the last is the one that has a thumbnail, so by the time it is
+    // there every other has been answered.
+    let links = [
+        "a-stick.lnk",
+        "b-share.lnk",
+        "c-folder.lnk",
+        "d-cloud.lnk",
+        "e-poster.lnk",
+    ];
+    fs.insert_dir(desk, links.iter().map(|name| file(name, 300)).collect());
+    fs.insert_dir(
+        r"C:\art1660",
+        vec![picture("poster.png", 0), picture("cloud.png", 0x40_0000)],
+    );
+    fs.insert_dir(r"E:\stick1660", vec![picture("p.png", 0)]);
+    fs.insert_dir(r"\\nas\share", vec![picture("p.png", 0)]);
+    fs.set_content(r"C:\art1660\poster.png", png.clone());
+    let shell = Arc::new(FakeShell::default());
+    let target = |link: &str, target: &str, folder: bool| {
+        (
+            Path::new(desk).join(link),
+            PathBuf::from(target),
+            folder,
+        )
+    };
+    shell.shortcuts.lock().extend([
+        target("a-stick.lnk", r"E:\stick1660\p.png", false),
+        target("b-share.lnk", r"\\nas\share\p.png", false),
+        target("c-folder.lnk", r"C:\art1660", true),
+        target("d-cloud.lnk", r"C:\art1660\cloud.png", false),
+        target("e-poster.lnk", r"C:\art1660\poster.png", false),
+    ]);
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::clone(&shell), desk);
+    wait_until(cx, &view, "load", loaded(desk));
+    cx.simulate_keystrokes("ctrl-shift-2");
+    let poster = (PathBuf::from(r"C:\art1660\poster.png"), MediaKind::Thumbnail);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !loaded_media(&view, cx).contains(&poster) {
+        assert!(
+            Instant::now() < deadline,
+            "the shortcut shows no thumbnail of its target: {:?}",
+            loaded_media(&view, cx)
+        );
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // Drawn with the arrow, and only that one: the others keep the icon, which has its own.
+    let arrows = loop {
+        crate::explorer::drawn::take();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let arrows: Vec<String> = crate::explorer::drawn::take()
+            .into_iter()
+            .filter(|(_, marks)| marks.contains("link arrow"))
+            .map(|(name, _)| name)
+            .collect();
+        if !arrows.is_empty() || Instant::now() >= deadline {
+            break arrows;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    assert_eq!(arrows, ["e-poster.lnk"]);
+    let loaded = loaded_media(&view, cx);
+    assert!(
+        loaded
+            .iter()
+            .all(|(path, _)| !path.starts_with(r"E:\") && !path.starts_with(r"\\")),
+        "nothing read from the other drive or the share: {loaded:?}"
+    );
+    assert!(
+        loaded
+            .iter()
+            .all(|(path, _)| path.as_path() != Path::new(r"C:\art1660\cloud.png")),
+        "an online-only target has no thumbnail: {loaded:?}"
+    );
+    let touched = fs.statted();
+    assert!(
+        touched
+            .iter()
+            .all(|path| !path.starts_with(r"E:\") && !path.starts_with(r"\\")),
+        "the removable drive and the share were never asked: {touched:?}"
+    );
+    // The key is the target's: it changes when the target is saved again.
+    let key = |entry: &Entry| {
+        MediaKey::at(PathBuf::from(r"C:\art1660\poster.png"), entry, Some(192)).expect("a key")
+    };
+    let saved = SystemTime::UNIX_EPOCH + Duration::from_secs(1_790_000_000);
+    let before = picture("poster.png", 0);
+    let after = Entry::new("poster.png", EntryKind::File, 5, Some(saved), 0);
+    assert_ne!(key(&before), key(&after));
+}
+
 /// Grid view: videos get a frame from the shell (asked off the UI thread), shown like a photo. A
 /// video without one keeps its type icon and isn't asked again when it scrolls back into view.
 #[gpui::test]

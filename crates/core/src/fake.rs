@@ -29,6 +29,8 @@ struct State {
     watchers: Vec<(PathBuf, Weak<WatchCallback>)>,
     /// How often each directory was listed ([`FakeFs::listings_of`]).
     listings: HashMap<PathBuf, usize>,
+    /// Every path asked for with [`Fs::stat`], in order ([`FakeFs::statted`]).
+    statted: Vec<PathBuf>,
     /// Whether names match whatever their case ([`Fs::folds_case`]); yes if unset, as the fake
     /// finds items whatever their case, the way Windows does.
     folds_case: Option<bool>,
@@ -192,6 +194,12 @@ impl FakeFs {
         self.state.lock().listings.get(path).copied().unwrap_or(0)
     }
 
+    /// The paths asked for with [`Fs::stat`] so far, in order: what a test says was never touched
+    /// (a file on a server that is asleep).
+    pub fn statted(&self) -> Vec<PathBuf> {
+        self.state.lock().statted.clone()
+    }
+
     /// Sends a change event to watchers of `dir`.
     pub fn emit_changed(&self, dir: &Path, names: &[&str]) {
         let paths: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
@@ -323,9 +331,10 @@ impl Fs for FakeFs {
             return Err(io::ErrorKind::NotFound.into());
         };
         let name = name.to_string_lossy();
+        let mut state = self.state.lock();
+        state.statted.push(path.to_path_buf());
         // As on NTFS: found in any case, under the name asked for.
-        self.state
-            .lock()
+        state
             .dirs
             .get(dir)
             .and_then(|list| {

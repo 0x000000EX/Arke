@@ -103,6 +103,9 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   Dimensions column and the preview's details.
 - Text in a preview can be selected and copied.
 - Videos show a frame, PDFs their first page and EPUB books their cover as their thumbnail.
+- In the icons view a shortcut to a picture or video shows the target's thumbnail with the
+  shortcut arrow, as File Explorer does. Only targets on fixed local disks are looked at: one on a
+  server, a removable drive or online-only keeps the shortcut's icon.
 - In the icons view a folder shows the pictures it holds on its icon, or frames of its videos (on
   local drives).
 - Quick Look zooms text, documents and PDF pages (Ctrl+wheel), and Space can go to another preview
