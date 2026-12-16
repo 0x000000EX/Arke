@@ -3110,6 +3110,35 @@ fn set_window_rect(
     true
 }
 
+/// Stacks Arke's windows as `front_to_back` lists them, each right behind the one before it,
+/// without activating any (#1730): restored windows open in their taskbar order, so each new one
+/// came in front of the others.
+pub(crate) fn stack_windows(front_to_back: &[WindowRef]) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    };
+    for pair in front_to_back.windows(2) {
+        let above = HWND(pair[0].raw() as *mut _);
+        let hwnd = HWND(pair[1].raw() as *mut _);
+        // SAFETY: a plain Win32 call on Arke's own windows.
+        if let Err(err) = unsafe {
+            SetWindowPos(
+                hwnd,
+                Some(above),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            )
+        } {
+            log::warn!("cannot stack the restored windows: {err}");
+            return;
+        }
+    }
+}
+
 /// How long `raise` waits for a minimized window to be restored before it tries to activate it.
 const RESTORE_WAIT: std::time::Duration = std::time::Duration::from_millis(400);
 /// How long `raise` keeps trying to take the foreground, and how far apart. Windows can apply the

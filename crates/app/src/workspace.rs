@@ -219,6 +219,8 @@ struct Tab {
     synced: bool,
     /// Dual pane: folder comparison is on (the marks live on each pane).
     compare: Option<saved::CompareState>,
+    /// Dual pane put together from two tabs (`panes::Merged`, #1300).
+    merged: Option<panes::Merged>,
 }
 
 impl Tab {
@@ -254,6 +256,7 @@ impl Tab {
             name: None,
             synced: false,
             compare: None,
+            merged: None,
         }
     }
 }
@@ -714,7 +717,7 @@ impl Workspace {
             _settings: settings,
             _sidebar_events: sidebar_events,
             nav: nav::NavState::default(),
-            session: session_save::SessionSave::new(bounds),
+            session: session_save::SessionSave::new(bounds, cx),
             look_seen: theme::look(),
             start_clock: StartClock::for_window(started_at),
         };

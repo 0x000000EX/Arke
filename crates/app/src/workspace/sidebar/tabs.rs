@@ -1,6 +1,9 @@
 //! The tab list's rows (the strip on top draws them too): a tab, its halves and buttons,
 //! the buttons of the Tabs heading, and a tab dropped past the last.
 
+use std::path::Path;
+use std::sync::Arc;
+
 use gpui::{
     AnimationExt, AnyElement, App, ClickEvent, Context, Div, MouseButton, MouseDownEvent, Pixels,
     SharedString, Stateful, Window, div, prelude::*, px, svg,
@@ -351,13 +354,66 @@ impl Sidebar {
             .tooltip_below(tip)
     }
 
+    /// The folder's own icon of each side of `tab` (#1176), as its favorite has it (#274): asked
+    /// of the same cache each frame the tab is drawn, which reads it in the background. `None`
+    /// under a page, in an archive, off the local disks, or until it is in.
+    pub(in crate::workspace) fn tab_icons(
+        &self,
+        tab: &TabRow,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        let asked: Vec<Option<&Path>> = tab
+            .folders
+            .iter()
+            .zip(&tab.archives)
+            .map(|(folder, archive)| folder.as_deref().filter(|_| archive.is_none()))
+            .collect();
+        if asked.iter().all(Option::is_none) {
+            return vec![None; asked.len()];
+        }
+        let owner = cx.entity_id();
+        let paths = asked.iter().flatten().copied();
+        let mut found = self
+            .folder_icons(owner, paths, theme::icon(), cx)
+            .into_iter();
+        asked
+            .iter()
+            .map(|folder| folder.and_then(|_| found.next().flatten()))
+            .collect()
+    }
+
+    /// What side `pane` of `tab` is drawn with: its folder's own icon (`custom`), else the icon
+    /// of a folder or of an archive.
+    pub(in crate::workspace) fn tab_icon(
+        tab: &TabRow,
+        pane: usize,
+        custom: Option<Arc<gpui::RenderImage>>,
+    ) -> AnyElement {
+        match custom {
+            Some(image) => gpui::img(image)
+                .size(theme::icon())
+                .flex_none()
+                .object_fit(gpui::ObjectFit::Contain)
+                .into_any_element(),
+            None => tab.folder_icon(pane),
+        }
+    }
+
     /// Dual-pane tab: one row split in half, the active half tinted; clicking a half focuses that pane.
-    fn tab_halves(&self, ix: usize, active_pane: Option<usize>, tab: &TabRow) -> Vec<AnyElement> {
+    fn tab_halves(
+        &self,
+        ix: usize,
+        active_pane: Option<usize>,
+        tab: &TabRow,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut icons = self.tab_icons(tab, cx).into_iter();
         tab.titles
             .iter()
             .cloned()
             .enumerate()
             .map(|(pane, title)| {
+                let icon = Self::tab_icon(tab, pane, icons.next().flatten());
                 div()
                     .id(("tab-half", ix * 2 + pane))
                     .flex_1()
@@ -372,11 +428,11 @@ impl Sidebar {
                     .gap(theme::s_6())
                     .rounded(theme::r_4())
                     .when(active_pane == Some(pane), |d| d.bg(theme::signal_wash()))
-                    .child(tab.folder_icon(pane))
+                    .child(icon)
                     .child(div().min_w_0().truncate().child(title))
-                    .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
+                    .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                         cx.stop_propagation();
-                        this.activate_pane(ix, pane, window, cx);
+                        this.tab_clicked(ix, Some(pane), e.click_count(), window, cx);
                     }))
                     .into_any_element()
             })
@@ -410,6 +466,9 @@ impl Sidebar {
             ))
             .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
+                // The next tab comes under the pointer: a second click there isn't a double
+                // click on it (#471).
+                this.tab_drag.clicked = None;
                 this.close_tab_with_mouse(ix, window, cx);
             }))
     }
@@ -511,8 +570,8 @@ impl Sidebar {
                 d.children(place.spring_bar(cx)).drop_target(place)
             })
             // A tab let go over the tabs: its slot takes it (`Self::tab_drag_shell`).
-            .on_click(self.on_window(move |this, _: &ClickEvent, window, cx| {
-                this.activate(ix, window, cx);
+            .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
+                this.tab_clicked(ix, None, e.click_count(), window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Middle,
@@ -564,7 +623,7 @@ impl Sidebar {
             },
         );
         let row = if split {
-            row.children(self.tab_halves(ix, active.then_some(tab.active_pane), tab))
+            row.children(self.tab_halves(ix, active.then_some(tab.active_pane), tab, cx))
         } else {
             let title = tab.titles.first().cloned().unwrap_or_default();
             // Home, Settings and Recycle Bin use their own page icon.
@@ -575,7 +634,10 @@ impl Sidebar {
                     .flex_none()
                     .text_color(theme::text_muted())
                     .into_any_element(),
-                None => tab.folder_icon(0),
+                None => {
+                    let custom = self.tab_icons(tab, cx).into_iter().next().flatten();
+                    Self::tab_icon(tab, 0, custom)
+                }
             };
             // A pinned tab being renamed: the title is the box it is typed in.
             let title = match self.tab_rename_input(tab.id) {

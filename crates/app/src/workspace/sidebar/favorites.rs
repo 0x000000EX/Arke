@@ -441,6 +441,18 @@ impl Sidebar {
         size: Pixels,
         cx: &mut Context<Self>,
     ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        self.folder_icons(self.workspace.entity_id(), paths, size, cx)
+    }
+
+    /// [`Self::favorite_icons`] asked for by `owner`: what it asks for in a frame replaces only
+    /// what it asked for before, so the tabs (#1176) and the favorites keep each other's icons.
+    pub(in crate::workspace) fn folder_icons<'a>(
+        &self,
+        owner: gpui::EntityId,
+        paths: impl IntoIterator<Item = &'a Path>,
+        size: Pixels,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
         let paths: Vec<&Path> = paths.into_iter().collect();
         let Some(view) = self.props.view.clone() else {
             return vec![None; paths.len()];
@@ -457,9 +469,8 @@ impl Sidebar {
                 })
                 .collect()
         });
-        let workspace = self.workspace.entity_id();
         let wanted: Vec<crate::media::MediaKey> = keys.iter().flatten().cloned().collect();
-        media.update(cx, |m, cx| m.want(workspace, wanted, cx));
+        media.update(cx, |m, cx| m.want(owner, wanted, cx));
         let store = media.read(cx);
         keys.iter()
             .map(|key| key.as_ref().and_then(|key| store.get(key)))

@@ -211,6 +211,40 @@ impl Workspace {
             .is_some_and(|g| g.0.read(cx).settings.one_tab_per_folder)
     }
 
+    fn double_click_closes_tab(cx: &App) -> bool {
+        cx.try_global::<crate::settings::GlobalSettings>()
+            .is_some_and(|g| g.0.read(cx).settings.double_click_closes_tab)
+    }
+
+    /// A click on tab `ix` (on side `pane` of a split tab): it comes to the front. The second
+    /// click of a double click closes it instead with "Double-click closes a tab" on (#471),
+    /// when both clicks were on this tab, the first not on its close button, and it isn't pinned.
+    pub(super) fn tab_clicked(
+        &mut self,
+        ix: usize,
+        pane: Option<usize>,
+        clicks: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tab) = self.tabs.get(ix) else {
+            return;
+        };
+        let (id, pinned) = (tab.id, tab.pinned);
+        let first = self.tab_drag.clicked.take();
+        if clicks == 1 {
+            self.tab_drag.clicked = Some(id);
+        }
+        if clicks == 2 && first == Some(id) && !pinned && Self::double_click_closes_tab(cx) {
+            self.close_tab_with_mouse(ix, window, cx);
+            return;
+        }
+        match pane {
+            Some(pane) => self.activate_pane(ix, pane, window, cx),
+            None => self.activate(ix, window, cx),
+        }
+    }
+
     /// The tab (and side of it) showing `path`, with no page over it.
     pub(crate) fn tab_showing(&self, path: &Path, cx: &App) -> Option<(usize, usize)> {
         self.tabs.iter().enumerate().find_map(|(t, tab)| {
@@ -693,6 +727,9 @@ impl Workspace {
         tab.hold_all();
         // The name goes with the pin.
         tab.name = None;
+        if let Some(merged) = &mut tab.merged {
+            merged.repinned();
+        }
         // The flag is already flipped: the count now includes (or leaves out) this tab.
         let pinned = self.tabs.iter().filter(|t| t.pinned).count();
         let to = if self.tabs[ix].pinned {
@@ -833,6 +870,7 @@ impl Workspace {
         let closed = tab.panes.remove(side);
         tab.active_pane = 0;
         tab.synced = false;
+        tab.merged = None;
         if tab.compare.take().is_some() {
             for pane in [&tab.panes[0], &closed] {
                 pane.view.update(cx, |e, cx| e.set_compare(None, cx));
@@ -900,14 +938,21 @@ impl Workspace {
     /// open can go elsewhere in place, see
     /// [`Explorer::keeps_folder`](crate::explorer::Explorer::keeps_folder)).
     pub(super) fn active_pinned_elsewhere(&self, path: &Path, cx: &App) -> bool {
+        self.active_keeps_folder(cx)
+            && self
+                .active_view()
+                .read(cx)
+                .display_path()
+                .is_none_or(|here| !crate::explorer::same_folder(here, path))
+    }
+
+    /// The active side of the active tab keeps its folder (a pinned tab): any other place,
+    /// Home too (#1558), opens in a new tab.
+    pub(super) fn active_keeps_folder(&self, cx: &App) -> bool {
         let view = self.active_view().read(cx);
         let released = view.locked && !view.keeps_folder();
         let tab = &self.tabs[self.active];
-        tab.keeps(tab.active_pane)
-            && !released
-            && view
-                .display_path()
-                .is_none_or(|here| !crate::explorer::same_folder(here, path))
+        tab.keeps(tab.active_pane) && !released
     }
 
     /// Middle click on a folder in the sidebar: a new tab in the background, in front with Ctrl

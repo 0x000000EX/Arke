@@ -38,6 +38,17 @@ pub(super) fn tab_layout(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
     )
 }
 
+/// Under the Tabs card: a double click on a tab closes it, but for a pinned one (#471). Off at
+/// first, so a double click only shows the tab, as before.
+pub(super) fn tab_double_click(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    sub_row(
+        t!("settings.double_click_closes_tab"),
+        switch("double-click-closes-tab", p.s.double_click_closes_tab, |st| {
+            st.double_click_closes_tab = !st.double_click_closes_tab;
+        }),
+    )
+}
+
 pub(super) fn one_tab_per_folder(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::TabOpen,

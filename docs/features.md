@@ -43,12 +43,16 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   remembers which.
 - Dates follow Windows' regional format, and the Size column can show every size in KB, like
   File Explorer.
-- Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar.
+- Tabs you can pin, name or save as workspaces, in the sidebar, on top or in the title bar. A tab
+  shows its folder's own icon, as the favorites do.
   Middle-click or Ctrl+click a folder in the sidebar, on Home or in the address bar to open it in a
   new tab (Ctrl+double-click in the file list); Ctrl+middle-click opens it and switches to it.
   The menu of several selected folders opens each in a tab or a window of its own, up to 8.
+  Settings › Tabs and windows can have a double click close a tab (never a pinned one).
 - Split a tab into two panes with one shared preview, synchronized browsing and folder compare. Each
   pane has its own row with Up, its path and its view buttons, so each side keeps its own filter.
+  Home opened in one side takes only that side. Two tabs dragged together into a split come apart
+  into the same two tabs when you close the split.
 - Drag a tab out to give it a window of its own, or drop files on a tab to copy or move them into
   its folder.
 - Favorites at the top of the sidebar and on Home, as tiles and a list, or all as a list ("Show
@@ -69,7 +73,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - One window by default: folders from other apps, Win+E and starting Arke again add a tab to the
   window you used last. Turn off "Single window" in Settings for a window each.
 - With "New windows open to: Last tabs", the windows open when you quit Arke (or Windows shuts
-  down) come back with their tabs. A window you close while others stay open isn't kept.
+  down) come back with their tabs, in their order on the taskbar and stacked as they were. A window
+  you close while others stay open isn't kept.
 - The › before the drive in the path bar jumps to Home, Documents, any drive or a network share you
   opened; the ⌄ at its end lists the folders you visited last.
 - Swipe with two fingers on a touchpad to go back and forward, pinch to size the icons.
