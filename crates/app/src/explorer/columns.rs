@@ -575,6 +575,29 @@ impl Explorer {
             .collect()
     }
 
+    /// System icons for the .exe/.lnk/.ico files among `range` of `entries`, a level's items in
+    /// `dir`, like the middle column's, loaded after it so they don't compete.
+    fn level_images(
+        &mut self,
+        entries: &[Entry],
+        dir: &Path,
+        range: Range<usize>,
+        cx: &mut Context<Self>,
+    ) -> Vec<Option<Arc<gpui::RenderImage>>> {
+        if !self.media_ok(dir, cx) {
+            return Vec::new();
+        }
+        let icon_px =
+            crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
+        let keys: Vec<Option<MediaKey>> = range
+            .map(|ix| {
+                let key = MediaKey::for_entry(dir, entries.get(ix)?, false)?;
+                Some(key.with_icon_px(icon_px))
+            })
+            .collect();
+        self.side_images(&keys, cx)
+    }
+
     /// Rows `range` of `level`'s column.
     fn render_level_rows(
         &mut self,
@@ -599,25 +622,9 @@ impl Explorer {
         let dir = listing.model.path.clone();
         let marked = column.marked.clone();
         let up = self.column_view.above() - level;
-        // System icons for .exe/.lnk/.ico like the middle column, loaded after it so they don't
-        // compete.
-        let images: Vec<Option<Arc<gpui::RenderImage>>> = if self.media_ok(&dir, cx) {
-            let icon_px =
-                crate::media::icon_source_px(f32::from(theme::icon()), self.measured.ui_scale);
-            let keys: Vec<Option<MediaKey>> = range
-                .clone()
-                .map(|ix| {
-                    let key = MediaKey::for_entry(&dir, entries.get(ix)?, false)?;
-                    Some(key.with_icon_px(icon_px))
-                })
-                .collect();
-            self.side_images(&keys, cx)
-        } else {
-            Vec::new()
-        };
         let marks = Marks {
             shares: super::view::cells::lists_shares(Some(&dir)),
-            images,
+            images: self.level_images(&entries, &dir, range.clone(), cx),
             known: self.known_folders(Some(&dir), &entries, range.clone(), cx),
             // Items cut from the level stay faded here after going into a folder beside them, as
             // in the list.
