@@ -507,7 +507,7 @@ impl Explorer {
     /// Input placeholders. They're set at creation, so reset them when the language or search mode
     /// changes.
     pub(super) fn refresh_placeholders(&mut self, locale: &str, cx: &mut Context<Self>) {
-        let filter = self.filter_placeholder(locale, false);
+        let filter = self.filter_placeholder(locale, false, cx);
         // The next frame fits it to the box's width again.
         self.reset_placeholder_fit();
         let path = t!("path.placeholder", locale = locale).to_string();

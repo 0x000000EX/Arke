@@ -2535,3 +2535,121 @@ fn window_refreshes_are_listed() {
     }
     assert!(problems.is_empty(), "\n{}", problems.join("\n"));
 }
+
+/// Locale texts that name a key a command has by default although it isn't Arke's key, each with
+/// why.
+const KEY_IN_TEXT_ALLOWED: &[(&str, &str)] = &[(
+    "report.paste_hint",
+    "Ctrl+V in a web form of another program, not Paste in Arke",
+)];
+
+/// The ways a default key chord (`ctrl-shift-n`) is written in a text: the modifiers as the
+/// languages call them, the arrow keys as arrows or names. Empty for a chord too plain to look for
+/// (a lone `delete` is also an ordinary word).
+fn written_forms(chord: &str) -> Vec<String> {
+    let parts: Vec<&str> = chord.split('-').collect();
+    let Some((key, modifiers)) = parts.split_last() else {
+        return Vec::new();
+    };
+    if key.is_empty() {
+        return Vec::new();
+    }
+    if modifiers.is_empty() {
+        let function = key
+            .strip_prefix('f')
+            .is_some_and(|n| n.parse::<u8>().is_ok());
+        return if function {
+            vec![key.to_uppercase()]
+        } else {
+            Vec::new()
+        };
+    }
+    let mut keys = Vec::new();
+    let named = match *key {
+        "up" => Some(("Up", "↑")),
+        "down" => Some(("Down", "↓")),
+        "left" => Some(("Left", "←")),
+        "right" => Some(("Right", "→")),
+        _ => None,
+    };
+    if let Some((name, arrow)) = named {
+        keys.extend([name.to_owned(), arrow.to_owned()]);
+    } else {
+        let mut chars = key.chars();
+        let first = chars.next().map(|c| c.to_uppercase().collect::<String>());
+        keys.push(first.unwrap_or_default() + chars.as_str());
+    }
+    let mut forms = vec![String::new()];
+    for modifier in modifiers {
+        let names: &[&str] = match *modifier {
+            "ctrl" => &["Ctrl", "Strg"],
+            "shift" => &["Shift", "Umschalt", "Maj", "Mayús"],
+            "alt" => &["Alt"],
+            _ => return Vec::new(),
+        };
+        forms = forms
+            .iter()
+            .flat_map(|done| names.iter().map(move |name| format!("{done}{name}+")))
+            .collect();
+    }
+    forms
+        .iter()
+        .flat_map(|done| keys.iter().map(move |key| format!("{done}{key}")))
+        .collect()
+}
+
+/// A locale text doesn't spell out a key that a command has by default (#1778): the user can
+/// change it, so the text takes the key as it is now (`commands::with_key`, `commands::key_now`),
+/// or names the command instead. A text that really is about another program's key is in
+/// [`KEY_IN_TEXT_ALLOWED`].
+#[test]
+fn locale_texts_dont_spell_out_keys_the_user_can_change() {
+    let mut chords = Vec::new();
+    for command in crate::commands::COMMANDS {
+        for chord in command.default_keys() {
+            for form in written_forms(chord) {
+                chords.push((form, command.id));
+            }
+        }
+    }
+    assert!(!chords.is_empty());
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("locales");
+    let mut problems = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let file = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut current = String::new();
+        for line in text.lines() {
+            if line.starts_with('#') || line.trim().is_empty() {
+                continue;
+            }
+            if !line.starts_with(' ') {
+                current = line.trim_end_matches(':').to_owned();
+                continue;
+            }
+            if KEY_IN_TEXT_ALLOWED.iter().any(|(key, _)| *key == current) {
+                continue;
+            }
+            let Some((lang, said)) = line.trim().split_once(':') else {
+                continue;
+            };
+            for (form, id) in &chords {
+                let named_here = said.match_indices(form.as_str()).any(|(at, _)| {
+                    let after = said[at + form.len()..].chars().next();
+                    let before = said[..at].chars().next_back();
+                    !after.is_some_and(char::is_alphanumeric)
+                        && !before.is_some_and(|c| c.is_alphanumeric() || c == '+')
+                });
+                if named_here {
+                    problems.push(format!(
+                        "{file}: {current} ({lang}) names {form}, which command {id} has by \
+                         default and the user can change: take it from commands::with_key or \
+                         commands::key_now, or word the text without it"
+                    ));
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}

@@ -556,7 +556,11 @@ pub(crate) fn items_failed_in(failed: &[ItemFailure], roots: &[PathBuf]) -> Stri
         FailReason::BadName,
         FailReason::BadNameInside,
     ]) {
-        Some(t!("fail.hint_permanent"))
+        // Names the command, not its key: the key can be changed, and there is no settings here.
+        Some(t!(
+            "fail.hint_permanent",
+            action = t!("cmd.delete_permanently")
+        ))
     } else {
         None
     };

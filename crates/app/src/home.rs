@@ -545,7 +545,7 @@ impl FilterPage for HomePage {
         )
     }
 
-    fn search_placeholder(&self) -> SharedString {
+    fn search_placeholder(&self, _: &App) -> SharedString {
         t!("filter.computer_placeholder").into_owned().into()
     }
 

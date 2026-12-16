@@ -944,17 +944,17 @@ fail.hint_close:
   ko: "해당 프로그램에서 닫은 다음 다시 시도하세요."
   th: "ปิดที่นั่นก่อน แล้วลองอีกครั้ง"
 fail.hint_permanent:
-  en: "Shift+Delete deletes it permanently."
-  zh-TW: "按 Shift+Delete 可永久刪除。"
-  zh-CN: "按 Shift+Delete 可永久删除。"
-  de: Mit Umschalt+Entf wird es endgültig gelöscht.
-  es: Mayús+Supr lo elimina permanentemente.
-  pt-BR: Shift+Delete exclui permanentemente.
-  ja: Shift+Delete で完全に削除できます。
-  ru: "Shift+Delete удаляет окончательно."
-  fr: "Shift+Suppr le supprime définitivement."
-  ko: "Shift+Delete를 누르면 영구적으로 삭제됩니다."
-  th: "กด Shift+Delete เพื่อลบถาวร"
+  en: "To delete it permanently, use “%{action}”."
+  zh-TW: "要永久刪除，請用「%{action}」。"
+  zh-CN: "要永久删除，请用“%{action}”。"
+  de: Zum endgültigen Löschen „%{action}“ verwenden.
+  es: "Para eliminarlo permanentemente, use «%{action}»."
+  pt-BR: "Para excluir permanentemente, use “%{action}”."
+  ja: "完全に削除するには「%{action}」を使います。"
+  ru: "Чтобы удалить окончательно, используйте «%{action}»."
+  fr: "Pour le supprimer définitivement, utilisez « %{action} »."
+  ko: "영구적으로 삭제하려면 “%{action}”을(를) 사용하세요."
+  th: "หากต้องการลบถาวร ให้ใช้ “%{action}”"
 confirm.gap:
   en: " "
   zh-TW: ""
@@ -2152,17 +2152,17 @@ recycle.title:
   ko: "휴지통"
   th: "ถังรีไซเคิล"
 recycle.search_placeholder:
-  en: "Search Recycle Bin (Ctrl+F)"
-  zh-TW: "搜尋資源回收筒（Ctrl+F）"
-  zh-CN: "搜索回收站（Ctrl+F）"
-  de: "Papierkorb durchsuchen (Strg+F)"
-  es: "Buscar en la Papelera de reciclaje (Ctrl+F)"
-  pt-BR: "Pesquisar na Lixeira (Ctrl+F)"
-  ja: "ごみ箱を検索 (Ctrl+F)"
-  ru: "Поиск в корзине (Ctrl+F)"
-  fr: "Rechercher dans la Corbeille (Ctrl+F)"
-  ko: "휴지통 검색 (Ctrl+F)"
-  th: "ค้นหาในถังรีไซเคิล (Ctrl+F)"
+  en: "Search Recycle Bin"
+  zh-TW: "搜尋資源回收筒"
+  zh-CN: "搜索回收站"
+  de: "Papierkorb durchsuchen"
+  es: "Buscar en la Papelera de reciclaje"
+  pt-BR: "Pesquisar na Lixeira"
+  ja: "ごみ箱を検索"
+  ru: "Поиск в корзине"
+  fr: "Rechercher dans la Corbeille"
+  ko: "휴지통 검색"
+  th: "ค้นหาในถังรีไซเคิล"
 recycle.loading:
   en: "Loading…"
   zh-TW: "載入中…"
@@ -3270,17 +3270,29 @@ shelf.title:
   ko: "임시 보관함"
   th: "ชั้นวาง"
 shelf.tip:
-  en: "Collect files from different folders here, then copy or move them together. Drop files here or press Ctrl+Shift+A."
-  zh-TW: "把不同資料夾的檔案先收集到這裡，再一起複製或移動。把檔案拖到這裡，或按 Ctrl+Shift+A。"
-  zh-CN: "把不同文件夹的文件先收集到这里，再一起复制或移动。把文件拖到这里，或按 Ctrl+Shift+A。"
-  de: Sammeln Sie hier Dateien aus verschiedenen Ordnern und kopieren oder verschieben Sie sie gemeinsam. Dateien hierher ziehen oder Strg+Umschalt+A drücken.
-  es: Reúna aquí archivos de distintas carpetas y cópielos o muévalos juntos. Suelte archivos aquí o presione Ctrl+Shift+A.
-  pt-BR: Reúna aqui arquivos de pastas diferentes e depois copie ou mova todos juntos. Solte arquivos aqui ou pressione Ctrl+Shift+A.
-  ja: 別々のフォルダーのファイルをここに集めて、まとめてコピーや移動ができます。ここにファイルをドロップするか、Ctrl+Shift+A を押してください。
-  ru: "Собирайте здесь файлы из разных папок, а затем копируйте или перемещайте их вместе. Перетащите файлы сюда или нажмите Ctrl+Shift+A."
-  fr: "Rassemblez ici des fichiers de différents dossiers, puis copiez-les ou déplacez-les ensemble. Déposez des fichiers ici ou appuyez sur Ctrl+Shift+A."
-  ko: "서로 다른 폴더의 파일을 여기에 모아 한꺼번에 복사하거나 이동할 수 있습니다. 여기에 파일을 놓거나 Ctrl+Shift+A를 누르세요."
-  th: "รวบรวมไฟล์จากโฟลเดอร์ต่างๆ ไว้ที่นี่ แล้วคัดลอกหรือย้ายพร้อมกัน ลากไฟล์มาวางที่นี่หรือกด Ctrl+Shift+A"
+  en: "Collect files from different folders here, then copy or move them together. Drop files here"
+  zh-TW: "把不同資料夾的檔案先收集到這裡，再一起複製或移動。把檔案拖到這裡"
+  zh-CN: "把不同文件夹的文件先收集到这里，再一起复制或移动。把文件拖到这里"
+  de: Sammeln Sie hier Dateien aus verschiedenen Ordnern und kopieren oder verschieben Sie sie gemeinsam. Dateien hierher ziehen
+  es: Reúna aquí archivos de distintas carpetas y cópielos o muévalos juntos. Suelte archivos aquí
+  pt-BR: Reúna aqui arquivos de pastas diferentes e depois copie ou mova todos juntos. Solte arquivos aqui
+  ja: 別々のフォルダーのファイルをここに集めて、まとめてコピーや移動ができます。ここにファイルをドロップしてください
+  ru: "Собирайте здесь файлы из разных папок, а затем копируйте или перемещайте их вместе. Перетащите файлы сюда"
+  fr: "Rassemblez ici des fichiers de différents dossiers, puis copiez-les ou déplacez-les ensemble. Déposez des fichiers ici"
+  ko: "서로 다른 폴더의 파일을 여기에 모아 한꺼번에 복사하거나 이동할 수 있습니다. 여기에 파일을 놓으세요"
+  th: "รวบรวมไฟล์จากโฟลเดอร์ต่างๆ ไว้ที่นี่ แล้วคัดลอกหรือย้ายพร้อมกัน ลากไฟล์มาวางที่นี่"
+shelf.tip_key:
+  en: "Or press %{shortcut}."
+  zh-TW: "或按 %{shortcut}。"
+  zh-CN: "或按 %{shortcut}。"
+  de: "Oder %{shortcut} drücken."
+  es: "O presione %{shortcut}."
+  pt-BR: "Ou pressione %{shortcut}."
+  ja: "または %{shortcut} を押してください。"
+  ru: "Или нажмите %{shortcut}."
+  fr: "Ou appuyez sur %{shortcut}."
+  ko: "또는 %{shortcut} 키를 누르세요."
+  th: " หรือกด %{shortcut}"
 shelf.empty:
   en: "Drop files here"
   zh-TW: "把檔案拖到這裡"

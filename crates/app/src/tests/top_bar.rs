@@ -558,7 +558,7 @@ fn a_narrow_search_box_shows_the_short_placeholder(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(800.), px(650.)));
     settle(cx);
     let narrow = placeholder(cx);
-    assert_eq!(narrow, t!("filter.placeholder").into_owned());
+    assert_eq!(narrow, format!("{} (Ctrl+F)", t!("filter.placeholder")));
     assert!(!narrow.contains("reports"));
     cx.simulate_resize(size(px(1600.), px(650.)));
     settle(cx);
@@ -1471,7 +1471,7 @@ fn the_search_placeholder_follows_the_scope(cx: &mut TestAppContext) {
     let in_zh = |cx: &mut VisualTestContext, scope: Scope, locale: &str| {
         view.update(cx, |v, cx| {
             v.set_scope(scope, cx);
-            v.filter_placeholder(locale, false)
+            v.filter_placeholder(locale, false, cx)
         })
     };
     assert_eq!(in_zh(cx, Scope::Here, "zh-TW"), "搜尋「reports」（Ctrl+F）");

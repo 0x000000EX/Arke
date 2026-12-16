@@ -110,7 +110,7 @@ impl Explorer {
             .overflow_hidden()
             .when(collapsed, |d| {
                 d.tooltip_below(if self.query.is_empty() {
-                    t!("filter.placeholder").into_owned()
+                    crate::commands::with_key(t!("filter.placeholder"), "focus_filter", cx)
                 } else {
                     self.query.clone()
                 })
@@ -450,7 +450,7 @@ impl Explorer {
                 "view-details",
                 Icon::ViewList,
                 self.view_mode == ViewMode::Details,
-                t!("ctx.view_details"),
+                crate::commands::with_key(t!("ctx.view_details"), "view_details", cx),
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.view_details(&ViewDetails, w, cx);
                 }),
@@ -459,7 +459,7 @@ impl Explorer {
                 "view-list",
                 Icon::ViewFlow,
                 self.view_mode == ViewMode::List,
-                t!("ctx.view_list"),
+                crate::commands::with_key(t!("ctx.view_list"), "view_list", cx),
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.view_list(&super::super::ViewList, w, cx);
                 }),
@@ -468,7 +468,7 @@ impl Explorer {
                 "view-icons",
                 Icon::ViewGrid,
                 self.view_mode == ViewMode::Icons,
-                self.icons.size.tooltip(),
+                self.icons.size.tooltip(cx),
                 cx.listener(|this, _: &ClickEvent, _, cx| this.show_icons(cx)),
             ))
             .child(segment(
@@ -484,7 +484,7 @@ impl Explorer {
                 "view-photos",
                 Icon::ViewPhotos,
                 self.view_mode == ViewMode::Photos,
-                t!("ctx.view_photos"),
+                crate::commands::with_key(t!("ctx.view_photos"), "view_photos", cx),
                 cx.listener(|this, _: &ClickEvent, w, cx| {
                     this.view_photos(&super::super::ViewPhotos, w, cx);
                 }),
@@ -1199,7 +1199,12 @@ fn action_button(
 /// Toggle the side preview pane (setting shared by all tabs).
 fn preview_button(on: bool, cx: &mut Context<Explorer>) -> impl IntoElement + use<> {
     use crate::settings::SettingsStore;
-    crate::components::Toggle::new("toggle-preview", Icon::Preview, t!("ctx.preview"), on)
+    // Names the key of Quick Look as it is now; with none, only the pane.
+    let tip = match crate::commands::key_now("quick_look", cx) {
+        Some(shortcut) => t!("ctx.preview", shortcut = shortcut).into_owned(),
+        None => t!("settings.preview").into_owned(),
+    };
+    crate::components::Toggle::new("toggle-preview", Icon::Preview, tip.clone(), on)
         .into_div()
         .toolbar_button(
             "toggle-preview",
@@ -1208,7 +1213,7 @@ fn preview_button(on: bool, cx: &mut Context<Explorer>) -> impl IntoElement + us
                     .update(cx, |s, cx| s.update(|st| st.preview_pane = !on, cx));
             }),
         )
-        .tooltip_below(t!("ctx.preview"))
+        .tooltip_below(tip)
 }
 
 /// Split / unsplit.
