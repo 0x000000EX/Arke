@@ -192,6 +192,7 @@ impl Explorer {
                 follow,
             } => self.handle_op_finished(verb, result, *follow, cx),
             AppEvent::ConflictAsk(ask) => self.handle_conflict_ask(ask, cx),
+            AppEvent::BinAsk(ask) => self.handle_bin_ask(ask, cx),
             AppEvent::Notice(Ok(msg)) => {
                 self.notice.text = Some(msg);
                 cx.notify();

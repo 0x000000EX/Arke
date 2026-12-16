@@ -9,11 +9,14 @@
 //! in Windows). Y confirms and N cancels wherever it is (the access keys of Explorer's dialogs);
 //! Esc or clicking outside cancels. The dialog owns the keyboard while it is open: nothing reaches
 //! the list behind it.
+//! The question about items that don't fit the Recycle Bin (#1132) comes unasked for, to a delete
+//! meant to be undoable: it opens on Cancel, and Y does nothing.
 //! Permanent delete always asks here, so the Windows copy engine never shows its own prompt.
 //!
 //! The keys are [`ConfirmKeys`], given to the dialog by [`confirm_keys`]: the Recycle Bin's
 //! confirmation uses the same, so both answer the keyboard alike (#844).
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 
 use gpui::{
@@ -23,12 +26,22 @@ use gpui::{
 use rust_i18n::t;
 
 use super::Explorer;
+use super::bin_ask;
 use super::ops::{OpFollowUp, PropertiesAsk};
 use crate::components::dialog::{DialogNext, DialogPrev};
-use crate::shell::FileOp;
+use crate::shell::{BinAnswer, FileOp};
 use crate::theme;
 
-actions!(explorer, [ConfirmOk, ConfirmCancel]);
+actions!(
+    explorer,
+    [
+        /// Enter with no button focused: presses the default one.
+        ConfirmOk,
+        /// Y: confirms, where that is the default.
+        ConfirmYes,
+        ConfirmCancel
+    ]
+);
 
 const CONTEXT: &str = "ConfirmDialog";
 
@@ -37,7 +50,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("enter", ConfirmOk, Some(CONTEXT)),
         KeyBinding::new("escape", ConfirmCancel, Some(CONTEXT)),
         // The access keys of Explorer's Yes / No dialogs.
-        KeyBinding::new("y", ConfirmOk, Some(CONTEXT)),
+        KeyBinding::new("y", ConfirmYes, Some(CONTEXT)),
         KeyBinding::new("n", ConfirmCancel, Some(CONTEXT)),
         // Like Explorer's: the arrows go from button to button as Tab does, round the dialog.
         KeyBinding::new("left", DialogPrev, Some(CONTEXT)),
@@ -56,10 +69,12 @@ pub(crate) enum ConfirmButton {
 /// focus handles, and the button Space is held down on.
 pub(crate) struct ConfirmKeys {
     /// The dialog's own focus, which keeps Tab inside; it has the keyboard after a click on the
-    /// panel, and then the confirm button acts as the default.
+    /// panel, and then `default` acts as the button it is on.
     pub(crate) scope: FocusHandle,
     pub(crate) ok: FocusHandle,
     pub(crate) cancel: FocusHandle,
+    /// The button the dialog opens on.
+    default: ConfirmButton,
     /// Space went down on this button: drawn pressed, and its release presses it.
     space_down: Option<ConfirmButton>,
 }
@@ -70,6 +85,7 @@ impl ConfirmKeys {
             scope: cx.focus_handle(),
             ok: cx.focus_handle(),
             cancel: cx.focus_handle(),
+            default: ConfirmButton::Ok,
             space_down: None,
         }
     }
@@ -78,8 +94,10 @@ impl ConfirmKeys {
     fn keyboard_on(&self, window: &Window) -> Option<ConfirmButton> {
         if self.cancel.is_focused(window) {
             Some(ConfirmButton::Cancel)
-        } else if self.ok.is_focused(window) || self.scope.is_focused(window) {
+        } else if self.ok.is_focused(window) {
             Some(ConfirmButton::Ok)
+        } else if self.scope.is_focused(window) {
+            Some(self.default)
         } else {
             None
         }
@@ -109,7 +127,13 @@ pub(crate) fn confirm_keys<T: 'static>(
     dialog
         .key_context(CONTEXT)
         .on_action(cx.listener(move |this, _: &ConfirmOk, window, cx| {
-            press(this, ConfirmButton::Ok, window, cx);
+            let default = keys(this).map_or(ConfirmButton::Ok, |keys| keys.default);
+            press(this, default, window, cx);
+        }))
+        .on_action(cx.listener(move |this, _: &ConfirmYes, window, cx| {
+            if keys(this).is_some_and(|keys| keys.default == ConfirmButton::Ok) {
+                press(this, ConfirmButton::Ok, window, cx);
+            }
         }))
         .on_action(cx.listener(move |this, _: &ConfirmCancel, window, cx| {
             press(this, ConfirmButton::Cancel, window, cx);
@@ -239,6 +263,9 @@ pub(crate) enum ConfirmAction {
     /// Let the location of the remote file `path` send it on to `server` from now on, without
     /// the sign-in, and open it again (#381, #1404).
     Redirect { path: PathBuf, server: String },
+    /// Delete items that don't fit the Recycle Bin permanently, and recycle the rest; the delete
+    /// waits for the answer, with nothing moved (#1132).
+    Bin(Box<bin_ask::Ask>),
 }
 
 /// The dialog asking to run a rename or a new item as administrator (#586).
@@ -265,9 +292,11 @@ impl ConfirmAction {
     fn cancel_label(&self) -> SharedString {
         match self {
             Self::DropProperties(_) => t!("conflict.skip"),
-            Self::Op(..) | Self::NoBin { .. } | Self::Elevate(_) | Self::Redirect { .. } => {
-                t!("confirm.cancel")
-            }
+            Self::Op(..)
+            | Self::NoBin { .. }
+            | Self::Elevate(_)
+            | Self::Redirect { .. }
+            | Self::Bin(_) => t!("confirm.cancel"),
         }
         .into_owned()
         .into()
@@ -303,6 +332,8 @@ pub(crate) struct ConfirmDialog {
     pub(crate) closing: Option<crate::motion::Leaving<Confirm>>,
     /// The name conflict dialog of copies and moves, open or waiting to ask.
     pub(super) conflicts: super::conflict_dialog::Asks,
+    /// Deletes waiting to ask about items that don't fit the Recycle Bin.
+    bin_asks: VecDeque<Box<bin_ask::Ask>>,
 }
 
 impl ConfirmDialog {
@@ -311,6 +342,7 @@ impl ConfirmDialog {
             open: None,
             closing: None,
             conflicts: super::conflict_dialog::Asks::new(),
+            bin_asks: VecDeque::new(),
         }
     }
 
@@ -395,24 +427,7 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = |path: &PathBuf| {
-            path.file_name().map_or_else(
-                || path.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            )
-        };
-        let count = arke_core::format::format_count(purge.len());
-        let mut body = match (why, purge.as_slice()) {
-            (NoBinWhy::NoBin, [one]) => t!("confirm.no_bin_one", name = name(one)),
-            (NoBinWhy::NoBin, _) => t!("confirm.no_bin_many", count = count),
-            (NoBinWhy::TooBig, [one]) => t!("confirm.too_big_one", name = name(one)),
-            (NoBinWhy::TooBig, _) => t!("confirm.too_big_many", count = count),
-        }
-        .into_owned();
-        if !recycle.is_empty() {
-            body.push_str(&t!("confirm.gap"));
-            body.push_str(&tn!("confirm.no_bin_others", recycle.len()));
-        }
+        let body = no_bin_text(why, &purge, recycle.len());
         self.ask(
             t!("recycle.confirm_purge_title").into_owned(),
             body,
@@ -426,6 +441,73 @@ impl Explorer {
             window,
             cx,
         );
+    }
+
+    /// A delete asks about items that don't fit the Recycle Bin: the dialog opens on the next frame
+    /// ([`Self::poll_bin_ask`]), after any open before it.
+    pub(super) fn handle_bin_ask(&mut self, ask: Box<bin_ask::Ask>, cx: &mut Context<Self>) {
+        self.confirm_dialog.bin_asks.push_back(ask);
+        // Drawn over this pane only: its tab comes forward, as for the name conflicts.
+        cx.emit(super::ExplorerEvent::ConflictAsked);
+        cx.notify();
+    }
+
+    /// Opens the next question about items that don't fit the Recycle Bin once no other dialog is
+    /// open, and closes one whose delete was cancelled meanwhile (in the operation center). It
+    /// opens on Cancel: nothing has moved yet, and what it offers can't be undone. Called during
+    /// render, since the dialog takes focus.
+    pub(super) fn poll_bin_ask(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(confirm) = &self.confirm_dialog.open
+            && let ConfirmAction::Bin(ask) = &confirm.action
+            && ask.cancelled()
+        {
+            self.confirm_cancel(&ConfirmCancel, window, cx);
+            return;
+        }
+        if self.confirm_dialog.is_open() {
+            return;
+        }
+        while let Some(ask) = self.confirm_dialog.bin_asks.pop_front() {
+            if ask.cancelled() {
+                ask.answer(BinAnswer::Cancel);
+                continue;
+            }
+            let body = no_bin_text(NoBinWhy::TooBig, &ask.question.over, ask.question.fitting());
+            self.ask(
+                t!("recycle.confirm_purge_title").into_owned(),
+                body,
+                t!("recycle.purge").into_owned(),
+                true,
+                ConfirmAction::Bin(ask),
+                window,
+                cx,
+            );
+            if let Some(confirm) = &mut self.confirm_dialog.open {
+                confirm.keys.default = ConfirmButton::Cancel;
+                window.focus(&confirm.keys.cancel, cx);
+            }
+            break;
+        }
+    }
+
+    /// Closes the question about items that don't fit the Recycle Bin with `answer`, and the delete
+    /// waiting for it goes on. Nothing without that question.
+    pub(crate) fn answer_bin(
+        &mut self,
+        answer: BinAnswer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(confirm) = self
+            .confirm_dialog
+            .open
+            .take_if(|confirm| matches!(confirm.action, ConfirmAction::Bin(_)))
+            && let ConfirmAction::Bin(ask) = confirm.action
+        {
+            ask.answer(answer);
+            window.focus(&self.list_focus, cx);
+            cx.notify();
+        }
     }
 
     /// Asks about the items a recycle kept back as too big for the Recycle Bin, or (off Windows)
@@ -682,6 +764,7 @@ impl Explorer {
             cx.notify();
             return;
         }
+        self.answer_bin(BinAnswer::All, window, cx);
         let Some(confirm) = self.confirm_dialog.open.take() else {
             return;
         };
@@ -715,7 +798,8 @@ impl Explorer {
                 );
             }
             ConfirmAction::DropProperties(ask) => self.run_without_properties(*ask, cx),
-            ConfirmAction::Elevate(_) => {}
+            // Both answered above.
+            ConfirmAction::Elevate(_) | ConfirmAction::Bin(_) => {}
             ConfirmAction::Redirect { path, server } => {
                 crate::remote_shell::allow_redirect(&self.services.remotes, &path, &server, cx);
                 self.open_file(path, cx);
@@ -762,6 +846,10 @@ impl Explorer {
         if let Some(mut confirm) = self.confirm_dialog.open.take() {
             let skipped = match &mut confirm.action {
                 ConfirmAction::DropProperties(ask) => Some(std::mem::take(&mut ask.failed)),
+                ConfirmAction::Bin(ask) => {
+                    ask.answer(BinAnswer::Cancel);
+                    None
+                }
                 ConfirmAction::Op(..)
                 | ConfirmAction::NoBin { .. }
                 | ConfirmAction::Elevate(_)
@@ -812,6 +900,7 @@ impl Explorer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<gpui::AnyElement> {
+        self.poll_bin_ask(window, cx);
         self.poll_too_big_ask(window, cx);
         self.poll_admin_ask(window, cx);
         self.poll_properties_ask(window, cx);
@@ -906,7 +995,8 @@ impl Explorer {
                                 this.confirm_ok(&ConfirmOk, window, cx);
                             })),
                     )
-                    .danger(confirm.danger),
+                    .danger(confirm.danger)
+                    .default_cancel(confirm.keys.default == ConfirmButton::Cancel),
                 ),
             ),
         )
@@ -986,6 +1076,24 @@ pub(crate) fn extension_changed(old: &str, new: &str) -> bool {
             .map(|dot| name[dot + 1..].to_lowercase())
     };
     ext(old) != ext(new)
+}
+
+/// What the question about deleting `purge` permanently instead says: why, and that `recycled`
+/// other items go to the Recycle Bin, if there are any.
+fn no_bin_text(why: NoBinWhy, purge: &[PathBuf], recycled: usize) -> String {
+    let count = arke_core::format::format_count(purge.len());
+    let mut body = match (why, purge) {
+        (NoBinWhy::NoBin, [one]) => t!("confirm.no_bin_one", name = item_name(one)),
+        (NoBinWhy::NoBin, _) => t!("confirm.no_bin_many", count = count),
+        (NoBinWhy::TooBig, [one]) => t!("confirm.too_big_one", name = item_name(one)),
+        (NoBinWhy::TooBig, _) => t!("confirm.too_big_many", count = count),
+    }
+    .into_owned();
+    if recycled > 0 {
+        body.push_str(&t!("confirm.gap"));
+        body.push_str(&tn!("confirm.no_bin_others", recycled));
+    }
+    body
 }
 
 /// An item's name for a message: its file name, else the whole path.
