@@ -225,6 +225,8 @@ fn drive_at(text: &str) -> bool {
 /// Whether a space before `after` ends a path in free text: another path starts there (a drive,
 /// or a separator, which no name ends in a space before).
 fn path_follows(after: &str) -> bool {
+    // `old -> new`: a rename's two paths, as the visit log prints them (`folder_visit.rs`).
+    let after = after.strip_prefix("-> ").unwrap_or(after);
     drive_at(after) || after.starts_with(['\\', '/'])
 }
 
@@ -366,6 +368,12 @@ fn mask_segments_in(text: &str, out: &mut String, windows: bool) -> usize {
         out.push(sep);
         i += 1;
         let (name, len) = segment(&text[i..]);
+        // A drive path glued on (`D:\a\b\d:\c`): the letter and colon stay, what follows is masked.
+        if len == 1 && drive_at(&text[i..]) {
+            out.push_str(&text[i..i + 2]);
+            i += 2;
+            continue;
+        }
         let windows_own = windows
             && (windows_module(name) || WINDOWS_KNOWN.iter().any(|k| k.eq_ignore_ascii_case(name)));
         if known(name) || windows_own {
