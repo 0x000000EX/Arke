@@ -2105,7 +2105,7 @@ ops.new_folder_name:
   vi: Thư mục mới
   it: Nuova cartella
   pl: Nowy folder
-  uk: Нова тека
+  uk: Нова папка
 ops.new_text_file_name:
   en: New Text Document
   zh-TW: 新增文字文件
@@ -2523,7 +2523,7 @@ op.new_folder:
   vi: Thư mục mới
   it: Nuova cartella
   pl: Nowy folder
-  uk: Нова тека
+  uk: Нова папка
 op.new_file:
   en: New file
   zh-TW: 新增檔案
@@ -3663,7 +3663,7 @@ ops.state_running_other:
   vi: Đã xong %{count} mục
   it: "%{count} elementi completati"
   pl: "Gotowe elementy: %{count}"
-  uk: "Опрацьовано елементів: %{count}"
+  uk: "Опрацьовано: %{count}"
 ops.rate_bytes:
   en: "%{size}/s"
   zh-TW: 每秒 %{size}

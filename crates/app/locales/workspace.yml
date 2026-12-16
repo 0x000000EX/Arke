@@ -665,7 +665,7 @@ sidebar.eject:
   vi: Gỡ bỏ
   it: Espelli
   pl: Wysuń
-  uk: Вилучити
+  uk: Витягнути
 home.title:
   en: Home
   zh-TW: 首頁
@@ -2608,7 +2608,7 @@ cmd.new_folder:
   vi: Thư mục mới
   it: Nuova cartella
   pl: Nowy folder
-  uk: Нова тека
+  uk: Нова папка
 cmd.undo:
   en: Undo
   zh-TW: 復原

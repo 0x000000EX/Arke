@@ -44,7 +44,12 @@ mod tests {
         assert_eq!(display_locale_for("en-US"), Some("en"));
         assert_eq!(display_locale_for("zh-TW"), Some("zh-TW"));
         assert_eq!(display_locale_for("fr-FR"), Some("fr"));
-        assert_eq!(display_locale_for("it-IT"), None);
+        assert_eq!(display_locale_for("vi-VN"), Some("vi"));
+        assert_eq!(display_locale_for("it-IT"), Some("it"));
+        assert_eq!(display_locale_for("it-CH"), Some("it"));
+        assert_eq!(display_locale_for("pl-PL"), Some("pl"));
+        assert_eq!(display_locale_for("uk-UA"), Some("uk"));
+        assert_eq!(display_locale_for("nl-NL"), None);
     }
 
     /// A CJK UI language lays text out in its own locale, unless the system's is already of that

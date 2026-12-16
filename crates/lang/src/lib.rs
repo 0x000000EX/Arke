@@ -386,7 +386,16 @@ mod tests {
         assert_eq!(code("pt-PT"), Some("pt-BR"));
         assert_eq!(code("de_AT"), Some("de"));
         assert_eq!(code("EN-us"), Some("en"));
-        for none in ["", "it-IT", "zhx", "dex", "jav", "kok-IN", "thx"] {
+        for (system, own) in [
+            ("vi-VN", "vi"),
+            ("it-IT", "it"),
+            ("it-CH", "it"),
+            ("pl-PL", "pl"),
+            ("uk-UA", "uk"),
+        ] {
+            assert_eq!(code(system), Some(own), "{system}");
+        }
+        for none in ["", "nl-NL", "zhx", "dex", "jav", "kok-IN", "thx"] {
             assert_eq!(code(none), None, "{none:?}");
         }
         assert_eq!(for_locale("ja-JP").map(|l| l.code), Some("ja"));

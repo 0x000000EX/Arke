@@ -102,7 +102,7 @@ ctx.new_folder:
   vi: Thư mục mới
   it: Nuova cartella
   pl: Nowy folder
-  uk: Нова тека
+  uk: Нова папка
 ctx.new_folder_tip:
   en: New folder
   zh-TW: 新增資料夾
@@ -118,7 +118,7 @@ ctx.new_folder_tip:
   vi: Thư mục mới
   it: Nuova cartella
   pl: Nowy folder
-  uk: Нова тека
+  uk: Нова папка
 ctx.view_details:
   en: Details
   zh-TW: 詳細資料
@@ -568,7 +568,7 @@ menu.new_folder:
   vi: Thư mục mới
   it: Nuova cartella
   pl: Nowy folder
-  uk: Нова тека
+  uk: Нова папка
 menu.new_sub_folder:
   en: Folder
   zh-TW: 資料夾
@@ -2289,9 +2289,9 @@ access.open_tab:
   fr: "G"
   ko: "B"
   th: "B"
-  vi: B
-  it: B
-  pl: B
+  vi: O
+  it: H
+  pl: R
   uk: Й
 access.new:
   en: "W"
@@ -3198,7 +3198,7 @@ access.sort_by:
   vi: X
   it: D
   pl: S
-  uk: З
+  uk: Н
 access.asc:
   en: "A"
   zh-TW: "A"
@@ -3342,7 +3342,7 @@ access.reset_cols:
   vi: T
   it: R
   pl: Z
-  uk: С
+  uk: К
 access.drop_move:
   en: "M"
   zh-TW: "M"
@@ -3453,7 +3453,7 @@ access.sync:
   th: "N"
   vi: U
   it: S
-  pl: R
+  pl: "Y"
   uk: Х
 access.compare:
   en: "M"
@@ -3467,7 +3467,7 @@ access.compare:
   fr: "C"
   ko: "M"
   th: "M"
-  vi: O
+  vi: Ư
   it: F
   pl: F
   uk: Я
@@ -3771,9 +3771,9 @@ access.unsplit:
   fr: "V"
   ko: "B"
   th: "B"
-  vi: B
-  it: B
-  pl: B
+  vi: Q
+  it: "N"
+  pl: R
   uk: Р
 access.close_side:
   en: "S"
