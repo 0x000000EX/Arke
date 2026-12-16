@@ -59,7 +59,7 @@ use windows::core::{PCWSTR, PWSTR};
 
 /// `NT SERVICE\TrustedInstaller`, the account Windows' servicing (Windows Modules Installer)
 /// owns its files as.
-const TRUSTED_INSTALLER: &str = "S-1-5-80-956008885-3418522649-1831038044-1850242599-2329063814";
+const TRUSTED_INSTALLER: &str = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
 
 /// How a local folder that couldn't be listed stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -323,6 +323,19 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use windows::Win32::Security::{ACL_REVISION, InitializeAcl};
+
+    /// On this Windows: its component store is TrustedInstaller's, the folder for temporary files
+    /// isn't.
+    #[test]
+    fn trusted_installer_is_known_as_the_owner() {
+        let windows = std::env::var_os("SystemRoot")
+            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        assert_eq!(
+            protection(&windows.join("WinSxS")),
+            Some(Why::TrustedInstaller)
+        );
+        assert!(!owned_by_trusted_installer(&std::env::temp_dir()));
+    }
 
     /// Hidden and System decide first, then the owner, then the place.
     #[test]
