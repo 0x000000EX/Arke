@@ -302,6 +302,56 @@ fn a_long_name_doesnt_widen_the_columns_without_end(cx: &mut TestAppContext) {
     assert!(first.size.width > px(100.), "{:?}", first.size.width);
 }
 
+/// How wide `text` is drawn in a row's font.
+fn text_width(cx: &mut VisualTestContext, text: &str) -> Pixels {
+    cx.update(|window, _| {
+        let run = gpui::TextRun {
+            len: text.len(),
+            font: crate::theme::ui_font_at(gpui::FontWeight::NORMAL),
+            color: gpui::Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        window
+            .text_system()
+            .shape_line(
+                gpui::SharedString::from(text.to_owned()),
+                crate::theme::fs_14(),
+                &[run],
+                None,
+            )
+            .width
+    })
+}
+
+/// Each column is as wide as its own longest name, as File Explorer sizes them (#1736): a long name
+/// that fits in the list shows whole, and the columns of short names beside it stay narrow.
+#[gpui::test]
+fn each_column_is_as_wide_as_its_own_longest_name(cx: &mut TestAppContext) {
+    let long = format!("a {}.txt", "long name ".repeat(4));
+    let mut names = vec![long.clone()];
+    names.extend(numbered(80));
+    let (_view, cx) = open_list(cx, names);
+    let rows = rows_per_column(cx);
+    let first = row(cx, 0).expect("drawn");
+    let second = row(cx, rows).expect("the second column is drawn");
+    let third = row(cx, 2 * rows).expect("the third column is drawn");
+    let wide = second.left() - first.left();
+    let narrow = third.left() - second.left();
+    assert!(
+        wide > narrow,
+        "the long name's column is the wider: {wide:?}, {narrow:?}"
+    );
+    let whole = text_width(cx, &long);
+    let shown: &'static str = Box::leak(format!("name:{long}").into_boxed_str());
+    assert!(
+        drawn(cx, shown).size.width >= whole - px(0.5),
+        "the long name shows whole: {:?} of {whole:?}",
+        drawn(cx, shown).size.width
+    );
+}
+
 /// F2 renames the item in place, its box in the item's own column.
 #[gpui::test]
 fn f2_renames_in_the_column(cx: &mut TestAppContext) {
