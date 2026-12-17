@@ -284,6 +284,54 @@ fn the_default_size_reaches_picture_folders_and_leaves_sizes_picked(cx: &mut Tes
     );
 }
 
+/// #1737: a folder remembered in a view without a size (sorted by hand in Details here, or a folder
+/// above it so) shows its pictures at the default size in Settings when switched to them, not at
+/// the size the tab happened to have when it was remembered (176 px, the old default).
+#[gpui::test]
+fn a_folder_remembered_without_a_size_shows_pictures_at_the_default_size(cx: &mut TestAppContext) {
+    use crate::explorer::IconSize;
+    let fs = two_folders();
+    // Not pictures: those would open in icons by themselves (#916).
+    fs.insert_dir(r"C:\a\inner", vec![file("notes.txt", 10)]);
+    let (view, cx) = setup(cx, fs, Arc::default(), r"C:\a");
+    wait_until(cx, &view, "load a", loaded(r"C:\a"));
+    view.update(cx, |v, cx| v.set_sort(by_size_descending(), cx));
+    assert_eq!(
+        remembered(cx, r"C:\a").map(|r| (r.view, r.icons)),
+        Some((ViewMode::Details, IconSize::LARGE)),
+        "remembered with the size the tab had"
+    );
+    go(&view, cx, r"C:\b");
+    change_settings(cx, |s| s.default_icon_size = IconSize::EXTRA_LARGE);
+    let size =
+        |view: &Entity<Explorer>, cx: &mut VisualTestContext| view.update(cx, |v, _| v.icons.size);
+    for folder in [r"C:\a", r"C:\a\inner"] {
+        go(&view, cx, folder);
+        assert_eq!(view_mode(&view, cx), ViewMode::Details, "{folder}");
+        view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Photos, cx));
+        assert_eq!(size(&view, cx), IconSize::EXTRA_LARGE, "{folder}");
+        view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Details, cx));
+    }
+    view.update(cx, |v, cx| v.pick_photo_size(IconSize::MEDIUM, cx));
+    go(&view, cx, r"C:\b");
+    go(&view, cx, r"C:\a\inner");
+    view.update(cx, |v, cx| v.pick_view_mode(ViewMode::Photos, cx));
+    assert_eq!(
+        size(&view, cx),
+        IconSize::EXTRA_LARGE,
+        "a size picked in Details isn't the folder's own either"
+    );
+    view.update(cx, |v, cx| v.pick_photo_size(IconSize::MEDIUM, cx));
+    go(&view, cx, r"C:\b");
+    go(&view, cx, r"C:\a\inner");
+    assert_eq!(view_mode(&view, cx), ViewMode::Photos);
+    assert_eq!(
+        size(&view, cx),
+        IconSize::MEDIUM,
+        "one picked on its pictures is"
+    );
+}
+
 /// "Reset folder views": everything is forgotten and a tab showing a remembered view goes back to
 /// the defaults right away.
 #[gpui::test]

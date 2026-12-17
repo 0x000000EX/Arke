@@ -284,7 +284,14 @@ impl Explorer {
             Some(r) if !downloads => (
                 spec_of(r.view, picked.folders, self.folder_view.defaults.0),
                 r.view.view,
-                r.view.icons,
+                // A size is the folder's own only when it was remembered showing icons or
+                // pictures. In Details, List or Columns it is whatever size the tab had, so icons
+                // or pictures picked there later start at the default in Settings (#1737).
+                if matches!(r.view.view, ViewMode::Icons | ViewMode::Photos) {
+                    r.view.icons
+                } else {
+                    self.folder_view.defaults.2
+                },
             ),
             _ => {
                 let (sort, view) = self.unremembered_view(target);
