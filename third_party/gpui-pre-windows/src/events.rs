@@ -130,7 +130,7 @@ impl WindowsWindowInner {
             WM_CLOSE => self.handle_close_msg(),
             WM_DESTROY => self.handle_destroy_msg(handle),
             WM_MOUSEMOVE => self.handle_mouse_move_msg(handle, lparam, wparam),
-            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(),
+            WM_MOUSELEAVE | WM_NCMOUSELEAVE => self.handle_mouse_leave_msg(handle),
             WM_NCMOUSEMOVE => self.handle_nc_mouse_move_msg(handle, lparam),
             // Treat double click as a second single click, since we track the double clicks ourselves.
             // If you don't interact with any elements, this will fall through to the windows default
@@ -463,7 +463,7 @@ impl WindowsWindowInner {
         if handled { Some(0) } else { Some(1) }
     }
 
-    fn handle_mouse_leave_msg(&self) -> Option<isize> {
+    fn handle_mouse_leave_msg(&self, handle: HWND) -> Option<isize> {
         self.state.hovered.set(false);
         // The next window's `WM_SETCURSOR` picks its own cursor, so we just clear
         // the flag for tight `is_cursor_visible()` semantics.
@@ -476,8 +476,11 @@ impl WindowsWindowInner {
                 .set(Some(callback));
         }
         // Tell the window too: Windows sends no move once the pointer is out, so what the pointer
-        // was resting on (a hover, a popup open for it) would stay as it was.
-        if let Some(mut func) = self.state.callbacks.input.take() {
+        // was resting on (a hover, a popup open for it) would stay as it was. Not when it only went
+        // between the title bar and the rest of the window, which Windows tells the same way.
+        if !is_under_pointer(handle)
+            && let Some(mut func) = self.state.callbacks.input.take()
+        {
             let _ = func(PlatformInput::MouseExited(MouseExitEvent {
                 position: self.state.mouse_position.get(),
                 pressed_button: None,
@@ -1980,6 +1983,13 @@ impl WindowsWindowInner {
         self.state.input_handler.set(Some(input_handler));
         result
     }
+}
+
+/// Arke: whether the pointer is on the window `handle` now, title bar included, with no other
+/// window over it there.
+fn is_under_pointer(handle: HWND) -> bool {
+    let mut at = POINT::default();
+    unsafe { GetCursorPos(&mut at).is_ok() && WindowFromPoint(at) == handle }
 }
 
 struct ImeContext {

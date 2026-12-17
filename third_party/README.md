@@ -446,7 +446,9 @@ Zed's Windows platform crate (Apache-2.0), unchanged except for:
 - `src/events.rs` `handle_mouse_leave_msg`: `WM_MOUSELEAVE` also reaches the app as
   `PlatformInput::MouseExited` at the last pointer position. Upstream only updated the window's
   hovered status, and since Windows sends no move once the pointer is out, whatever was resting
-  under the pointer (a hover, a popup opened for it) stayed as it was. (#841)
+  under the pointer (a hover, a popup opened for it) stayed as it was. (#841) Not sent while the
+  pointer is still on the window (`is_under_pointer`): Windows sends the same messages when it
+  goes between the title bar and the rest of the window.
 - `src/events.rs` `handle_system_theme_changed`: the appearance callback runs on every
   `ImmersiveColorSet`, not only when light or dark changed: Windows sends the same message when
   the accent color changes, which Arke follows. (#958)
@@ -891,6 +893,11 @@ With them, tests read what a screen reader is given through `Window::debug_a11y_
   over or dropping on the window sets the last input to the mouse. Such a drag sends no mouse
   moves of the window's own, so after a key press the keyboard stayed the last input, under which
   no hitbox counts as hovered, and a drop right after typing landed nowhere.
+- `src/window.rs` `Window::dispatch_event` (`MouseExited`): the pointer's last position is put
+  outside the window when it leaves with no button held. Upstream kept it, so what it had jumped
+  off from (a button near the window's edge) stayed hovered, with its tooltip, until something
+  else drew the window after a move or a resize, and a tooltip due a moment later still came up.
+  Worth offering upstream.
 - `src/window.rs` `Window::key_event_is_held` (`dispatch_key_event` sets it from
   `KeyDownEvent::is_held` for the length of the press's dispatch): the handler of an action can't
   see the key event, so it couldn't tell a repeat of a held key from a press (#1801).

@@ -2,9 +2,10 @@ Arke: `Window::key_event_is_held`, whether the key press being dispatched is a r
 key (`KeyDownEvent::is_held`), for the handler of an action, which cannot see the event.
 
 diff --git a/src/window.rs b/src/window.rs
+index 4989c5ed4bd909f319a2380a518faf5ba867d556..d761b5e636881d607119e5d19cf82a4deaa29c28 100644
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -1301,6 +1301,7 @@
+@@ -1301,6 +1301,7 @@ pub struct Window {
      #[cfg(feature = "profiler")]
      pub(crate) window_profiler: profiler::WindowProfiler,
      last_input_modality: InputModality,
@@ -12,7 +13,7 @@ diff --git a/src/window.rs b/src/window.rs
      touch_gestures: TouchGestureRecognizer,
      touch_prediction_enabled: bool,
      long_press_timer: Option<Task<()>>,
-@@ -2539,6 +2540,7 @@
+@@ -2539,6 +2540,7 @@ impl Window {
              #[cfg(feature = "profiler")]
              window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
              last_input_modality: InputModality::Mouse,
@@ -20,7 +21,7 @@ diff --git a/src/window.rs b/src/window.rs
              touch_gestures: TouchGestureRecognizer::new(
                  cx.platform
                      .gestures()
-@@ -3931,6 +3933,13 @@
+@@ -3931,6 +3933,13 @@ impl Window {
          self.last_input_modality == InputModality::Touch
      }
  
@@ -34,7 +35,7 @@ diff --git a/src/window.rs b/src/window.rs
      /// The current state of the keyboard's capslock
      pub fn capslock(&self) -> Capslock {
          self.capslock
-@@ -6697,6 +6706,15 @@
+@@ -6697,6 +6706,15 @@ impl Window {
      }
  
      fn dispatch_key_event(&mut self, event: &dyn Any, cx: &mut App) {

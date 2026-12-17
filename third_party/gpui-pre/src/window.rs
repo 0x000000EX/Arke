@@ -6331,6 +6331,12 @@ impl Window {
             }
             PlatformInput::MouseExited(mouse_exited) => {
                 self.modifiers = mouse_exited.modifiers;
+                // Arke: no longer over what it was last seen over. Left at that point, the hover
+                // and the tooltip there stayed, and a tooltip still came up after the pointer had
+                // gone. A drag goes on past the edge and keeps its place.
+                if mouse_exited.pressed_button.is_none() {
+                    self.mouse_position = point(px(-10_000.), px(-10_000.));
+                }
                 PlatformInput::MouseExited(mouse_exited)
             }
             PlatformInput::ModifiersChanged(modifiers_changed) => {
