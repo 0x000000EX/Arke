@@ -568,7 +568,7 @@ impl Open {
         }
         let enumerated = started.elapsed();
         let mut bulk = if self.bulk && ids.len() >= bulk::WORTH_IT {
-            bulk::children(&self.properties, &self.keys, parent).unwrap_or_else(|| {
+            bulk::children(&self.properties, &self.keys, &ids).unwrap_or_else(|| {
                 // Not asked again on this device.
                 self.bulk = false;
                 HashMap::new()
