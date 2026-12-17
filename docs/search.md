@@ -16,6 +16,11 @@ exact matches only. Filters can also be typed and combined:
 | `folder\name` | `docs\report` | Name inside a folder whose name matches `docs` |
 | `content:` | `content:"due date"` | Text inside files, including PDF and Office documents (this folder and subfolders) |
 
+Wildcards work as in File Explorer, in every scope: `*` stands for any run of characters (or none)
+and `?` for exactly one, and the pattern covers the whole name, in any case. `report*` finds names
+that start with "report", `a*b` names that start with "a" and end with "b", `*.png` every PNG, and
+`*.*` everything (also names without a dot).
+
 With filters but no name (`ext:pdf dm:7d`), results are listed newest first. Date keywords also work
 in the interface language (今天, 本周, 本週…). On the whole computer, what you open often ranks higher;
 turn it off or clear it in Settings › Search.
