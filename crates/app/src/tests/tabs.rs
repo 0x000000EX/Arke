@@ -1838,7 +1838,7 @@ fn home_in_a_split_tab_takes_only_its_side(cx: &mut TestAppContext) {
     cx.simulate_resize(gpui::size(gpui::px(1700.), gpui::px(900.)));
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "a", loaded(r"C:\a"));
-    let (left, _right) = split_to(&ws, cx, r"C:\b");
+    let (left, right) = split_to(&ws, cx, r"C:\b");
     left.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
     cx.run_until_parked();
 
@@ -1857,6 +1857,19 @@ fn home_in_a_split_tab_takes_only_its_side(cx: &mut TestAppContext) {
     assert!(
         list.origin.x > gpui::px(850.),
         "the folder drawn is the right side's: {list:?}"
+    );
+
+    // Home from the other side opens there too: the Home the left side shows is in this tab
+    // already, so going to it did nothing (#1031).
+    right.update(cx, |_, cx| cx.emit(ExplorerEvent::Activated));
+    cx.run_until_parked();
+    open_home(cx, false);
+    cx.run_until_parked();
+    let home = t!("home.title").into_owned();
+    assert_eq!(
+        tab_names(cx).first().cloned(),
+        Some(format!("{home} | {home}")),
+        "both sides show Home"
     );
 }
 
