@@ -431,3 +431,19 @@ remote.device_gone:
   it: Il dispositivo è stato disconnesso
   pl: Urządzenie zostało odłączone
   uk: Пристрій відключено
+remote.device_silent:
+  en: The device isn't answering. Unlock it, then unplug it and plug it in again
+  zh-TW: 裝置沒有回應。請解鎖裝置，拔掉傳輸線後再重新插上
+  zh-CN: 设备没有响应。请解锁设备，拔掉数据线后再重新插上
+  de: Das Gerät antwortet nicht. Entsperren Sie es, ziehen Sie das Kabel ab und stecken Sie es wieder ein
+  es: El dispositivo no responde. Desbloquéalo, desconéctalo y vuelve a conectarlo
+  pt-BR: O dispositivo não está respondendo. Desbloqueie-o, desconecte-o e conecte-o novamente
+  ja: デバイスが応答していません。ロックを解除し、ケーブルを抜いてから差し直してください
+  ru: "Устройство не отвечает. Разблокируйте его, затем отключите и подключите снова"
+  fr: "L'appareil ne répond pas. Déverrouillez-le, puis débranchez-le et rebranchez-le"
+  ko: "장치가 응답하지 않습니다. 잠금을 해제한 다음 케이블을 뽑았다가 다시 연결하세요"
+  th: "อุปกรณ์ไม่ตอบสนอง ปลดล็อกอุปกรณ์ แล้วถอดสายและเสียบใหม่"
+  vi: Thiết bị không phản hồi. Hãy mở khóa thiết bị, rồi rút cáp và cắm lại
+  it: Il dispositivo non risponde. Sbloccalo, poi scollegalo e ricollegalo
+  pl: Urządzenie nie odpowiada. Odblokuj je, a następnie odłącz i podłącz ponownie
+  uk: Пристрій не відповідає. Розблокуйте його, потім від’єднайте й під’єднайте знову

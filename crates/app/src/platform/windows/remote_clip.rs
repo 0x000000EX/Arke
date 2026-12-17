@@ -329,7 +329,7 @@ pub(super) const fn hresult_of(err: &RemoteError) -> HRESULT {
         RemoteError::Lost | RemoteError::Unreachable(_) | RemoteError::NoSuchHost(_) => {
             HRESULT::from_win32(ERROR_UNEXP_NET_ERR.0)
         }
-        RemoteError::Timeout => HRESULT::from_win32(ERROR_TIMEOUT.0),
+        RemoteError::Timeout | RemoteError::DeviceSilent => HRESULT::from_win32(ERROR_TIMEOUT.0),
         RemoteError::NotFound => STG_E_FILENOTFOUND,
         RemoteError::Denied
         | RemoteError::Locked

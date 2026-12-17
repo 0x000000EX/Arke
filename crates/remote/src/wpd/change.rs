@@ -10,6 +10,7 @@
 
 use std::collections::HashSet;
 use std::io::Read;
+use std::mem::ManuallyDrop;
 
 use arke_core::wide;
 use windows::Win32::Devices::PortableDevices::{
@@ -104,14 +105,15 @@ fn one_id(id: &str) -> RemoteResult<IPortableDevicePropVariantCollection> {
     }
     .map_err(wpd_error)?;
     let mut text = wide(id);
-    let mut value = PROPVARIANT::default();
+    // Never dropped: that would free the string, which is `text`'s.
+    let mut value = ManuallyDrop::new(PROPVARIANT::default());
     // SAFETY: the tagged part of a zeroed PROPVARIANT, filled in below.
     let tagged = unsafe { &mut value.Anonymous.Anonymous };
     tagged.vt = VT_LPWSTR;
     tagged.Anonymous.pwszVal = PWSTR(text.as_mut_ptr());
     // SAFETY: a COM call on the WPD thread. The collection copies the value with its string, so
-    // the string stays ours and the value isn't cleared.
-    unsafe { ids.Add(&raw const value) }.map_err(wpd_error)?;
+    // the string stays ours.
+    unsafe { ids.Add(&raw const *value) }.map_err(wpd_error)?;
     Ok(ids)
 }
 
@@ -172,7 +174,7 @@ fn pour(stream: &IStream, len: u64, pieces: &flume::Receiver<Piece>) -> RemoteRe
             Ok(Piece::End) => break,
             // The sender let go: cancelled, or the file couldn't be read.
             Err(flume::RecvTimeoutError::Disconnected) => return Err(RemoteError::Cancelled),
-            Err(flume::RecvTimeoutError::Timeout) => return Err(RemoteError::Timeout),
+            Err(flume::RecvTimeoutError::Timeout) => return Err(RemoteError::DeviceSilent),
         }
     }
     if written == len {
@@ -519,5 +521,37 @@ impl Open {
         // SAFETY: a COM call on the thread that got the values.
         let can = unsafe { values.GetBoolValue(&WPD_OBJECT_CAN_DELETE) }.ok()?;
         Some(can.as_bool())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+
+    use super::*;
+
+    /// The list of one object that delete, move and copy hand to the device frees nothing it
+    /// doesn't own: it once freed its string twice, and Arke closed on the first delete. No
+    /// phone is needed. (A freed string ends the test's process.)
+    #[test]
+    fn an_object_list_keeps_its_id() {
+        // SAFETY: joins this test's own thread to the MTA; left when the thread ends.
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        for n in 0..200 {
+            let id = format!("o{n:X}-{}", "x".repeat(n));
+            let Ok(ids) = one_id(&id) else {
+                // This Windows has no portable device support.
+                return;
+            };
+            let mut value = PROPVARIANT::default();
+            // SAFETY: a COM call on the thread that made the list; the out pointer is valid.
+            unsafe { ids.GetAt(0, &raw mut value) }.unwrap();
+            // SAFETY: every PROPVARIANT the call returns is the tagged variant.
+            let tagged = unsafe { &value.Anonymous.Anonymous };
+            // SAFETY: the list holds a string, put in above.
+            let text = unsafe { tagged.Anonymous.pwszVal };
+            // SAFETY: a NUL-terminated string, which `value` frees once it goes.
+            assert_eq!(unsafe { text.to_string() }.unwrap(), id);
+        }
     }
 }
