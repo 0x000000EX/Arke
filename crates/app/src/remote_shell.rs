@@ -1562,26 +1562,9 @@ impl RemoteShell {
                         sink.item_done();
                         continue;
                     }
-                    // A copy into another folder of a device, under its name: the device's own,
-                    // where it has one (#737).
-                    let elsewhere = from
-                        .parent()
-                        .is_some_and(|parent| parent.path != folder.path);
-                    if !is_move
-                        && found.is_none()
-                        && elsewhere
-                        && *entry.name == *name
-                        && remotes.copy_on_device(&from, &folder)?
-                    {
-                        if entry.kind == EntryKind::File {
-                            sink.add_bytes(entry.size);
-                        }
-                        sink.item_done();
-                        continue;
-                    }
-                    // Between servers (or a copy on one server: SFTP has no server-side copy, nor
-                    // has every device): through a local staging folder. A move off a device
-                    // checks each file on its way.
+                    // Between servers (or a copy on one server: SFTP has no server-side copy, and a
+                    // device's own isn't used, see `mtp.rs`): through a local staging folder. A
+                    // move off a device checks each file on its way.
                     let checked = is_move && from.scheme.is_mtp();
                     let stage = stage_dir(remotes)?;
                     let cleanup = StageGuard(Some(stage.clone()));

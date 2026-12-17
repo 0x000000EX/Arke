@@ -9,7 +9,7 @@
 //! - A write counts as done once the device holds the whole size: only then may a moved
 //!   original go.
 //! - A move between the device's folders is the device's own where it has one; otherwise the
-//!   caller copies by way of the PC ([`Remotes::moves_on_device`]).
+//!   caller copies by way of the PC ([`Remotes::moves_on_device`]), as it does for every copy.
 
 use std::io::Read;
 use std::sync::Arc;
@@ -96,25 +96,6 @@ impl Remotes {
             return Ok(None);
         }
         Ok(self.ask_phone_access(url)?.free)
-    }
-
-    /// Copies `from` into the folder `folder` of the same device, under its name, on the device
-    /// itself. `Ok(false)` when the device can't: the caller copies by way of the PC.
-    pub fn copy_on_device(&self, from: &RemoteUrl, folder: &RemoteUrl) -> RemoteResult<bool> {
-        if !from.scheme.is_mtp() || !from.same_origin(folder) {
-            return Ok(false);
-        }
-        if !self.phone_access_now(folder)?.copies {
-            return Ok(false);
-        }
-        match self
-            .portable
-            .copy_into(&from.host, &from.path, &folder.path)
-        {
-            Ok(()) => Ok(true),
-            Err(RemoteError::Unsupported) => Ok(false),
-            Err(err) => Err(err),
-        }
     }
 
     pub(super) fn phone_mkdir(&self, url: &RemoteUrl) -> RemoteResult<()> {

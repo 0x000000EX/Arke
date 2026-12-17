@@ -1,7 +1,7 @@
 //! Changes on a device over WPD (#737), the way Microsoft documents them: a file is an object
 //! created with its properties, then given its bytes through a stream that is committed at the
 //! end; a folder is an object with properties only; a rename sets the object's original file
-//! name; a delete, move or copy is the content's own call on a list of object ids. What the
+//! name; a delete or a move is the content's own call on a list of object ids. What the
 //! device can do comes from its supported commands and its storages' access capability.
 //!
 //! The ids learnt by listing ([`Open::children`]) are kept up to date as things change, and a
@@ -17,7 +17,6 @@ use windows::Win32::Devices::PortableDevices::{
     IPortableDeviceDataStream, IPortableDeviceKeyCollection, IPortableDevicePropVariantCollection,
     IPortableDeviceValues, PORTABLE_DEVICE_DELETE_NO_RECURSION, PortableDeviceKeyCollection,
     PortableDevicePropVariantCollection, PortableDeviceValues,
-    WPD_COMMAND_OBJECT_MANAGEMENT_COPY_OBJECTS,
     WPD_COMMAND_OBJECT_MANAGEMENT_CREATE_OBJECT_WITH_PROPERTIES_AND_DATA,
     WPD_COMMAND_OBJECT_MANAGEMENT_CREATE_OBJECT_WITH_PROPERTIES_ONLY,
     WPD_COMMAND_OBJECT_MANAGEMENT_DELETE_OBJECTS, WPD_COMMAND_OBJECT_MANAGEMENT_MOVE_OBJECTS,
@@ -32,8 +31,8 @@ use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IStream, STGC_DEFAULT,
 };
-use windows::Win32::System::Variant::VT_LPWSTR;
-use windows::core::{GUID, Interface as _, PCWSTR, PWSTR};
+use windows::Win32::System::Variant::{VT_ERROR, VT_LPWSTR};
+use windows::core::{GUID, HRESULT, Interface as _, PCWSTR, PWSTR};
 
 use super::{CHUNK_TIMEOUT, Open, wpd_error};
 use crate::error::{RemoteError, RemoteResult};
@@ -93,7 +92,7 @@ fn keys(list: &[PROPERTYKEY]) -> RemoteResult<IPortableDeviceKeyCollection> {
     Ok(keys)
 }
 
-/// The object `id` alone, as delete, move and copy take objects.
+/// The object `id` alone, as delete and move take objects.
 fn one_id(id: &str) -> RemoteResult<IPortableDevicePropVariantCollection> {
     // SAFETY: plain COM activation on the WPD thread.
     let ids: IPortableDevicePropVariantCollection = unsafe {
@@ -115,6 +114,38 @@ fn one_id(id: &str) -> RemoteResult<IPortableDevicePropVariantCollection> {
     // the string stays ours.
     unsafe { ids.Add(&raw const *value) }.map_err(wpd_error)?;
     Ok(ids)
+}
+
+/// What a delete or move of [`one_id`] came to: `called` is what the call said, `results` how
+/// the object fared. The call says it went well (`S_FALSE`) also when the object was refused.
+fn outcome(
+    called: windows::core::Result<()>,
+    results: Option<&IPortableDevicePropVariantCollection>,
+) -> RemoteResult<()> {
+    called.map_err(wpd_error)?;
+    let Some(results) = results else {
+        return Ok(());
+    };
+    let mut count = 0u32;
+    // SAFETY: a COM call on the thread that got the results; the out pointer is valid.
+    unsafe { results.GetCount(&raw mut count) }.map_err(wpd_error)?;
+    for at in 0..count {
+        let mut value = PROPVARIANT::default();
+        // SAFETY: as above; `at` is below the count.
+        unsafe { results.GetAt(at, &raw mut value) }.map_err(wpd_error)?;
+        // SAFETY: every PROPVARIANT the call returns is the tagged variant.
+        let tagged = unsafe { &value.Anonymous.Anonymous };
+        if tagged.vt != VT_ERROR {
+            continue;
+        }
+        // SAFETY: a VT_ERROR value holds a code.
+        let code = HRESULT(unsafe { tagged.Anonymous.scode });
+        if code.is_err() {
+            log::info!("portable device: an item was refused: {code:?}");
+            return Err(wpd_error(windows::core::Error::from(code)));
+        }
+    }
+    Ok(())
 }
 
 /// The properties of a new object named `name` in the folder `parent` (an id).
@@ -213,8 +244,6 @@ impl Open {
                 commands.set_properties = true;
             } else if key == WPD_COMMAND_OBJECT_MANAGEMENT_MOVE_OBJECTS {
                 commands.moves = true;
-            } else if key == WPD_COMMAND_OBJECT_MANAGEMENT_COPY_OBJECTS {
-                commands.copies = true;
             }
         }
         log::info!("portable device commands: {commands:?}");
@@ -414,8 +443,10 @@ impl Open {
         }
         let ids = one_id(&id)?;
         let options = PORTABLE_DEVICE_DELETE_NO_RECURSION.0.cast_unsigned();
-        // SAFETY: a COM call on the WPD thread; no results are asked for.
-        unsafe { self.content.Delete(options, &ids, std::ptr::null_mut()) }.map_err(wpd_error)?;
+        let mut results = None;
+        // SAFETY: a COM call on the WPD thread; the out pointer is valid.
+        let called = unsafe { self.content.Delete(options, &ids, &raw mut results) };
+        outcome(called, results.as_ref())?;
         self.forget(path);
         Ok(())
     }
@@ -458,16 +489,9 @@ impl Open {
         Ok(())
     }
 
-    /// Moves or (`copy`) copies `path` into `folder`, under its name, with the device's own
-    /// command.
-    pub(super) fn relocate(&mut self, path: &str, folder: &str, copy: bool) -> RemoteResult<()> {
-        let commands = self.commands()?;
-        let can = if copy {
-            commands.copies
-        } else {
-            commands.moves
-        };
-        if !can {
+    /// Moves `path` into `folder`, under its name, with the device's own command.
+    pub(super) fn move_into(&mut self, path: &str, folder: &str) -> RemoteResult<()> {
+        if !self.commands()?.moves {
             return Err(RemoteError::Unsupported);
         }
         let Some((_, name)) = parent_and_name(path) else {
@@ -479,24 +503,15 @@ impl Open {
         let id = self.resolve(path)?;
         let dest = wide(&self.resolve(folder)?);
         let ids = one_id(&id)?;
-        let done = if copy {
-            // SAFETY: a COM call on the WPD thread; dest is NUL-terminated and outlives it; no
-            // results are asked for.
-            unsafe {
-                self.content
-                    .Copy(&ids, PCWSTR(dest.as_ptr()), std::ptr::null_mut())
-            }
-        } else {
-            // SAFETY: as above.
-            unsafe {
-                self.content
-                    .Move(&ids, PCWSTR(dest.as_ptr()), std::ptr::null_mut())
-            }
+        let mut results = None;
+        // SAFETY: a COM call on the WPD thread; dest is NUL-terminated and outlives it, and the out
+        // pointer is valid.
+        let called = unsafe {
+            self.content
+                .Move(&ids, PCWSTR(dest.as_ptr()), &raw mut results)
         };
-        done.map_err(wpd_error)?;
-        if !copy {
-            self.forget(path);
-        }
+        outcome(called, results.as_ref())?;
+        self.forget(path);
         // The new object's id comes with the folder's next listing.
         self.listed.remove(folder);
         Ok(())
@@ -530,7 +545,7 @@ mod tests {
 
     use super::*;
 
-    /// The list of one object that delete, move and copy hand to the device frees nothing it
+    /// The list of one object that delete and move hand to the device frees nothing it
     /// doesn't own: it once freed its string twice, and Arke closed on the first delete. No
     /// phone is needed. (A freed string ends the test's process.)
     #[test]

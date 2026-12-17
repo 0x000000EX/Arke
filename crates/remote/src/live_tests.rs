@@ -832,6 +832,65 @@ impl TransferSink for CancelAfter {
     }
 }
 
+/// Prints what Arke logs, with the time since the first line.
+#[cfg(windows)]
+struct Printed(std::time::Instant);
+
+#[cfg(windows)]
+#[expect(clippy::print_stdout, reason = "a log for a test run by hand")]
+impl log::Log for Printed {
+    fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record<'_>) {
+        println!("     {:6} {}", self.0.elapsed().as_millis(), record.args());
+    }
+    fn flush(&self) {}
+}
+
+/// A big folder of a real phone is listed, again and again, and the phone still takes a change
+/// after it: `ARKE_TEST_PHONE` is that folder, as for [`a_real_phone_takes_every_change`]. One
+/// folder of its own is made there and deleted.
+#[cfg(windows)]
+#[test]
+#[ignore = "needs a phone plugged in; run by hand"]
+#[expect(clippy::print_stdout, reason = "the result")]
+fn a_real_phone_lists_a_big_folder_and_goes_on() {
+    let given = std::env::var("ARKE_TEST_PHONE").unwrap();
+    let (name, folder) = given.split_once('/').unwrap();
+    let (cache, _cache) = temp_dir("phone-list");
+    log::set_logger(Box::leak(Box::new(Printed(std::time::Instant::now())))).unwrap();
+    log::set_max_level(log::LevelFilter::Debug);
+    let hub = Remotes::new(RemotesConfig {
+        known_hosts: None,
+        cache_dir: cache,
+        secrets: Arc::new(crate::creds::NoSecrets),
+        transport: Arc::new(NoHttp),
+        portable: Arc::new(crate::wpd::Wpd::new()),
+    });
+    let devices = hub.portable_devices().unwrap();
+    let device = devices.iter().find(|d| d.name == name).unwrap();
+    let home = RemoteUrl::from_path(Path::new(&format!("mtp://{}/{folder}", device.key))).unwrap();
+    let timed = |what: &str, run: &dyn Fn() -> crate::RemoteResult<String>| {
+        let started = std::time::Instant::now();
+        let said = run();
+        println!("{what}: {said:?} ({} ms)", started.elapsed().as_millis());
+        said.unwrap();
+    };
+    let count = |url: &RemoteUrl| hub.list(url).map(|entries| entries.len().to_string());
+    let mine = home.join(&format!("arke-live-{}", std::process::id()));
+    timed("list", &|| count(&home));
+    timed("list again", &|| count(&home));
+    timed("make a folder", &|| {
+        hub.mkdir(&mine).map(|()| String::new())
+    });
+    timed("list it", &|| count(&mine));
+    timed("delete it", &|| {
+        hub.delete(&mine, &NoProgress).map(|()| String::new())
+    });
+    timed("list once more", &|| count(&home));
+}
+
 /// #737: everything Arke does on a phone, on a real one. `ARKE_TEST_PHONE` is the folder on it to
 /// work in, by the names the phone shows (`Pixel 7/Internal shared storage/Download`). It makes
 /// one folder of its own there, changes nothing else, and deletes the folder at the end, also
@@ -845,6 +904,8 @@ fn a_real_phone_takes_every_change() {
     let given = std::env::var("ARKE_TEST_PHONE").unwrap();
     let (name, folder) = given.split_once('/').unwrap();
     let (cache, _cache) = temp_dir("phone");
+    log::set_logger(Box::leak(Box::new(Printed(std::time::Instant::now())))).unwrap();
+    log::set_max_level(log::LevelFilter::Debug);
     let hub = Remotes::new(RemotesConfig {
         known_hosts: None,
         cache_dir: cache.clone(),
@@ -862,7 +923,7 @@ fn a_real_phone_takes_every_change() {
     println!("access: {:?}", hub.ask_phone_access(&home));
     for entry in hub.list(&home).unwrap() {
         // Left by a run that was cut off.
-        if entry.name.starts_with("arke-live-") {
+        if entry.name.starts_with("arke-live-") || entry.name.starts_with("arke-step-") {
             let gone = hub.delete(&home.join(&entry.name), &NoProgress);
             println!("an earlier run's {}: {gone:?}", entry.name);
         }
@@ -970,13 +1031,10 @@ fn a_real_phone_takes_every_change() {
     let (b, inner) = (named("b.txt", "a.txt"), named("inner", "sub"));
     let name = b.name().unwrap().to_owned();
     does("copy into a folder", &|| {
-        hub.copy_on_device(&b, &inner).and_then(|did| {
-            if did {
-                Ok(())
-            } else {
-                Err(RemoteError::Unsupported)
-            }
-        })
+        // As the shell does it: by way of the PC.
+        let here = cache.join("copied.txt");
+        hub.download_file(&b, &here, &NoProgress)?;
+        write(&inner.join(&name), &std::fs::read(&here)?, &NoProgress)
     });
     holds("the copy is there", &inner, &[&name]);
     refuses("move onto a taken name", &|| {

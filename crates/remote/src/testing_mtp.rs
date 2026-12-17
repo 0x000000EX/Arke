@@ -477,29 +477,9 @@ impl Portable for FakeDevices {
     }
 
     fn move_into(&self, device: &str, path: &str, folder: &str) -> RemoteResult<()> {
-        self.relocate(device, path, folder, false)?;
-        self.note(format!("move {path} -> {folder}"));
-        Ok(())
-    }
-
-    fn copy_into(&self, device: &str, path: &str, folder: &str) -> RemoteResult<()> {
-        self.relocate(device, path, folder, true)?;
-        self.note(format!("copy {path} -> {folder}"));
-        Ok(())
-    }
-}
-
-impl FakeDevices {
-    /// Moves or copies `path` into `folder` on the device, under its name.
-    fn relocate(&self, device: &str, path: &str, folder: &str, copy: bool) -> RemoteResult<()> {
         let (from, name) = parent_and_name(path).ok_or(RemoteError::ReadOnly)?;
         self.with(device, |fake| {
-            let can = if copy {
-                fake.access.copies
-            } else {
-                fake.access.moves
-            };
-            if !can {
+            if !fake.access.moves {
                 return Err(RemoteError::Unsupported);
             }
             let inside = folder == path || folder.starts_with(&format!("{path}/"));
@@ -509,20 +489,13 @@ impl FakeDevices {
             if fake.root.items_mut(folder)?.contains_key(name) {
                 return Err(RemoteError::Exists);
             }
-            let node = if copy {
-                let node = fake.root.at(path).cloned().ok_or(RemoteError::NotFound)?;
-                let size = node.size();
-                if let Some(free) = &mut fake.access.free {
-                    *free = free.checked_sub(size).ok_or(RemoteError::NoSpace)?;
-                }
-                node
-            } else {
-                let items = fake.root.items_mut(&from)?;
-                items.remove(name).ok_or(RemoteError::NotFound)?
-            };
+            let items = fake.root.items_mut(&from)?;
+            let node = items.remove(name).ok_or(RemoteError::NotFound)?;
             fake.root.items_mut(folder)?.insert(name.to_owned(), node);
             Ok(())
-        })
+        })?;
+        self.note(format!("move {path} -> {folder}"));
+        Ok(())
     }
 }
 
@@ -930,15 +903,14 @@ mod tests {
     }
 
     /// A device that can't move between its folders says so before anything changes: the caller
-    /// goes by way of the PC. One that can't copy has copies made the same way.
+    /// goes by way of the PC.
     #[test]
-    fn a_device_without_moves_or_copies_says_so() {
+    fn a_device_without_moves_says_so() {
         let (devices, remotes) = phone();
         devices.set_access(
             PHONE,
             Access {
                 moves: false,
-                copies: false,
                 ..Access::ALL
             },
         );
@@ -950,15 +922,7 @@ mod tests {
             remotes.rename(&photo, &download.join("IMG_0001.jpg")),
             Err(RemoteError::Unsupported)
         ));
-        assert!(!remotes.copy_on_device(&photo, &download).unwrap());
         assert!(devices.journal().is_empty(), "{:?}", devices.journal());
-        devices.set_access(PHONE, Access::ALL);
-        remotes.ask_phone_access(&dcim).unwrap();
-        assert!(remotes.copy_on_device(&photo, &download).unwrap());
-        assert_eq!(
-            devices.node(PHONE, &at(&download)).unwrap().names(),
-            ["IMG_0001.jpg"]
-        );
     }
 
     /// A delete goes item by item and stops at one the device keeps: what went before is gone,

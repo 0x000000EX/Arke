@@ -326,12 +326,7 @@ impl Portable for Wpd {
 
     fn move_into(&self, device: &str, path: &str, folder: &str) -> RemoteResult<()> {
         let (device, path, folder) = (device.to_owned(), path.to_owned(), folder.to_owned());
-        self.run(move |state| state.on(&device, |open| open.relocate(&path, &folder, false)))
-    }
-
-    fn copy_into(&self, device: &str, path: &str, folder: &str) -> RemoteResult<()> {
-        let (device, path, folder) = (device.to_owned(), path.to_owned(), folder.to_owned());
-        self.run(move |state| state.on(&device, |open| open.relocate(&path, &folder, true)))
+        self.run(move |state| state.on(&device, |open| open.move_into(&path, &folder)))
     }
 }
 

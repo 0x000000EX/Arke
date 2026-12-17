@@ -258,15 +258,14 @@ fn a_move_off_a_phone_lets_the_original_go_only_once_its_copy_is_whole() {
 }
 
 /// Copies and moves between a phone's folders, and renames, new folders and deletes on it.
-/// `own`: the phone moves and copies itself; otherwise they go by way of the PC. Returns the
-/// phone's journal.
+/// `own`: the phone moves items itself; otherwise that goes by way of the PC, as every copy does.
+/// Returns the phone's journal.
 fn change_on_phone(own: bool) -> Vec<String> {
     let (devices, _local, shell, _dir) = phone();
     devices.set_access(
         PHONE,
         Access {
             moves: own,
-            copies: own,
             ..Access::ALL
         },
     );
@@ -307,29 +306,27 @@ fn change_on_phone(own: bool) -> Vec<String> {
 }
 
 #[test]
-fn moves_and_copies_on_a_phone_are_its_own_where_it_has_them() {
+fn moves_on_a_phone_are_its_own_where_it_has_them() {
     let journal = change_on_phone(true);
-    assert!(
-        journal.contains(&"copy /Internal/DCIM/a.jpg -> /Internal/Download".to_owned()),
-        "{journal:?}"
-    );
     assert!(
         journal.contains(&"move /Internal/Download/a.jpg -> /Internal/Moved".to_owned()),
         "{journal:?}"
     );
-    assert!(
-        !journal.iter().any(|l| l.starts_with("write ")),
-        "{journal:?}"
+    let writes: Vec<_> = journal.iter().filter(|l| l.starts_with("write ")).collect();
+    assert_eq!(
+        writes,
+        ["write /Internal/Download/a.jpg"],
+        "the copy, by way of the PC"
     );
 }
 
 #[test]
-fn moves_and_copies_on_a_phone_without_them_go_by_way_of_the_pc() {
+fn moves_on_a_phone_without_them_go_by_way_of_the_pc() {
     let journal = change_on_phone(false);
-    let moved_or_copied = journal
-        .iter()
-        .any(|l| l.starts_with("move ") || l.starts_with("copy "));
-    assert!(!moved_or_copied, "{journal:?}");
+    assert!(
+        !journal.iter().any(|l| l.starts_with("move ")),
+        "{journal:?}"
+    );
     assert!(
         journal.contains(&"write /Internal/Moved/a.jpg".to_owned()),
         "{journal:?}"

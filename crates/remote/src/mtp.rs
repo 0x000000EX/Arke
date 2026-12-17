@@ -11,6 +11,11 @@
 //! offered, and is refused before anything is written. Nothing here depends on the device being a
 //! phone: an e-book reader, a camera or a player says the same things the same way.
 //!
+//! A copy between a device's folders goes by way of the PC, though MTP has a command for it: the
+//! phone makes the copy, but Windows' driver doesn't add it to a folder it has listed, so it
+//! stayed out of sight until the phone was plugged in again (seen on a Pixel 8 Pro). A move, a new
+//! file and a new folder do show up.
+//!
 //! MTP does one thing at a time and is slow; a phone with its screen locked refuses access
 //! ([`RemoteError::Locked`]), and an Android phone shares its files only in "File transfer" mode.
 //! An iPhone shows its photos (DCIM) only, read-only.
@@ -104,8 +109,6 @@ pub struct Commands {
     pub set_properties: bool,
     /// Moves objects between its folders itself.
     pub moves: bool,
-    /// Copies objects itself.
-    pub copies: bool,
 }
 
 /// What can be done in one storage of a device, from what it says ([`Access::of`]).
@@ -123,8 +126,6 @@ pub struct Access {
     pub rename: bool,
     /// The device moves items between its folders itself; otherwise they go by way of the PC.
     pub moves: bool,
-    /// The device copies items itself; otherwise they go by way of the PC.
-    pub copies: bool,
     /// Free bytes in the storage, when the device says.
     pub free: Option<u64>,
 }
@@ -136,7 +137,6 @@ impl Access {
         delete: true,
         rename: true,
         moves: true,
-        copies: true,
         free: None,
     };
 
@@ -149,7 +149,6 @@ impl Access {
             delete: deletes && commands.delete,
             rename: writes && commands.set_properties,
             moves: writes && commands.moves,
-            copies: writes && commands.copies,
             free,
         }
     }
@@ -257,13 +256,6 @@ pub trait Portable: Send + Sync {
     /// Moves `path` into the folder `folder`, under its name, on the device itself;
     /// [`RemoteError::Unsupported`] when the device can't.
     fn move_into(&self, device: &str, path: &str, folder: &str) -> RemoteResult<()> {
-        let _ = (device, path, folder);
-        Err(RemoteError::ReadOnly)
-    }
-
-    /// Copies `path` into the folder `folder`, under its name, on the device itself;
-    /// [`RemoteError::Unsupported`] when the device can't.
-    fn copy_into(&self, device: &str, path: &str, folder: &str) -> RemoteResult<()> {
         let _ = (device, path, folder);
         Err(RemoteError::ReadOnly)
     }
@@ -483,7 +475,6 @@ mod tests {
             delete: true,
             set_properties: true,
             moves: true,
-            copies: true,
         };
         let phone = Access::of(StorageAccess::from_code(Some(0)), every, Some(5));
         assert_eq!(
@@ -506,12 +497,11 @@ mod tests {
         assert!(!card.changes_anything());
         let reader = Commands {
             moves: false,
-            copies: false,
             ..every
         };
         let reader = Access::of(StorageAccess::from_code(None), reader, None);
         assert!(reader.create && reader.rename && reader.delete);
-        assert!(!reader.moves && !reader.copies);
+        assert!(!reader.moves);
         let no_folders = Commands {
             create_folders: false,
             ..every
