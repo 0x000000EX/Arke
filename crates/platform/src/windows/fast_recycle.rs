@@ -1155,6 +1155,34 @@ impl Taken {
     }
 }
 
+/// A delete of at least this many items has their metadata read ahead.
+const AHEAD_FROM: usize = 32;
+/// How many are read ahead at a time; a cancel or a pause waits for these at most.
+const AHEAD: usize = 256;
+
+/// The metadata of each of `paths`, in their order, read on a few threads: for a thousand files,
+/// opening them one after the other is most of the time it takes to tell them apart.
+fn read_ahead(paths: &[PathBuf]) -> Vec<std::io::Result<fs::Metadata>> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let part = paths.len().div_ceil(threads).max(1);
+    std::thread::scope(|scope| {
+        let readers: Vec<_> = paths
+            .chunks(part)
+            .map(|part| {
+                scope.spawn(move || part.iter().map(fs::symlink_metadata).collect::<Vec<_>>())
+            })
+            .collect();
+        readers
+            .into_iter()
+            .flat_map(|reader| {
+                reader
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    })
+}
+
 impl Limits {
     /// Tells the items of a delete apart by what their drives' bins may hold, in their order, and
     /// touches none of them. `None` once the delete is cancelled, which is looked at before each
@@ -1169,12 +1197,17 @@ impl Limits {
         let mut over = Vec::new();
         let mut unsure = HashSet::new();
         let mut rest = Vec::with_capacity(paths.len());
-        for path in paths {
+        let mut ahead = Vec::new().into_iter();
+        for (ix, path) in paths.iter().enumerate() {
             progress.wait_if_paused();
             if stop() {
                 return None;
             }
-            let (fit, read) = self.weigh_in(path, None, &stop);
+            if ix % AHEAD == 0 && paths.len() >= AHEAD_FROM && self.limit_at(path).is_some() {
+                let end = paths.len().min(ix + AHEAD);
+                ahead = read_ahead(&paths[ix..end]).into_iter();
+            }
+            let (fit, read) = self.weigh_in(path, None, ahead.next(), &stop);
             let bytes = match fit {
                 Fit::TooBig => {
                     over.push(path.clone());
@@ -1209,24 +1242,37 @@ impl Limits {
     /// Whether the item at `path` may be handed to the engine, after those taken before it.
     /// `size`: what it takes in the bin, when that was already counted.
     pub(crate) fn take(&mut self, path: &Path, size: Option<u64>, stop: &dyn Fn() -> bool) -> Fit {
-        self.weigh_in(path, size, stop).0
+        self.weigh_in(path, size, None, stop).0
     }
 
-    /// [`Self::take`], with what was read of the item to tell.
-    fn weigh_in(
-        &mut self,
-        path: &Path,
-        size: Option<u64>,
-        stop: &dyn Fn() -> bool,
-    ) -> (Fit, Option<Read>) {
-        let Some(root) = drive_root(path) else {
-            return (Fit::Unsure, None);
-        };
+    /// What the drive `path` is on has let through, with the limit of its bin.
+    fn drive_of(&mut self, path: &Path) -> Option<&mut Taken> {
+        let root = drive_root(path)?;
         let policy = *self.policy.get_or_init(policy_size_percent);
         let drive = self
             .drives
             .entry(root)
             .or_insert_with_key(|root| Taken::new(drive_limit(root, policy)));
+        Some(drive)
+    }
+
+    /// What the bin of the drive `path` is on may hold, when that is known.
+    fn limit_at(&mut self, path: &Path) -> Option<u64> {
+        self.drive_of(path)?.limit
+    }
+
+    /// [`Self::take`], with what was read of the item to tell. `meta`: its metadata, when that was
+    /// read ahead ([`read_ahead`]).
+    fn weigh_in(
+        &mut self,
+        path: &Path,
+        size: Option<u64>,
+        meta: Option<std::io::Result<fs::Metadata>>,
+        stop: &dyn Fn() -> bool,
+    ) -> (Fit, Option<Read>) {
+        let Some(drive) = self.drive_of(path) else {
+            return (Fit::Unsure, None);
+        };
         let Some(limit) = drive.limit else {
             return (Fit::Unsure, None);
         };
@@ -1238,7 +1284,7 @@ impl Limits {
                 whole: true,
             };
             (counted, None)
-        } else if let Ok(meta) = fs::symlink_metadata(path) {
+        } else if let Ok(meta) = meta.unwrap_or_else(|| fs::symlink_metadata(path)) {
             (weigh(path, &meta, free, stop), Some(meta))
         } else {
             // Gone meanwhile, or the engine says why it can't be deleted.
@@ -2473,6 +2519,34 @@ mod tests {
         assert_eq!(looks.replace(0), 2);
         assert_eq!(item_size(&sb.0, &meta, &stop), None);
         assert_eq!(looks.get(), 2);
+    }
+
+    /// A delete of many items, whose metadata is read ahead on several threads, is told apart in
+    /// the items' own order: each has its own size, one that is gone takes nothing, and what is
+    /// past the limit is what comes after the items that fill the bin.
+    #[test]
+    fn many_items_are_sorted_in_their_order() {
+        let sb = Scratch::new("many");
+        let count = AHEAD * 2 + 10;
+        let paths: Vec<PathBuf> = (0..count)
+            .map(|i| sb.0.join(format!("f{i:04}.bin")))
+            .collect();
+        for (i, path) in paths.iter().enumerate() {
+            if i != 40 {
+                fs::write(path, vec![0u8; i]).unwrap();
+            }
+        }
+        let room: u64 = (0..500u64).filter(|i| *i != 40).sum();
+        let sorted = Limits::fixed(&sb.0, Some(room))
+            .sort(&paths, &crate::types::OpProgress::default())
+            .unwrap();
+        assert_eq!(sorted.over, paths[500..]);
+        for (i, item) in sorted.fits.iter().enumerate() {
+            assert_eq!(item.path, paths[i]);
+            assert_eq!(item.bytes, if i == 40 { 0 } else { i as u64 });
+            assert_eq!(item.read.is_some(), i != 40);
+        }
+        assert_eq!(sorted.fits.len(), 500);
     }
 
     /// What sorting a delete read of its items is what the move would have read: the same size for
