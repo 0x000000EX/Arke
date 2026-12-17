@@ -1339,6 +1339,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "phones last read; the sidebar reloads its places when a new list is in",
     ),
     (
+        "remote_shell.rs PHONE_NAMES",
+        "phones' names by key, kept with PHONES, whose reload draws them",
+    ),
+    (
         "remote_shell.rs PHONES_ASKED",
         "number of the last read of the phones asked for; never drawn",
     ),

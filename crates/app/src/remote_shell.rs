@@ -2595,9 +2595,38 @@ fn keep_phones(devices: Vec<arke_remote::mtp::Device>) -> bool {
     let changed = *phones != devices;
     if changed {
         log::info!("portable devices: {}", devices.len());
+        PHONE_NAMES
+            .lock()
+            .extend(devices.iter().map(|d| (d.key.clone(), d.name.clone())));
         *phones = devices;
     }
     changed
+}
+
+/// The names of the phones connected since Arke started, by key: a tab on one that was pulled out
+/// keeps its name.
+static PHONE_NAMES: parking_lot::Mutex<std::collections::BTreeMap<String, String>> =
+    parking_lot::Mutex::new(std::collections::BTreeMap::new());
+
+/// The name of the phone whose top `path` is, as the sidebar has it; `None` for any other path.
+/// One that wasn't connected yet (a tab restored on it) goes by its key without the part that
+/// tells two phones of one name apart (`pixel-7` for `pixel-7-3fa2c1`).
+pub(crate) fn phone_name(path: &Path) -> Option<String> {
+    let key = path
+        .to_str()?
+        .strip_prefix("mtp://")?
+        .trim_end_matches(['/', '\\']);
+    if key.is_empty() || key.contains(['/', '\\']) {
+        return None;
+    }
+    if let Some(name) = PHONE_NAMES.lock().get(key) {
+        return Some(name.clone());
+    }
+    let name = key
+        .rsplit_once('-')
+        .filter(|(_, tail)| tail.len() == 6 && tail.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map_or(key, |(name, _)| name);
+    Some(name.to_owned())
 }
 
 // Only Windows takes virtual files.
@@ -2701,6 +2730,33 @@ pub(crate) mod tests {
             .collect();
         bodies.sort();
         assert_eq!(bodies, [b"1", b"2", b"3", b"4", b"5", b"6"]);
+    }
+
+    /// A phone's top goes by the name the phone gives itself, also once it was pulled out; one not
+    /// seen yet by its key without the part only Arke needs. Its folders keep their own names.
+    #[test]
+    fn a_phone_goes_by_its_name() {
+        let name = |path: &str| phone_name(Path::new(path));
+        assert_eq!(
+            name("mtp://pixel-8-pro-f519e4").as_deref(),
+            Some("pixel-8-pro")
+        );
+        keep_phones(vec![arke_remote::mtp::Device {
+            key: "pixel-8-pro-f519e4".into(),
+            name: "Pixel 8 Pro".into(),
+        }]);
+        assert_eq!(
+            name("mtp://pixel-8-pro-f519e4").as_deref(),
+            Some("Pixel 8 Pro")
+        );
+        keep_phones(Vec::new());
+        assert_eq!(
+            name("mtp://pixel-8-pro-f519e4/").as_deref(),
+            Some("Pixel 8 Pro")
+        );
+        assert_eq!(name("mtp://pixel-8-pro-f519e4/Internal"), None);
+        assert_eq!(name("mtp://my-camera").as_deref(), Some("my-camera"));
+        assert_eq!(name("sftp://pixel-8-pro-f519e4"), None);
     }
 
     /// Replacing on a server or here keeps the old file until the new one is complete: a transfer

@@ -298,7 +298,7 @@ impl Explorer {
             };
         }
         self.display_path()
-            .map_or_default(arke_core::path::shown_name)
+            .map_or_default(crate::place_names::folder_name)
     }
 
     fn row_shell(
@@ -1297,7 +1297,7 @@ impl Explorer {
         failed: &super::super::FailedNav,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let name = arke_core::path::shown_name(&failed.path);
+        let name = crate::place_names::folder_name(&failed.path);
         // A folder the user may get into (#1085) isn't a failure: a page of its own.
         if let Some(ErrorAction::GetAccess { asking, .. }) = &self.error_action {
             return self.render_access_page(&name, *asking, cx);

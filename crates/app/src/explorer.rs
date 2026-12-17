@@ -779,6 +779,9 @@ pub(crate) enum ExplorerEvent {
     PageHidden {
         kind: NavKind,
     },
+    /// A folder opened from this page couldn't be listed: the workspace shows the page again, as
+    /// nothing was opened.
+    PageBack(NavPage),
     /// Home picked from the path bar's drive menu: the workspace shows the Home page.
     OpenHome,
     /// Up from a drive's root (#878): the workspace shows Home in this tab with the keyboard on
@@ -1388,6 +1391,9 @@ impl Press {
 /// Path for messages: only the last two components (`…\Projects\Reports`), since a full path crowds
 /// out the reason.
 pub(crate) fn short_path(path: &Path) -> String {
+    if let Some(phone) = crate::remote_shell::phone_name(path) {
+        return phone;
+    }
     let path = arke_core::path::shown(path);
     let parts: Vec<_> = path.components().collect();
     if parts.len() <= 3 {

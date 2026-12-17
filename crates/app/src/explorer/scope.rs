@@ -975,7 +975,7 @@ impl Explorer {
 
     /// The name of the folder this pane shows (a drive's full path).
     pub(super) fn folder_label(&self) -> Option<String> {
-        self.display_path().map(arke_core::path::shown_name)
+        self.display_path().map(crate::place_names::folder_name)
     }
 
     /// The search box's placeholder for the scope in use, always starting with the same verb:

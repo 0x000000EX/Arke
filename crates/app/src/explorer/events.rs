@@ -576,6 +576,13 @@ impl Explorer {
         } else if offline && let Some(error) = self.error.as_mut() {
             error.push_str(&t!("error.auto_retry"));
         }
+        // Opened from a page (Home): that is where the pane was, not the folder under it.
+        if restore
+            && self.model.is_some()
+            && let Some(page) = self.page
+        {
+            cx.emit(ExplorerEvent::PageBack(page));
+        }
         // A drive that wouldn't list may be a locked BitLocker drive, which gets its own page
         // (with Unlock) instead of the folder it was opened from: that is only known once asked,
         // so the previous folder is relisted after the answer.
