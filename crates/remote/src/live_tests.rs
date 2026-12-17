@@ -891,6 +891,75 @@ fn a_real_phone_lists_a_big_folder_and_goes_on() {
     timed("list once more", &|| count(&home));
 }
 
+/// A real phone taken away while a big file is written to it, as a pulled cable does: Windows
+/// restarts its USB device (`ARKE_TEST_PHONE_ID`, as `pnputil` names it; needs an administrator).
+/// What is left of the file is removed, or the error names it; once the phone is back, nothing of
+/// it is there. The folder of its own is deleted at the end.
+#[cfg(windows)]
+#[test]
+#[ignore = "needs a phone plugged in and an administrator; run by hand"]
+#[expect(clippy::print_stdout, reason = "the result")]
+fn a_real_phone_pulled_halfway_keeps_no_part() {
+    let given = std::env::var("ARKE_TEST_PHONE").unwrap();
+    let usb = std::env::var("ARKE_TEST_PHONE_ID").unwrap();
+    let (name, folder) = given.split_once('/').unwrap();
+    let (cache, _cache) = temp_dir("phone-pull");
+    log::set_logger(Box::leak(Box::new(Printed(std::time::Instant::now())))).unwrap();
+    log::set_max_level(log::LevelFilter::Info);
+    let hub = Remotes::new(RemotesConfig {
+        known_hosts: None,
+        cache_dir: cache,
+        secrets: Arc::new(crate::creds::NoSecrets),
+        transport: Arc::new(NoHttp),
+        portable: Arc::new(crate::wpd::Wpd::new()),
+    });
+    let device = hub
+        .portable_devices()
+        .unwrap()
+        .into_iter()
+        .find(|d| d.name == name)
+        .unwrap();
+    let home = RemoteUrl::from_path(Path::new(&format!("mtp://{}/{folder}", device.key))).unwrap();
+    let mine = home.join(&format!("arke-live-{}", std::process::id()));
+    hub.mkdir(&mine).unwrap();
+    let big = vec![5u8; 600 * 1024 * 1024];
+    let file = mine.join("big.bin");
+    let pull = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let out = std::process::Command::new("pnputil")
+            .args(["/restart-device", &usb])
+            .output();
+        println!("pulled: {:?}", out.map(|o| o.status));
+    });
+    let started = std::time::Instant::now();
+    let written = hub.upload_file(
+        Path::new("big.bin"),
+        &file,
+        &mut &big[..],
+        big.len() as u64,
+        &NoProgress,
+    );
+    println!(
+        "write: {written:?} after {} ms",
+        started.elapsed().as_millis()
+    );
+    pull.join().unwrap();
+    assert!(written.is_err(), "the write went through");
+    // Back: Windows lists it again within some seconds.
+    let back = (0..30).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        hub.list(&mine).ok()
+    });
+    println!("after it came back: {back:?}");
+    let left = back.unwrap();
+    hub.delete(&mine, &NoProgress).unwrap();
+    assert!(
+        left.is_empty(),
+        "left on the phone: {:?}, said {written:?}",
+        left.iter().map(|e| (&e.name, e.size)).collect::<Vec<_>>()
+    );
+}
+
 /// #737: everything Arke does on a phone, on a real one. `ARKE_TEST_PHONE` is the folder on it to
 /// work in, by the names the phone shows (`Pixel 7/Internal shared storage/Download`). It makes
 /// one folder of its own there, changes nothing else, and deletes the folder at the end, also
