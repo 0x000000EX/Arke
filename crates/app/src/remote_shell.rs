@@ -1115,6 +1115,16 @@ impl arke_remote::dav::Transport for NoHttp {
     }
 }
 
+/// Windows' phones and other devices, or in a `demo-devices` build a made-up one
+/// ([`crate::demo_phone`]).
+fn system_portable() -> Arc<dyn arke_remote::mtp::Portable> {
+    let system: Arc<dyn arke_remote::mtp::Portable> =
+        Arc::new(crate::platform::sys::SystemPortable::new());
+    #[cfg(feature = "demo-devices")]
+    let system = crate::demo_phone::portable(system);
+    system
+}
+
 /// The app's remote hub: host keys in `%APPDATA%\Arke\known_hosts`, downloads
 /// under `%TEMP%\Arke\remote`, passwords in Credential Manager. Applies the saved locations' key
 /// files. Touches no network.
@@ -1133,7 +1143,7 @@ pub(crate) fn start(
         cache_dir: crate::paths::remote_cache_dir(),
         secrets: Arc::new(crate::platform::sys::SystemSecrets),
         transport,
-        portable: Arc::new(crate::platform::sys::SystemPortable::new()),
+        portable: system_portable(),
     });
     phone::keep_book(&remotes);
     let mut places = Vec::new();
