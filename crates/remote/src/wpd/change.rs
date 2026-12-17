@@ -21,17 +21,18 @@ use windows::Win32::Devices::PortableDevices::{
     WPD_COMMAND_OBJECT_MANAGEMENT_CREATE_OBJECT_WITH_PROPERTIES_ONLY,
     WPD_COMMAND_OBJECT_MANAGEMENT_DELETE_OBJECTS, WPD_COMMAND_OBJECT_MANAGEMENT_MOVE_OBJECTS,
     WPD_COMMAND_OBJECT_PROPERTIES_SET, WPD_CONTENT_TYPE_FOLDER, WPD_CONTENT_TYPE_GENERIC_FILE,
-    WPD_OBJECT_CAN_DELETE, WPD_OBJECT_CONTENT_TYPE, WPD_OBJECT_FORMAT,
-    WPD_OBJECT_FORMAT_PROPERTIES_ONLY, WPD_OBJECT_FORMAT_UNSPECIFIED, WPD_OBJECT_NAME,
-    WPD_OBJECT_ORIGINAL_FILE_NAME, WPD_OBJECT_PARENT_ID, WPD_OBJECT_SIZE,
-    WPD_STORAGE_ACCESS_CAPABILITY, WPD_STORAGE_FREE_SPACE_IN_BYTES,
+    WPD_OBJECT_CAN_DELETE, WPD_OBJECT_CONTENT_TYPE, WPD_OBJECT_DATE_CREATED,
+    WPD_OBJECT_DATE_MODIFIED, WPD_OBJECT_FORMAT, WPD_OBJECT_FORMAT_PROPERTIES_ONLY,
+    WPD_OBJECT_FORMAT_UNSPECIFIED, WPD_OBJECT_NAME, WPD_OBJECT_ORIGINAL_FILE_NAME,
+    WPD_OBJECT_PARENT_ID, WPD_OBJECT_SIZE, WPD_STORAGE_ACCESS_CAPABILITY,
+    WPD_STORAGE_FREE_SPACE_IN_BYTES,
 };
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IStream, STGC_DEFAULT,
 };
-use windows::Win32::System::Variant::{VT_ERROR, VT_LPWSTR};
+use windows::Win32::System::Variant::{VT_DATE, VT_ERROR, VT_LPWSTR};
 use windows::core::{GUID, HRESULT, Interface as _, PCWSTR, PWSTR};
 
 use super::{CHUNK_TIMEOUT, Open, wpd_error};
@@ -172,6 +173,20 @@ fn new_object(
     unsafe { values.SetGuidValue(&WPD_OBJECT_CONTENT_TYPE, kind) }.map_err(wpd_error)?;
     // SAFETY: as above.
     unsafe { values.SetGuidValue(&WPD_OBJECT_FORMAT, format) }.map_err(wpd_error)?;
+    // Dated as File Explorer dates what it makes. Without dates, Windows' MTP driver can't tell
+    // the object apart once it is deleted and reads every object on the phone again, for minutes,
+    // before it answers anything else.
+    if let Some(now) = super::to_ole_date(std::time::SystemTime::now()) {
+        let mut date = PROPVARIANT::default();
+        // SAFETY: the tagged part of a zeroed PROPVARIANT; a date holds no pointer.
+        let tagged = unsafe { &mut date.Anonymous.Anonymous };
+        tagged.vt = VT_DATE;
+        tagged.Anonymous.date = now;
+        for key in [&WPD_OBJECT_DATE_CREATED, &WPD_OBJECT_DATE_MODIFIED] {
+            // SAFETY: a COM call on the WPD thread; the collection copies the value.
+            unsafe { values.SetValue(key, &raw const date) }.map_err(wpd_error)?;
+        }
+    }
     Ok(values)
 }
 

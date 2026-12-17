@@ -831,6 +831,41 @@ pub(crate) fn ole_date(days: f64) -> Option<SystemTime> {
     arke_core::time::system_time_from_filetime(ticks).filter(|t| *t >= SystemTime::UNIX_EPOCH)
 }
 
+/// A point in time as an OLE date in local time, as WPD takes dates.
+pub(crate) fn to_ole_date(time: SystemTime) -> Option<f64> {
+    let ticks = arke_core::time::filetime_from_system_time(time)?;
+    let file = FILETIME {
+        dwLowDateTime: u32::try_from(ticks & 0xFFFF_FFFF).ok()?,
+        dwHighDateTime: u32::try_from(ticks >> 32).ok()?,
+    };
+    let mut utc = SYSTEMTIME::default();
+    let mut local = SYSTEMTIME::default();
+    // SAFETY: plain conversions between stack values.
+    unsafe { windows::Win32::System::Time::FileTimeToSystemTime(&raw const file, &raw mut utc) }
+        .ok()?;
+    // SAFETY: as above.
+    unsafe {
+        windows::Win32::System::Time::SystemTimeToTzSpecificLocalTime(
+            None,
+            &raw const utc,
+            &raw mut local,
+        )
+    }
+    .ok()?;
+    let date = jiff::civil::date(
+        i16::try_from(local.wYear).ok()?,
+        i8::try_from(local.wMonth).ok()?,
+        i8::try_from(local.wDay).ok()?,
+    );
+    let days = jiff::civil::date(1899, 12, 30)
+        .until((jiff::Unit::Day, date))
+        .ok()?
+        .get_days();
+    let seconds =
+        u32::from(local.wHour) * 3600 + u32::from(local.wMinute) * 60 + u32::from(local.wSecond);
+    Some(f64::from(days) + f64::from(seconds) / 86_400.0)
+}
+
 /// The calendar date and time an OLE date stands for.
 #[expect(
     clippy::cast_possible_truncation,
@@ -869,6 +904,10 @@ mod tests {
         );
         let t = ole_to_systemtime(25_569.0).unwrap();
         assert_eq!((t.wYear, t.wMonth, t.wDay), (1970, 1, 1));
+        // And back: a time given to the device is read back as the same time.
+        let now = SystemTime::UNIX_EPOCH + std::time::Duration::from_hours(499_300);
+        let back = ole_date(to_ole_date(now).unwrap()).unwrap();
+        assert_eq!(back, now);
         assert!(ole_date(0.0).is_none());
         assert!(ole_date(f64::NAN).is_none());
     }
