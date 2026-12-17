@@ -4165,9 +4165,10 @@ fn made_item(undo: Option<&Undo>, asked: &Path) -> PathBuf {
 }
 
 /// Whether a path the clipboard lists for a paste isn't there: just a name (a virtual machine's
-/// tools list only that), or a path to nothing (#678). Background thread.
+/// tools list only that), or a path to nothing (#678). A place on a server, a phone or in an
+/// archive is a whole path too, though Windows doesn't call it absolute. Background thread.
 fn absent(fs: &dyn arke_core::Fs, path: &Path) -> bool {
-    !path.is_absolute()
+    !(path.is_absolute() || arke_core::site::off_disk(path))
         || fs
             .stat(path)
             .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
@@ -4363,6 +4364,12 @@ mod tests {
         assert!(absent(&fs, &dir.path().join("gone.txt")));
         assert!(absent(&fs, Path::new("folder-test")), "just a name");
         assert!(absent(&fs, Path::new("file-test.bin")));
+        // A phone's or a server's file copied in Arke: there, though not an absolute path.
+        let fake = arke_core::fake::FakeFs::new();
+        let photo = arke_core::Entry::new("a.jpg", arke_core::EntryKind::File, 1, None, 0);
+        fake.insert_dir("mtp://phone/Internal", vec![photo]);
+        assert!(!absent(&*fake, Path::new("mtp://phone/Internal/a.jpg")));
+        assert!(absent(&*fake, Path::new("mtp://phone/Internal/gone.jpg")));
     }
 
     /// Checked against File Explorer on Windows 11 (#1173): a.txt, b.docx and c.png renamed to
