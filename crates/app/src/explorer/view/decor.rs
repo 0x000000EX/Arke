@@ -132,7 +132,7 @@ pub(in crate::explorer) struct Decoration {
     /// A symlink or junction, which gets Explorer's shortcut arrow.
     link: bool,
     /// A `.lnk`, whose icon has the arrow already, but not its target's thumbnail when it shows that
-    /// instead (#1660): then it gets the arrow too ([`Self::wears_arrow`]).
+    /// instead (#1660): then it gets the arrow too ([`Self::shows_target`]).
     shortcut: bool,
     app: Option<Arc<RenderImage>>,
     cloud: Option<CloudStatus>,
