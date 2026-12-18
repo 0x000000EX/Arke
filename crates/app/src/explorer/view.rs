@@ -14,8 +14,8 @@ use std::rc::Rc;
 
 use arke_core::SortColumn;
 use gpui::{
-    AnyElement, Context, MouseButton, MouseDownEvent, MouseUpEvent, NavigationDirection, Pixels,
-    Window, div, prelude::*, px,
+    AnyElement, App, Context, MouseButton, MouseDownEvent, MouseUpEvent, NavigationDirection,
+    Pixels, Window, div, prelude::*, px,
 };
 
 use super::drop_policy::Role;
@@ -327,7 +327,7 @@ impl Render for Explorer {
                     .rounded(theme::r_paper())
                     .bg(theme::paper())
                     .shadow(theme::elev_2())
-                    .children(backdrop_layer())
+                    .children(backdrop_layer(cx))
                     // Split view: the active side's paper is faintly tinted too, under its rows,
                     // beside its accent edge (D779).
                     .children((self.pane.split && self.pane.active).then(active_tint))
@@ -650,10 +650,21 @@ impl Explorer {
     }
 }
 
-/// Background image covering the list paper, drawn underneath (gpui reads and decodes it in the
-/// background). None if unset.
-fn backdrop_layer() -> Option<impl IntoElement> {
+/// Background covering the list paper, drawn underneath: the image (gpui reads and decodes it in
+/// the background, a GIF moves), or a folder's picture in its turn (`backdrop.rs`). None if unset.
+fn backdrop_layer(cx: &App) -> Option<impl IntoElement> {
     let (path, opacity) = theme::backdrop()?;
+    let picture = match crate::backdrop::shown(cx) {
+        crate::backdrop::Shown::Plain => gpui::img(path)
+            .size_full()
+            .object_fit(gpui::ObjectFit::Cover)
+            .into_any_element(),
+        crate::backdrop::Shown::Slide(image) => gpui::img(image)
+            .size_full()
+            .object_fit(gpui::ObjectFit::Cover)
+            .into_any_element(),
+        crate::backdrop::Shown::Nothing => return None,
+    };
     Some(
         div()
             .absolute()
@@ -663,11 +674,7 @@ fn backdrop_layer() -> Option<impl IntoElement> {
             .rounded(theme::r_paper())
             .overflow_hidden()
             .opacity(opacity)
-            .child(
-                gpui::img(path)
-                    .size_full()
-                    .object_fit(gpui::ObjectFit::Cover),
-            ),
+            .child(picture),
     )
 }
 

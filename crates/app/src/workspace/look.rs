@@ -102,6 +102,7 @@ impl Workspace {
     /// Applies the configured mode and accent, and repaints everything if it differs from what this
     /// window last drew. The look is app-wide, so another window may have applied it first.
     pub(super) fn sync_look(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        crate::backdrop::sync(cx);
         apply_theme(window, cx);
         let look = theme::look();
         if look != self.look_seen {

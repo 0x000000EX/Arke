@@ -261,6 +261,8 @@ pub(crate) struct SettingsPanel {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Browse {
     BackgroundImage,
+    /// A folder whose pictures take turns as the background.
+    BackgroundFolder,
     OpenWithProgram,
     ImportSettings,
     /// The folder "New windows open to" opens: a folder dialog.
@@ -292,6 +294,12 @@ impl Browse {
                 "*.json",
                 downloads,
             ),
+            Self::BackgroundFolder => (
+                t!("settings.background_folder_pick_title"),
+                std::borrow::Cow::Borrowed(""),
+                "",
+                s.background_image.clone(),
+            ),
             Self::StartFolder => (
                 t!("settings.start_folder_pick_title"),
                 std::borrow::Cow::Borrowed(""),
@@ -304,7 +312,7 @@ impl Browse {
             filter_name: filter_name.into_owned(),
             patterns: patterns.to_owned(),
             folder,
-            folders: matches!(self, Self::StartFolder),
+            folders: matches!(self, Self::StartFolder | Self::BackgroundFolder),
         }
     }
 }
@@ -642,7 +650,9 @@ impl Workspace {
 
     fn picked(&self, what: Browse, path: PathBuf, cx: &mut Context<Self>) {
         match what {
-            Browse::BackgroundImage => set(cx, |s| s.background_image = Some(path)),
+            Browse::BackgroundImage | Browse::BackgroundFolder => {
+                set(cx, |s| s.background_image = Some(path));
+            }
             Browse::OpenWithProgram => set(cx, |s| {
                 if !s.open_with_extra.contains(&path) {
                     s.open_with_extra.push(path);

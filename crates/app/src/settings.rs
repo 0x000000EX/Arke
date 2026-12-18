@@ -387,6 +387,17 @@ pub(crate) enum Material {
     Solid,
 }
 
+/// The order a background folder's pictures take turns in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum BackdropOrder {
+    /// By name, as the file list sorts them.
+    #[default]
+    Name,
+    /// Shuffled; every picture shows once before any shows again.
+    Random,
+}
+
 /// Where a new window opens when no path is given.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1032,10 +1043,15 @@ pub(crate) struct Settings {
     pub(crate) material: Material,
     /// UI font name; empty means default.
     pub(crate) font: String,
-    /// Image drawn under the file list.
+    /// Drawn under the file list: an image (a GIF moves), or a folder whose pictures take turns
+    /// (`backdrop.rs`).
     pub(crate) background_image: Option<PathBuf>,
     /// Background image opacity in percent.
     pub(crate) background_opacity: u8,
+    /// The order a folder's pictures take turns in.
+    pub(crate) background_order: BackdropOrder,
+    /// Seconds each of a folder's pictures shows.
+    pub(crate) background_interval: u32,
     /// Interface scale in percent (80..=150), on top of the Windows DPI scale.
     pub(crate) ui_scale: u32,
     /// Dragged sidebar width at 100% scale; 0 is the default width.
@@ -1331,6 +1347,8 @@ impl Default for Settings {
             font: String::new(),
             background_image: None,
             background_opacity: 20,
+            background_order: BackdropOrder::default(),
+            background_interval: 60,
             ui_scale: 100,
             sidebar_width: 0.,
             sidebar_split: 0.,

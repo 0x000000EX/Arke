@@ -617,11 +617,16 @@ pub(super) static ROWS: &[Row] = &[
     .words(&["wallpaper", "opacity"])
     .holds(Holds::Value(Value {
         differs: |s, d| {
-            s.background_image != d.background_image || s.background_opacity != d.background_opacity
+            s.background_image != d.background_image
+                || s.background_opacity != d.background_opacity
+                || s.background_order != d.background_order
+                || s.background_interval != d.background_interval
         },
         copy: |to, from| {
             to.background_image.clone_from(&from.background_image);
             to.background_opacity = from.background_opacity;
+            to.background_order = from.background_order;
+            to.background_interval = from.background_interval;
         },
         words: |s| {
             s.background_image

@@ -26,7 +26,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop as _;
 use crate::settings::{
-    Accent, DarkShade, Density, Material, Settings, SettingsStore, ThemeMode, Tint,
+    Accent, BackdropOrder, DarkShade, Density, Material, Settings, SettingsStore, ThemeMode, Tint,
 };
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -187,7 +187,7 @@ pub(super) fn background(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEl
         t!("settings.background_desc"),
         background_summary(s, page),
         page.expanded.contains("background"),
-        background_body(s, page, p.window, cx),
+        background_body(s, page, p.ui, p.window, cx),
         cx,
     )
 }
@@ -241,6 +241,8 @@ pub(super) struct BackdropThumb {
     image: Option<std::sync::Arc<gpui::RenderImage>>,
     /// The file couldn't be read or decoded.
     failed: bool,
+    /// A folder (a slideshow): no thumbnail, an icon and its words stand in.
+    kind: Option<arke_core::filetype::FileKind>,
 }
 
 /// Thumbnail and preview size in the background image card.
@@ -548,6 +550,7 @@ fn background_summary(s: &Settings, page: &SettingsPanel) -> AnyElement {
 fn background_body(
     s: &Settings,
     page: &SettingsPanel,
+    ui: &Ui,
     window: &Window,
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
@@ -577,10 +580,15 @@ fn background_body(
             .children(text)
             .into_any_element()
     };
+    let kind = thumb.and_then(|t| t.kind);
     let thumbnail = match (s.background_image.is_some(), &image, thumb) {
         (false, _, _) => placeholder(
             Icon::Image,
             Some(t!("settings.background_none").into_owned()),
+        ),
+        (true, _, _) if kind == Some(arke_core::filetype::FileKind::Folder) => placeholder(
+            Icon::Folder,
+            Some(t!("settings.background_slideshow").into_owned()),
         ),
         (true, Some(image), _) => gpui::img(Arc::clone(image))
             .size_full()
@@ -610,6 +618,13 @@ fn background_body(
             cx.emit(SettingsEvent::Browse(Browse::BackgroundImage));
         }),
     );
+    let browse_folder = text_button(
+        "background-browse-folder",
+        t!("settings.background_folder"),
+        cx.listener(|_, _: &ClickEvent, _, cx| {
+            cx.emit(SettingsEvent::Browse(Browse::BackgroundFolder));
+        }),
+    );
     let chooser = div()
         .flex()
         .items_center()
@@ -629,6 +644,7 @@ fn background_body(
                         .items_center()
                         .gap(theme::s_8())
                         .child(browse)
+                        .child(browse_folder)
                         .when(s.background_image.is_some(), |d| {
                             d.child(text_button(
                                 "background-clear",
@@ -746,14 +762,56 @@ fn background_body(
                         .child(t!("settings.background_preview").into_owned()),
                 ),
         );
+    // A folder's pictures: their order and how long each shows.
+    let slideshow = (kind == Some(arke_core::filetype::FileKind::Folder)).then(|| {
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme::s_16())
+            .child(t!("settings.background_slideshow").into_owned())
+            .child(choice(
+                "background-order",
+                &[
+                    (BackdropOrder::Name, t!("settings.background_by_name")),
+                    (BackdropOrder::Random, t!("settings.background_random")),
+                ],
+                s.background_order,
+                |st, v| st.background_order = v,
+                ui,
+            ))
+            .child(choice(
+                "background-interval",
+                &interval_options(),
+                s.background_interval,
+                |st, v| st.background_interval = v,
+                ui,
+            ))
+    });
     div()
         .flex()
         .flex_col()
         .gap(theme::s_16())
         .child(chooser)
+        .children(slideshow)
         .child(div().h(px(1.)).bg(theme::line()))
         .child(strength)
         .into_any_element()
+}
+
+/// How long each of a background folder's pictures shows, in seconds.
+fn interval_options() -> Vec<(u32, Cow<'static, str>)> {
+    [10, 30, 60, 300, 600, 1800]
+        .into_iter()
+        .map(|secs| {
+            let label = if secs < 60 {
+                t!("settings.background_seconds", n = secs)
+            } else {
+                t!("settings.background_minutes", n = secs / 60)
+            };
+            (secs, label)
+        })
+        .collect()
 }
 
 /// Opacity slider, 0 to 100 %. Press anywhere on it to jump there, drag to adjust; the setting
@@ -872,28 +930,34 @@ impl SettingsPanel {
             path: path.clone(),
             image: None,
             failed: false,
+            kind: None,
         });
         let fs = Arc::clone(&self.fs);
         let (tx, rx) = flume::bounded(1);
         let source = path.clone();
         crate::explorer::spawn_thread("backdrop-thumb", move || {
-            let thumb = fs
-                .read(&source, arke_core::filetype::MAX_THUMBNAIL_SOURCE)
-                .ok()
-                .and_then(|bytes| {
-                    arke_core::thumbs::decode_thumbnail(&bytes, BACKDROP_THUMB_PX).ok()
-                });
-            let _ = tx.send(thumb);
+            let kind = source
+                .is_dir()
+                .then_some(arke_core::filetype::FileKind::Folder);
+            let thumb = kind.is_none().then(|| {
+                fs.read(&source, arke_core::filetype::MAX_THUMBNAIL_SOURCE)
+                    .ok()
+                    .and_then(|bytes| {
+                        arke_core::thumbs::decode_thumbnail(&bytes, BACKDROP_THUMB_PX).ok()
+                    })
+            });
+            let _ = tx.send((kind, thumb.flatten()));
         });
         cx.spawn(async move |this, cx| {
-            let Ok(thumb) = rx.recv_async().await else {
+            let Ok((kind, thumb)) = rx.recv_async().await else {
                 return;
             };
             let _ = this.update(cx, |this, cx| {
                 let image = thumb.and_then(crate::media::to_render_image);
                 match this.backdrop.as_mut().filter(|t| t.path == path) {
                     Some(thumb) => {
-                        thumb.failed = image.is_none();
+                        thumb.failed = image.is_none() && kind.is_none();
+                        thumb.kind = kind;
                         thumb.image = image;
                     }
                     // Changed again while decoding.
