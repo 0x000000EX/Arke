@@ -19,8 +19,8 @@ for each. Copy, Recycle Bin and search were also recorded on screen.
 - **Recycle Bin**: that folder sent to the Recycle Bin with Delete, timed until it was gone from the
   disk. Arke's fast Recycle Bin (on by default for local drives) moves a folder in one step, whatever
   it holds; both restore from the Windows Recycle Bin as usual. Many files selected one by one are
-  moved one at a time: 20,000 of them took Arke 28 s and File Explorer 44 s on an ARM PC with
-  Microsoft Defender.
+  moved one at a time ([with Microsoft Defender alone](#with-microsoft-defender-alone): 20,000
+  files in 26.7 s, File Explorer 43.6 s).
 - **Permanent delete**: a folder of the same 20,011 files deleted with Shift+Delete and Enter in the
   confirmation, timed from Enter until it was gone from the disk. Arke empties it on several threads.
 - **Move**: 20,000 empty files in one folder, selected with Ctrl+A, cut with Ctrl+X and pasted with
@@ -51,6 +51,29 @@ for each. Copy, Recycle Bin and search were also recorded on screen.
   new database. ReFS has no master file table to read, unlike NTFS; both found the same 1.32 million
   files and folders. Times are each program's own: Arke's log and Everything's
   debug log.
+
+## With Microsoft Defender alone
+
+The company-managed antivirus of the PC above checks every file a program creates, renames or
+deletes, and slows File Explorer down more than Arke. With only Microsoft Defender, as on most home
+PCs, both programs are faster and the gaps smaller. Measured the same way, Arke 0.14.0-rc.2 (its ARM64 build)
+against File Explorer, in December 2026 on an ARM PC: NVIDIA N1X (20 cores), Kingston NVMe SSD,
+Windows 11 (build 28000), Microsoft Defender's real-time protection on and no other antivirus. The
+data is different from the table above, so compare the two programs within each table only:
+20,034 files (198 MB, the source of 381 open-source Rust packages), and a ZIP of 10,293 such files
+(145 MB unpacked).
+
+| | Arke 0.14 | File Explorer |
+| --- | --- | --- |
+| Copy 20,034 files (198 MB) into another folder | 7.1 s | 41.6 s |
+| Send that folder to the Recycle Bin | 0.1 s | 1.5 s |
+| Delete a copy of it permanently (Shift+Delete) | 1.1 s | 9.1 s |
+| Move 20,000 files into another folder on the same drive | 7.0 s | 19.9 s |
+| Send those 20,000 files to the Recycle Bin (Ctrl+A, Delete) | 26.7 s | 43.6 s |
+| Extract 10,293 files from a ZIP | 20.8 s | 27.7 s |
+
+In an earlier run of the same test, File Explorer had sent fewer than 1,000 of the 20,000 files to
+the Recycle Bin after 15 minutes; the table has the run after it.
 
 Your numbers will differ. Arke logs its own timings in `%LOCALAPPDATA%\Arke\arke.log`, and
 `arke --bench index` measures the index on your machine.

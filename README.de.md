@@ -130,7 +130,8 @@ Timer zeigen echte Sekunden):
 | Einen Ordner mit 1.000.000 Dateien öffnen† | 2,5 s, 319 MB | File Pilot 0.8.5: 3,1 s, 667 MB · Datei-Explorer: 5,7 s |
 | Ein ReFS-Laufwerk (1,3 Millionen Einträge) von Grund auf indizieren | 10,2 s | Everything 1.4.1: 118 s |
 
-Alles auf einem PC mit vom Unternehmen verwaltetem Virenschutz, der jedes Programm ausbremst.<br>
+Alles auf einem PC mit vom Unternehmen verwaltetem Virenschutz, der jedes Programm ausbremst. Nur mit
+Microsoft Defender sind die Abstände kleiner: [Werte von einem anderen PC](docs/benchmarks.md#with-microsoft-defender-alone) (auf Englisch).<br>
 \* Außerhalb der Ordner, die die Windows-Suche indiziert; innerhalb davon ist der Datei-Explorer
 deutlich schneller.<br>
 † Das Fenster von Arke brauchte bei jedem Start 2 bis 4 s, um zu erscheinen, während der Virenschutz

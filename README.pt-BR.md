@@ -128,7 +128,8 @@ cronômetros mostram segundos reais):
 | Abrir uma pasta com 1.000.000 de arquivos† | 2,5 s, 319 MB | File Pilot 0.8.5: 3,1 s, 667 MB · Explorador de Arquivos: 5,7 s |
 | Indexar do zero uma unidade ReFS (1,3 milhão de itens) | 10,2 s | Everything 1.4.1: 118 s |
 
-Tudo em um único PC com antivírus gerenciado pela empresa, que deixa todos os programas mais lentos.<br>
+Tudo em um único PC com antivírus gerenciado pela empresa, que deixa todos os programas mais lentos.
+Só com o Microsoft Defender as diferenças são menores: [números de outro PC](docs/benchmarks.md#with-microsoft-defender-alone) (em inglês).<br>
 \* Fora das pastas que o Windows Search indexa; dentro delas, o Explorador de Arquivos é muito mais
 rápido.<br>
 † A janela do Arke levou de 2 a 4 s para aparecer a cada inicialização enquanto o antivírus a

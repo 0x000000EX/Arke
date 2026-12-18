@@ -127,7 +127,8 @@ seconds):
 | Open a folder with 1,000,000 files† | 2.5 s, 319 MB | File Pilot 0.8.5: 3.1 s, 667 MB · File Explorer: 5.7 s |
 | Index a ReFS drive (1.3 million items) from scratch | 10.2 s | Everything 1.4.1: 118 s |
 
-All on one PC with company-managed antivirus, which slows every program down.<br>
+All on one PC with company-managed antivirus, which slows every program down. With Microsoft Defender
+alone the gaps are smaller: [numbers from another PC](docs/benchmarks.md#with-microsoft-defender-alone).<br>
 \* Outside the folders Windows Search indexes; inside them, File Explorer is much faster.<br>
 † Arke's window took 2 to 4 s to appear at each start while the antivirus checked it. From the
 window appearing to the full list: Arke 0.3 s, File Pilot 2.7 s, File Explorer 5.3 s.<br>

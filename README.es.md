@@ -128,7 +128,8 @@ cronómetros muestran segundos reales):
 | Abrir una carpeta con 1 000 000 de archivos† | 2,5 s, 319 MB | File Pilot 0.8.5: 3,1 s, 667 MB · Explorador de archivos: 5,7 s |
 | Indexar desde cero una unidad ReFS (1,3 millones de elementos) | 10,2 s | Everything 1.4.1: 118 s |
 
-Todo en un mismo PC con antivirus gestionado por la empresa, que ralentiza todos los programas.<br>
+Todo en un mismo PC con antivirus gestionado por la empresa, que ralentiza todos los programas. Solo con
+Microsoft Defender las diferencias son menores: [cifras de otro PC](docs/benchmarks.md#with-microsoft-defender-alone) (en inglés).<br>
 \* Fuera de las carpetas que indexa la Búsqueda de Windows; dentro de ellas, el Explorador de
 archivos es mucho más rápido.<br>
 † La ventana de Arke tardó de 2 a 4 s en aparecer en cada inicio mientras el antivirus la revisaba.
